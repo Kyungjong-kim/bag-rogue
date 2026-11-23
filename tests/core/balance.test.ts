@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeLoadout } from '../../src/core/bag/loadout'
-import { effectiveDps, estimateWave, greedyStrategy, noSpendStrategy, simulateRun, singleTargetDps } from '../../src/core/balance'
-import { ITEMS } from '../../src/core/data/items'
+import { effectiveDps, estimateWave, greedyStrategy, monoWeaponStrategy, noSpendStrategy, simulateRun, singleTargetDps } from '../../src/core/balance'
+import { ITEMS, WEAPONS } from '../../src/core/data/items'
 import { createMeta } from '../../src/core/meta'
 import { availableItems } from '../../src/core/run'
 import type { MetaState, StageId, WeaponId } from '../../src/core/types'
@@ -20,8 +20,9 @@ function greedyRuns(stageId: StageId, meta: MetaState) {
 describe('balance model', () => {
   it('computes area and single-target DPS from the loadout', () => {
     const loadout = computeLoadout(newRun().bag, 'squire', createMeta().upgrades)
-    expect(effectiveDps(loadout)).toBeCloseTo(14 * 2.5)
-    expect(singleTargetDps(loadout)).toBeCloseTo(14)
+    const sword = WEAPONS.longsword
+    expect(effectiveDps(loadout)).toBeCloseTo((sword.damage / sword.cooldown) * sword.hits)
+    expect(singleTargetDps(loadout)).toBeCloseTo(sword.damage / sword.cooldown)
   })
 
   it('makes later waves harder for the same loadout', () => {
@@ -47,18 +48,25 @@ describe('balance targets (spec 2.12)', () => {
     }
   })
 
-  it('no single weapon build beats the average greedy build by more than 1.5x', () => {
-    const greedy = greedyRuns('forest', ALL_UNLOCKED)
-    const average = greedy.reduce((sum, r) => sum + r.finalDps, 0) / greedy.length
-    const weapons = availableItems(ALL_UNLOCKED.unlocked).filter((id): id is WeaponId => ITEMS[id].kind === 'weapon')
-    for (const id of weapons) {
-      const mono = SEEDS.map((seed) =>
-        simulateRun({ seed, characterId: 'squire', stageId: 'forest', meta: ALL_UNLOCKED, strategy: greedyStrategy((item) => item === id || item === 'bag-piece') }),
-      )
-      const monoAverage = mono.reduce((sum, r) => sum + r.finalDps, 0) / mono.length
-      expect(monoAverage / average, id).toBeLessThanOrEqual(1.5)
-    }
-  })
+  it(
+    'no single weapon build is below 0.5x or above 1.5x of the greedy average (forest and crypt)',
+    () => {
+      for (const stageId of ['forest', 'crypt'] as const) {
+        const greedy = greedyRuns(stageId, ALL_UNLOCKED)
+        const average = greedy.reduce((sum, r) => sum + r.finalDps, 0) / greedy.length
+        const weapons = availableItems(ALL_UNLOCKED.unlocked).filter((id): id is WeaponId => ITEMS[id].kind === 'weapon')
+        for (const id of weapons) {
+          const mono = SEEDS.map((seed) =>
+            simulateRun({ seed, characterId: 'squire', stageId, meta: ALL_UNLOCKED, strategy: monoWeaponStrategy(id) }),
+          )
+          const ratio = mono.reduce((sum, r) => sum + r.finalDps, 0) / mono.length / average
+          expect(ratio, `${stageId}/${id}`).toBeGreaterThanOrEqual(0.5)
+          expect(ratio, `${stageId}/${id}`).toBeLessThanOrEqual(1.5)
+        }
+      }
+    },
+    120_000,
+  )
 
   it('the crypt is harder: greedy bot wins 15-60% with everything unlocked', () => {
     const wins = greedyRuns('crypt', ALL_UNLOCKED).filter((r) => r.won).length

@@ -4,8 +4,8 @@ import { BOARD_H, BOARD_W, BOSS_REACHED, BOSS_TIME_LIMIT, WAVE_COUNT } from './c
 import { ITEMS } from './data/items'
 import { STAGES, type SpawnRule, type StageDef } from './data/stages'
 import { applyRun, createRun, summarizeRun } from './run'
-import { priceOf, rerollCost } from './shop'
-import type { CharacterId, ItemId, MetaState, Rotation, RunCommand, RunState, StageId, UpgradeKey } from './types'
+import { priceOf, rerollCost, rollOffers } from './shop'
+import type { CharacterId, ItemId, MetaState, Rotation, RunCommand, RunState, StageId, UpgradeKey, WeaponId } from './types'
 
 /** Tuning constants of the approximate combat model. */
 export const MODEL = {
@@ -204,6 +204,17 @@ export function greedyStrategy(filter: (itemId: ItemId) => boolean = () => true)
       break
     }
     return run
+  }
+}
+
+/** Greedy buyer that may only ever see (and buy) one weapon; accessories and bag pieces stay allowed. */
+export function monoWeaponStrategy(weaponId: WeaponId): Strategy {
+  const greedy = greedyStrategy((item) => item === weaponId || ITEMS[item].kind !== 'weapon')
+  return (start, upgrades) => {
+    const pool = [weaponId, ...start.pool.filter((id) => ITEMS[id].kind === 'accessory')]
+    const restricted: RunState = { ...start, pool }
+    const run: RunState = { ...restricted, shop: { ...start.shop, offers: rollOffers(restricted) } }
+    return greedy(run, upgrades)
   }
 }
 
