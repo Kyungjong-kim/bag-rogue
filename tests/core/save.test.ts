@@ -30,4 +30,11 @@ describe('run save', () => {
     expect(parseRun(JSON.stringify({ ...raw, bag: { ...raw.bag, cells: ['9,9'] } }))).toEqual({ ok: false, error: 'invalidShape' })
     expect(parseRun(JSON.stringify({ ...raw, staging: [null] }))).toEqual({ ok: false, error: 'invalidShape' })
   })
+
+  it('rejects inherited property names as ids', () => {
+    const raw = JSON.parse(serialize(inPrep()))
+    expect(parseRun(JSON.stringify({ ...raw, pool: ['constructor'] }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseRun(JSON.stringify({ ...raw, characterId: 'toString' }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseRun(JSON.stringify({ ...raw, stageId: '__proto__' }))).toEqual({ ok: false, error: 'invalidShape' })
+  })
 })

@@ -95,9 +95,9 @@ export function isRunState(v: unknown): v is RunState {
     v.version === 1 &&
     isInt(v.seed) &&
     typeof v.characterId === 'string' &&
-    v.characterId in CHARACTERS &&
+    Object.hasOwn(CHARACTERS, v.characterId) &&
     typeof v.stageId === 'string' &&
-    v.stageId in STAGES &&
+    Object.hasOwn(STAGES, v.stageId) &&
     Array.isArray(pool) &&
     pool.every((id) => typeof id === 'string' && isItemId(id)) &&
     isPhase(v.phase) &&

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { BOARD_H, BOARD_W, WAVE_COUNT } from '../../src/core/constants'
 import { CHARACTERS } from '../../src/core/data/characters'
-import { ACCESSORIES, ITEMS, WEAPONS } from '../../src/core/data/items'
+import { ACCESSORIES, ITEMS, WEAPONS, isItemId } from '../../src/core/data/items'
 import { STAGES } from '../../src/core/data/stages'
 
 describe('data tables', () => {
+  it('isItemId only accepts own keys', () => {
+    expect(isItemId('dagger')).toBe(true)
+    expect(isItemId('constructor')).toBe(false)
+    expect(isItemId('__proto__')).toBe(false)
+  })
+
   it('has 8 weapons and 8 accessories with keys matching ids', () => {
     expect(Object.keys(WEAPONS)).toHaveLength(8)
     expect(Object.keys(ACCESSORIES)).toHaveLength(8)

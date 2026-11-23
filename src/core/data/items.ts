@@ -74,5 +74,5 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = { ...WEAPONS, ...ACCESSO
 export const STAR_DAMAGE: Readonly<Record<Star, number>> = { 1: 1, 2: 1.8, 3: 3.2 }
 
 export function isItemId(id: string): id is ItemId {
-  return id in ITEMS
+  return Object.hasOwn(ITEMS, id)
 }
