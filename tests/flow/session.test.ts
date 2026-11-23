@@ -156,4 +156,17 @@ describe('GameSession', () => {
     s.startRun({ characterId: 'hunter', stageId: 'crypt' })
     expect(s.lastChoice).toEqual({ characterId: 'hunter', stageId: 'crypt' })
   })
+
+  it('resets progress: drops the run and the saved meta', () => {
+    const { s, storage } = session()
+    s.meta.dispatch({ type: 'runFinished', summary: { stageId: 'forest', won: true, reached: 7, coinsEarned: 120, bestStar: 3 } })
+    s.startRun()
+    expect(s.meta.getState().stars).toBeGreaterThan(0)
+    expect(s.resetProgress()).toEqual({ kind: 'idle' })
+    expect(s.run).toBeNull()
+    expect(s.meta.getState()).toEqual(createMeta())
+    expect(storage.getItem(RUN_KEY)).toBeNull()
+    const meta = parseMeta(storage.getItem(META_KEY) ?? '')
+    expect(meta.ok && meta.data).toEqual(createMeta())
+  })
 })

@@ -24,6 +24,12 @@ export class Store<S, C, E> {
     return result.events
   }
 
+  /** Swaps the whole state (e.g. resetting progress) and notifies listeners with no events. */
+  replace(state: S): void {
+    this.state = state
+    for (const listener of [...this.listeners]) listener([], this.state)
+  }
+
   subscribe(listener: Listener<S, E>): () => void {
     this.listeners.add(listener)
     return () => {

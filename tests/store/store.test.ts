@@ -20,4 +20,13 @@ describe('Store', () => {
     store.dispatch({ type: 'tutorialSeen', key: 'firstPrep' })
     expect(listener).not.toHaveBeenCalled()
   })
+
+  it('replaces the state and notifies listeners without events', () => {
+    const store = new Store(1, (n: number, by: number) => ({ state: n + by, events: [by] }))
+    const seen: [number[], number][] = []
+    store.subscribe((events, state) => seen.push([events, state]))
+    store.replace(10)
+    expect(store.getState()).toBe(10)
+    expect(seen).toEqual([[[], 10]])
+  })
 })

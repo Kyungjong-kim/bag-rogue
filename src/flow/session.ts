@@ -136,6 +136,15 @@ export class GameSession {
     return this.step()
   }
 
+  /** Settings → 진행 초기화: drops the run and all meta progress (stars, upgrades, unlocks, records, tutorial). */
+  resetProgress(): Step {
+    this.detachRun()
+    this.outcome = null
+    clearRun(this.storage)
+    this.meta.replace(createMeta())
+    return this.step()
+  }
+
   /** Writes any pending run save now (tab hidden / page closing). */
   flush(): void {
     this.runSaver.flush()
@@ -171,11 +180,15 @@ export class GameSession {
       if (e.type === 'unlocked') unlocked.push(e.id)
     }
     this.outcome = { summary, starsGained, unlocked }
+    this.detachRun()
+    clearRun(this.storage)
+  }
+
+  private detachRun(): void {
     this.runSaver.cancel()
     this.unsubscribeRun?.()
     this.unsubscribeRun = null
     this.runStore = null
-    clearRun(this.storage)
   }
 
   private saveRunNow(): void {
