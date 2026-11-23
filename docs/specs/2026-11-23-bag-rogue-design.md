@@ -238,7 +238,9 @@ src/
     scenes/BootScene      에셋 로드, 애니메이션 정의
     scenes/BattleScene    이동, 자동 공격, 적 생성, 충돌, 코인
     scenes/PrepScene      상점 카드, 대기칸, 가방 격자 드래그·회전·판매, 장비 요약
-    combat/weapons/       무기 행동 8종 (각 파일 하나)
+    combat/weapons.ts     무기 행동 8종 (패턴별 함수 맵)
+    combat/world.ts       적·투사체·코인·회전 무기·보스 패턴
+    scenes/BattleUiScene  HUD·조이스틱·일시정지 메뉴 (1배율)
     combat/enemies/       적 행동, 보스 패턴
     combat/pools.ts       적·투사체·코인 오브젝트 풀
     ui/joystick.ts        가상 조이스틱
@@ -294,7 +296,7 @@ BattleScene 종료 → runStore.dispatch({ type: 'waveEnded', coins, alive })
 ### 3.6 성능
 
 - 적·투사체·코인은 오브젝트 풀로 재사용. 동시 적 상한 200.
-- 충돌은 Arcade 물리 overlap(무기↔적, 적↔플레이어, 코인↔플레이어). 적↔적 물리 충돌은 끈다.
+- 물리 엔진 없이 거리 계산으로 충돌을 판정한다(무기↔적, 적↔플레이어, 코인↔플레이어). 적끼리는 16px 칸 묶음으로 이웃만 밀어낸다. 시제작에서 적 216마리 평균 59fps(헤드리스 Chromium).
 - 목표: 적 200마리에서 데스크톱 Chromium 평균 50fps 이상.
 
 ### 3.7 에러 처리
@@ -324,7 +326,7 @@ BattleScene 종료 → runStore.dispatch({ type: 'waveEnded', coins, alive })
 ### 4.3 전투 화면 (Phaser)
 
 - 상단 HUD: 체력 바, 웨이브 번호, 남은 시간, 코인.
-- 경기장 = 화면의 약 2배(720×1280) 경계 있는 맵, 카메라가 플레이어를 따라간다.
+- 경기장 = 월드 360×640px, 카메라 2배 확대(한 화면에 월드 180×320px) → 경기장은 화면의 가로·세로 2배. 카메라가 플레이어를 따라간다. HUD·조이스틱·일시정지 메뉴는 확대되지 않는 별도 UI 씬.
 - 가상 조이스틱은 손가락을 댄 위치에 나타난다.
 - 타격감: 피격 하얀 번쩍임, 피해 숫자, 코인 자석, 보스 등장 시 화면 흔들림.
 
