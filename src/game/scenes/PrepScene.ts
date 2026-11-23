@@ -4,7 +4,7 @@ import { BOARD_H, BOARD_W, STAGING_SLOTS, WAVE_COUNT } from '../../core/constant
 import { ITEMS } from '../../core/data/items'
 import { priceOf, rerollCost, sellRefund } from '../../core/shop'
 import type { ItemId, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
-import type { GameSession, Step } from '../../flow/session'
+import type { GameSession, PrepCommand, Step } from '../../flow/session'
 import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/describe'
 import { BOARD, CELL, NEXT, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
 import { findOwned, previewDrop } from '../../prep/preview'
@@ -14,6 +14,9 @@ import { COLORS, TEXT_STYLE, VIEW_W } from '../view'
 
 const LONG_PRESS_MS = 450
 const DRAG_THRESHOLD = 6
+const HOVER_MS = 300
+/** Spec §4.6: one art pixel is 3 screen pixels for every block shape. */
+const ART_SCALE = 3
 const KIND_COLORS = {
   weapon: { fill: 0x405c8c, line: 0x96b4e6 },
   accessory: { fill: 0x786028, line: 0xf0c86e },
@@ -21,6 +24,8 @@ const KIND_COLORS = {
 } as const
 const MUTED = '#94b0c2'
 const GOLD = '#ffcd75'
+
+type HoverTarget = { kind: 'offer'; slot: number } | { kind: 'owned'; uid: string }
 
 interface Press {
   uid: string
@@ -31,7 +36,7 @@ interface Press {
   grabY: number
   startX: number
   startY: number
-  pointerId: number
+  pointer: Phaser.Input.Pointer
   dragging: boolean
   ghost: Phaser.GameObjects.Container | null
   timer: Phaser.Time.TimerEvent | null
@@ -48,6 +53,8 @@ export class PrepScene extends Phaser.Scene {
   private selected: string | null = null
   private tooltip: Phaser.GameObjects.Container | null = null
   private toasts = 0
+  private hoverKey: string | null = null
+  private hoverTimer: Phaser.Time.TimerEvent | null = null
 
   constructor() {
     super('prep')
@@ -60,6 +67,8 @@ export class PrepScene extends Phaser.Scene {
     this.selected = null
     this.tooltip = null
     this.toasts = 0
+    this.hoverKey = null
+    this.hoverTimer = null
     this.cameras.main.setBackgroundColor(COLORS.ink)
     this.layer = this.add.container(0, 0)
     this.overlay = this.add.graphics().setDepth(50)
@@ -67,6 +76,9 @@ export class PrepScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p))
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p))
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p))
+    // A release outside the canvas only fires this one; without it the press would never end.
+    this.input.on('pointerupoutside', (p: Phaser.Input.Pointer) => this.onUp(p))
+    this.input.on('gameout', () => this.clearHover())
     this.input.keyboard?.on('keydown-R', () => this.rotate())
     this.render()
     for (const notice of this.session.notices.splice(0)) this.toast(notice)
@@ -106,8 +118,8 @@ export class PrepScene extends Phaser.Scene {
       const r = stagingRect(i)
       add(this.add.rectangle(r.x, r.y, r.w, r.h, 0x1b2148).setOrigin(0).setStrokeStyle(1, 0x3b4252))
       const item = run.staging[i]
-      if (item && item.uid !== this.press?.uid) {
-        add(this.itemArt(item.itemId, 0, r))
+      if (item && !(this.press?.dragging && item.uid === this.press.uid)) {
+        add(this.itemArt(item.itemId, 0, r, ART_SCALE))
         if (item.star > 1) text(r.x + r.w - 2, r.y + 2, `★${item.star}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0)
       }
     }
@@ -120,7 +132,7 @@ export class PrepScene extends Phaser.Scene {
         add(this.add.rectangle(o.x + 1, o.y + 1, CELL - 2, CELL - 2, inBag ? 0x2b3463 : 0x1a1c2c).setOrigin(0).setStrokeStyle(1, inBag ? 0x3b4a80 : 0x262b40))
       }
     }
-    for (const item of run.bag.items) if (item.uid !== this.press?.uid) this.renderPlaced(item, add, text)
+    for (const item of run.bag.items) if (!(this.press?.dragging && item.uid === this.press.uid)) this.renderPlaced(item, add, text)
 
     const s = loadoutSummary(run, this.session.meta.getState().upgrades)
     text(VIEW_W / 2, SUMMARY_Y, `피해/초 ${s.dps}   방어 ${s.armor}   체력 ${s.maxHp}${s.regen > 0 ? `   회복 ${s.regen}/초` : ''}`, { ...TEXT_STYLE, color: MUTED }).setOrigin(0.5, 0)
@@ -163,17 +175,17 @@ export class PrepScene extends Phaser.Scene {
     const { w, h } = rotatedSize(item.itemId, item.rot)
     const o = cellOrigin(item)
     g.lineStyle(2, item.uid === this.selected ? 0xffcd75 : colors.line).strokeRect(o.x + 2, o.y + 2, w * CELL - 4, h * CELL - 4)
-    add(this.itemArt(item.itemId, item.rot, { x: o.x, y: o.y, w: w * CELL, h: h * CELL }))
+    add(this.itemArt(item.itemId, item.rot, { x: o.x, y: o.y, w: w * CELL, h: h * CELL }, ART_SCALE))
     if (item.star > 1) text(o.x + w * CELL - 4, o.y + 4, `★${item.star}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0)
   }
 
-  /** Item art centred in `r`, rotated, at the largest integer scale that fits (min 1). */
-  private itemArt(itemId: ItemId, rot: Rotation, r: Rect): Phaser.GameObjects.Image {
+  /** Item art centred in `r`, rotated, at the largest integer scale that fits (min 1, max `maxScale`). */
+  private itemArt(itemId: ItemId, rot: Rotation, r: Rect, maxScale = Infinity): Phaser.GameObjects.Image {
     const img = this.add.image(r.x + r.w / 2, r.y + r.h / 2, itemTexture(itemId)).setRotation((rot * Math.PI) / 2)
     const sideways = rot % 2 === 1
     const fw = sideways ? img.height : img.width
     const fh = sideways ? img.width : img.height
-    img.setScale(Math.max(1, Math.floor(Math.min((r.w - 6) / fw, (r.h - 6) / fh))))
+    img.setScale(Math.max(1, Math.min(maxScale, Math.floor(Math.min((r.w - 6) / fw, (r.h - 6) / fh)))))
     const tint = itemTint(itemId)
     if (tint !== null) img.setTint(tint)
     return img
@@ -195,7 +207,8 @@ export class PrepScene extends Phaser.Scene {
   private onDown(p: Phaser.Input.Pointer): void {
     const run = this.run
     if (!run) return
-    if (this.press?.dragging && p.id !== this.press.pointerId) return this.rotate()
+    this.clearHover()
+    if (this.press?.dragging && p.id !== this.press.pointer.id) return this.rotate()
     if (this.press) return
     if (contains(NEXT, p.x, p.y)) return this.goTo(this.session.nextWave())
     if (contains(ROTATE, p.x, p.y)) return this.rotate()
@@ -217,20 +230,27 @@ export class PrepScene extends Phaser.Scene {
       const o = cellOrigin(placed)
       this.beginPress(p, placed.uid, 'bag', placed.rot, p.x - o.x, p.y - o.y)
       this.render()
+      return
+    }
+    // Empty board cell or empty area: drop the selection.
+    if (this.selected !== null) {
+      this.selected = null
+      this.render()
     }
   }
 
   private beginPress(p: Phaser.Input.Pointer, uid: string, from: Press['from'], rot: Rotation, grabX: number, grabY: number): void {
-    const press: Press = { uid, from, rot, grabX, grabY, startX: p.x, startY: p.y, pointerId: p.id, dragging: false, ghost: null, timer: null }
+    const press: Press = { uid, from, rot, grabX, grabY, startX: p.x, startY: p.y, pointer: p, dragging: false, ghost: null, timer: null }
     press.timer = this.time.delayedCall(LONG_PRESS_MS, () => {
-      if (this.press === press && !press.dragging) this.showTooltip(uid)
+      if (this.press === press && !press.dragging) this.showOwnedTooltip(uid)
     })
     this.press = press
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
     const press = this.press
-    if (!press || p.id !== press.pointerId) return
+    if (!press) return this.onHover(p)
+    if (p.id !== press.pointer.id) return
     if (!press.dragging) {
       if (Math.hypot(p.x - press.startX, p.y - press.startY) < DRAG_THRESHOLD) return
       press.dragging = true
@@ -244,14 +264,15 @@ export class PrepScene extends Phaser.Scene {
 
   private onUp(p: Phaser.Input.Pointer): void {
     const press = this.press
-    if (!press || p.id !== press.pointerId) return
+    if (!press || p.id !== press.pointer.id) return
     press.timer?.remove()
     this.hideTooltip()
     this.press = null
     press.ghost?.destroy()
     this.overlay.clear()
     this.overlayText.setText('')
-    if (press.dragging) this.drop(press, p)
+    // A cancelled touch (touchcancel) never drops anything.
+    if (press.dragging && !p.wasCanceled) this.drop(press, p)
     else this.render()
   }
 
@@ -281,7 +302,7 @@ export class PrepScene extends Phaser.Scene {
         press.grabY = Math.min(press.grabY, h * CELL - CELL / 2)
       }
       this.buildGhost()
-      this.updateDrag(this.input.activePointer)
+      this.updateDrag(press.pointer)
       return
     }
     const item = this.run?.bag.items.find((i) => i.uid === this.selected)
@@ -297,7 +318,7 @@ export class PrepScene extends Phaser.Scene {
     const colors = KIND_COLORS[ITEMS[owned.itemId].kind]
     const g = this.add.graphics()
     g.fillStyle(colors.fill, 0.7).fillRect(2, 2, w * CELL - 4, h * CELL - 4).lineStyle(2, colors.line).strokeRect(2, 2, w * CELL - 4, h * CELL - 4)
-    const img = this.itemArt(owned.itemId, press.rot, { x: 0, y: 0, w: w * CELL, h: h * CELL })
+    const img = this.itemArt(owned.itemId, press.rot, { x: 0, y: 0, w: w * CELL, h: h * CELL }, ART_SCALE)
     press.ghost = this.add.container(0, 0, [g, img]).setDepth(60).setAlpha(0.9)
   }
 
@@ -342,13 +363,14 @@ export class PrepScene extends Phaser.Scene {
 
   // --- feedback ---------------------------------------------------------------
 
-  private dispatch(command: Parameters<GameSession['dispatchPrep']>[0]): void {
+  private dispatch(command: PrepCommand): void {
     const before = this.summary()
     const events: RunEvent[] = this.session.dispatchPrep(command)
     for (const e of events) {
       if (e.type === 'rejected') this.toast(REJECT_MESSAGES[e.reason])
-      if (e.type === 'sold' && this.selected === e.uid) this.selected = null
+      if ((e.type === 'sold' || e.type === 'unplaced') && this.selected === e.uid) this.selected = null
     }
+    if (this.selected !== null && !this.run?.bag.items.some((i) => i.uid === this.selected)) this.selected = null
     this.render()
     const after = this.summary()
     if (before && after) this.flashChanges(before, after)
@@ -374,18 +396,59 @@ export class PrepScene extends Phaser.Scene {
     this.tweens.add({ targets: labels, y: SUMMARY_Y - 26, alpha: 0, delay: 500, duration: 600, onComplete: () => labels.forEach((l) => l.destroy()) })
   }
 
-  private showTooltip(uid: string): void {
+  private showOwnedTooltip(uid: string): void {
     const run = this.run
     const owned = run && findOwned(run, uid)
     if (!owned) return
+    this.showTooltip(itemTitle(owned.itemId, owned.star), itemLines(owned.itemId, owned.star), `판매 ${sellRefund(owned)}`)
+  }
+
+  private showOfferTooltip(slot: number): void {
+    const run = this.run
+    const itemId = run?.shop.offers[slot]
+    if (!run || !itemId) return
+    this.showTooltip(itemTitle(itemId, 1), itemLines(itemId, 1), `가격 ${priceOf(run, itemId)}`)
+  }
+
+  private showTooltip(title: string, lines: string[], right: string): void {
     this.hideTooltip()
     const c = this.add.container(0, 0).setDepth(70)
-    const lines = itemLines(owned.itemId, owned.star)
     c.add(this.add.rectangle(10, 34, VIEW_W - 20, 34 + lines.length * 14, COLORS.panel, 0.97).setOrigin(0).setStrokeStyle(1, COLORS.white))
-    c.add(this.add.text(20, 40, itemTitle(owned.itemId, owned.star), { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '12px' }))
+    c.add(this.add.text(20, 40, title, { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '12px' }))
     lines.forEach((line, i) => c.add(this.add.text(20, 58 + i * 14, line, { ...TEXT_STYLE, color: MUTED })))
-    c.add(this.add.text(VIEW_W - 20, 40, `판매 ${sellRefund(owned)}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0))
+    c.add(this.add.text(VIEW_W - 20, 40, right, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0))
     this.tooltip = c
+  }
+
+  /** Mouse-only hover tooltip (spec §2.2); touch pointers use the long press. */
+  private onHover(p: Phaser.Input.Pointer): void {
+    const target = p.wasTouch ? null : this.hoverTargetAt(p.x, p.y)
+    const key = target ? (target.kind === 'offer' ? `offer:${target.slot}` : `owned:${target.uid}`) : null
+    if (key === this.hoverKey) return
+    this.clearHover()
+    if (!target) return
+    this.hoverKey = key
+    this.hoverTimer = this.time.delayedCall(HOVER_MS, () => (target.kind === 'offer' ? this.showOfferTooltip(target.slot) : this.showOwnedTooltip(target.uid)))
+  }
+
+  private hoverTargetAt(x: number, y: number): HoverTarget | null {
+    const run = this.run
+    if (!run) return null
+    for (let slot = 0; slot < run.shop.offers.length; slot++) {
+      if (run.shop.offers[slot] && contains(cardRect(slot), x, y)) return { kind: 'offer', slot }
+    }
+    const staged = run.staging[stagingSlotAt(x, y)]
+    if (staged) return { kind: 'owned', uid: staged.uid }
+    const cell = boardCellAt(x, y)
+    const placed = cell ? run.bag.items.find((i) => itemCells(i).some((c) => c.x === cell.x && c.y === cell.y)) : undefined
+    return placed ? { kind: 'owned', uid: placed.uid } : null
+  }
+
+  private clearHover(): void {
+    this.hoverTimer?.remove()
+    this.hoverTimer = null
+    if (this.hoverKey !== null) this.hideTooltip()
+    this.hoverKey = null
   }
 
   private hideTooltip(): void {

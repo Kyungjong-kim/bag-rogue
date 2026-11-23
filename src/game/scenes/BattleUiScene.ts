@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import type { BattleResult } from '../../battle/result'
+import type { GameSession } from '../../flow/session'
 import { COLORS, TEXT_STYLE, VIEW_W, VIEW_H } from '../view'
 import type { BattleScene } from './BattleScene'
 
@@ -36,6 +37,9 @@ export class BattleUiScene extends Phaser.Scene {
     const pause = this.add.text(VIEW_W - 10, 6, 'II', { ...TEXT_STYLE, fontSize: '12px' }).setOrigin(1, 0).setPadding(6, 2, 6, 2)
     pause.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openMenu())
     this.stick = this.add.graphics().setDepth(10)
+    // Flow mode only (the dev harness has no session): load notices have nowhere else to show on a fresh run.
+    const session = this.registry.get('session') as GameSession | undefined
+    session?.notices.splice(0).forEach((notice, i) => this.toast(notice, i))
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length > 0 || this.menu || this.stickOrigin) return
@@ -131,6 +135,14 @@ export class BattleUiScene extends Phaser.Scene {
     this.menu?.destroy()
     this.menu = null
     this.battle.setPaused(false)
+  }
+
+  private toast(message: string, index: number): void {
+    const label = this.add
+      .text(VIEW_W / 2, 48 + index * 18, message, { ...TEXT_STYLE, backgroundColor: '#1a1c2c', padding: { x: 6, y: 2 } })
+      .setOrigin(0.5, 0)
+      .setDepth(150)
+    this.tweens.add({ targets: label, alpha: 0, delay: 2500, duration: 400, onComplete: () => label.destroy() })
   }
 
   private banner(result: BattleResult, timedOut: boolean): void {
