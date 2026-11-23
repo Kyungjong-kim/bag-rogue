@@ -6,14 +6,14 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/core/**/*.ts', 'src/battle/**/*.ts'],
+    files: ['src/{core,battle,store,save,flow,prep}/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
           patterns: [
-            { group: ['phaser', 'phaser/*'], message: 'core must stay engine-free (rules are tested without a renderer).' },
-            { group: ['react', 'react/*', 'react-dom', 'react-dom/*'], message: 'core must stay UI-free.' },
+            { group: ['phaser', 'phaser/*'], message: 'rules, flow and prep logic must stay engine-free (tested without a renderer).' },
+            { group: ['react', 'react/*', 'react-dom', 'react-dom/*'], message: 'rules, flow and prep logic must stay UI-free.' },
           ],
         },
       ],
