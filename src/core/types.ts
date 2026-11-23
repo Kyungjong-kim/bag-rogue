@@ -107,6 +107,8 @@ export interface RunState {
   coinsEarned: number
   bestStar: Star
   mods: RunMods
+  /** Start coins + the price of the starting items: subtracted at settlement so only what the run gained pays gold. */
+  startValue: number
 }
 
 export type RunCommand =
@@ -114,7 +116,7 @@ export type RunCommand =
   | { type: 'waveEnded'; coins: number; alive: boolean; lastStandUsed?: boolean }
   | { type: 'nextWave' }
   | { type: 'bossEnded'; coins: number; win: boolean }
-  /** Ends the run as lost from a wave, prep or boss phase (pause menu, or an app killed mid-wave). Pays nothing. */
+  /** Ends the run as lost from a wave, prep or boss phase (pause menu, or an app killed mid-wave). Pays no coins for the round (gold is still settled). */
   | { type: 'abandon' }
   | { type: 'buy'; slot: number }
   | { type: 'sell'; uid: string }

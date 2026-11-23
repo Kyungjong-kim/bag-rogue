@@ -116,7 +116,11 @@ export const UNLOCKS: readonly UnlockRule[] = [
   { id: 'lucky-pendant', name: '행운의 펜던트', condition: '지하묘지 클리어' },
 ]
 
+/** The upgrades of v1 saves (each 0..5) — removed in v2. */
+export const V1_UPGRADE_KEYS = ['maxHp', 'startCoins', 'moveSpeed'] as const
+export const V1_UPGRADE_MAX = 5
+
 /** v1 saves: stars spent on the removed upgrades (level n cost 5 + 10 + … + 5n per upgrade) are refunded. */
-export function refundV1Upgrades(upgrades: Record<string, number>): number {
-  return Object.values(upgrades).reduce((sum, n) => sum + (5 * n * (n + 1)) / 2, 0)
+export function refundV1Upgrades(upgrades: Readonly<Record<(typeof V1_UPGRADE_KEYS)[number], number>>): number {
+  return V1_UPGRADE_KEYS.reduce((sum, key) => sum + (5 * upgrades[key] * (upgrades[key] + 1)) / 2, 0)
 }

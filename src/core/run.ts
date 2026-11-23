@@ -64,6 +64,9 @@ export function createRun(options: RunOptions): RunState {
     if (spot) bag.items.push({ ...owned, ...spot })
     else staging[0] = owned
   }
+  const coins = BASE_START_COINS + (meta.perks.includes('startCoins') ? 10 : 0)
+  const startItems = [...bag.items, ...staging.filter((x): x is OwnedItem => x !== null)]
+  const startValue = coins + startItems.reduce((sum, item) => sum + item.paid, 0)
   return {
     version: 2,
     seed: options.seed >>> 0,
@@ -71,7 +74,7 @@ export function createRun(options: RunOptions): RunState {
     stageId: options.stageId,
     pool,
     phase: { type: 'wave', index: 1 },
-    coins: BASE_START_COINS + (meta.perks.includes('startCoins') ? 10 : 0),
+    coins,
     bag,
     staging,
     shop: { offers: [], rerolls: 0 },
@@ -80,6 +83,7 @@ export function createRun(options: RunOptions): RunState {
     coinsEarned: 0,
     bestStar: 1,
     mods: runModsFor(meta),
+    startValue,
   }
 }
 
@@ -156,11 +160,15 @@ export function summarizeRun(run: RunState): RunSummary | null {
   }
 }
 
-/** Coins left + the price paid for every item kept (all of it on a clear, half on a loss). Bag pieces are spent. */
+/**
+ * Gold for a finished run: coins left + the price paid for kept items — all of it on a clear, the sell rate on a
+ * loss (so selling first never beats losing) — minus what the run started with, never below 0. Bag pieces don't count.
+ */
 export function settleGold(run: RunState, won: boolean): number {
-  const owned = [...run.bag.items, ...run.staging.filter((s): s is OwnedItem => s !== null)]
+  const owned = [...run.bag.items, ...run.staging.filter((s): s is OwnedItem => s !== null)].filter((i) => i.itemId !== 'bag-piece')
   const value = owned.reduce((sum, item) => sum + item.paid, 0)
-  return run.coins + (won ? value : Math.floor(value * 0.5))
+  const kept = won ? value : Math.floor(value * run.mods.sellRate)
+  return Math.max(0, run.coins + kept - run.startValue)
 }
 
 function waveEnded(state: RunState, coins: number, alive: boolean, lastStandUsed: boolean, events: RunEvent[]): RejectReason | null {

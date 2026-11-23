@@ -16,6 +16,17 @@ describe('meta save', () => {
     expect(parseMeta(JSON.stringify({ ...createMeta(), unlocked: ['dragon'] }))).toEqual({ ok: false, error: 'invalidShape' })
     expect(parseMeta(JSON.stringify({ ...createMeta(), level: 41 }))).toEqual({ ok: false, error: 'invalidShape' })
     expect(parseMeta(JSON.stringify({ ...createMeta(), perks: ['wings'] }))).toEqual({ ok: false, error: 'invalidShape' })
+    // level and perks must agree
+    expect(parseMeta(JSON.stringify({ ...createMeta(), level: 35, perks: ['bossDamage'] }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseMeta(JSON.stringify({ ...createMeta(), level: 5, perks: ['stagingSlot'] }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseMeta(JSON.stringify({ ...createMeta(), level: 15, perks: ['stagingSlot'] })).ok).toBe(true)
+  })
+
+  it('rejects malformed v1 saves instead of refunding made-up upgrades', () => {
+    const v1 = { version: 1, stars: 3, upgrades: { maxHp: 2, startCoins: 0, moveSpeed: 1 }, unlocked: [], best: { forest: 0, crypt: 0 }, tutorial: { firstPrep: false, firstAccessory: false } }
+    expect(parseMeta(JSON.stringify({ ...v1, upgrades: { ...v1.upgrades, maxHp: 9 } }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseMeta(JSON.stringify({ ...v1, upgrades: { ...v1.upgrades, maxHp: '3' } }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseMeta(JSON.stringify({ ...v1, stars: undefined }))).toEqual({ ok: false, error: 'invalidShape' })
   })
 
   it('converts a v1 save: the removed upgrades refund their stars, growth starts at 0', () => {
@@ -43,6 +54,7 @@ describe('run save', () => {
     expect(parsed.ok && parsed.data.mods).toEqual(NO_MODS)
     expect(parseRun(serialize({ ...inPrep(), staging: [null, null, null, null] })).ok).toBe(true)
     expect(parseRun(serialize({ ...inPrep(), staging: [null, null, null, null, null] })).ok).toBe(false)
+    expect(parseRun(serialize({ ...inPrep(), mods: { ...inPrep().mods, attackSpeedPct: 1e9 } })).ok).toBe(false)
   })
 
   it('rejects missing fields, unknown items and cells off the board', () => {

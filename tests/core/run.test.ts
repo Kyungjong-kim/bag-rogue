@@ -305,14 +305,27 @@ describe('placing', () => {
 })
 
 describe('gold settlement', () => {
-  it('pays coins left plus the price of kept items: all on a clear, half on a loss', () => {
-    const lost = play(inPrep(20), { type: 'abandon' })
+  it('pays only what the run gained: coins left + kept items (all on a clear, half on a loss) − the start value', () => {
+    const start = newRun()
     const swordPrice = WEAPONS.longsword.price
-    expect(summarizeRun(lost)?.gold).toBe(20 + Math.floor(swordPrice * 0.5))
+    expect(start.startValue).toBe(5 + swordPrice)
+    // abandoning straight away gains nothing (no gold farm)
+    expect(summarizeRun(play(start, { type: 'abandon' }))?.gold).toBe(0)
+    const lost = play(inPrep(40), { type: 'abandon' })
+    expect(summarizeRun(lost)?.gold).toBe(40 + Math.floor(swordPrice * 0.5) - (5 + swordPrice))
     let won = play(inPrep(20), { type: 'nextWave' })
     for (let i = 2; i <= 5; i++) won = play(won, { type: 'waveEnded', coins: 0, alive: true }, { type: 'nextWave' })
     won = play(won, { type: 'bossEnded', coins: 7, win: true })
-    expect(summarizeRun(won)?.gold).toBe(won.coins + swordPrice)
+    expect(summarizeRun(won)?.gold).toBe(won.coins + swordPrice - (5 + swordPrice))
+  })
+
+  it('values a loss at the sell rate (selling first never pays more) and ignores bag pieces', () => {
+    const run = inPrep(40)
+    const better = { ...run, mods: { ...run.mods, sellRate: 0.75 } }
+    const swordPrice = WEAPONS.longsword.price
+    expect(summarizeRun(play(better, { type: 'abandon' }))?.gold).toBe(40 + Math.floor(swordPrice * 0.75) - run.startValue)
+    const withPiece = { ...run, staging: [{ uid: 'p', itemId: 'bag-piece' as const, star: 1 as const, paid: 6 }, null, null] }
+    expect(summarizeRun(play(withPiece, { type: 'abandon' }))?.gold).toBe(summarizeRun(play(run, { type: 'abandon' }))?.gold)
   })
 
   it('spends the run\'s last stand when a wave reports it', () => {

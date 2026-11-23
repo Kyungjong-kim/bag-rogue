@@ -85,7 +85,7 @@ describe('GameSession', () => {
     s.reportBattle({ kind: 'cleared', coins: 0 })
     s.nextWave()
     const step = s.reportBattle({ kind: 'died' })
-    expect(step).toEqual({ kind: 'result', outcome: { summary: { stageId: 'forest', won: false, reached: 2, coinsEarned: 0, bestStar: 1, gold: 5 + 5 }, starsGained: 2, unlocked: [] } })
+    expect(step).toEqual({ kind: 'result', outcome: { summary: { stageId: 'forest', won: false, reached: 2, coinsEarned: 0, bestStar: 1, gold: 0 }, starsGained: 2, unlocked: [] } })
     expect(s.run).toBeNull()
     expect(storage.getItem(RUN_KEY)).toBeNull()
     const meta = parseMeta(storage.getItem(META_KEY) ?? '')

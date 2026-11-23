@@ -68,6 +68,16 @@ describe('balance targets (spec 2.12)', () => {
     120_000,
   )
 
+  it('growth never hurts: crypt wins rise with the growth level and perks (design §8)', () => {
+    const wins = (level: number, perks: MetaState['perks']) => greedyRuns('crypt', { ...ALL_UNLOCKED, level, perks }).filter((r) => r.won).length
+    const base = wins(0, [])
+    const mid = wins(10, ['startCoins'])
+    const high = wins(20, ['startCoins', 'bossDamage'])
+    expect(mid).toBeGreaterThanOrEqual(base)
+    expect(high).toBeGreaterThanOrEqual(mid)
+    expect(high).toBeGreaterThan(base)
+  })
+
   it('the crypt is harder: greedy bot wins 15-60% with everything unlocked', () => {
     const wins = greedyRuns('crypt', ALL_UNLOCKED).filter((r) => r.won).length
     expect(wins).toBeGreaterThanOrEqual(8)

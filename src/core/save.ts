@@ -1,7 +1,7 @@
 import { BOARD_H, BOARD_W, STAGING_SLOTS, STAGING_SLOTS_MAX } from './constants'
 import { CHARACTERS } from './data/characters'
 import { isItemId } from './data/items'
-import { GROWTH_MAX, NO_MODS, PERKS, UNLOCKS, refundV1Upgrades } from './data/meta'
+import { GROWTH_CAPS, GROWTH_MAX, NO_MODS, PERKS, UNLOCKS, V1_UPGRADE_KEYS, V1_UPGRADE_MAX, growthCap, perkDef, refundV1Upgrades } from './data/meta'
 import { STAGES } from './data/stages'
 import type { MetaState, PerkId, RunState, UnlockId } from './types'
 
@@ -26,8 +26,10 @@ export function migrateMeta(raw: unknown): unknown | null {
   if (raw.version === SAVE_VERSION) return raw
   if (raw.version !== 1) return null
   const { upgrades, ...rest } = raw
-  const refund = isRecord(upgrades) ? refundV1Upgrades(upgrades as Record<string, number>) : 0
-  return { ...rest, version: 2, stars: (isInt(raw.stars) ? raw.stars : 0) + refund, gold: 0, level: 0, perks: [] }
+  // Only a well-formed v1 save is converted; anything else stays v1 and fails the v2 shape check as corrupt.
+  if (!isInt(raw.stars) || raw.stars < 0 || !isRecord(upgrades) || !V1_UPGRADE_KEYS.every((k) => inRange(upgrades[k], 0, V1_UPGRADE_MAX))) return raw
+  const refund = refundV1Upgrades(upgrades as Record<(typeof V1_UPGRADE_KEYS)[number], number>)
+  return { ...rest, version: 2, stars: raw.stars + refund, gold: 0, level: 0, perks: [] }
 }
 
 /** v1 run → v2: runs saved before meta progress had no modifiers. */
@@ -35,7 +37,7 @@ export function migrateRun(raw: unknown): unknown | null {
   if (!isRecord(raw)) return null
   if (raw.version === SAVE_VERSION) return raw
   if (raw.version !== 1) return null
-  return { ...raw, version: 2, mods: NO_MODS }
+  return { ...raw, version: 2, mods: NO_MODS, startValue: 0 }
 }
 
 export function parseMeta(text: string): Parsed<MetaState> {
@@ -100,6 +102,9 @@ export function isMetaState(v: unknown): v is MetaState {
     Array.isArray(perks) &&
     perks.every((id) => PERK_IDS.includes(id)) &&
     new Set(perks).size === perks.length &&
+    // Level and perks must agree: no level beyond the opened caps, no perk above the level that unlocks it.
+    (v.level as number) <= growthCap(perks as PerkId[]) &&
+    (perks as PerkId[]).every((id) => (v.level as number) >= (GROWTH_CAPS[perkDef(id).tier - 1] ?? GROWTH_MAX)) &&
     Array.isArray(unlocked) &&
     unlocked.every((id) => UNLOCK_IDS.includes(id)) &&
     isRecord(best) &&
@@ -142,15 +147,23 @@ export function isRunState(v: unknown): v is RunState {
     isInt(v.nextUid) &&
     isInt(v.coinsEarned) &&
     isStar(v.bestStar) &&
-    isMods(v.mods)
+    isMods(v.mods) &&
+    isInt(v.startValue) &&
+    v.startValue >= 0
   )
 }
 
 function isMods(v: unknown): boolean {
   if (!isRecord(v)) return false
-  const num = (k: string) => typeof v[k] === 'number' && Number.isFinite(v[k]) && (v[k] as number) >= 0
+  // Upper bounds well above anything the game grants, so a tampered save cannot make a run absurd.
+  const num = (k: string, max: number) => typeof v[k] === 'number' && Number.isFinite(v[k]) && (v[k] as number) >= 0 && (v[k] as number) <= max
   return (
-    ['damagePct', 'attackSpeedPct', 'maxHp', 'armor', 'accessoryPct', 'bossDamagePct'].every(num) &&
+    num('damagePct', 100) &&
+    num('attackSpeedPct', 100) &&
+    num('maxHp', 500) &&
+    num('armor', 50) &&
+    num('accessoryPct', 100) &&
+    num('bossDamagePct', 100) &&
     typeof v.freeReroll === 'boolean' &&
     typeof v.sellRate === 'number' &&
     v.sellRate > 0 &&
