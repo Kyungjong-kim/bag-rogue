@@ -1,0 +1,411 @@
+import Phaser from 'phaser'
+import { itemCells, rotatedSize } from '../../core/bag/grid'
+import { BOARD_H, BOARD_W, STAGING_SLOTS, WAVE_COUNT } from '../../core/constants'
+import { ITEMS } from '../../core/data/items'
+import { priceOf, rerollCost, sellRefund } from '../../core/shop'
+import type { ItemId, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
+import type { GameSession, Step } from '../../flow/session'
+import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/describe'
+import { BOARD, CELL, NEXT, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
+import { findOwned, previewDrop } from '../../prep/preview'
+import { loadoutSummary, summaryChanges, type LoadoutSummary } from '../../prep/summary'
+import { itemTexture, itemTint } from '../assets'
+import { COLORS, TEXT_STYLE, VIEW_W } from '../view'
+
+const LONG_PRESS_MS = 450
+const DRAG_THRESHOLD = 6
+const KIND_COLORS = {
+  weapon: { fill: 0x405c8c, line: 0x96b4e6 },
+  accessory: { fill: 0x786028, line: 0xf0c86e },
+  bagPiece: { fill: 0x5d3a1a, line: 0xa0682f },
+} as const
+const MUTED = '#94b0c2'
+const GOLD = '#ffcd75'
+
+interface Press {
+  uid: string
+  from: 'staging' | 'bag'
+  rot: Rotation
+  /** Pointer offset from the item's top-left, in board pixels. */
+  grabX: number
+  grabY: number
+  startX: number
+  startY: number
+  pointerId: number
+  dragging: boolean
+  ghost: Phaser.GameObjects.Container | null
+  timer: Phaser.Time.TimerEvent | null
+}
+
+/** Shop, staging and the block-puzzle bag between rounds. All rules go through GameSession/core. */
+export class PrepScene extends Phaser.Scene {
+  private session!: GameSession
+  private goTo!: (step: Step) => void
+  private layer!: Phaser.GameObjects.Container
+  private overlay!: Phaser.GameObjects.Graphics
+  private overlayText!: Phaser.GameObjects.Text
+  private press: Press | null = null
+  private selected: string | null = null
+  private tooltip: Phaser.GameObjects.Container | null = null
+  private toasts = 0
+
+  constructor() {
+    super('prep')
+  }
+
+  create(): void {
+    this.session = this.registry.get('session') as GameSession
+    this.goTo = this.registry.get('goTo') as (step: Step) => void
+    this.press = null
+    this.selected = null
+    this.tooltip = null
+    this.toasts = 0
+    this.cameras.main.setBackgroundColor(COLORS.ink)
+    this.layer = this.add.container(0, 0)
+    this.overlay = this.add.graphics().setDepth(50)
+    this.overlayText = this.add.text(0, 0, '', { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '14px', color: GOLD }).setOrigin(0.5).setDepth(52)
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p))
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p))
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onUp(p))
+    this.input.keyboard?.on('keydown-R', () => this.rotate())
+    this.render()
+    for (const notice of this.session.notices.splice(0)) this.toast(notice)
+  }
+
+  private get run(): RunState | null {
+    return this.session.run
+  }
+
+  // --- rendering --------------------------------------------------------------
+
+  private render(): void {
+    const run = this.run
+    this.layer.removeAll(true)
+    if (!run || run.phase.type !== 'prep') return
+    const index = run.phase.index
+    const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      this.layer.add(o)
+      return o
+    }
+    const text = (x: number, y: number, value: string, style: Phaser.Types.GameObjects.Text.TextStyle = TEXT_STYLE) => add(this.add.text(x, y, value, style))
+
+    add(this.add.rectangle(0, 0, VIEW_W, 28, COLORS.panel).setOrigin(0))
+    text(8, 8, index < WAVE_COUNT ? `정비 ${index}/${WAVE_COUNT}` : `정비 ${index}/${WAVE_COUNT} · 다음은 보스`)
+    add(this.add.image(VIEW_W - 60, 14, 'coin_anim_f0').setScale(2))
+    text(VIEW_W - 48, 8, String(run.coins), { ...TEXT_STYLE, color: GOLD })
+
+    run.shop.offers.forEach((itemId, slot) => this.renderCard(run, slot, itemId, add, text))
+
+    const cost = rerollCost(run)
+    this.button(REROLL, `새로고침 ${cost}`, run.coins >= cost, add, text)
+    add(this.add.rectangle(SELL.x, SELL.y, SELL.w, SELL.h, 0x3b1b24).setOrigin(0).setStrokeStyle(1, 0xb13e53))
+    text(SELL.x + SELL.w / 2, SELL.y + SELL.h / 2, '여기로 끌어 판매', { ...TEXT_STYLE, color: '#ef7d57' }).setOrigin(0.5)
+
+    text(8, STAGING_Y + 16, '대기칸', { ...TEXT_STYLE, color: MUTED })
+    for (let i = 0; i < STAGING_SLOTS; i++) {
+      const r = stagingRect(i)
+      add(this.add.rectangle(r.x, r.y, r.w, r.h, 0x1b2148).setOrigin(0).setStrokeStyle(1, 0x3b4252))
+      const item = run.staging[i]
+      if (item && item.uid !== this.press?.uid) {
+        add(this.itemArt(item.itemId, 0, r))
+        if (item.star > 1) text(r.x + r.w - 2, r.y + 2, `★${item.star}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0)
+      }
+    }
+
+    const open = new Set(run.bag.cells)
+    for (let y = 0; y < BOARD_H; y++) {
+      for (let x = 0; x < BOARD_W; x++) {
+        const o = cellOrigin({ x, y })
+        const inBag = open.has(`${x},${y}`)
+        add(this.add.rectangle(o.x + 1, o.y + 1, CELL - 2, CELL - 2, inBag ? 0x2b3463 : 0x1a1c2c).setOrigin(0).setStrokeStyle(1, inBag ? 0x3b4a80 : 0x262b40))
+      }
+    }
+    for (const item of run.bag.items) if (item.uid !== this.press?.uid) this.renderPlaced(item, add, text)
+
+    const s = loadoutSummary(run, this.session.meta.getState().upgrades)
+    text(VIEW_W / 2, SUMMARY_Y, `피해/초 ${s.dps}   방어 ${s.armor}   체력 ${s.maxHp}${s.regen > 0 ? `   회복 ${s.regen}/초` : ''}`, { ...TEXT_STYLE, color: MUTED }).setOrigin(0.5, 0)
+    this.button(ROTATE, '회전 (R)', this.selected !== null, add, text)
+    this.button(NEXT, index < WAVE_COUNT ? `다음 웨이브 ${index + 1} >` : '보스 전투 >', true, add, text)
+  }
+
+  private renderCard(
+    run: RunState,
+    slot: number,
+    itemId: ItemId | null,
+    add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
+    text: (x: number, y: number, v: string, s?: Phaser.Types.GameObjects.Text.TextStyle) => Phaser.GameObjects.Text,
+  ): void {
+    const r = cardRect(slot)
+    add(this.add.rectangle(r.x, r.y, r.w, r.h, COLORS.panel).setOrigin(0).setStrokeStyle(1, itemId ? 0x5d6b9c : 0x262b40))
+    if (!itemId) {
+      text(r.x + r.w / 2, r.y + r.h / 2, '구매함', { ...TEXT_STYLE, color: MUTED }).setOrigin(0.5)
+      return
+    }
+    add(this.itemArt(itemId, 0, { x: r.x, y: r.y + 4, w: r.w, h: 52 }))
+    text(r.x + r.w / 2, r.y + 60, ITEMS[itemId].name, TEXT_STYLE).setOrigin(0.5, 0)
+    const price = priceOf(run, itemId)
+    text(r.x + r.w / 2 - 6, r.y + 76, String(price), { ...TEXT_STYLE, color: run.coins >= price ? GOLD : '#ef7d57' }).setOrigin(1, 0)
+    add(this.add.image(r.x + r.w / 2 + 4, r.y + 82, 'coin_anim_f0'))
+    text(r.x + r.w / 2, r.y + 90, shapeLabel(itemId), { ...TEXT_STYLE, color: MUTED }).setOrigin(0.5, 0)
+  }
+
+  private renderPlaced(
+    item: PlacedItem,
+    add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
+    text: (x: number, y: number, v: string, s?: Phaser.Types.GameObjects.Text.TextStyle) => Phaser.GameObjects.Text,
+  ): void {
+    const colors = KIND_COLORS[ITEMS[item.itemId].kind]
+    const g = add(this.add.graphics())
+    for (const c of itemCells(item)) {
+      const o = cellOrigin(c)
+      g.fillStyle(colors.fill).fillRect(o.x + 3, o.y + 3, CELL - 6, CELL - 6)
+    }
+    const { w, h } = rotatedSize(item.itemId, item.rot)
+    const o = cellOrigin(item)
+    g.lineStyle(2, item.uid === this.selected ? 0xffcd75 : colors.line).strokeRect(o.x + 2, o.y + 2, w * CELL - 4, h * CELL - 4)
+    add(this.itemArt(item.itemId, item.rot, { x: o.x, y: o.y, w: w * CELL, h: h * CELL }))
+    if (item.star > 1) text(o.x + w * CELL - 4, o.y + 4, `★${item.star}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0)
+  }
+
+  /** Item art centred in `r`, rotated, at the largest integer scale that fits (min 1). */
+  private itemArt(itemId: ItemId, rot: Rotation, r: Rect): Phaser.GameObjects.Image {
+    const img = this.add.image(r.x + r.w / 2, r.y + r.h / 2, itemTexture(itemId)).setRotation((rot * Math.PI) / 2)
+    const sideways = rot % 2 === 1
+    const fw = sideways ? img.height : img.width
+    const fh = sideways ? img.width : img.height
+    img.setScale(Math.max(1, Math.floor(Math.min((r.w - 6) / fw, (r.h - 6) / fh))))
+    const tint = itemTint(itemId)
+    if (tint !== null) img.setTint(tint)
+    return img
+  }
+
+  private button(
+    r: Rect,
+    label: string,
+    enabled: boolean,
+    add: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
+    text: (x: number, y: number, v: string, s?: Phaser.Types.GameObjects.Text.TextStyle) => Phaser.GameObjects.Text,
+  ): void {
+    add(this.add.rectangle(r.x, r.y, r.w, r.h, enabled ? COLORS.panel : 0x1a1c2c).setOrigin(0).setStrokeStyle(1, enabled ? COLORS.white : 0x3b4252))
+    text(r.x + r.w / 2, r.y + r.h / 2, label, { ...TEXT_STYLE, color: enabled ? '#f4f4f4' : MUTED }).setOrigin(0.5)
+  }
+
+  // --- input -----------------------------------------------------------------
+
+  private onDown(p: Phaser.Input.Pointer): void {
+    const run = this.run
+    if (!run) return
+    if (this.press?.dragging && p.id !== this.press.pointerId) return this.rotate()
+    if (this.press) return
+    if (contains(NEXT, p.x, p.y)) return this.goTo(this.session.nextWave())
+    if (contains(ROTATE, p.x, p.y)) return this.rotate()
+    if (contains(REROLL, p.x, p.y)) return this.dispatch({ type: 'reroll' })
+    for (let slot = 0; slot < run.shop.offers.length; slot++) {
+      if (contains(cardRect(slot), p.x, p.y)) {
+        const itemId = run.shop.offers[slot]
+        if (itemId) this.dispatch({ type: 'buy', slot })
+        return
+      }
+    }
+    const stagingSlot = stagingSlotAt(p.x, p.y)
+    const staged = stagingSlot >= 0 ? run.staging[stagingSlot] : null
+    if (staged) return this.beginPress(p, staged.uid, 'staging', 0, CELL / 2, CELL / 2)
+    const cell = boardCellAt(p.x, p.y)
+    const placed = cell ? run.bag.items.find((i) => itemCells(i).some((c) => c.x === cell.x && c.y === cell.y)) : undefined
+    if (placed) {
+      this.selected = placed.uid
+      const o = cellOrigin(placed)
+      this.beginPress(p, placed.uid, 'bag', placed.rot, p.x - o.x, p.y - o.y)
+      this.render()
+    }
+  }
+
+  private beginPress(p: Phaser.Input.Pointer, uid: string, from: Press['from'], rot: Rotation, grabX: number, grabY: number): void {
+    const press: Press = { uid, from, rot, grabX, grabY, startX: p.x, startY: p.y, pointerId: p.id, dragging: false, ghost: null, timer: null }
+    press.timer = this.time.delayedCall(LONG_PRESS_MS, () => {
+      if (this.press === press && !press.dragging) this.showTooltip(uid)
+    })
+    this.press = press
+  }
+
+  private onMove(p: Phaser.Input.Pointer): void {
+    const press = this.press
+    if (!press || p.id !== press.pointerId) return
+    if (!press.dragging) {
+      if (Math.hypot(p.x - press.startX, p.y - press.startY) < DRAG_THRESHOLD) return
+      press.dragging = true
+      press.timer?.remove()
+      this.hideTooltip()
+      this.render()
+      this.buildGhost()
+    }
+    this.updateDrag(p)
+  }
+
+  private onUp(p: Phaser.Input.Pointer): void {
+    const press = this.press
+    if (!press || p.id !== press.pointerId) return
+    press.timer?.remove()
+    this.hideTooltip()
+    this.press = null
+    press.ghost?.destroy()
+    this.overlay.clear()
+    this.overlayText.setText('')
+    if (press.dragging) this.drop(press, p)
+    else this.render()
+  }
+
+  private drop(press: Press, p: Phaser.Input.Pointer): void {
+    if (contains(SELL, p.x, p.y)) {
+      if (this.selected === press.uid) this.selected = null
+      return this.dispatch({ type: 'sell', uid: press.uid })
+    }
+    if (boardCellAt(p.x, p.y)) {
+      const a = anchorCell(p.x, p.y, press.grabX, press.grabY)
+      return this.dispatch({ type: 'place', uid: press.uid, x: a.x, y: a.y, rot: press.rot })
+    }
+    if (press.from === 'bag' && p.y >= STAGING_Y - 8 && p.y < BOARD.y - 4) return this.dispatch({ type: 'unplace', uid: press.uid })
+    this.render()
+  }
+
+  /** Rotates the dragged item, or the selected bag item in place. */
+  private rotate(): void {
+    const press = this.press
+    if (press?.dragging) {
+      press.rot = ((press.rot + 1) % 4) as Rotation
+      const run = this.run
+      const owned = run && findOwned(run, press.uid)
+      if (owned) {
+        const { w, h } = rotatedSize(owned.itemId, press.rot)
+        press.grabX = Math.min(press.grabX, w * CELL - CELL / 2)
+        press.grabY = Math.min(press.grabY, h * CELL - CELL / 2)
+      }
+      this.buildGhost()
+      this.updateDrag(this.input.activePointer)
+      return
+    }
+    const item = this.run?.bag.items.find((i) => i.uid === this.selected)
+    if (item) this.dispatch({ type: 'place', uid: item.uid, x: item.x, y: item.y, rot: ((item.rot + 1) % 4) as Rotation })
+  }
+
+  private buildGhost(): void {
+    const press = this.press
+    const owned = press && this.run && findOwned(this.run, press.uid)
+    if (!press || !owned) return
+    press.ghost?.destroy()
+    const { w, h } = rotatedSize(owned.itemId, press.rot)
+    const colors = KIND_COLORS[ITEMS[owned.itemId].kind]
+    const g = this.add.graphics()
+    g.fillStyle(colors.fill, 0.7).fillRect(2, 2, w * CELL - 4, h * CELL - 4).lineStyle(2, colors.line).strokeRect(2, 2, w * CELL - 4, h * CELL - 4)
+    const img = this.itemArt(owned.itemId, press.rot, { x: 0, y: 0, w: w * CELL, h: h * CELL })
+    press.ghost = this.add.container(0, 0, [g, img]).setDepth(60).setAlpha(0.9)
+  }
+
+  private updateDrag(p: Phaser.Input.Pointer): void {
+    const press = this.press
+    const run = this.run
+    if (!press?.ghost || !run) return
+    press.ghost.setPosition(p.x - press.grabX, p.y - press.grabY)
+    this.overlay.clear()
+    this.overlayText.setText('')
+    if (contains(SELL, p.x, p.y)) {
+      const owned = findOwned(run, press.uid)
+      this.overlay.fillStyle(0xb13e53, 0.5).fillRect(SELL.x, SELL.y, SELL.w, SELL.h)
+      if (owned) this.overlayText.setPosition(SELL.x + SELL.w / 2, SELL.y - 10).setText(`판매 +${sellRefund(owned)}`)
+      return
+    }
+    if (!boardCellAt(p.x, p.y)) return
+    const a = anchorCell(p.x, p.y, press.grabX, press.grabY)
+    const preview = previewDrop(run, press.uid, a.x, a.y, press.rot)
+    const color = preview.kind === 'reject' ? 0xb13e53 : preview.kind === 'merge' ? 0xffcd75 : 0x38b764
+    this.overlay.fillStyle(color, 0.4)
+    for (const c of preview.cells) {
+      if (c.x < 0 || c.y < 0 || c.x >= BOARD_W || c.y >= BOARD_H) continue
+      const o = cellOrigin(c)
+      this.overlay.fillRect(o.x + 1, o.y + 1, CELL - 2, CELL - 2)
+    }
+    if (preview.kind === 'merge' && preview.star) {
+      const o = cellOrigin(preview.cells[0] ?? a)
+      this.overlayText.setPosition(o.x + CELL / 2, o.y - 10).setText(`★${preview.star}`)
+    }
+    const centerX = p.x - press.grabX + CELL / 2
+    const centerY = p.y - press.grabY + CELL / 2
+    this.overlay.lineStyle(2, 0xffcd75, 0.9)
+    for (const uid of preview.links) {
+      const target = run.bag.items.find((i) => i.uid === uid)
+      if (!target) continue
+      const { w, h } = rotatedSize(target.itemId, target.rot)
+      const o = cellOrigin(target)
+      this.overlay.lineBetween(centerX, centerY, o.x + (w * CELL) / 2, o.y + (h * CELL) / 2)
+    }
+  }
+
+  // --- feedback ---------------------------------------------------------------
+
+  private dispatch(command: Parameters<GameSession['dispatchPrep']>[0]): void {
+    const before = this.summary()
+    const events: RunEvent[] = this.session.dispatchPrep(command)
+    for (const e of events) {
+      if (e.type === 'rejected') this.toast(REJECT_MESSAGES[e.reason])
+      if (e.type === 'sold' && this.selected === e.uid) this.selected = null
+    }
+    this.render()
+    const after = this.summary()
+    if (before && after) this.flashChanges(before, after)
+  }
+
+  private summary(): LoadoutSummary | null {
+    const run = this.run
+    return run ? loadoutSummary(run, this.session.meta.getState().upgrades) : null
+  }
+
+  /** Floats the changed loadout numbers above the summary line: green when better, red when worse. */
+  private flashChanges(before: LoadoutSummary, after: LoadoutSummary): void {
+    const changes = summaryChanges(before, after)
+    if (changes.length === 0) return
+    const labels = changes.map((c) => this.add.text(0, SUMMARY_Y - 14, c.label, { ...TEXT_STYLE, color: c.better ? '#a7f070' : '#ef7d57' }).setDepth(60))
+    const gap = 10
+    const total = labels.reduce((w, l) => w + l.width, 0) + gap * (labels.length - 1)
+    let x = (VIEW_W - total) / 2
+    for (const label of labels) {
+      label.setX(x)
+      x += label.width + gap
+    }
+    this.tweens.add({ targets: labels, y: SUMMARY_Y - 26, alpha: 0, delay: 500, duration: 600, onComplete: () => labels.forEach((l) => l.destroy()) })
+  }
+
+  private showTooltip(uid: string): void {
+    const run = this.run
+    const owned = run && findOwned(run, uid)
+    if (!owned) return
+    this.hideTooltip()
+    const c = this.add.container(0, 0).setDepth(70)
+    const lines = itemLines(owned.itemId, owned.star)
+    c.add(this.add.rectangle(10, 34, VIEW_W - 20, 34 + lines.length * 14, COLORS.panel, 0.97).setOrigin(0).setStrokeStyle(1, COLORS.white))
+    c.add(this.add.text(20, 40, itemTitle(owned.itemId, owned.star), { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '12px' }))
+    lines.forEach((line, i) => c.add(this.add.text(20, 58 + i * 14, line, { ...TEXT_STYLE, color: MUTED })))
+    c.add(this.add.text(VIEW_W - 20, 40, `판매 ${sellRefund(owned)}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0))
+    this.tooltip = c
+  }
+
+  private hideTooltip(): void {
+    this.tooltip?.destroy()
+    this.tooltip = null
+  }
+
+  private toast(message: string): void {
+    const y = 600 - this.toasts * 16
+    this.toasts += 1
+    const label = this.add.text(VIEW_W / 2, y, message, { ...TEXT_STYLE, backgroundColor: '#1a1c2c', padding: { x: 6, y: 2 } }).setOrigin(0.5).setDepth(80)
+    this.tweens.add({
+      targets: label,
+      alpha: 0,
+      delay: 1500,
+      duration: 400,
+      onComplete: () => {
+        label.destroy()
+        this.toasts -= 1
+      },
+    })
+  }
+}

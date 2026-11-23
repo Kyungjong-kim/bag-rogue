@@ -22,7 +22,7 @@ function collectErrors(page: Page): string[] {
 }
 
 async function open(page: Page, query: string): Promise<void> {
-  await page.goto(`/?${query}`)
+  await page.goto(`/?dev=battle&${query}`)
   await page.waitForFunction(() => (window as DevWindow).__battle?.()?.debugState !== undefined)
 }
 
