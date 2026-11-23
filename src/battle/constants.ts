@@ -18,7 +18,6 @@ export const NECROMANCER_KEEP_DISTANCE = 90
 export const SPIN_HIT_COOLDOWN = 0.3
 export const SPIN_DURATION = 1.2
 export const CHAIN_HOP_RANGE = 70
-export const CHAIN_MAX_TARGETS = 4
 export const EXPLOSION_RADIUS = 30
 export const ARC_HALF_ANGLE = Math.PI / 3
 export const SPEAR_HALF_WIDTH = 8

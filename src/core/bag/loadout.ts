@@ -1,6 +1,6 @@
 import { BASE_MAGNET_RADIUS, BASE_MOVE_SPEED } from '../constants'
 import { CHARACTERS } from '../data/characters'
-import { ITEMS, STAR_DAMAGE, type WeaponPattern } from '../data/items'
+import { ITEMS, STAR_DAMAGE, chainTargetsAt, type WeaponPattern } from '../data/items'
 import type { BagState, CharacterId, RunMods, Star, WeaponId } from '../types'
 import { areAdjacent, isInBag } from './grid'
 
@@ -102,7 +102,8 @@ export function computeLoadout(bag: BagState, characterId: CharacterId, mods: Ru
       cooldown: def.cooldown / (1 + speedPct / 100) / (1 + mods.attackSpeedPct / 100),
       range: def.range,
       pattern: def.pattern,
-      hits: def.hits,
+      // a chain reaches one more enemy per star
+      hits: def.pattern === 'chain' ? (def.hits * chainTargetsAt(item.star)) / chainTargetsAt(1) : def.hits,
       burn,
     })
   }

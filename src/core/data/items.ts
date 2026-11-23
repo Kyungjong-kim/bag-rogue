@@ -56,7 +56,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
   'throwing-axe': { kind: 'weapon', id: 'throwing-axe', name: '던지는 도끼', w: 1, h: 1, price: 8, damage: 11, cooldown: 1.4, range: 120, pattern: 'boomerang', hits: 2 },
   'great-hammer': { kind: 'weapon', id: 'great-hammer', name: '거대 망치', w: 1, h: 3, price: 12, damage: 22, cooldown: 3.0, range: 36, pattern: 'spin', hits: 6 },
   'fire-staff': { kind: 'weapon', id: 'fire-staff', name: '화염 지팡이', w: 1, h: 2, price: 12, damage: 18, cooldown: 1.8, range: 140, pattern: 'explosion', hits: 3 },
-  'lightning-orb': { kind: 'weapon', id: 'lightning-orb', name: '번개 오브', w: 1, h: 1, price: 7, damage: 6, cooldown: 1.2, range: 120, pattern: 'chain', hits: 3 },
+  'lightning-orb': { kind: 'weapon', id: 'lightning-orb', name: '번개 오브', w: 1, h: 1, price: 7, damage: 7, cooldown: 1.2, range: 120, pattern: 'chain', hits: 1.8 },
 }
 
 export const ACCESSORIES: Readonly<Record<AccessoryId, AccessoryDef>> = {
@@ -85,6 +85,9 @@ export const ITEMS: Readonly<Record<ItemId, ItemDef>> = { ...WEAPONS, ...ACCESSO
 export function isBagPiece(id: ItemId): id is BagPieceId {
   return ITEMS[id].kind === 'bagPiece'
 }
+
+/** Lightning orb: enemies one bolt reaches — 2 at ★1, one more per star. */
+export const chainTargetsAt = (star: Star): number => star + 1
 
 /** Star multiplier: weapon damage, and every accessory effect value (burn: damage per second). */
 export const STAR_DAMAGE: Readonly<Record<Star, number>> = { 1: 1, 2: 1.8, 3: 3.2 }

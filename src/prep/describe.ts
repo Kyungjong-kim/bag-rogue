@@ -1,4 +1,4 @@
-import { ITEMS, STAR_DAMAGE, type AccessoryEffect, type WeaponPattern } from '../core/data/items'
+import { ITEMS, STAR_DAMAGE, chainTargetsAt, type AccessoryEffect, type WeaponPattern } from '../core/data/items'
 import type { ItemId, RejectReason, RunMods, Star } from '../core/types'
 
 export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = {
@@ -30,7 +30,7 @@ const PATTERN_TEXT: Readonly<Record<WeaponPattern, string>> = {
   boomerang: '던졌다가 돌아오며 관통',
   spin: '몸 주위를 회전',
   explosion: '적 위치에 범위 폭발',
-  chain: '적 4명까지 번개 연쇄',
+  chain: '번개 연쇄', // the target count depends on the star: see itemLines
 }
 
 /** One decimal at most: 36, 9.6, 5.4. */
@@ -79,7 +79,8 @@ export function itemLines(itemId: ItemId, star: Star = 1, mods: ItemMods = BASE)
     const damage = num(def.damage * STAR_DAMAGE[star] * (1 + mods.damagePct / 100))
     const raw = def.cooldown / (1 + mods.attackSpeedPct / 100)
     const cooldown = raw < 1 ? Math.round(raw * 100) / 100 : num(raw)
-    return [`피해 ${damage} · ${cooldown}초`, `사거리 ${def.range}`, PATTERN_TEXT[def.pattern]]
+    const pattern = def.pattern === 'chain' ? `적 ${chainTargetsAt(star)}명까지 번개 연쇄` : PATTERN_TEXT[def.pattern]
+    return [`피해 ${damage} · ${cooldown}초`, `사거리 ${def.range}`, pattern]
   }
   if (def.kind === 'accessory') return [effectText(def.effect, STAR_DAMAGE[star] * (1 + mods.accessoryPct / 100))]
   const cells = def.shape?.length ?? def.w * def.h

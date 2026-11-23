@@ -13,6 +13,11 @@ describe('item descriptions', () => {
     expect(itemLines('longsword', 2)).toEqual(['피해 21.6 · 1초', '사거리 40', '앞쪽 120°를 벰'])
   })
 
+  it('names the lightning orb chain length for its star', () => {
+    expect(itemLines('lightning-orb', 1)).toContain('적 2명까지 번개 연쇄')
+    expect(itemLines('lightning-orb', 3)).toContain('적 4명까지 번개 연쇄')
+  })
+
   it('describes accessories and the bag piece', () => {
     expect(itemLines('whetstone')).toEqual(['닿은 무기 피해 +20%'])
     expect(itemLines('fire-charm')).toEqual(['닿은 무기 적중 시 화상 3초 (초당 3)'])

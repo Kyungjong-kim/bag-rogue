@@ -1,8 +1,8 @@
 import type Phaser from 'phaser'
-import { ARC_HALF_ANGLE, BOOMERANG_SPEED, CHAIN_HOP_RANGE, CHAIN_MAX_TARGETS, PROJECTILE_SPEED, SPEAR_HALF_WIDTH, SPIN_DURATION } from '../../battle/constants'
+import { ARC_HALF_ANGLE, BOOMERANG_SPEED, CHAIN_HOP_RANGE, PROJECTILE_SPEED, SPEAR_HALF_WIDTH, SPIN_DURATION } from '../../battle/constants'
 import type { Point } from '../../battle/geometry'
 import type { WeaponLoadout } from '../../core/bag/loadout'
-import type { WeaponPattern } from '../../core/data/items'
+import { chainTargetsAt, type WeaponPattern } from '../../core/data/items'
 import { WEAPON_ART } from '../assets'
 import { COLORS } from '../view'
 import type { BattleWorld } from './world'
@@ -136,7 +136,7 @@ const explosion: Fire = (ctx, w) => {
 }
 
 const chain: Fire = (ctx, w) => {
-  const hits = ctx.world.chain(ctx.player, w.range, CHAIN_HOP_RANGE, CHAIN_MAX_TARGETS)
+  const hits = ctx.world.chain(ctx.player, w.range, CHAIN_HOP_RANGE, chainTargetsAt(w.star))
   if (hits.length === 0) return false
   const g = ctx.scene.add.graphics().setDepth(DEPTH.weaponFx)
   g.lineStyle(1, COLORS.lightning, 1)

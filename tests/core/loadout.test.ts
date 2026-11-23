@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createBag } from '../../src/core/bag/grid'
 import { computeLoadout } from '../../src/core/bag/loadout'
 import { BASE_MAGNET_RADIUS, BASE_MOVE_SPEED } from '../../src/core/constants'
-import { WEAPONS } from '../../src/core/data/items'
+import { WEAPONS, chainTargetsAt } from '../../src/core/data/items'
 import { NO_MODS, runModsFor } from '../../src/core/data/meta'
 import type { BagState, PlacedItem, Star } from '../../src/core/types'
 
@@ -13,6 +13,14 @@ const placed = (uid: string, itemId: PlacedItem['itemId'], x: number, y: number,
 const bagWith = (...items: PlacedItem[]): BagState => ({ ...createBag(4, 3), items })
 
 describe('computeLoadout', () => {
+  it('lets the lightning orb chain one more enemy per star (2, 3, 4)', () => {
+    expect([1, 2, 3].map((s) => chainTargetsAt(s as Star))).toEqual([2, 3, 4])
+    const hits = ([1, 2, 3] as Star[]).map((s) => computeLoadout(bagWith(placed('o', 'lightning-orb', 0, 0, s)), 'squire', NO_UPGRADES).weapons[0]!.hits)
+    expect(hits[0]).toBe(WEAPONS['lightning-orb'].hits)
+    expect(hits[1]).toBeCloseTo(hits[0]! * 1.5)
+    expect(hits[2]).toBeCloseTo(hits[0]! * 2)
+  })
+
   it('uses base weapon stats with no accessories', () => {
     const { weapons } = computeLoadout(bagWith(placed('s', 'longsword', 0, 0)), 'squire', NO_UPGRADES)
     expect(weapons).toHaveLength(1)
