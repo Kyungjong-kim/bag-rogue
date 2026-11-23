@@ -1,8 +1,8 @@
 import Phaser from 'phaser'
 import { greedyStrategy } from '../../core/balance'
-import { isInBag, itemCells, rotatedSize } from '../../core/bag/grid'
+import { isInBag, itemCells, rotatedSize, shapeCells } from '../../core/bag/grid'
 import { BOARD_H, BOARD_W, WAVE_COUNT } from '../../core/constants'
-import { ITEMS } from '../../core/data/items'
+import { ITEMS, isBagPiece } from '../../core/data/items'
 import { priceOf, rerollCost, sellRefund } from '../../core/shop'
 import type { ItemId, OwnedItem, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
 import type { GameSession, PrepCommand, Step } from '../../flow/session'
@@ -20,6 +20,8 @@ const DRAG_THRESHOLD = 6
 const HOVER_MS = 300
 /** Spec §4.6: one art pixel is 3 screen pixels for every block shape. */
 const ART_SCALE = 3
+/** Cell size (px) of a bag piece drawn in a shop card or staging slot. */
+const PIECE_ICON_CELL = 18
 const KIND_COLORS = {
   weapon: { fill: 0x405c8c, line: 0x96b4e6 },
   accessory: { fill: 0x786028, line: 0xf0c86e },
@@ -50,7 +52,7 @@ interface Press {
 function canCombine(run: RunState | null, uid: string, targetUid: string): boolean {
   const a = run && findOwned(run, uid)
   const b = run && findOwned(run, targetUid)
-  return !!a && !!b && a.uid !== b.uid && a.itemId === b.itemId && a.star === b.star && b.star < 3 && a.itemId !== 'bag-piece'
+  return !!a && !!b && a.uid !== b.uid && a.itemId === b.itemId && a.star === b.star && b.star < 3 && !isBagPiece(a.itemId)
 }
 
 export class PrepScene extends Phaser.Scene {
@@ -243,8 +245,9 @@ export class PrepScene extends Phaser.Scene {
     if (item.star > 1) text(o.x + w * CELL - 4, o.y + 4, `★${item.star}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0)
   }
 
-  /** Item art centred in `r`, rotated, at the largest integer scale that fits (min 1, max `maxScale`). */
-  private itemArt(itemId: ItemId, rot: Rotation, r: Rect, maxScale = Infinity): Phaser.GameObjects.Image {
+  /** Item art centred in `r`, rotated, at the largest integer scale that fits (min 1, max `maxScale`). Bag pieces draw their cell shape. */
+  private itemArt(itemId: ItemId, rot: Rotation, r: Rect, maxScale = Infinity): Phaser.GameObjects.Image | Phaser.GameObjects.Graphics {
+    if (isBagPiece(itemId)) return this.pieceArt(itemId, rot, r, PIECE_ICON_CELL)
     const img = this.add.image(r.x + r.w / 2, r.y + r.h / 2, itemTexture(itemId)).setRotation((rot * Math.PI) / 2)
     const sideways = rot % 2 === 1
     const fw = sideways ? img.height : img.width
@@ -253,6 +256,22 @@ export class PrepScene extends Phaser.Scene {
     const tint = itemTint(itemId)
     if (tint !== null) img.setTint(tint)
     return img
+  }
+
+  /** A bag piece's cells, as large as fits in `r` (up to `maxCell` px each), centred. */
+  private pieceArt(itemId: ItemId, rot: Rotation, r: Rect, maxCell: number): Phaser.GameObjects.Graphics {
+    const { w, h } = rotatedSize(itemId, rot)
+    const size = Math.max(4, Math.min(maxCell, Math.floor(Math.min((r.w - 6) / w, (r.h - 6) / h))))
+    const x0 = r.x + Math.round((r.w - w * size) / 2)
+    const y0 = r.y + Math.round((r.h - h * size) / 2)
+    const g = this.add.graphics()
+    for (const c of shapeCells(itemId, rot)) {
+      const x = x0 + c.x * size
+      const y = y0 + c.y * size
+      g.fillStyle(KIND_COLORS.bagPiece.fill).fillRect(x + 1, y + 1, size - 2, size - 2)
+      g.lineStyle(1, KIND_COLORS.bagPiece.line).strokeRect(x + 1, y + 1, size - 2, size - 2)
+    }
+    return g
   }
 
   private button(
@@ -426,8 +445,11 @@ export class PrepScene extends Phaser.Scene {
     const { w, h } = rotatedSize(owned.itemId, press.rot)
     const colors = KIND_COLORS[ITEMS[owned.itemId].kind]
     const g = this.add.graphics()
-    g.fillStyle(colors.fill, 0.7).fillRect(2, 2, w * CELL - 4, h * CELL - 4).lineStyle(2, colors.line).strokeRect(2, 2, w * CELL - 4, h * CELL - 4)
-    const img = this.itemArt(owned.itemId, press.rot, { x: 0, y: 0, w: w * CELL, h: h * CELL }, ART_SCALE)
+    if (!isBagPiece(owned.itemId)) g.fillStyle(colors.fill, 0.7).fillRect(2, 2, w * CELL - 4, h * CELL - 4).lineStyle(2, colors.line).strokeRect(2, 2, w * CELL - 4, h * CELL - 4)
+    // Bag pieces get 3px of slack on each side so their cells come out exactly board-cell sized.
+    const img = isBagPiece(owned.itemId)
+      ? this.pieceArt(owned.itemId, press.rot, { x: -3, y: -3, w: w * CELL + 6, h: h * CELL + 6 }, CELL)
+      : this.itemArt(owned.itemId, press.rot, { x: 0, y: 0, w: w * CELL, h: h * CELL }, ART_SCALE)
     press.ghost = this.add.container(0, 0, [g, img]).setDepth(60).setAlpha(0.9)
   }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areAdjacent, cellKey, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, freeCellCount, itemAt, rotatedSize } from '../../src/core/bag/grid'
+import { areAdjacent, cellKey, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, freeCellCount, itemAt, rotatedSize, shapeCells } from '../../src/core/bag/grid'
 import type { BagState, PlacedItem } from '../../src/core/types'
 
 const placed = (uid: string, itemId: PlacedItem['itemId'], x: number, y: number, rot: PlacedItem['rot'] = 0): PlacedItem => ({
@@ -56,6 +56,27 @@ describe('bag pieces', () => {
     expect(checkBagPiecePlacement(bag, 5, 0, 0)).toBe('notTouchingBag')
     expect(checkBagPiecePlacement(bag, 5, 4, 0)).toBe('outOfBoard')
     expect(bag.cells).toContain(cellKey(3, 2))
+  })
+
+  it('turns the L piece clockwise (rotation 2 makes ㄴ from ㄱ)', () => {
+    const sorted = (cells: { x: number; y: number }[]) => cells.map((c) => `${c.x},${c.y}`).sort()
+    expect(sorted(shapeCells('bag-piece-l', 0))).toEqual(['0,0', '1,0', '1,1']) // ㄱ
+    expect(sorted(shapeCells('bag-piece-l', 1))).toEqual(['0,1', '1,0', '1,1'])
+    expect(sorted(shapeCells('bag-piece-l', 2))).toEqual(['0,0', '0,1', '1,1']) // ㄴ
+    expect(sorted(shapeCells('bag-piece-l', 3))).toEqual(['0,0', '0,1', '1,0'])
+    expect(shapeCells('bag-piece-1', 1)).toEqual([{ x: 0, y: 0 }])
+    expect(shapeCells('bag-piece-4', 0)).toHaveLength(4)
+    expect(footprint('bag-piece', 2, 3, 1)).toEqual([{ x: 2, y: 3 }, { x: 3, y: 3 }])
+  })
+
+  it('checks only the cells a shaped piece covers', () => {
+    const bag = createBag(4, 3)
+    // ㄴ at (3,3): cells (3,3),(3,4),(4,4) — the empty corner (4,3) does not matter.
+    expect(checkBagPiecePlacement(bag, 3, 3, 2, 'bag-piece-l')).toBeNull()
+    // ㄱ at (3,2) would cover the bag cell (3,2).
+    expect(checkBagPiecePlacement(bag, 3, 2, 0, 'bag-piece-l')).toBe('blocked')
+    expect(checkBagPiecePlacement(bag, 4, 3, 0, 'bag-piece-4')).toBe('notTouchingBag')
+    expect(checkBagPiecePlacement(bag, 4, 2, 0, 'bag-piece-4')).toBeNull()
   })
 })
 

@@ -1,7 +1,7 @@
 import { checkBagPiecePlacement, checkItemPlacement, fitsInBag, freeCellCount, itemAt } from './bag/grid'
 import { computeLoadout, type Loadout } from './bag/loadout'
 import { BOARD_H, BOARD_W, BOSS_REACHED, BOSS_TIME_LIMIT, WAVE_COUNT } from './constants'
-import { ITEMS } from './data/items'
+import { ITEMS, isBagPiece } from './data/items'
 import { STAGES, type SpawnRule, type StageDef } from './data/stages'
 import { applyRun, createRun, summarizeRun } from './run'
 import { priceOf, rerollCost, rollOffers } from './shop'
@@ -131,8 +131,8 @@ function placements(run: RunState, uid: string): RunCommand[] {
   for (let y = 0; y < BOARD_H; y++) {
     for (let x = 0; x < BOARD_W; x++) {
       for (const rot of ROTATIONS) {
-        if (owned.itemId === 'bag-piece') {
-          if (!checkBagPiecePlacement(run.bag, x, y, rot)) commands.push({ type: 'place', uid, x, y, rot })
+        if (isBagPiece(owned.itemId)) {
+          if (!checkBagPiecePlacement(run.bag, x, y, rot, owned.itemId)) commands.push({ type: 'place', uid, x, y, rot })
           continue
         }
         const target = itemAt(run.bag, x, y)
@@ -185,7 +185,7 @@ export function greedyStrategy(filter: (itemId: ItemId) => boolean = () => true)
         const placed = bestPlacement(bought.state, boughtEvent.uid, nextWave)
         if (!placed) return
         const value =
-          itemId === 'bag-piece'
+          isBagPiece(itemId)
             ? freeCellCount(run.bag) < 2
               ? Number.MAX_SAFE_INTEGER
               : 0

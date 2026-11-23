@@ -1,6 +1,6 @@
 import { BOARD_H, BOARD_W } from '../constants'
 import { ITEMS } from '../data/items'
-import type { BagState, Cell, ItemId, PlacedItem, RejectReason, Rotation } from '../types'
+import type { BagPieceId, BagState, Cell, ItemId, PlacedItem, RejectReason, Rotation } from '../types'
 
 const NEIGHBORS: readonly (readonly [number, number])[] = [
   [1, 0],
@@ -28,17 +28,29 @@ export function bagOrigin(w: number, h: number): Cell {
   return { x: Math.floor((BOARD_W - w) / 2), y: Math.floor((BOARD_H - h) / 2) }
 }
 
-/** Width/height after rotation. All v1 shapes are rectangles, so odd rotations swap the sides. */
+/** Width/height of the bounding box after rotation (odd rotations swap the sides). */
 export function rotatedSize(itemId: ItemId, rot: Rotation): { w: number; h: number } {
   const def = ITEMS[itemId]
   return rot % 2 === 0 ? { w: def.w, h: def.h } : { w: def.h, h: def.w }
 }
 
+/** Cells relative to the top-left of the rotated bounding box, row by row. Each rotation step turns 90° clockwise. */
+export function shapeCells(itemId: ItemId, rot: Rotation): Cell[] {
+  const def = ITEMS[itemId]
+  let w = def.w
+  let h = def.h
+  let cells: Cell[] = []
+  if (def.kind === 'bagPiece' && def.shape) cells = def.shape.map(([x, y]) => ({ x, y }))
+  else for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push({ x, y })
+  for (let r = 0; r < rot; r++) {
+    cells = cells.map((c) => ({ x: h - 1 - c.y, y: c.x }))
+    ;[w, h] = [h, w]
+  }
+  return cells.sort((a, b) => a.y - b.y || a.x - b.x) // row by row, like before shapes existed
+}
+
 export function footprint(itemId: ItemId, x: number, y: number, rot: Rotation): Cell[] {
-  const { w, h } = rotatedSize(itemId, rot)
-  const cells: Cell[] = []
-  for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) cells.push({ x: x + dx, y: y + dy })
-  return cells
+  return shapeCells(itemId, rot).map((c) => ({ x: x + c.x, y: y + c.y }))
 }
 
 export function itemCells(item: PlacedItem): Cell[] {
@@ -90,8 +102,8 @@ export function checkItemPlacement(
 }
 
 /** A bag piece must sit on the board, outside the bag, touching it along an edge. */
-export function checkBagPiecePlacement(bag: BagState, x: number, y: number, rot: Rotation): RejectReason | null {
-  const cells = footprint('bag-piece', x, y, rot)
+export function checkBagPiecePlacement(bag: BagState, x: number, y: number, rot: Rotation, pieceId: BagPieceId = 'bag-piece'): RejectReason | null {
+  const cells = footprint(pieceId, x, y, rot)
   if (cells.some((c) => c.x < 0 || c.y < 0 || c.x >= BOARD_W || c.y >= BOARD_H)) return 'outOfBoard'
   const open = new Set(bag.cells)
   if (cells.some((c) => open.has(cellKey(c.x, c.y)))) return 'blocked'

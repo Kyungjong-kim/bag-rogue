@@ -1,4 +1,5 @@
 import type Phaser from 'phaser'
+import { isBagPiece } from '../core/data/items'
 import type { AccessoryId, CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
 
@@ -69,6 +70,7 @@ export const ITEM_ICON_SOURCES: Readonly<Record<AccessoryId | 'bag-piece' | 'lig
 
 /** Texture key for an item in the bag, shop and staging. */
 export function itemTexture(itemId: ItemId): string {
+  if (isBagPiece(itemId)) return 'icon-bag-piece'
   const battle = (WEAPON_ART as Readonly<Record<string, string | null>>)[itemId]
   return battle ?? `icon-${itemId}`
 }

@@ -63,6 +63,7 @@ export function itemTitle(itemId: ItemId, star: Star = 1): string {
 
 export function shapeLabel(itemId: ItemId): string {
   const def = ITEMS[itemId]
+  if (def.kind === 'bagPiece' && def.shape) return `${def.shape.length}칸`
   return `${def.w}×${def.h}`
 }
 
@@ -80,5 +81,6 @@ export function itemLines(itemId: ItemId, star: Star = 1, mods: ItemMods = BASE)
     return [`피해 ${damage} · ${cooldown}초`, `사거리 ${def.range}`, PATTERN_TEXT[def.pattern]]
   }
   if (def.kind === 'accessory') return [effectText(def.effect, STAR_DAMAGE[star] * (1 + mods.accessoryPct / 100))]
-  return ['가방 칸 2개 추가', '가방 바깥에 맞닿게 놓기']
+  const cells = def.shape?.length ?? def.w * def.h
+  return [`가방 칸 ${cells}개 추가`, '가방 바깥에 맞닿게 놓기']
 }

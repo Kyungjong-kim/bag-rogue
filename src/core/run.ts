@@ -2,7 +2,7 @@ import { bagOrigin, checkBagPiecePlacement, checkItemPlacement, createBag, fitsI
 import { coinBonusOf } from './bag/loadout'
 import { BOSS_REACHED, STAGING_SLOTS, STAGING_SLOTS_MAX, WAVE_COUNT } from './constants'
 import { CHARACTERS } from './data/characters'
-import { ITEMS, WEAPONS } from './data/items'
+import { ITEMS, WEAPONS, isBagPiece } from './data/items'
 import { BASE_START_COINS, LOCKED_ITEMS, runModsFor } from './data/meta'
 import { priceOf, rerollCost, rollOffers, sellRefund } from './shop'
 import type {
@@ -169,7 +169,7 @@ export function summarizeRun(run: RunState): RunSummary | null {
  * loss (so selling first never beats losing) — minus what the run started with, never below 0. Bag pieces don't count.
  */
 export function settleGold(run: RunState, won: boolean): number {
-  const owned = [...run.bag.items, ...run.staging.filter((s): s is OwnedItem => s !== null)].filter((i) => i.itemId !== 'bag-piece')
+  const owned = [...run.bag.items, ...run.staging.filter((s): s is OwnedItem => s !== null)].filter((i) => !isBagPiece(i.itemId))
   const value = owned.reduce((sum, item) => sum + item.paid, 0)
   const kept = won ? value : Math.floor(value * run.mods.sellRate)
   return Math.max(0, run.coins + kept - run.startValue)
@@ -225,7 +225,7 @@ function buy(state: RunState, slot: number, events: RunEvent[]): RejectReason | 
   addCoins(state, -price, events)
   const uid = `i${state.nextUid++}`
   state.staging[free] = { uid, itemId, star: 1, paid: price }
-  if (itemId === 'bag-piece') state.bagPiecesBought += 1
+  if (isBagPiece(itemId)) state.bagPiecesBought += 1
   state.shop.offers[slot] = null
   events.push({ type: 'bought', uid, itemId })
   return null
@@ -299,11 +299,11 @@ function place(state: RunState, uid: string, x: number, y: number, rot: Rotation
   if (!found) return 'unknownItem'
   const src = found.item
 
-  if (src.itemId === 'bag-piece') {
+  if (isBagPiece(src.itemId)) {
     if (found.where !== 'staging') return 'bagPieceNotInStaging'
-    const reason = checkBagPiecePlacement(state.bag, x, y, rot)
+    const reason = checkBagPiecePlacement(state.bag, x, y, rot, src.itemId)
     if (reason) return reason
-    const cells = footprint('bag-piece', x, y, rot)
+    const cells = footprint(src.itemId, x, y, rot)
     state.bag.cells.push(...cells.map((c) => cellKey(c.x, c.y)))
     remove(state, found)
     events.push({ type: 'bagExpanded', cells })

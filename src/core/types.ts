@@ -19,7 +19,9 @@ export type AccessoryId =
   | 'herb'
   | 'pull-necklace'
   | 'lucky-pendant'
-export type ItemId = WeaponId | AccessoryId | 'bag-piece'
+/** Bag pieces: 2-cell bar (the original), single cell, L of 3 (turn it for ㄱ/ㄴ), 2×2 square. */
+export type BagPieceId = 'bag-piece' | 'bag-piece-1' | 'bag-piece-l' | 'bag-piece-4'
+export type ItemId = WeaponId | AccessoryId | BagPieceId
 export type CharacterId = 'squire' | 'hunter'
 export type StageId = 'forest' | 'crypt'
 export type PerkId =

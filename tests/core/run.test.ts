@@ -330,6 +330,16 @@ describe('placing', () => {
     ])
   })
 
+  it('expands by the cells of each piece kind, all counting toward the price step', () => {
+    let run = bought(['bag-piece-l', 'bag-piece-1', 'bag-piece-4', 'dagger'], [0, 1, 2])
+    expect(run.bagPiecesBought).toBe(3)
+    const [l, one, four] = run.staging.map((s) => s!.uid)
+    run = play(run, { type: 'place', uid: l!, x: 4, y: 0, rot: 0 }, { type: 'place', uid: one!, x: 0, y: 3, rot: 0 }, { type: 'place', uid: four!, x: 1, y: 3, rot: 0 })
+    for (const c of ['4,0', '5,0', '5,1', '0,3', '1,3', '2,3', '1,4', '2,4']) expect(run.bag.cells).toContain(c)
+    expect(run.bag.cells).not.toContain('4,1')
+    expect(run.bag.cells).toHaveLength(12 + 3 + 1 + 4)
+  })
+
   it('unplaces into staging and rejects when staging is full', () => {
     const state = play(inPrep(), { type: 'unplace', uid: 'i1' })
     expect(state.bag.items).toEqual([])

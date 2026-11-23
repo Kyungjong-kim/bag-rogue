@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BAG_PIECE, ITEMS } from '../../src/core/data/items'
+import { BAG_PIECE, BAG_PIECE_IDS, ITEMS, isBagPiece } from '../../src/core/data/items'
 import { applyRun } from '../../src/core/run'
 import { priceOf, rerollCost, rollOffers, sellRefund } from '../../src/core/shop'
 import { inPrep } from './helpers'
@@ -19,9 +19,16 @@ describe('rollOffers', () => {
     const run = inPrep()
     for (let rerolls = 0; rerolls < 50; rerolls++) {
       for (const id of rollOffers({ ...run, shop: { offers: [], rerolls } })) {
-        expect(id === 'bag-piece' || run.pool.includes(id)).toBe(true)
+        expect(isBagPiece(id) || run.pool.includes(id)).toBe(true)
       }
     }
+  })
+
+  it('offers every kind of bag piece over many rerolls', () => {
+    const run = inPrep()
+    const seen = new Set<string>()
+    for (let rerolls = 0; rerolls < 400; rerolls++) for (const id of rollOffers({ ...run, shop: { offers: [], rerolls } })) if (isBagPiece(id)) seen.add(id)
+    expect([...seen].sort()).toEqual([...BAG_PIECE_IDS].sort())
   })
 
   it('never offers locked items on a fresh profile', () => {

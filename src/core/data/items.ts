@@ -1,4 +1,4 @@
-import type { AccessoryId, ItemId, Star, WeaponId } from '../types'
+import type { AccessoryId, BagPieceId, ItemId, Star, WeaponId } from '../types'
 
 export type WeaponPattern = 'stab' | 'arc' | 'projectile' | 'pierce' | 'boomerang' | 'spin' | 'explosion' | 'chain'
 
@@ -35,11 +35,14 @@ export interface AccessoryDef {
 
 export interface BagPieceDef {
   kind: 'bagPiece'
-  id: 'bag-piece'
+  id: BagPieceId
   name: string
   w: number
   h: number
+  /** Cells inside the unrotated w×h box; absent = the whole box. */
+  shape?: readonly (readonly [number, number])[]
   basePrice: number
+  /** Every bag piece bought in the run (any kind) raises every piece's price by this. */
   priceStep: number
 }
 
@@ -67,9 +70,21 @@ export const ACCESSORIES: Readonly<Record<AccessoryId, AccessoryDef>> = {
   'lucky-pendant': { kind: 'accessory', id: 'lucky-pendant', name: '행운의 펜던트', w: 1, h: 1, price: 6, effect: { scope: 'global', kind: 'coinPct', value: 10 } },
 }
 
-export const BAG_PIECE: BagPieceDef = { kind: 'bagPiece', id: 'bag-piece', name: '가방 조각', w: 1, h: 2, basePrice: 6, priceStep: 3 }
+/** About 3 coins per cell; the shared step makes each further expansion dearer. */
+export const BAG_PIECES: Readonly<Record<BagPieceId, BagPieceDef>> = {
+  'bag-piece-1': { kind: 'bagPiece', id: 'bag-piece-1', name: '작은 가방 조각', w: 1, h: 1, basePrice: 3, priceStep: 3 },
+  'bag-piece': { kind: 'bagPiece', id: 'bag-piece', name: '가방 조각', w: 1, h: 2, basePrice: 6, priceStep: 3 },
+  'bag-piece-l': { kind: 'bagPiece', id: 'bag-piece-l', name: 'ㄱ자 가방 조각', w: 2, h: 2, shape: [[0, 0], [1, 0], [1, 1]], basePrice: 9, priceStep: 3 },
+  'bag-piece-4': { kind: 'bagPiece', id: 'bag-piece-4', name: '큰 가방 조각', w: 2, h: 2, basePrice: 12, priceStep: 3 },
+}
+export const BAG_PIECE: BagPieceDef = BAG_PIECES['bag-piece']
+export const BAG_PIECE_IDS = Object.keys(BAG_PIECES) as BagPieceId[]
 
-export const ITEMS: Readonly<Record<ItemId, ItemDef>> = { ...WEAPONS, ...ACCESSORIES, 'bag-piece': BAG_PIECE }
+export const ITEMS: Readonly<Record<ItemId, ItemDef>> = { ...WEAPONS, ...ACCESSORIES, ...BAG_PIECES }
+
+export function isBagPiece(id: ItemId): id is BagPieceId {
+  return ITEMS[id].kind === 'bagPiece'
+}
 
 /** Star multiplier: weapon damage, and every accessory effect value (burn: damage per second). */
 export const STAR_DAMAGE: Readonly<Record<Star, number>> = { 1: 1, 2: 1.8, 3: 3.2 }
