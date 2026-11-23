@@ -26,9 +26,11 @@ export interface Enemy {
   squashing: boolean
 }
 
-/** How a hit looks: spark colour, where it came from (knockback direction) and how hard it pushes. */
+/** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
 export interface HitStyle {
   color?: number
+  /** Sparks for this hit; area weapons pass 0 because their own effect already shows the hit. */
+  sparks?: number
   from?: Point
   knock?: number
 }
@@ -64,9 +66,9 @@ interface Spin {
 }
 
 const MAX_DAMAGE_TEXTS = 40
-/** Hit sparks per hit, and at most this many new sparks per frame (big crowds). */
-const SPARKS_PER_HIT = 6
-const MAX_SPARKS_PER_FRAME = 60
+/** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
+const SPARKS_PER_HIT = 3
+const MAX_SPARKS_PER_FRAME = 18
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -185,7 +187,7 @@ export class BattleWorld {
     if (feedback) {
       this.flash(enemy)
       this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount)
-      this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white)
+      this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
       enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
       this.squash(enemy)
     }
@@ -208,11 +210,11 @@ export class BattleWorld {
     enemy.sprite.destroy()
   }
 
-  private spark(x: number, y: number, color: number): void {
-    if (this.sparksThisFrame >= MAX_SPARKS_PER_FRAME) return
-    this.sparksThisFrame += SPARKS_PER_HIT
+  private spark(x: number, y: number, color: number, count: number): void {
+    if (count <= 0 || this.sparksThisFrame >= MAX_SPARKS_PER_FRAME) return
+    this.sparksThisFrame += count
     this.sparks.particleTint = color
-    this.sparks.emitParticleAt(x, y, SPARKS_PER_HIT)
+    this.sparks.emitParticleAt(x, y, count)
   }
 
   /** A quick squash-and-stretch on hit (bosses only wobble). Skipped while one is already running. */
@@ -277,7 +279,7 @@ export class BattleWorld {
   }
 
   explode(x: number, y: number, damage: number, burn: { dps: number; duration: number } | null): void {
-    for (const e of this.within({ x, y }, EXPLOSION_RADIUS)) this.damage(e, damage, burn, true, { color: COLORS.fire, from: { x, y }, knock: 1.3 })
+    for (const e of this.within({ x, y }, EXPLOSION_RADIUS)) this.damage(e, damage, burn, true, { color: COLORS.fire, from: { x, y }, knock: 1.3, sparks: 0 })
     const ring = this.scene.add.circle(x, y, EXPLOSION_RADIUS, COLORS.fire, 0.45).setDepth(DEPTH.weaponFx)
     this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.2, duration: 220, onComplete: () => ring.destroy() })
   }
@@ -477,7 +479,7 @@ export class BattleWorld {
       for (const e of this.within(player, spin.range)) {
         if (now - e.lastSpinHit < SPIN_HIT_COOLDOWN) continue
         e.lastSpinHit = now
-        this.damage(e, spin.damage, spin.burn, true, { knock: 1.4, color: spin.burn ? COLORS.fire : COLORS.white })
+        this.damage(e, spin.damage, spin.burn, true, { knock: 1.4, sparks: 0 })
       }
     }
   }

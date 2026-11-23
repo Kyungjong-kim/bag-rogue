@@ -52,7 +52,7 @@ const arc: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
-  for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w) })
+  for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn, true, { sparks: 0 })
   const g = ctx.scene.add.graphics().setDepth(DEPTH.weaponFx)
   g.fillStyle(COLORS.white, 0.35)
   g.slice(ctx.player.x, ctx.player.y, w.range, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, false)
@@ -75,7 +75,7 @@ const pierce: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
-  for (const e of ctx.world.inLine(ctx.player, angle, w.range, SPEAR_HALF_WIDTH)) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w) })
+  for (const e of ctx.world.inLine(ctx.player, angle, w.range, SPEAR_HALF_WIDTH)) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w), sparks: 2 })
   swing(ctx, w, angle, w.range * 0.8)
   return true
 }
@@ -116,7 +116,7 @@ const chain: Fire = (ctx, w) => {
   for (const e of hits) g.lineTo(e.sprite.x, e.sprite.y)
   g.strokePath()
   ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 140, onComplete: () => g.destroy() })
-  for (const e of hits) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w), knock: 0.3 })
+  for (const e of hits) ctx.world.damage(e, w.damage, w.burn, true, { knock: 0.3, sparks: 0 })
   return true
 }
 
