@@ -20,7 +20,8 @@ async function start(): Promise<void> {
     if (document.visibilityState === 'hidden') session.flush()
   })
   window.addEventListener('pagehide', () => session.flush())
-  if (import.meta.env.DEV) Object.assign(window, { __session: session })
+  // __loadNotices: what loading reported, before any scene consumes session.notices (for e2e checks).
+  if (import.meta.env.DEV) Object.assign(window, { __session: session, __loadNotices: [...session.notices] })
 
   new Phaser.Game({
     type: Phaser.AUTO,

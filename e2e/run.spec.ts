@@ -11,6 +11,7 @@ type SessionWindow = Window & {
     step(): { kind: string }
   }
   __battle?: () => { debugState(): { elapsed: number } }
+  __loadNotices?: string[]
 }
 
 /** A run in its first prep phase with 60 coins and a known shop. */
@@ -103,12 +104,12 @@ test('prep: buy, place, survive a reload, sell, start the next wave; a reload mi
 
   await page.reload()
   await page.waitForFunction(() => (window as SessionWindow).__session?.step().kind === 'result')
-  const notices = await page.evaluate(() => (window as SessionWindow).__session?.notices ?? [])
+  const notices = await page.evaluate(() => (window as SessionWindow).__loadNotices ?? [])
   expect(notices).toContain('라운드 도중 종료되어 그 라운드에서 런이 끝났습니다')
   expect(await page.evaluate(() => localStorage.getItem('bagrogue.run.v1'))).toBeNull()
 
   await page.waitForTimeout(300) // let ResultScene finish create()
-  await tapGame(page, 180, 310) // 새 런 시작 (4 result lines)
+  await tapGame(page, 180, 520) // 새 런 시작 (fixed at VIEW_H - 120)
   await page.waitForFunction(() => (window as SessionWindow).__session?.step().kind === 'battle')
   expect((await run(page))?.phase).toEqual({ type: 'wave', index: 1 })
   expect(errors).toEqual([])

@@ -34,7 +34,7 @@ export class ResultScene extends Phaser.Scene {
       ...session.notices.splice(0),
     ]
     lines.forEach((line, i) => this.add.text(cx, 200 + i * 20, line, { ...TEXT_STYLE, color: line.startsWith('새로 해금') ? '#ffcd75' : '#94b0c2' }).setOrigin(0.5))
-    const y = Math.min(VIEW_H - 120, 230 + lines.length * 20)
+    const y = VIEW_H - 120 // fixed, so the button does not move with the number of lines
     const button = this.add.rectangle(cx, y, 180, 36, COLORS.panel).setStrokeStyle(1, COLORS.white).setInteractive({ useHandCursor: true })
     this.add.text(cx, y, '새 런 시작', TEXT_STYLE).setOrigin(0.5)
     button.on('pointerdown', () => goTo(session.startRun(session.lastChoice)))
