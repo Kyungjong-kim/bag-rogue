@@ -9,7 +9,7 @@ interface TitleScreenProps {
 
 export function TitleScreen({ stars, show }: TitleScreenProps) {
   return (
-    <div className="flex h-full items-center justify-center bg-[var(--color-bg-primary)] text-[var(--color-text-primary)]">
+    <div className="flex h-full items-center justify-center bg-surface-subtlest text-[var(--color-text-primary)]">
       <main className="flex w-full max-w-[320px] flex-col items-center gap-group-xl px-inline-lg">
         <div className="flex flex-col items-center gap-group-xs">
           <Text as="h1" variant="typography-display-sm">

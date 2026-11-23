@@ -323,7 +323,7 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
   - **장신구·가방 조각 아이콘** — Alex's Assets "16x16 RPG Item Pack" 1·2 (<https://alexs-assets.itch.io/16x16-rpg-item-pack>, <https://alexs-assets.itch.io/16x16-rpg-item-pack-2>). 대각선 구도라 1×1 칸(또는 칸 가운데 표시)에만 쓴다.
   - 원본은 `~/projects/0x72-dungeontileset-ii`, `~/projects/alex-rpg-item-pack`, `~/projects/alex-rpg-item-pack-2`에 풀어 둠. 구현 시 쓰는 파일만 `public/assets/`로 복사한다(아틀라스로 묶을지는 계획에서 정함).
   - 이펙트(베기 호, 폭발, 번개, 화상)만 코드로 그린다.
-- 텍스트: 한글 도트 폰트 Galmuri. React 화면도 같은 폰트를 ui-kit 테마 위에 지정.
+- 텍스트: 한글 도트 폰트 Galmuri. React 화면도 같은 폰트(ui-kit 글꼴 토큰, 4.5 픽셀 테마).
 
 ### 4.2 화면 흐름
 
@@ -370,7 +370,8 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
 | 해금·강화 | 강화 3종 단계·비용, 해금 목록과 조건 | progress, button, tabs, badge |
 | 설정 | 조작 안내, 모든 기록 삭제(별·강화·해금·최고 기록·안내 기록, 확인 대화상자) | card, alert-dialog, button |
 
-- 다크 테마(`data-theme="dark"`)에 글꼴만 Galmuri로 바꾼다. 메뉴는 캔버스 위 고정 레이어(`#ui`, `pointer-events: none`)이고 메뉴 화면만 입력을 받는다. 게임 중에는 메뉴를 그리지 않고 토스트만 남는다. 메뉴가 보이는 동안 Phaser 루프는 잠든다(배터리).
+- 픽셀 테마(`data-theme="pixel"`, `src/ui/app.css`): ui-kit 컴포넌트는 그대로 두고 토큰만 덮어써 정비 화면과 맞춘다 — 게임 팔레트(먹색 바탕·남색 패널·흰 1px 테두리 보조 버튼·금색 주 버튼), 모서리 0, 번지지 않는 2~4px 그림자, Galmuri11을 12px 격자(12·24·36px)로. 테두리는 정비 화면처럼 1px.
+- 메뉴는 캔버스 위 고정 레이어(`#ui`, `pointer-events: none`)이고 메뉴 화면만 입력을 받는다. 게임 중에는 메뉴를 그리지 않고 토스트만 남는다. 메뉴가 보이는 동안 Phaser 루프는 잠든다(배터리).
 - 첫 실행·런 종료 후에는 타이틀. 저장된 런이 정비 단계면 타이틀을 건너뛰고 그 정비로, 웨이브 도중이었으면 결과 화면으로 간다.
 - 불러오기 알림(저장 손상·저장 불가·라운드 도중 종료)은 처음 보이는 메뉴에서 토스트로, 바로 게임으로 들어가면 정비·전투 화면에서 보여준다.
 - 결과 화면: "다시 하기"(같은 캐릭터·스테이지로 새 런), "타이틀로".

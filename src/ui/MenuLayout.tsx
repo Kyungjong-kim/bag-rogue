@@ -13,7 +13,7 @@ interface MenuLayoutProps {
 /** Full-screen, phone-width column used by every menu screen. */
 export function MenuLayout({ title, aside, onBack, children, footer }: MenuLayoutProps) {
   return (
-    <div className="flex h-full justify-center overflow-y-auto bg-[var(--color-bg-primary)] text-[var(--color-text-primary)]">
+    <div className="flex h-full justify-center overflow-y-auto bg-surface-subtlest text-[var(--color-text-primary)]">
       <main className="flex w-full max-w-[420px] flex-col gap-group-lg px-inline-lg py-stack-lg">
         <header className="flex items-center gap-group-sm">
           {onBack && (

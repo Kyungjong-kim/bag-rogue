@@ -103,3 +103,19 @@ test('a corrupt meta save shows a notice on the title screen', async ({ page }) 
   await expect(page.getByText('저장 데이터를 불러오지 못해 진행 기록을 새로 시작합니다')).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('bagrogue.meta.v1_backup'))).toBe('{not json')
 })
+
+test('menus and toasts use the pixel theme: square corners and the Galmuri font', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return
+    localStorage.setItem('bagrogue.meta.v1', '{not json') // a load notice, so a toast shows
+    sessionStorage.setItem('seeded', '1')
+  })
+  await page.goto('/')
+  const start = page.getByRole('button', { name: '시작' })
+  const toast = page.locator('[data-sonner-toast]')
+  await expect(toast).toBeVisible()
+  await expect(start).toHaveCSS('border-top-left-radius', '0px')
+  await expect(start).toHaveCSS('font-family', /^Galmuri11/)
+  await expect(toast).toHaveCSS('border-top-left-radius', '0px')
+  await expect(toast).toHaveCSS('font-family', /^Galmuri11/)
+})

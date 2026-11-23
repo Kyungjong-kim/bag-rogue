@@ -3,13 +3,211 @@
 @import "@kyungjong-kim/ui-kit/theme";
 @source "../../node_modules/@kyungjong-kim/ui-kit/dist";
 
-/* Menus use the game's pixel font on top of the ui-kit theme (spec §4.1). */
-#ui,
-#ui *,
-[data-radix-popper-content-wrapper] *,
-[role="alertdialog"],
-[data-sonner-toaster] {
-  font-family: "Galmuri11", "Galmuri9", sans-serif;
+/*
+ * Pixel theme (spec §4.5): ui-kit components restyled to match the Phaser screens by overriding
+ * ui-kit tokens only — no forked components. `data-theme="pixel"` on <html> replaces ui-kit's dark
+ * theme, so every semantic color the menus use is set here. Palette: the game's (src/game/view.ts,
+ * PrepScene), based on Sweetie 16. Square corners, hard offset shadows, Galmuri at whole multiples
+ * of its 12px grid. Borders stay 1px: the prep screen strokes 1 logical px (≈1 CSS px on a phone).
+ */
+[data-theme="pixel"] {
+  color-scheme: dark;
+
+  /* Game palette */
+  --px-ink: #1a1c2c;
+  --px-panel: #1b2148;
+  --px-panel-hi: #2b3463;
+  --px-line: #3b4a80;
+  --px-line-hi: #5d6b9c;
+  --px-slate: #3b4252;
+  --px-off: #262b40;
+  --px-white: #f4f4f4;
+  --px-muted: #94b0c2;
+  --px-gray: #566c86;
+  --px-gold: #ffcd75;
+  --px-orange: #ef7d57;
+  --px-red: #b13e53;
+  --px-green: #38b764;
+  --px-lime: #a7f070;
+  --px-blue: #41a6f6;
+  --px-cyan: #73eff7;
+  --px-shadow: #0d0e16;
+
+  /* Text */
+  --color-text-primary: var(--px-white);
+  --color-text-secondary: var(--px-muted);
+  --color-text-tertiary: color-mix(in srgb, var(--px-muted) 80%, var(--px-panel));
+  --color-text-disabled: var(--px-gray);
+  --color-text-inverse: var(--px-ink);
+  --color-text-on-strong: var(--px-white);
+  --color-text-brand-default: var(--px-gold);
+  --color-text-brand-hover: color-mix(in srgb, var(--px-gold) 60%, var(--px-white));
+  --color-text-danger-default: var(--px-orange);
+  --color-text-danger-hover: color-mix(in srgb, var(--px-orange) 70%, var(--px-white));
+  --color-text-danger-strong: var(--px-orange);
+  --color-text-success-default: var(--px-lime);
+  --color-text-success-hover: color-mix(in srgb, var(--px-lime) 70%, var(--px-white));
+  --color-text-success-strong: var(--px-lime);
+  --color-text-warning-default: var(--px-gold);
+  --color-text-warning-hover: color-mix(in srgb, var(--px-gold) 60%, var(--px-white));
+  --color-text-warning-strong: var(--px-gold);
+  --color-text-info-default: var(--px-cyan);
+  --color-text-info-hover: color-mix(in srgb, var(--px-cyan) 70%, var(--px-white));
+
+  /* Backgrounds: panels on the ink page (the page itself is surface-subtlest) */
+  --color-bg-primary: var(--px-panel);
+  --color-bg-secondary: var(--px-panel-hi);
+  --color-bg-tertiary: var(--px-slate);
+  --color-bg-inverse: var(--px-white);
+  --color-bg-disabled: var(--px-off);
+  --color-bg-brand-default: var(--px-gold);
+  --color-bg-brand-hover: color-mix(in srgb, var(--px-gold) 70%, var(--px-white));
+  --color-bg-brand-subtle: color-mix(in srgb, var(--px-gold) 18%, var(--px-panel));
+  --color-bg-brand-subtle-hover: color-mix(in srgb, var(--px-gold) 28%, var(--px-panel));
+  --color-bg-danger-default: var(--px-red);
+  --color-bg-danger-subtle: color-mix(in srgb, var(--px-red) 25%, var(--px-panel));
+  --color-bg-danger-strong: var(--px-red);
+  --color-bg-success-default: var(--px-green);
+  --color-bg-success-subtle: color-mix(in srgb, var(--px-green) 25%, var(--px-panel));
+  --color-bg-success-strong: var(--px-green);
+  --color-bg-warning-default: var(--px-orange);
+  --color-bg-warning-subtle: color-mix(in srgb, var(--px-orange) 22%, var(--px-panel));
+  --color-bg-warning-strong: var(--px-orange);
+  --color-bg-info-default: var(--px-blue);
+  --color-bg-info-subtle: color-mix(in srgb, var(--px-blue) 22%, var(--px-panel));
+  --color-bg-info-strong: var(--px-blue);
+  --token-color-surface-subtlest: var(--px-ink);
+  --token-color-surface-strong: var(--px-slate);
+  --token-color-surface-stronger: var(--px-line);
+  --token-color-surface-strongest: var(--px-line-hi);
+
+  /* Borders */
+  --color-border-default: var(--px-line);
+  --color-border-strong: var(--px-line-hi);
+  --color-border-subtle: var(--px-panel-hi);
+  --color-border-hover: var(--px-line-hi);
+  --color-border-inverse: var(--px-muted);
+  --color-border-disabled: var(--px-off);
+  --color-border-focus: var(--px-gold);
+  --color-border-input-default: var(--px-line-hi);
+  --color-border-input-hover: var(--px-muted);
+  --color-border-input-focus: var(--px-gold);
+  --color-border-control: var(--px-muted);
+  --color-focus-halo: color-mix(in srgb, var(--px-gold) 40%, transparent);
+  --color-border-brand-default: var(--px-gold);
+  --color-border-brand-hover: color-mix(in srgb, var(--px-gold) 70%, var(--px-white));
+  --color-border-brand-subtle: color-mix(in srgb, var(--px-gold) 40%, var(--px-panel));
+  --color-border-danger-default: var(--px-red);
+  --color-border-danger-hover: var(--px-orange);
+  --color-border-danger-subtle: color-mix(in srgb, var(--px-red) 45%, var(--px-panel));
+  --color-border-success-default: var(--px-green);
+  --color-border-success-hover: var(--px-lime);
+  --color-border-success-subtle: color-mix(in srgb, var(--px-green) 45%, var(--px-panel));
+  --color-border-warning-default: var(--px-orange);
+  --color-border-warning-hover: var(--px-gold);
+  --color-border-warning-subtle: color-mix(in srgb, var(--px-orange) 45%, var(--px-panel));
+  --color-border-info-default: var(--px-blue);
+  --color-border-info-hover: var(--px-cyan);
+  --color-border-info-subtle: color-mix(in srgb, var(--px-blue) 45%, var(--px-panel));
+  --color-border-tertiary-default: var(--px-line);
+  --color-border-tertiary-hover: var(--px-line-hi);
+
+  /* Controls: secondary = the prep screen's buttons (panel fill, white 1px edge) */
+  --color-interactive-primary-bg: var(--px-gold);
+  --color-interactive-primary-bg-hover: color-mix(in srgb, var(--px-gold) 70%, var(--px-white));
+  --color-interactive-primary-text: var(--px-ink);
+  --color-interactive-secondary-bg: var(--px-panel);
+  --color-interactive-secondary-border: var(--px-white);
+  --color-interactive-secondary-text: var(--px-white);
+  --color-interactive-ghost-text: var(--px-muted);
+  --color-interactive-ghost-bg-hover: var(--px-panel-hi);
+  --color-interactive-destructive-bg: var(--px-red);
+  --color-interactive-destructive-bg-hover: color-mix(in srgb, var(--px-red) 80%, var(--px-white));
+  --color-interactive-destructive-text: var(--px-white);
+
+  /* Shape: square corners, hard offset shadows */
+  --token-radius-xxs: 0;
+  --token-radius-xs: 0;
+  --token-radius-sm: 0;
+  --token-radius-md: 0;
+  --token-radius-lg: 0;
+  --token-radius-xl: 0;
+  --token-radius-full: 0;
+  --token-shadow-default-sm: 2px 2px 0 0 var(--px-shadow);
+  --token-shadow-default-md: 2px 2px 0 0 var(--px-shadow);
+  --token-shadow-default-lg: 4px 4px 0 0 var(--px-shadow);
+  --token-shadow-default-xl: 4px 4px 0 0 var(--px-shadow);
+
+  /* Type: Galmuri11 is drawn on a 12px grid, so every size is 12, 24 or 36px; titles and labels use its bold cut */
+  --token-font-family-sans: "Galmuri11", "Galmuri9", sans-serif;
+  --token-typography-display-md-size: 36px;
+  --token-typography-display-md-line-height: 44px;
+  --token-typography-display-md-letter-spacing: 0;
+  --token-typography-display-sm-size: 36px;
+  --token-typography-display-sm-line-height: 44px;
+  --token-typography-display-sm-letter-spacing: 0;
+  --token-typography-headline-xl-size: 24px;
+  --token-typography-headline-xl-line-height: 32px;
+  --token-typography-headline-xl-letter-spacing: 0;
+  --token-typography-headline-lg-size: 24px;
+  --token-typography-headline-lg-line-height: 32px;
+  --token-typography-headline-lg-letter-spacing: 0;
+  --token-typography-headline-md-size: 24px;
+  --token-typography-headline-md-line-height: 32px;
+  --token-typography-headline-md-letter-spacing: 0;
+  --token-typography-headline-sm-size: 24px;
+  --token-typography-headline-sm-line-height: 32px;
+  --token-typography-body-lg-bold-size: 12px;
+  --token-typography-body-lg-bold-line-height: 18px;
+  --token-typography-body-lg-medium-size: 12px;
+  --token-typography-body-lg-medium-line-height: 18px;
+  --token-typography-body-lg-base-size: 12px;
+  --token-typography-body-lg-base-line-height: 18px;
+  --token-typography-body-md-bold-size: 12px;
+  --token-typography-body-md-bold-line-height: 18px;
+  --token-typography-body-md-medium-size: 12px;
+  --token-typography-body-md-medium-line-height: 18px;
+  --token-typography-body-md-medium-weight: 700;
+  --token-typography-body-md-base-size: 12px;
+  --token-typography-body-md-base-line-height: 18px;
+  --token-typography-body-sm-bold-size: 12px;
+  --token-typography-body-sm-bold-line-height: 18px;
+  --token-typography-body-sm-medium-size: 12px;
+  --token-typography-body-sm-medium-line-height: 18px;
+  --token-typography-body-sm-base-size: 12px;
+  --token-typography-body-sm-base-line-height: 18px;
+  --token-typography-label-lg-bold-size: 12px;
+  --token-typography-label-lg-bold-line-height: 16px;
+  --token-typography-label-lg-medium-size: 12px;
+  --token-typography-label-lg-medium-line-height: 16px;
+  --token-typography-label-lg-medium-weight: 700;
+  --token-typography-label-lg-base-size: 12px;
+  --token-typography-label-lg-base-line-height: 16px;
+  --token-typography-label-md-bold-size: 12px;
+  --token-typography-label-md-bold-line-height: 16px;
+  --token-typography-label-md-medium-size: 12px;
+  --token-typography-label-md-medium-line-height: 16px;
+  --token-typography-label-md-medium-weight: 700;
+  --token-typography-label-md-base-size: 12px;
+  --token-typography-label-md-base-line-height: 16px;
+  --token-typography-label-sm-bold-size: 12px;
+  --token-typography-label-sm-bold-line-height: 16px;
+  --token-typography-label-sm-medium-size: 12px;
+  --token-typography-label-sm-medium-line-height: 16px;
+  --token-typography-label-sm-base-size: 12px;
+  --token-typography-label-sm-base-line-height: 16px;
+  --token-typography-label-xs-size: 12px;
+  --token-typography-label-xs-line-height: 16px;
+  --token-typography-caption-size: 12px;
+  --token-typography-caption-line-height: 16px;
+}
+
+/* sonner injects its own font stack and 13px toasts at runtime (after this sheet), so outrank it. */
+[data-theme="pixel"] [data-sonner-toaster] {
+  font-family: var(--font-sans);
+}
+[data-theme="pixel"] [data-sonner-toast] {
+  font-size: var(--token-typography-body-md-base-size);
 }
 
 /* The layer never blocks the canvas; menu screens opt back in (see App). */
