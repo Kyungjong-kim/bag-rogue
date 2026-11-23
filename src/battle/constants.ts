@@ -32,3 +32,7 @@ export const DEMON_VOLLEY_BULLETS = 12
 export const BOSS_DAMAGE_SCALE = 1
 /** World pixels are drawn at 2x so 16 px sprites read well on a phone; the view shows 180×320 world px. */
 export const CAMERA_ZOOM = 2
+/** Boss rounds open with a warning; the boss appears this long after the start and its clock starts then. */
+export const BOSS_INTRO_SECONDS = 2
+/** The boss walks in from this far above the top edge of the view. */
+export const BOSS_ENTRY_MARGIN = 40

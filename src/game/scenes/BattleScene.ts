@@ -1,13 +1,15 @@
 import Phaser from 'phaser'
 import { autopilotMove } from '../../battle/autopilot'
-import { CAMERA_ZOOM } from '../../battle/constants'
+import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
+import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM } from '../../battle/constants'
+import { pointOutside } from '../../battle/field'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { tickCooldown } from '../../battle/status'
-import { BOSS_TIME_LIMIT, WAVE_COUNT } from '../../core/constants'
+import { WAVE_COUNT } from '../../core/constants'
 import { STAGES } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
@@ -28,6 +30,8 @@ export interface HudState {
   timeLeft: number
   coins: number
   bossHp: number | null
+  /** Seconds of boss warning left (boss rounds only; 0 otherwise). */
+  bossIntro: number
 }
 
 const MAX_DT = 0.05
@@ -48,6 +52,7 @@ export class BattleScene extends Phaser.Scene {
   private hitStop: HitStopState = NO_HIT_STOP
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
+  private bossPending = false
   /** Joystick vector in [-1, 1], written by the UI scene. */
   move = { x: 0, y: 0 }
   paused = false
@@ -63,6 +68,7 @@ export class BattleScene extends Phaser.Scene {
     this.paused = false
     this.move = { x: 0, y: 0 }
     this.hitStop = NO_HIT_STOP
+    this.bossPending = false
   }
 
   create(): void {
@@ -90,8 +96,8 @@ export class BattleScene extends Phaser.Scene {
     const lastWave = stage.waves[WAVE_COUNT - 1]
     if (round.kind === 'boss') {
       this.spawner = createSpawner(stage.boss.minions, lastWave?.maxAlive ?? 200)
-      this.world.spawnEnemy(stage.boss.enemyId, 0, -120)
-      this.cameras.main.shake(300, 0.006)
+      // The boss appears after a warning (see step), so the round never opens with it on top of the player.
+      this.bossPending = true
     } else {
       const wave = stage.waves[round.index - 1]
       if (!wave) throw new Error(`No wave ${round.index}`)
@@ -184,15 +190,16 @@ export class BattleScene extends Phaser.Scene {
   hudState(): HudState {
     const round = this.config.round
     const stage = STAGES[this.config.stageId]
-    const duration = round.kind === 'boss' ? BOSS_TIME_LIMIT : (stage.waves[round.index - 1]?.duration ?? 0)
+    const duration = stage.waves[round.kind === 'wave' ? round.index - 1 : 0]?.duration ?? 0
     const boss = this.world.enemies.find((e) => e.stats.boss)
     return {
       hp: Math.ceil(this.state.hp),
       maxHp: this.state.maxHp,
       label: round.kind === 'boss' ? 'BOSS' : `W${round.index}`,
-      timeLeft: Math.max(0, duration - this.elapsed),
+      timeLeft: round.kind === 'boss' ? bossTimeLeft(this.elapsed) : Math.max(0, duration - this.elapsed),
       coins: this.world.collected,
       bossHp: boss ? Math.max(0, boss.hp) / boss.stats.maxHp : null,
+      bossIntro: round.kind === 'boss' && this.bossPending ? bossIntroLeft(this.elapsed) : 0,
     }
   }
 
@@ -215,9 +222,12 @@ export class BattleScene extends Phaser.Scene {
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 
-    for (const id of this.spawner.tick(dt, this.world.enemies.length)) {
-      const p = this.world.spawnPoint(this.cameras.main.worldView)
-      this.world.spawnEnemy(id, p.x, p.y)
+    if (this.bossPending && bossIntroLeft(this.elapsed) <= 0) this.spawnBoss()
+    if (!this.bossPending) {
+      for (const id of this.spawner.tick(dt, this.world.enemies.length)) {
+        const p = this.world.spawnPoint(this.cameras.main.worldView)
+        this.world.spawnEnemy(id, p.x, p.y)
+      }
     }
     const ctx = { scene: this, world: this.world, player: this.player, now: this.elapsed }
     this.config.loadout.weapons.forEach((w, i) => {
@@ -267,6 +277,14 @@ export class BattleScene extends Phaser.Scene {
     } else this.player.play(anims.idle, true)
   }
 
+  /** The boss walks in from just above the view; minions start spawning from now on. */
+  private spawnBoss(): void {
+    this.bossPending = false
+    const p = pointOutside(this.cameras.main.worldView, 2, 0.5, BOSS_ENTRY_MARGIN)
+    this.world.spawnEnemy(STAGES[this.config.stageId].boss.enemyId, p.x, p.y)
+    this.cameras.main.shake(300, 0.006)
+  }
+
   private checkEnd(): void {
     const round = this.config.round
     if (isDead(this.state)) return this.finish({ kind: 'died' })
@@ -275,7 +293,7 @@ export class BattleScene extends Phaser.Scene {
         this.world.collectAll()
         return this.finish({ kind: 'cleared', coins: this.world.collected })
       }
-      if (this.elapsed >= BOSS_TIME_LIMIT) return this.finish({ kind: 'died' }, true)
+      if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
       return
     }
     const duration = STAGES[this.config.stageId].waves[round.index - 1]?.duration ?? 0

@@ -19,6 +19,7 @@ export class BattleUiScene extends Phaser.Scene {
   private menu: Phaser.GameObjects.Container | null = null
   private hpGhost: HpGhost = createHpGhost(0)
   private hitEdge!: Phaser.GameObjects.Graphics
+  private bossWarning!: Phaser.GameObjects.Text
 
   constructor() {
     super('battle-ui')
@@ -41,6 +42,11 @@ export class BattleUiScene extends Phaser.Scene {
     const pause = this.add.text(VIEW_W - 10, 6, 'II', { ...TEXT_STYLE, fontSize: '12px' }).setOrigin(1, 0).setPadding(6, 2, 6, 2)
     pause.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openMenu())
     this.stick = this.add.graphics().setDepth(10)
+    this.bossWarning = this.add
+      .text(VIEW_W / 2, VIEW_H * 0.32, '보스 출현!', { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '20px', color: '#ef7d57', stroke: '#1a1c2c', strokeThickness: 4 })
+      .setOrigin(0.5)
+      .setDepth(20)
+      .setVisible(false)
     // Red screen edge, flashed on every player hit (drawn once, faded by alpha).
     this.hitEdge = this.add.graphics().setDepth(5).setAlpha(0)
     for (let i = 0; i < 4; i++) this.hitEdge.lineStyle(6, 0xe43b44, 0.55 - i * 0.12).strokeRect(3 + i * 6, 3 + i * 6, VIEW_W - 6 - i * 12, VIEW_H - 6 - i * 12)
@@ -103,6 +109,7 @@ export class BattleUiScene extends Phaser.Scene {
       .fillStyle(COLORS.hp)
       .fillRect(8, 9, width(s.hp), 10)
     this.hpBar.setAlpha(isLowHp(s.hp, s.maxHp) && Math.floor(time / 180) % 2 === 0 ? 0.45 : 1)
+    this.bossWarning.setVisible(s.bossIntro > 0 && Math.floor(time / 220) % 2 === 0)
     const sec = Math.ceil(s.timeLeft)
     this.label.setText(`${s.label}  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`)
     this.coins.setText(String(s.coins))
