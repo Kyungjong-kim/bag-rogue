@@ -44,6 +44,8 @@ export interface PerkRow {
   description: string
   owned: boolean
   canBuy: boolean
+  /** Why it cannot be bought yet: the tier level, or stars; null when buyable or owned. */
+  blocked: 'level' | 'stars' | null
 }
 
 export interface PerkTier {
@@ -71,7 +73,8 @@ export function perkTiers(meta: MetaState): PerkTier[] {
       opened: defs.some((d) => meta.perks.includes(d.id)),
       perks: defs.map((d) => {
         const owned = meta.perks.includes(d.id)
-        return { id: d.id, name: d.name, description: d.description, owned, canBuy: !owned && reached && meta.stars >= cost }
+        const blocked = owned ? null : !reached ? 'level' : meta.stars < cost ? 'stars' : null
+        return { id: d.id, name: d.name, description: d.description, owned, canBuy: !owned && blocked === null, blocked }
       }),
     }
   })

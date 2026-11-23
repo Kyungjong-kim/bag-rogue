@@ -413,7 +413,7 @@ export class PrepScene extends Phaser.Scene {
     if (contains(SELL, p.x, p.y)) {
       const owned = findOwned(run, press.uid)
       this.overlay.fillStyle(0xb13e53, 0.5).fillRect(SELL.x, SELL.y, SELL.w, SELL.h)
-      if (owned) this.overlayText.setPosition(SELL.x + SELL.w / 2, SELL.y - 10).setText(`판매 +${sellRefund(owned, this.run?.mods.sellRate ?? 0.5)}`)
+      if (owned) this.overlayText.setPosition(SELL.x + SELL.w / 2, SELL.y - 10).setText(`판매 +${sellRefund(owned, run.mods.sellRate)}`)
       return
     }
     if (!boardCellAt(p.x, p.y)) return
@@ -522,14 +522,14 @@ export class PrepScene extends Phaser.Scene {
     const run = this.run
     const owned = run && findOwned(run, uid)
     if (!owned) return
-    this.showTooltip(itemTitle(owned.itemId, owned.star), itemLines(owned.itemId, owned.star), `판매 ${sellRefund(owned, this.run?.mods.sellRate ?? 0.5)}`)
+    this.showTooltip(itemTitle(owned.itemId, owned.star), itemLines(owned.itemId, owned.star, run.mods), `판매 ${sellRefund(owned, run.mods.sellRate)}`)
   }
 
   private showOfferTooltip(slot: number): void {
     const run = this.run
     const itemId = run?.shop.offers[slot]
     if (!run || !itemId) return
-    this.showTooltip(itemTitle(itemId, 1), itemLines(itemId, 1), `가격 ${priceOf(run, itemId)}`)
+    this.showTooltip(itemTitle(itemId, 1), itemLines(itemId, 1, run.mods), `가격 ${priceOf(run, itemId)}`)
   }
 
   private showTooltip(title: string, lines: string[], right: string): void {

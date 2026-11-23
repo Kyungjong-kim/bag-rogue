@@ -19,6 +19,9 @@ describe('item descriptions', () => {
     expect(itemLines('whetstone', 2)).toEqual(['닿은 무기 피해 +36%'])
     expect(itemLines('leather-armor', 3)).toEqual(['방어 +9.6'])
     expect(itemLines('fire-charm', 2)).toEqual(['닿은 무기 적중 시 화상 3초 (초당 5.4)'])
+    // this run's modifiers: growth damage/attack speed and the accessory boost
+    expect(itemLines('longsword', 1, { damagePct: 10, attackSpeedPct: 25, accessoryPct: 0 })[0]).toBe('피해 13.2 · 0.8초')
+    expect(itemLines('whetstone', 1, { damagePct: 0, attackSpeedPct: 0, accessoryPct: 20 })).toEqual(['닿은 무기 피해 +24%'])
     expect(itemLines('bag-piece')).toEqual(['가방 칸 2개 추가', '가방 바깥에 맞닿게 놓기'])
     expect(shapeLabel('leather-armor')).toBe('2×2')
   })

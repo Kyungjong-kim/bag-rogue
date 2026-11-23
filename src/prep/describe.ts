@@ -1,5 +1,5 @@
 import { ITEMS, STAR_DAMAGE, type AccessoryEffect, type WeaponPattern } from '../core/data/items'
-import type { ItemId, RejectReason, Star } from '../core/types'
+import type { ItemId, RejectReason, RunMods, Star } from '../core/types'
 
 export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = {
   wrongPhase: '지금은 할 수 없어요',
@@ -66,13 +66,18 @@ export function shapeLabel(itemId: ItemId): string {
   return `${def.w}×${def.h}`
 }
 
-/** Short lines for cards and the long-press tooltip. */
-export function itemLines(itemId: ItemId, star: Star = 1): string[] {
+/** The run modifiers that change an item's own numbers (growth damage/attack speed, accessory boost). */
+export type ItemMods = Pick<RunMods, 'damagePct' | 'attackSpeedPct' | 'accessoryPct'>
+const BASE: ItemMods = { damagePct: 0, attackSpeedPct: 0, accessoryPct: 0 }
+
+/** Short lines for cards and the long-press tooltip, with this run's modifiers applied (the summary line agrees). */
+export function itemLines(itemId: ItemId, star: Star = 1, mods: ItemMods = BASE): string[] {
   const def = ITEMS[itemId]
   if (def.kind === 'weapon') {
-    const damage = Math.round(def.damage * STAR_DAMAGE[star] * 10) / 10
-    return [`피해 ${damage} · ${def.cooldown}초`, `사거리 ${def.range}`, PATTERN_TEXT[def.pattern]]
+    const damage = num(def.damage * STAR_DAMAGE[star] * (1 + mods.damagePct / 100))
+    const cooldown = num(def.cooldown / (1 + mods.attackSpeedPct / 100))
+    return [`피해 ${damage} · ${cooldown}초`, `사거리 ${def.range}`, PATTERN_TEXT[def.pattern]]
   }
-  if (def.kind === 'accessory') return [effectText(def.effect, STAR_DAMAGE[star])]
+  if (def.kind === 'accessory') return [effectText(def.effect, STAR_DAMAGE[star] * (1 + mods.accessoryPct / 100))]
   return ['가방 칸 2개 추가', '가방 바깥에 맞닿게 놓기']
 }

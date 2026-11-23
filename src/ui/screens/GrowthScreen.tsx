@@ -37,7 +37,11 @@ export function GrowthScreen({ meta, onLevelUp, onBuyPerk, onBack }: GrowthScree
                   돌파해야 더 올릴 수 있어요 (돌파 탭)
                 </Text>
               )}
-              <Button disabled={!growth.canLevel} onClick={onLevelUp}>
+              <Button
+                disabled={!growth.canLevel}
+                onClick={onLevelUp}
+                aria-label={growth.nextCost === null ? undefined : `골드 ${growth.nextCost}으로 레벨 올리기`}
+              >
                 {growth.nextCost === null ? (growth.needsBreakthrough ? '돌파 필요' : '최대 레벨') : `● ${growth.nextCost} 올리기`}
               </Button>
             </CardBody>
@@ -76,9 +80,16 @@ export function GrowthScreen({ meta, onLevelUp, onBuyPerk, onBack }: GrowthScree
                         보유
                       </Badge>
                     ) : (
-                      <Button size="sm" variant="secondary" disabled={!p.canBuy} onClick={() => onBuyPerk(p.id)} aria-label={`${p.name} ★ ${t.cost}`}>
-                        ★ {t.cost}
-                      </Button>
+                      <div className="flex shrink-0 flex-col items-end gap-group-xxs">
+                        <Button size="sm" variant="secondary" disabled={!p.canBuy} onClick={() => onBuyPerk(p.id)} aria-label={`${p.name} ★ ${t.cost}`}>
+                          ★ {t.cost}
+                        </Button>
+                        {p.blocked && (
+                          <Text variant="typography-caption" className="text-[var(--color-text-tertiary)]">
+                            {p.blocked === 'level' ? `Lv ${t.requiredLevel} 필요` : '별 부족'}
+                          </Text>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}

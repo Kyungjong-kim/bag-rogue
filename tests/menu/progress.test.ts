@@ -22,11 +22,13 @@ describe('perk tiers', () => {
       [2, 20, 30, false, false],
       [3, 30, 50, false, false],
     ])
-    expect(tiers[0]?.perks.map((p) => [p.id, p.owned, p.canBuy])).toEqual([
-      ['startWeapon', false, true],
-      ['stagingSlot', false, true],
-      ['startCoins', true, false],
+    expect(tiers[0]?.perks.map((p) => [p.id, p.owned, p.canBuy, p.blocked])).toEqual([
+      ['startWeapon', false, true, null],
+      ['stagingSlot', false, true, null],
+      ['startCoins', true, false, null],
     ])
+    expect(tiers[1]?.perks[0]?.blocked).toBe('level')
+    expect(perkTiers({ ...createMeta(), level: 10, stars: 3 })[0]?.perks[0]?.blocked).toBe('stars')
   })
 })
 
