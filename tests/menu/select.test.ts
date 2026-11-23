@@ -9,15 +9,15 @@ describe('select options', () => {
       { id: 'squire', name: '견습 기사', stats: '체력 100 · 이동 100% · 장검', locked: false, lockHint: null },
       { id: 'hunter', name: '사냥꾼', stats: '체력 80 · 이동 110% · 활·깃털', locked: true, lockHint: '숲길 클리어' },
     ])
-    expect(stageOptions(meta).map((s) => [s.id, s.locked, s.lockHint, s.best])).toEqual([
-      ['forest', false, null, null],
-      ['crypt', true, '숲길 클리어', null],
+    expect(stageOptions(meta).map((s) => [s.id, s.locked, s.lockHint, s.best, s.cleared])).toEqual([
+      ['forest', false, null, null, false],
+      ['crypt', true, '숲길 클리어', null, false],
     ])
     const open = { ...meta, unlocked: ['hunter' as const, 'crypt' as const], best: { forest: 7, crypt: 3 } }
     expect(characterOptions(open).every((c) => !c.locked)).toBe(true)
-    expect(stageOptions(open).map((s) => [s.locked, s.best])).toEqual([
-      [false, '클리어'],
-      [false, '최고 웨이브 3'],
+    expect(stageOptions(open).map((s) => [s.locked, s.best, s.cleared])).toEqual([
+      [false, '클리어', true],
+      [false, '최고 웨이브 3', false],
     ])
   })
 

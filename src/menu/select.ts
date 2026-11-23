@@ -22,6 +22,8 @@ export interface StageOption {
   lockHint: string | null
   /** Best result so far, e.g. "최고 웨이브 3", "보스 도달", "클리어", or null if never played. */
   best: string | null
+  /** The stage boss has been beaten. */
+  cleared: boolean
 }
 
 const isLocked = (meta: MetaState, unlock: UnlockId | null): boolean => unlock !== null && !meta.unlocked.includes(unlock)
@@ -45,6 +47,6 @@ export function bestLabel(best: number): string | null {
 export function stageOptions(meta: MetaState): StageOption[] {
   return Object.values(STAGES).map((s) => {
     const locked = isLocked(meta, s.unlock)
-    return { id: s.id, name: s.name, locked, lockHint: locked ? hintFor(s.unlock) : null, best: bestLabel(meta.best[s.id]) }
+    return { id: s.id, name: s.name, locked, lockHint: locked ? hintFor(s.unlock) : null, best: bestLabel(meta.best[s.id]), cleared: meta.best[s.id] > BOSS_REACHED }
   })
 }

@@ -12,12 +12,10 @@
   font-family: "Galmuri11", "Galmuri9", sans-serif;
 }
 
+/* The layer never blocks the canvas; menu screens opt back in (see App). Toasts stay clickable. */
 #ui {
   position: fixed;
   inset: 0;
   z-index: 10;
-}
-
-#ui:empty {
   pointer-events: none;
 }

@@ -1,4 +1,4 @@
-import { Badge, Button, RadioGroup, RadioGroupItem } from '@kyungjong-kim/ui-kit'
+import { Button, RadioGroup, RadioGroupItem } from '@kyungjong-kim/ui-kit'
 import { useState } from 'react'
 import type { CharacterId, MetaState, StageId } from '../../core/types'
 import type { RunChoice } from '../../flow/session'
@@ -38,14 +38,13 @@ export function SelectScreen({ meta, initial, onStart, onBack }: SelectScreenPro
       </RadioGroup>
       <RadioGroup label="스테이지" value={stageId} onValueChange={(v) => setStageId(v as StageId)}>
         {stages.map((s) => (
-          <div key={s.id} className="flex items-start justify-between gap-group-sm">
-            <RadioGroupItem value={s.id} label={s.locked ? `${s.name} (잠김)` : s.name} helperText={s.locked ? `해금: ${s.lockHint}` : undefined} disabled={s.locked} />
-            {s.best && (
-              <Badge variant={s.best === '클리어' ? 'success' : 'outline'} size="sm">
-                {s.best}
-              </Badge>
-            )}
-          </div>
+          <RadioGroupItem
+            key={s.id}
+            value={s.id}
+            label={s.locked ? `${s.name} (잠김)` : s.name}
+            helperText={s.locked ? `해금: ${s.lockHint}` : (s.best ?? undefined)}
+            disabled={s.locked}
+          />
         ))}
       </RadioGroup>
     </MenuLayout>

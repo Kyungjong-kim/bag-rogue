@@ -26,7 +26,6 @@ export function App({ session, screens, goTo }: AppProps) {
     if (inMenu) for (const notice of session.notices.splice(0)) toast(notice)
   }, [inMenu, session])
 
-  if (!inMenu) return null
   const show = (next: Screen): void => {
     screens.dispatch(next)
   }
@@ -34,20 +33,24 @@ export function App({ session, screens, goTo }: AppProps) {
 
   return (
     <>
-      {screen.kind === 'title' && <TitleScreen stars={meta.stars} show={show} />}
-      {screen.kind === 'select' && <SelectScreen meta={meta} initial={session.lastChoice} onStart={(choice) => goTo(session.startRun(choice))} onBack={toTitle} />}
-      {screen.kind === 'progress' && <ProgressScreen meta={meta} onBuy={(key) => session.meta.dispatch({ type: 'buyUpgrade', key })} onBack={toTitle} />}
-      {screen.kind === 'settings' && (
-        <SettingsScreen
-          onReset={() => {
-            goTo(session.resetProgress())
-            toast('진행을 초기화했습니다')
-          }}
-          onBack={toTitle}
-        />
-      )}
-      {screen.kind === 'result' && (
-        <ResultScreen outcome={screen.outcome} totalStars={meta.stars} onAgain={() => goTo(session.startRun(session.lastChoice))} onTitle={() => goTo(session.dismissResult())} />
+      {inMenu && (
+        <div className="pointer-events-auto h-full">
+          {screen.kind === 'title' && <TitleScreen stars={meta.stars} show={show} />}
+          {screen.kind === 'select' && <SelectScreen meta={meta} initial={session.lastChoice} onStart={(choice) => goTo(session.startRun(choice))} onBack={toTitle} />}
+          {screen.kind === 'progress' && <ProgressScreen meta={meta} onBuy={(key) => session.meta.dispatch({ type: 'buyUpgrade', key })} onBack={toTitle} />}
+          {screen.kind === 'settings' && (
+            <SettingsScreen
+              onReset={() => {
+                goTo(session.resetProgress())
+                toast('모든 기록을 삭제했습니다')
+              }}
+              onBack={toTitle}
+            />
+          )}
+          {screen.kind === 'result' && (
+            <ResultScreen outcome={screen.outcome} totalStars={meta.stars} onAgain={() => goTo(session.startRun(session.lastChoice))} onTitle={() => goTo(session.dismissResult())} />
+          )}
+        </div>
       )}
       {/* Above the footer buttons, clear of the screen title. */}
       <Toaster position="bottom-center" offset={128} mobileOffset={{ bottom: 128 }} />

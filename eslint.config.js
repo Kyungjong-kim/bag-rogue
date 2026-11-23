@@ -6,7 +6,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/{core,battle,store,save,flow,prep,menu}/**/*.ts'],
+    files: ['src/{core,battle,store,save,flow,prep,menu}/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',

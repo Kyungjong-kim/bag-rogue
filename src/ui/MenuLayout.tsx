@@ -35,8 +35,10 @@ export function MenuLayout({ title, aside, onBack, children, footer }: MenuLayou
 
 export function Stars({ count }: { count: number }) {
   return (
-    <Text variant="typography-label-md-medium" className="text-[var(--color-text-warning-strong)]" aria-label={`별 ${count}개`}>
-      ★ {count}
+    <Text variant="typography-label-md-medium" className="text-[var(--color-text-warning-strong)]">
+      <span role="img" aria-label={`별 ${count}개`}>
+        ★ {count}
+      </span>
     </Text>
   )
 }

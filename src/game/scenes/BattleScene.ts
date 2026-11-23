@@ -89,6 +89,8 @@ export class BattleScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden)
       this.scene.stop('battle-ui')
+      // removeAllKeys on shutdown keeps the captures, which would keep preventDefault on arrows/WASD in the menus.
+      this.input.keyboard?.removeCapture([K.UP, K.DOWN, K.LEFT, K.RIGHT, K.W, K.A, K.S, K.D])
       if (this.paused) this.anims.resumeAll()
     })
   }
