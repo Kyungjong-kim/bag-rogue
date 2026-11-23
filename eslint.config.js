@@ -11,9 +11,9 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          paths: [
-            { name: 'phaser', message: 'core must stay engine-free (rules are tested without a renderer).' },
-            { name: 'react', message: 'core must stay UI-free.' },
+          patterns: [
+            { group: ['phaser', 'phaser/*'], message: 'core must stay engine-free (rules are tested without a renderer).' },
+            { group: ['react', 'react/*', 'react-dom', 'react-dom/*'], message: 'core must stay UI-free.' },
           ],
         },
       ],

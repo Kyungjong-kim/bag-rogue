@@ -1,7 +1,7 @@
 import { BOARD_H, BOARD_W, STAGING_SLOTS } from './constants'
 import { CHARACTERS } from './data/characters'
 import { isItemId } from './data/items'
-import { UPGRADE_MAX } from './data/meta'
+import { UNLOCKS, UPGRADE_MAX } from './data/meta'
 import { STAGES } from './data/stages'
 import type { MetaState, RunState, UnlockId } from './types'
 
@@ -9,7 +9,7 @@ export const SAVE_VERSION = 1
 export type ParseError = 'invalidJson' | 'unsupportedVersion' | 'invalidShape'
 export type Parsed<T> = { ok: true; data: T } | { ok: false; error: ParseError }
 
-const UNLOCK_IDS: readonly UnlockId[] = ['hunter', 'crypt', 'lightning-orb', 'throwing-axe', 'fire-charm', 'lucky-pendant']
+const UNLOCK_IDS: readonly UnlockId[] = UNLOCKS.map((u) => u.id)
 
 export function serialize(data: MetaState | RunState): string {
   return JSON.stringify(data)

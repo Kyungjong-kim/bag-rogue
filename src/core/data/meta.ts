@@ -1,4 +1,4 @@
-import type { UnlockId, UpgradeKey } from '../types'
+import type { ItemId, UnlockId, UpgradeKey } from '../types'
 
 export const UPGRADE_MAX = 5
 
@@ -20,7 +20,7 @@ export const BASE_START_COINS = 5
 export const CLEAR_BONUS_STARS = 10
 
 /** Items that start locked; everything else is in the shop pool from the first run. */
-export const LOCKED_ITEMS: Readonly<Partial<Record<UnlockId, string>>> = {
+export const LOCKED_ITEMS: Readonly<Partial<Record<UnlockId, ItemId>>> = {
   'lightning-orb': 'lightning-orb',
   'throwing-axe': 'throwing-axe',
   'fire-charm': 'fire-charm',
