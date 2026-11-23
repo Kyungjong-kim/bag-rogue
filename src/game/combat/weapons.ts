@@ -7,6 +7,7 @@ import { WEAPON_ART } from '../assets'
 import { COLORS } from '../view'
 import type { BattleWorld } from './world'
 import { DEPTH } from '../depth'
+import { sweepRotation } from './sweep'
 
 export interface WeaponContext {
   scene: Phaser.Scene
@@ -52,15 +53,18 @@ function sweep(ctx: WeaponContext, w: WeaponLoadout, angle: number): void {
   if (!key) return
   const dir = sweepDirection.get(w.uid) === 1 ? -1 : 1
   sweepDirection.set(w.uid, dir)
-  const from = angle - dir * ARC_HALF_ANGLE + Math.PI / 2
-  const to = angle + dir * ARC_HALF_ANGLE + Math.PI / 2
-  const img = ctx.scene.add.image(ctx.player.x, ctx.player.y, key).setOrigin(0.5, 0.9).setRotation(from).setDepth(DEPTH.weaponFx)
-  ctx.scene.tweens.add({
-    targets: img,
-    rotation: to,
+  const img = ctx.scene.add
+    .image(ctx.player.x, ctx.player.y, key)
+    .setOrigin(0.5, 0.9)
+    .setRotation(sweepRotation(angle, ARC_HALF_ANGLE, dir, 0))
+    .setDepth(DEPTH.weaponFx)
+  // Tween a 0→1 progress, not `rotation` (Phaser wraps rotation, which made some swings spin a full turn).
+  ctx.scene.tweens.addCounter({
+    from: 0,
+    to: 1,
     duration: SWEEP_MS,
     ease: 'Quad.easeInOut',
-    onUpdate: () => img.setPosition(ctx.player.x, ctx.player.y),
+    onUpdate: (tween) => img.setPosition(ctx.player.x, ctx.player.y).setRotation(sweepRotation(angle, ARC_HALF_ANGLE, dir, tween.getValue() ?? 1)),
     onComplete: () => ctx.scene.tweens.add({ targets: img, alpha: 0, duration: 70, onComplete: () => img.destroy() }),
   })
 }

@@ -131,3 +131,37 @@ test('on the endless field, sprites stay in front of the floor after running far
   expect(r.hidden).toBe(0)
   expect(errors).toEqual([])
 })
+
+test('the sword sweep never turns more than its cone (no full spins)', async ({ page }) => {
+  test.setTimeout(60_000)
+  await open(page, 'stage=forest&round=4&build=start&bot=1')
+  const r = await page.evaluate(async () => {
+    type O = { type: string; texture?: { key: string }; rotation: number; active: boolean }
+    const scene = (window as unknown as { __battle: () => { children: { list: O[] } } }).__battle()
+    const travel = new Map<O, { last: number; sum: number }>()
+    const done: number[] = []
+    const end = performance.now() + 8000
+    while (performance.now() < end) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      for (const s of scene.children.list.filter((o) => o.type === 'Image' && o.texture?.key === 'weapon_knight_sword')) {
+        const t = travel.get(s)
+        if (!t) {
+          travel.set(s, { last: s.rotation, sum: 0 })
+          continue
+        }
+        const d = Math.abs(s.rotation - t.last)
+        t.sum += Math.min(d, 2 * Math.PI - d) // rotation is wrapped to [-π, π]
+        t.last = s.rotation
+      }
+      for (const [s, t] of travel) {
+        if (s.active) continue
+        done.push(t.sum)
+        travel.delete(s)
+      }
+    }
+    return done
+  })
+  expect(r.length).toBeGreaterThan(3)
+  expect(Math.max(...r)).toBeLessThan((2 * Math.PI) / 3 + 0.05) // the cone is 120°
+})
+
