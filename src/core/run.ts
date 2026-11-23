@@ -18,6 +18,7 @@ import type {
   RunCommand,
   RunEvent,
   RunState,
+  RunSummary,
   StageId,
   UnlockId,
 } from './types'
@@ -106,8 +107,24 @@ function earn(state: RunState, raw: number, events: RunEvent[]): void {
   addCoins(state, total, events)
 }
 
+const isValidCoins = (coins: number): boolean => Number.isInteger(coins) && coins >= 0
+
+/** Settlement data for a finished run (won or lost); null while the run is still going. */
+export function summarizeRun(run: RunState): RunSummary | null {
+  const { phase } = run
+  if (phase.type !== 'won' && phase.type !== 'lost') return null
+  return {
+    stageId: run.stageId,
+    won: phase.type === 'won',
+    reached: phase.type === 'won' ? BOSS_REACHED : phase.reached,
+    coinsEarned: run.coinsEarned,
+    bestStar: run.bestStar,
+  }
+}
+
 function waveEnded(state: RunState, coins: number, alive: boolean, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'wave') return 'wrongPhase'
+  if (!isValidCoins(coins)) return 'invalidAmount'
   const index = state.phase.index
   if (!alive) {
     setPhase(state, { type: 'lost', reached: index }, events)
@@ -129,6 +146,7 @@ function nextWave(state: RunState, events: RunEvent[]): RejectReason | null {
 
 function bossEnded(state: RunState, coins: number, win: boolean, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'boss') return 'wrongPhase'
+  if (!isValidCoins(coins)) return 'invalidAmount'
   earn(state, coins, events)
   setPhase(state, win ? { type: 'won' } : { type: 'lost', reached: BOSS_REACHED }, events)
   return null

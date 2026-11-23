@@ -89,6 +89,11 @@ export type RunCommand =
   | { type: 'buy'; slot: number }
   | { type: 'sell'; uid: string }
   | { type: 'reroll' }
+  /**
+   * Moves an item (staging or bag) onto the bag. For normal placement `(x, y)` is the item's
+   * top-left anchor cell. When dropped on an equal weapon, `(x, y)` is the target cell that
+   * triggers the merge.
+   */
   | { type: 'place'; uid: string; x: number; y: number; rot: Rotation }
   | { type: 'unplace'; uid: string }
 
@@ -105,6 +110,7 @@ export type RejectReason =
   | 'bagPieceNotInStaging'
   | 'maxLevel'
   | 'notEnoughStars'
+  | 'invalidAmount'
 
 export type RunEvent =
   | { type: 'phaseChanged'; phase: Phase }

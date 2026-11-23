@@ -23,7 +23,10 @@ export interface PlayerLoadout {
   regen: number
   moveSpeed: number
   magnetRadius: number
-  /** Extra coin fraction, e.g. 0.2 = +20%. */
+  /**
+   * Extra coin fraction, e.g. 0.2 = +20%. Display only: battle must report raw coins and core
+   * applies the bonus in `waveEnded` / `bossEnded`.
+   */
   coinBonus: number
 }
 

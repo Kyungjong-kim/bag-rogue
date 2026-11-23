@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { cellKey } from '../../src/core/bag/grid'
+import { starsFor } from '../../src/core/meta'
 import { BAG_PIECE, ITEMS, WEAPONS } from '../../src/core/data/items'
-import { applyRun, createRun } from '../../src/core/run'
+import { applyRun, createRun, summarizeRun } from '../../src/core/run'
 import type { ItemId, RunState } from '../../src/core/types'
 import { freshMeta, inPrep, newRun, play } from './helpers'
 
@@ -64,6 +65,43 @@ describe('phases', () => {
     const boss = { ...newRun(), phase: { type: 'boss' as const } }
     expect(play(boss, { type: 'bossEnded', coins: 4, win: true }).phase).toEqual({ type: 'won' })
     expect(play(boss, { type: 'bossEnded', coins: 0, win: false }).phase).toEqual({ type: 'lost', reached: 6 })
+  })
+
+  it('rejects negative, fractional and NaN coin reports and keeps the same state object', () => {
+    const wave = newRun()
+    const boss = { ...newRun(), phase: { type: 'boss' as const } }
+    for (const coins of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const w = applyRun(wave, { type: 'waveEnded', coins, alive: true })
+      expect(w.state).toBe(wave)
+      expect(w.events).toEqual([{ type: 'rejected', reason: 'invalidAmount' }])
+      const b = applyRun(boss, { type: 'bossEnded', coins, win: true })
+      expect(b.state).toBe(boss)
+      expect(b.events).toEqual([{ type: 'rejected', reason: 'invalidAmount' }])
+    }
+  })
+
+  it('summarizes finished runs and nothing else', () => {
+    const lost = play(newRun(), { type: 'waveEnded', coins: 3, alive: false })
+    expect(summarizeRun(lost)).toEqual({ stageId: 'forest', won: false, reached: 1, coinsEarned: 0, bestStar: 1 })
+    const boss = { ...newRun(), phase: { type: 'boss' as const } }
+    const bossLost = play(boss, { type: 'bossEnded', coins: 4, win: false })
+    expect(summarizeRun(bossLost)).toEqual({ stageId: 'forest', won: false, reached: 6, coinsEarned: 4, bestStar: 1 })
+    const won = play(boss, { type: 'bossEnded', coins: 4, win: true })
+    const summary = summarizeRun(won)
+    expect(summary).toEqual({ stageId: 'forest', won: true, reached: 6, coinsEarned: 4, bestStar: 1 })
+    expect(summary && starsFor(summary)).toBe(16)
+    expect(summarizeRun(newRun())).toBeNull()
+    expect(summarizeRun(inPrep())).toBeNull()
+    expect(summarizeRun(boss)).toBeNull()
+  })
+
+  it('leaves prev untouched after a successful command', () => {
+    const prev = inPrep()
+    const before = structuredClone(prev)
+    const result = applyRun(prev, { type: 'place', uid: 'i1', x: 1, y: 2, rot: 1 })
+    expect(result.events.some((e) => e.type === 'rejected')).toBe(false)
+    expect(prev).toEqual(before)
+    expect(result.state).not.toBe(prev)
   })
 
   it('rejects commands in the wrong phase and keeps the same state object', () => {
@@ -153,6 +191,27 @@ describe('placing', () => {
     starTwo.staging[0] = { uid: 'i1', itemId: 'longsword', star: 2, paid: 20 }
     starTwo.bag.items.push({ uid: 'x', itemId: 'longsword', star: 1, paid: 10, x: 0, y: 0, rot: 0 })
     expect(applyRun(starTwo, { type: 'place', uid: 'i1', x: 0, y: 0, rot: 0 }).events).toEqual([{ type: 'rejected', reason: 'blocked' }])
+  })
+
+  it('does not merge two star-3 weapons', () => {
+    const run = inPrep()
+    run.bag.items.push({ uid: 'a', itemId: 'dagger', star: 3, paid: 12, x: 1, y: 0, rot: 0 })
+    run.staging[0] = { uid: 'b', itemId: 'dagger', star: 3, paid: 12 }
+    const result = applyRun(run, { type: 'place', uid: 'b', x: 1, y: 0, rot: 0 })
+    expect(result.events).toEqual([{ type: 'rejected', reason: 'blocked' }])
+    expect(result.state).toBe(run)
+  })
+
+  it('merges from bag to bag and removes the dragged item', () => {
+    const run = inPrep()
+    run.bag.items.push(
+      { uid: 'a', itemId: 'dagger', star: 1, paid: price('dagger'), x: 1, y: 0, rot: 0 },
+      { uid: 'b', itemId: 'dagger', star: 1, paid: price('dagger'), x: 2, y: 2, rot: 0 },
+    )
+    const { state, events } = applyRun(run, { type: 'place', uid: 'b', x: 1, y: 0, rot: 0 })
+    expect(state.bag.items.map((i) => i.uid)).toEqual(['i1', 'a'])
+    expect(state.bag.items.find((i) => i.uid === 'a')).toMatchObject({ star: 2, paid: 2 * price('dagger') })
+    expect(events).toContainEqual({ type: 'merged', uid: 'a', star: 2 })
   })
 
   it('turns a bag piece into new bag cells', () => {

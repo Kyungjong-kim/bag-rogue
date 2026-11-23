@@ -1,9 +1,9 @@
 import { checkBagPiecePlacement, checkItemPlacement, freeCellCount, itemAt } from './bag/grid'
 import { computeLoadout, type Loadout } from './bag/loadout'
-import { BOARD_H, BOARD_W, BOSS_TIME_LIMIT, WAVE_COUNT } from './constants'
+import { BOARD_H, BOARD_W, BOSS_REACHED, BOSS_TIME_LIMIT, WAVE_COUNT } from './constants'
 import { ITEMS } from './data/items'
 import { STAGES, type SpawnRule, type StageDef } from './data/stages'
-import { createRun, applyRun } from './run'
+import { applyRun, createRun, summarizeRun } from './run'
 import { priceOf, rerollCost } from './shop'
 import type { CharacterId, ItemId, MetaState, Rotation, RunCommand, RunState, StageId, UpgradeKey } from './types'
 
@@ -43,7 +43,7 @@ function pressure(stage: StageDef, spawns: SpawnRule[], hpMult: number, seconds:
     hpPerSec += enemy.hp * hpMult * stage.hpScale * rate
     countPerSec += rate
     damageWeighted += enemy.damage * rate
-    coinWeighted += enemy.coin * rate
+    coinWeighted += enemy.coinChance * enemy.coinAmount * rate
   }
   const dps = Math.max(effectiveDps(loadout), 0.001)
   const avgHp = hpPerSec / countPerSec
@@ -65,11 +65,10 @@ export function estimateWave(stageId: StageId, index: number, loadout: Loadout):
 export function estimateBoss(stageId: StageId, loadout: Loadout): Estimate & { seconds: number } {
   const stage = STAGES[stageId]
   const boss = stage.enemies[stage.boss.enemyId]
-  const lastWave = stage.waves[WAVE_COUNT - 1]
-  if (!boss || !lastWave) throw new Error(`Bad boss data in ${stageId}`)
+  if (!boss) throw new Error(`Bad boss data in ${stageId}`)
   const seconds = stage.boss.hp / Math.max(singleTargetDps(loadout), 0.001)
   const fight = Math.min(seconds, BOSS_TIME_LIMIT)
-  const minions = pressure(stage, stage.boss.minions, lastWave.hpMult, fight, loadout)
+  const minions = pressure(stage, stage.boss.minions, stage.boss.minionHpMult, fight, loadout)
   const bossDamage = MODEL.BOSS_HIT_RATE * Math.max(1, boss.damage - loadout.player.armor) * fight
   const damageTaken = minions.damageTaken + bossDamage
   const alive = damageTaken < loadout.player.maxHp && seconds <= BOSS_TIME_LIMIT
@@ -113,10 +112,10 @@ export function simulateRun(options: {
       break
     }
   }
-  const phase = run.phase
+  const summary = summarizeRun(run)
   return {
-    won: phase.type === 'won',
-    reached: phase.type === 'lost' ? phase.reached : 6,
+    won: summary?.won ?? false,
+    reached: summary?.reached ?? BOSS_REACHED,
     finalDps: effectiveDps(loadoutOf(run)),
     coinsEarned: run.coinsEarned,
   }
