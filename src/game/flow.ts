@@ -1,21 +1,21 @@
 import type Phaser from 'phaser'
 import { BATTLE_ENDED } from '../battle/config'
 import type { BattleResult } from '../battle/result'
+import { screenFor, type ScreenStore } from '../flow/screen'
 import type { GameSession, Step } from '../flow/session'
 
-const FLOW_SCENES = ['battle', 'prep', 'result'] as const
+const GAME_SCENES = ['battle', 'prep'] as const
 
 /**
- * Connects GameSession steps to Phaser scenes: one scene at a time, battles report back through
- * BATTLE_ENDED. Returns the `goTo` function the scenes call (also stored in the registry).
+ * Connects GameSession steps to the screen: battle and prep run as Phaser scenes, everything else is a React
+ * menu (title, result). Battles report back through BATTLE_ENDED. Returns `goTo` (also in the registry).
  */
-export function startFlow(game: Phaser.Game, session: GameSession): (step: Step) => void {
+export function startFlow(game: Phaser.Game, session: GameSession, screens: ScreenStore): (step: Step) => void {
   const goTo = (step: Step): void => {
-    for (const key of FLOW_SCENES) if (game.scene.isActive(key) || game.scene.isPaused(key)) game.scene.stop(key)
-    if (step.kind === 'idle') return goTo(session.startRun(session.lastChoice))
+    for (const key of GAME_SCENES) if (game.scene.isActive(key) || game.scene.isPaused(key)) game.scene.stop(key)
+    screens.dispatch(screenFor(step))
     if (step.kind === 'battle') game.scene.start('battle', step.config)
     else if (step.kind === 'prep') game.scene.start('prep')
-    else game.scene.start('result', { outcome: step.outcome })
   }
   game.registry.set('session', session)
   game.registry.set('goTo', goTo)

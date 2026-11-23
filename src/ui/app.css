@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "@kyungjong-kim/ui-kit/styles";
+@import "@kyungjong-kim/ui-kit/theme";
+@source "../../node_modules/@kyungjong-kim/ui-kit/dist";
+
+/* Menus use the game's pixel font on top of the ui-kit theme (spec §4.1). */
+#ui,
+#ui *,
+[data-radix-popper-content-wrapper] *,
+[role="alertdialog"],
+[data-sonner-toaster] {
+  font-family: "Galmuri11", "Galmuri9", sans-serif;
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+
+#ui:empty {
+  pointer-events: none;
+}

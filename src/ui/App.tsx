@@ -1,0 +1,56 @@
+import { Toaster, toast } from '@kyungjong-kim/ui-kit'
+import { useEffect } from 'react'
+import type { Screen, ScreenStore } from '../flow/screen'
+import type { GameSession, Step } from '../flow/session'
+import { ProgressScreen } from './screens/ProgressScreen'
+import { ResultScreen } from './screens/ResultScreen'
+import { SelectScreen } from './screens/SelectScreen'
+import { SettingsScreen } from './screens/SettingsScreen'
+import { TitleScreen } from './screens/TitleScreen'
+import { useStoreState } from './useStoreState'
+
+export interface AppProps {
+  session: GameSession
+  screens: ScreenStore
+  /** Moves the game to a flow step (starts scenes or shows a menu). */
+  goTo: (step: Step) => void
+}
+
+/** React menus over the Phaser canvas. Renders nothing while the game (battle or prep) is on screen. */
+export function App({ session, screens, goTo }: AppProps) {
+  const screen = useStoreState(screens)
+  const meta = useStoreState(session.meta)
+  const inMenu = screen.kind !== 'game'
+
+  useEffect(() => {
+    if (inMenu) for (const notice of session.notices.splice(0)) toast(notice)
+  }, [inMenu, session])
+
+  if (!inMenu) return null
+  const show = (next: Screen): void => {
+    screens.dispatch(next)
+  }
+  const toTitle = () => show({ kind: 'title' })
+
+  return (
+    <>
+      {screen.kind === 'title' && <TitleScreen stars={meta.stars} show={show} />}
+      {screen.kind === 'select' && <SelectScreen meta={meta} initial={session.lastChoice} onStart={(choice) => goTo(session.startRun(choice))} onBack={toTitle} />}
+      {screen.kind === 'progress' && <ProgressScreen meta={meta} onBuy={(key) => session.meta.dispatch({ type: 'buyUpgrade', key })} onBack={toTitle} />}
+      {screen.kind === 'settings' && (
+        <SettingsScreen
+          onReset={() => {
+            goTo(session.resetProgress())
+            toast('진행을 초기화했습니다')
+          }}
+          onBack={toTitle}
+        />
+      )}
+      {screen.kind === 'result' && (
+        <ResultScreen outcome={screen.outcome} totalStars={meta.stars} onAgain={() => goTo(session.startRun(session.lastChoice))} onTitle={() => goTo(session.dismissResult())} />
+      )}
+      {/* Above the footer buttons, clear of the screen title. */}
+      <Toaster position="bottom-center" offset={128} mobileOffset={{ bottom: 128 }} />
+    </>
+  )
+}

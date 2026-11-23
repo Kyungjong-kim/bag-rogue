@@ -1,0 +1,42 @@
+import { Button, Text } from '@kyungjong-kim/ui-kit'
+import type { ReactNode } from 'react'
+
+interface MenuLayoutProps {
+  title: string
+  /** Shown on the right of the title row, e.g. the star count. */
+  aside?: ReactNode
+  onBack?: () => void
+  children: ReactNode
+  footer?: ReactNode
+}
+
+/** Full-screen, phone-width column used by every menu screen. */
+export function MenuLayout({ title, aside, onBack, children, footer }: MenuLayoutProps) {
+  return (
+    <div className="flex h-full justify-center overflow-y-auto bg-[var(--color-bg-primary)] text-[var(--color-text-primary)]">
+      <main className="flex w-full max-w-[420px] flex-col gap-group-lg px-inline-lg py-stack-lg">
+        <header className="flex items-center gap-group-sm">
+          {onBack && (
+            <Button variant="ghost" size="sm" onClick={onBack} aria-label="뒤로">
+              {'<'}
+            </Button>
+          )}
+          <Text as="h1" variant="typography-headline-md" className="flex-1">
+            {title}
+          </Text>
+          {aside}
+        </header>
+        <div className="flex flex-1 flex-col gap-group-md">{children}</div>
+        {footer && <footer className="flex flex-col gap-group-sm">{footer}</footer>}
+      </main>
+    </div>
+  )
+}
+
+export function Stars({ count }: { count: number }) {
+  return (
+    <Text variant="typography-label-md-medium" className="text-[var(--color-text-warning-strong)]" aria-label={`별 ${count}개`}>
+      ★ {count}
+    </Text>
+  )
+}

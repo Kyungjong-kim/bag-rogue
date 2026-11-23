@@ -9,6 +9,7 @@ type SessionWindow = Window & {
     run: RunState | null
     notices: string[]
     step(): { kind: string }
+    meta: { getState(): { tutorial: { firstPrep: boolean; firstAccessory: boolean } } }
   }
   __battle?: () => { debugState(): { elapsed: number } }
   __loadNotices?: string[]
@@ -108,8 +109,8 @@ test('prep: buy, place, survive a reload, sell, start the next wave; a reload mi
   expect(notices).toContain('라운드 도중 종료되어 그 라운드에서 런이 끝났습니다')
   expect(await page.evaluate(() => localStorage.getItem('bagrogue.run.v1'))).toBeNull()
 
-  await page.waitForTimeout(300) // let ResultScene finish create()
-  await tapGame(page, 180, 520) // 새 런 시작 (fixed at VIEW_H - 120)
+  await expect(page.getByRole('heading', { name: '런 종료' })).toBeVisible()
+  await page.getByRole('button', { name: '다시 하기' }).click()
   await page.waitForFunction(() => (window as SessionWindow).__session?.step().kind === 'battle')
   expect((await run(page))?.phase).toEqual({ type: 'wave', index: 1 })
   expect(errors).toEqual([])
@@ -137,5 +138,24 @@ test('prep: releasing a drag outside the canvas ends it instead of locking the s
   await tapGame(page, 137, 88) // shop card 1: whetstone, 5 coins
   await page.waitForTimeout(100)
   expect((await run(page))?.coins).toBe(49)
+  expect(errors).toEqual([])
+})
+
+test('first prep: the bag hint stays until a staged item is placed; the first accessory shows its bubble once', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.addInitScript((text) => localStorage.setItem('bagrogue.run.v1', text), preparedRun())
+  await openPrep(page)
+  const tutorial = () => page.evaluate(() => (window as SessionWindow).__session?.meta.getState().tutorial)
+  expect(await tutorial()).toEqual({ firstPrep: false, firstAccessory: false })
+
+  await tapGame(page, 137, 88) // shop card 1: whetstone (accessory) -> staging slot 0
+  await page.waitForTimeout(100)
+  expect(await tutorial()).toEqual({ firstPrep: false, firstAccessory: true })
+
+  await dragGame(page, [116, 224], [36 + 48 + 24, 258 + 24]) // staging slot 0 -> bag cell (1,0)
+  await page.waitForTimeout(100)
+  expect(await tutorial()).toEqual({ firstPrep: true, firstAccessory: true })
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bagrogue.meta.v1') ?? '{}') as { tutorial?: object })
+  expect(saved.tutorial).toEqual({ firstPrep: true, firstAccessory: true })
   expect(errors).toEqual([])
 })
