@@ -235,12 +235,17 @@ src/
   battle/                 엔진 무관 전투 규칙 (Plan 2)
     config.ts             BattleConfig, BATTLE_ENDED (전투 ↔ 런 루프 계약)
     geometry.ts · spawner.ts · enemies.ts · player.ts · status.ts · result.ts
-  store/                  RunStore, MetaStore (dispatch, subscribe)
-  save/storage.ts         localStorage 읽기/쓰기, 디바운스
+  store/store.ts          Store<State, Command, Event> (getState, dispatch, subscribe) — 런·메타 공용
+  save/storage.ts         localStorage 읽기/쓰기, 깨진 저장 백업, 디바운스
+  flow/session.ts         GameSession: 런·메타 스토어, 저장, 단계(idle·battle·prep·result) 결정, 전투 결과 반영, 런 정산 (Plan 3)
+  prep/                   엔진 무관 정비 화면 로직 (Plan 3)
+    layout.ts · preview.ts · describe.ts · summary.ts   좌표·놓기 미리보기·문구·장비 요약
   game/                   Phaser
     scenes/BootScene      에셋 로드, 애니메이션 정의
     scenes/BattleScene    이동, 자동 공격, 적 생성, 충돌, 코인
     scenes/PrepScene      상점 카드, 대기칸, 가방 격자 드래그·회전·판매, 장비 요약
+    scenes/ResultScene    최소 결과 화면 (Plan 4에서 React 결과 화면으로 교체)
+    flow.ts               GameSession 단계 → 씬 전환, BATTLE_ENDED 연결
     combat/weapons.ts     무기 행동 8종 (패턴별 함수 맵)
     combat/world.ts       적·투사체·코인·회전 무기·보스 패턴
     scenes/BattleUiScene  HUD·조이스틱·일시정지 메뉴 (1배율)
@@ -286,10 +291,10 @@ interface Loadout {
 ### 3.5 데이터 흐름
 
 ```
-PrepScene 조작 → runStore.dispatch(cmd) → core.apply → 이벤트 → PrepScene 갱신·저장
-"다음 웨이브" → core.computeLoadout → BattleScene.start({ loadout, wave })
-BattleScene 종료 → runStore.dispatch({ type: 'waveEnded', coins, alive })
-런 종료(won/lost) → metaStore.dispatch({ type: 'runFinished', result }) → 별·해금 → Result 화면(React)
+PrepScene 조작 → session.dispatchPrep(cmd) → runStore → core.apply → 이벤트 → PrepScene 갱신 + 300ms 디바운스 저장
+"다음 웨이브" → session.nextWave() → 즉시 저장 → computeLoadout → BattleScene.start(BattleConfig)
+BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCommand → runStore
+런 종료(won/lost) → metaStore.dispatch({ type: 'runFinished', result }) → 별·해금 → Result 화면 (Plan 3은 Phaser 최소 화면, Plan 4에서 React)
 ```
 
 ### 3.6 성능
@@ -436,7 +441,7 @@ BattleScene 종료 → runStore.dispatch({ type: 'waveEnded', coins, alive })
 
 ### 6.3 화면 (Playwright)
 
-- **스모크**: 개발용 시드로 런 시작 → 개발용 훅으로 웨이브 강제 종료 → 정비 화면 → 대기칸 아이템을 가방 칸으로 드래그 → 런 상태에 배치 반영 확인. 콘솔 에러 0.
+- **스모크**: 정비 단계 런을 저장소에 넣고 시작 → 상점 카드 탭 구매 → 대기칸 아이템을 가방 칸으로 드래그 → 새로고침 후 그대로인지 → 판매 영역으로 끌어 판매 → 다음 웨이브 → 웨이브 도중 새로고침하면 그 라운드에서 런 종료·결과 화면. 콘솔 에러 0.
 - **메뉴**: 타이틀 → 선택 → 결과 화면 이동이 되는지.
 - **성능**: 개발 모드에서 적 200마리 생성 후 5초간 평균 fps ≥ 50.
 
@@ -448,7 +453,8 @@ BattleScene 종료 → runStore.dispatch({ type: 'waveEnded', coins, alive })
 ### 6.5 품질 가드
 
 - TypeScript `strict`.
-- ESLint: `src/core/**`에서 `phaser`·`react` import 금지.
+- ESLint: `src/{core,battle,store,save,flow,prep}/**`에서 `phaser`·`react` import 금지.
+- tsconfig 분리: 앱(`src`, `tests`)은 `vite/client` 타입만, 노드 쪽(`scripts`, `e2e`, 설정 파일)은 `tsconfig.node.json`에서 `node` 타입.
 
 ## 7. 도구 체인
 
