@@ -106,5 +106,35 @@ test('prep: buy, place, survive a reload, sell, start the next wave; a reload mi
   const notices = await page.evaluate(() => (window as SessionWindow).__session?.notices ?? [])
   expect(notices).toContain('라운드 도중 종료되어 그 라운드에서 런이 끝났습니다')
   expect(await page.evaluate(() => localStorage.getItem('bagrogue.run.v1'))).toBeNull()
+
+  await page.waitForTimeout(300) // let ResultScene finish create()
+  await tapGame(page, 180, 310) // 새 런 시작 (4 result lines)
+  await page.waitForFunction(() => (window as SessionWindow).__session?.step().kind === 'battle')
+  expect((await run(page))?.phase).toEqual({ type: 'wave', index: 1 })
+  expect(errors).toEqual([])
+})
+
+test('prep: releasing a drag outside the canvas ends it instead of locking the screen', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.setViewportSize({ width: 900, height: 693 }) // letterbox bars left and right of the canvas
+  await page.addInitScript((text) => localStorage.setItem('bagrogue.run.v1', text), preparedRun())
+  await openPrep(page)
+
+  await tapGame(page, 49, 88) // buy the dagger -> staging slot 0
+  await page.waitForTimeout(100)
+  expect((await run(page))?.coins).toBe(54)
+
+  const from = await gamePoint(page, 116, 224)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(from.x - 60, from.y, { steps: 4 })
+  await page.mouse.move(8, from.y, { steps: 4 }) // inside the left bar, outside the canvas
+  await page.mouse.up()
+  await page.waitForTimeout(100)
+  expect((await run(page))?.staging.map((s) => s?.itemId ?? null)).toEqual(['dagger', null, null])
+
+  await tapGame(page, 137, 88) // shop card 1: whetstone, 5 coins
+  await page.waitForTimeout(100)
+  expect((await run(page))?.coins).toBe(49)
   expect(errors).toEqual([])
 })
