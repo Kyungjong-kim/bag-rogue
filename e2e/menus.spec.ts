@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 type MenuWindow = Window & {
-  __session?: { run: { characterId: string; stageId: string; phase: { type: string } } | null; meta: { getState(): { stars: number; upgrades: Record<string, number> } } }
+  __session?: { run: { characterId: string; stageId: string; phase: { type: string } } | null; meta: { getState(): { stars: number; gold: number; level: number; perks: string[] } } }
   __screens?: { getState(): { kind: string } }
 }
 
@@ -15,9 +15,11 @@ function collectErrors(page: Page): string[] {
 }
 
 const META = {
-  version: 1,
+  version: 2,
   stars: 23,
-  upgrades: { maxHp: 0, startCoins: 0, moveSpeed: 0 },
+  gold: 200,
+  level: 9,
+  perks: [] as string[],
   unlocked: ['hunter', 'crypt'],
   best: { forest: 7, crypt: 0 },
   tutorial: { firstPrep: true, firstAccessory: true },
@@ -61,19 +63,39 @@ test('locked characters and stages cannot be chosen', async ({ page }) => {
   await expect(page.getByText('해금: 숲길 클리어').first()).toBeVisible()
 })
 
-test('buying an upgrade spends stars and survives a reload', async ({ page }) => {
+test('growth: gold raises the level to the cap, a breakthrough perk is bought with stars, both survive a reload', async ({ page }) => {
   const errors = collectErrors(page)
   await seedMeta(page, META)
   await page.goto('/')
-  await page.getByRole('button', { name: '해금·강화' }).click()
-  await page.getByRole('button', { name: '★ 5 강화' }).first().click() // 최대 체력 0 → 1
-  await expect(page.getByLabel('별 18개')).toBeVisible()
+  await expect(page.getByLabel('골드 200')).toBeVisible()
+  await page.getByRole('button', { name: '성장' }).click()
+  await page.getByRole('button', { name: '● 133 올리기' }).click() // Lv 9 → 10 (the first cap)
+  await expect(page.getByLabel('골드 67')).toBeVisible()
+  await expect(page.getByRole('button', { name: '돌파 필요' })).toBeDisabled()
+  await page.getByRole('tab', { name: '돌파' }).click()
+  await page.getByRole('button', { name: '대기칸 +1 ★ 15' }).click()
+  await expect(page.getByLabel('별 8개')).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: '해금·강화' }).click()
-  await expect(page.getByLabel('별 18개')).toBeVisible()
-  await expect(page.getByText('단계 1/5')).toBeVisible()
+  await page.getByRole('button', { name: '성장' }).click()
+  await expect(page.getByText('Lv 10', { exact: true })).toBeVisible()
+  await expect(page.getByText('최대 Lv 20')).toBeVisible()
+  const meta = await page.evaluate(() => (window as MenuWindow).__session?.meta.getState())
+  expect(meta).toMatchObject({ stars: 8, gold: 67, level: 10, perks: ['stagingSlot'] })
   await page.getByRole('tab', { name: '해금' }).click()
   await expect(page.getByText('해금됨')).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
+test('with the extra start weapon perk, the chosen weapon starts in the bag', async ({ page }) => {
+  const errors = collectErrors(page)
+  await seedMeta(page, { ...META, level: 10, perks: ['startWeapon'] })
+  await page.goto('/')
+  await page.getByRole('button', { name: '시작' }).click()
+  await page.getByRole('radio', { name: '단검' }).click()
+  await page.getByRole('button', { name: '출발' }).click()
+  await page.waitForFunction(() => (window as MenuWindow).__screens?.getState().kind === 'game')
+  const items = await page.evaluate(() => ((window as MenuWindow).__session?.run as unknown as { bag: { items: { itemId: string }[] } }).bag.items.map((i) => i.itemId))
+  expect(items).toEqual(['longsword', 'dagger'])
   expect(errors).toEqual([])
 })
 
