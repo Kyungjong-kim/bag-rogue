@@ -46,7 +46,7 @@
 - **패배하면 패배한 라운드에서 런이 끝난다.** 그 라운드(웨이브·보스)의 코인은 지급하지 않는다. 기록되는 도달 라운드는 그 라운드 번호(보스 = 6).
 - **일시정지 메뉴**: 웨이브·보스 중 일시정지 버튼(모바일) 또는 `Esc`(데스크톱)로 시간이 멈추고 메뉴가 열린다 — 조작법 보기, **재개**, **런 종료**. 런 종료는 그 라운드에서의 패배와 같다(코인 없음, 도달 라운드 = 현재 라운드). 앱이 백그라운드로 가면 자동으로 일시정지한다.
 - 나중에 온라인 모바일로 확장할 것을 고려해 **웨이브 도중 이어하기는 두지 않는다.** 웨이브 도중 앱이 강제 종료되면 다음 실행 때 그 라운드에서 런 종료로 정산한다.
-- 보스 웨이브는 보스를 처치하면 클리어. 90초 안에 못 잡으면 패배(보스 격노 연출 후 종료).
+- 보스 웨이브는 보스를 처치하면 클리어. 90초 안에 못 잡으면 패배(화면 흔들림·붉은 번쩍임 후 「시간 초과…」 배너, 결과는 패배와 같음).
 - **체력은 웨이브 시작마다 최대치로 회복**된다. 긴장은 웨이브 안에서 만든다.
 - 정비 중에는 시간이 멈춘다.
 
@@ -232,6 +232,9 @@ src/
     meta.ts               별 정산, 영구 강화, 해금 판정
     balance.ts            DPS·생존 근사 모델 (밸런스 시뮬레이션)
     save.ts               직렬화, 검증, 버전 변환
+  battle/                 엔진 무관 전투 규칙 (Plan 2)
+    config.ts             BattleConfig, BATTLE_ENDED (전투 ↔ 런 루프 계약)
+    geometry.ts · spawner.ts · enemies.ts · player.ts · status.ts · result.ts
   store/                  RunStore, MetaStore (dispatch, subscribe)
   save/storage.ts         localStorage 읽기/쓰기, 디바운스
   game/                   Phaser
@@ -241,10 +244,6 @@ src/
     combat/weapons.ts     무기 행동 8종 (패턴별 함수 맵)
     combat/world.ts       적·투사체·코인·회전 무기·보스 패턴
     scenes/BattleUiScene  HUD·조이스틱·일시정지 메뉴 (1배율)
-    combat/enemies/       적 행동, 보스 패턴
-    combat/pools.ts       적·투사체·코인 오브젝트 풀
-    ui/joystick.ts        가상 조이스틱
-    ui/hud.ts             체력·웨이브·시간·코인
   ui/                     React + ui-kit
     App.tsx               화면 전환 (title → select → game → result / meta)
     screens/              Title, Select, Result, Meta, Settings
@@ -295,7 +294,7 @@ BattleScene 종료 → runStore.dispatch({ type: 'waveEnded', coins, alive })
 
 ### 3.6 성능
 
-- 적·투사체·코인은 오브젝트 풀로 재사용. 동시 적 상한 200.
+- 적·투사체·코인 스프라이트는 필요할 때 만들고 없앤다(오브젝트 풀 없음 — 적 216마리에서 평균 59fps로 충분). 일반 생성의 동시 적 상한 200.
 - 물리 엔진 없이 거리 계산으로 충돌을 판정한다(무기↔적, 적↔플레이어, 코인↔플레이어). 적끼리는 16px 칸 묶음으로 이웃만 밀어낸다. 시제작에서 적 216마리 평균 59fps(헤드리스 Chromium).
 - 목표: 적 200마리에서 데스크톱 Chromium 평균 50fps 이상.
 
@@ -328,7 +327,7 @@ BattleScene 종료 → runStore.dispatch({ type: 'waveEnded', coins, alive })
 - 상단 HUD: 체력 바, 웨이브 번호, 남은 시간, 코인.
 - 경기장 = 월드 360×640px, 카메라 2배 확대(한 화면에 월드 180×320px) → 경기장은 화면의 가로·세로 2배. 카메라가 플레이어를 따라간다. HUD·조이스틱·일시정지 메뉴는 확대되지 않는 별도 UI 씬.
 - 가상 조이스틱은 손가락을 댄 위치에 나타난다.
-- 타격감: 피격 하얀 번쩍임, 피해 숫자, 코인 자석, 보스 등장 시 화면 흔들림.
+- 타격감: 피격 시 붉은 틴트(60ms, 하얀 실루엣은 3배 크기 보스가 덩어리로만 보여 바꿈), 피해 숫자, 코인 자석, 보스 등장 시 화면 흔들림.
 
 ### 4.4 정비 화면 (Phaser)
 
