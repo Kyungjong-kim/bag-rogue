@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { createMeta } from '../../src/core/meta'
+import { bestLabel, characterOptions, stageOptions } from '../../src/menu/select'
+
+describe('select options', () => {
+  it('locks the hunter and the crypt until the forest is cleared', () => {
+    const meta = createMeta()
+    expect(characterOptions(meta)).toEqual([
+      { id: 'squire', name: '견습 기사', stats: '체력 100 · 이동 100% · 장검', locked: false, lockHint: null },
+      { id: 'hunter', name: '사냥꾼', stats: '체력 80 · 이동 110% · 활·깃털', locked: true, lockHint: '숲길 클리어' },
+    ])
+    expect(stageOptions(meta).map((s) => [s.id, s.locked, s.lockHint, s.best])).toEqual([
+      ['forest', false, null, null],
+      ['crypt', true, '숲길 클리어', null],
+    ])
+    const open = { ...meta, unlocked: ['hunter' as const, 'crypt' as const], best: { forest: 7, crypt: 3 } }
+    expect(characterOptions(open).every((c) => !c.locked)).toBe(true)
+    expect(stageOptions(open).map((s) => [s.locked, s.best])).toEqual([
+      [false, '클리어'],
+      [false, '최고 웨이브 3'],
+    ])
+  })
+
+  it('labels best records', () => {
+    expect([0, 1, 5, 6, 7].map(bestLabel)).toEqual([null, '최고 웨이브 1', '최고 웨이브 5', '보스 도달', '클리어'])
+  })
+})
