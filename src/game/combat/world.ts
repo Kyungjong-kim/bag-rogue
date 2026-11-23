@@ -107,6 +107,10 @@ export class BattleWorld {
 
   // --- queries used by weapons ----------------------------------------------
 
+  coinPositions(): Point[] {
+    return this.coins.map((c) => ({ x: c.sprite.x, y: c.sprite.y }))
+  }
+
   positions(): Point[] {
     return this.enemies.map((e) => ({ x: e.sprite.x, y: e.sprite.y }))
   }

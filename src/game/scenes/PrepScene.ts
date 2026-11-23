@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { greedyStrategy } from '../../core/balance'
 import { itemCells, rotatedSize } from '../../core/bag/grid'
 import { BOARD_H, BOARD_W, STAGING_SLOTS, WAVE_COUNT } from '../../core/constants'
 import { ITEMS } from '../../core/data/items'
@@ -91,6 +92,10 @@ export class PrepScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-R', () => this.rotate())
     this.render()
     for (const notice of this.session.notices.splice(0)) this.toast(notice)
+    if (this.registry.get('autopilot') === true) {
+      this.toast('봇이 정비하는 중…')
+      this.time.delayedCall(1500, () => this.goTo(this.session.autoPrep(greedyStrategy())))
+    }
   }
 
   private get run(): RunState | null {

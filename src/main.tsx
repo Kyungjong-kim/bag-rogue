@@ -18,7 +18,10 @@ import { App } from './ui/App'
 
 async function start(): Promise<void> {
   await Promise.all(['10px Galmuri9', '12px Galmuri11', '8px GalmuriMono7'].map((f) => document.fonts.load(f))).catch(() => undefined)
-  const devBattle = import.meta.env.DEV && new URLSearchParams(window.location.search).get('dev') === 'battle'
+  const query = new URLSearchParams(window.location.search)
+  const devBattle = import.meta.env.DEV && query.get('dev') === 'battle'
+  // ?bot=1 (dev only): a bot moves in battle and shops in prep, for watching the game.
+  const autopilot = import.meta.env.DEV && query.get('bot') === '1'
   const session = new GameSession({ storage: browserStorage(), randomSeed })
   const screens = createScreenStore()
   document.addEventListener('visibilitychange', () => {
@@ -40,14 +43,16 @@ async function start(): Promise<void> {
     input: { activePointers: 2 },
     scene: [BootScene, BattleScene, BattleUiScene, PrepScene],
     callbacks: {
-      preBoot: (game) =>
+      preBoot: (game) => {
+        game.registry.set('autopilot', autopilot)
         game.registry.set('onReady', (g: Phaser.Game) => {
           if (import.meta.env.DEV) Object.assign(window, { __battle: () => g.scene.getScene('battle') })
           if (devBattle) return startDevBattle(g)
           const goTo = startFlow(g, session, screens)
           const root = document.getElementById('ui')
           if (root) createRoot(root).render(<StrictMode><App session={session} screens={screens} goTo={goTo} /></StrictMode>)
-        }),
+        })
+      },
     },
   })
 }

@@ -6,7 +6,7 @@ import { BOSS_REACHED } from '../core/constants'
 import { applyMeta, createMeta } from '../core/meta'
 import { hashSeed } from '../core/rng'
 import { applyRun, createRun, summarizeRun } from '../core/run'
-import type { CharacterId, MetaCommand, MetaEvent, MetaState, RunCommand, RunEvent, RunState, RunSummary, StageId, UnlockId } from '../core/types'
+import type { CharacterId, MetaCommand, MetaEvent, MetaState, RunCommand, RunEvent, RunState, RunSummary, StageId, UnlockId, UpgradeKey } from '../core/types'
 import { clearRun, createDebouncer, loadMeta, loadRun, writeMeta, writeRun, type Debouncer, type KeyValueStorage } from '../save/storage'
 import { Store } from '../store/store'
 
@@ -121,6 +121,14 @@ export class GameSession {
   /** Shop, bag and staging commands during prep. Returns the run events (including rejections). */
   dispatchPrep(command: PrepCommand): RunEvent[] {
     return this.runStore?.dispatch(command) ?? []
+  }
+
+  /** Dev bot: lets a balance strategy shop and place for this prep, then starts the next round. */
+  autoPrep(strategy: (run: RunState, upgrades: Record<UpgradeKey, number>) => RunState): Step {
+    const run = this.run
+    if (!this.runStore || !run || run.phase.type !== 'prep') return this.step()
+    this.runStore.replace(strategy(run, this.meta.getState().upgrades))
+    return this.nextWave()
   }
 
   /** Leaves prep for the next wave (or the boss). The run is saved immediately in its battle phase. */

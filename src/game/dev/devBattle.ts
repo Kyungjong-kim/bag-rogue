@@ -49,6 +49,8 @@ export function startDevBattle(game: Phaser.Game): void {
     overlay.hidden = false
     overlay.textContent = `${JSON.stringify(result)} → ${JSON.stringify(command)} (클릭: 다시)`
     overlay.onclick = () => start(config.seed + 1)
+    // Bot mode keeps the battles coming so effects can be watched hands-free.
+    if (game.registry.get('autopilot') === true) window.setTimeout(() => start(config.seed + Math.floor(Math.random() * 1000)), 2000)
   })
   if (import.meta.env.DEV) Object.assign(window, { __battle: () => game.scene.getScene('battle') })
   start(config.seed)

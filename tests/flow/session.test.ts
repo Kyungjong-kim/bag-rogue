@@ -199,4 +199,18 @@ describe('GameSession', () => {
     const meta = parseMeta(storage.getItem(META_KEY) ?? '')
     expect(meta.ok && meta.data).toEqual(createMeta())
   })
+
+  it('autoPrep lets a strategy shop, saves and starts the next round', () => {
+    const { s, storage } = session()
+    s.startRun()
+    s.reportBattle({ kind: 'cleared', coins: 30 })
+    const before = s.run
+    const step = s.autoPrep((run) => ({ ...run, coins: run.coins - 7 }))
+    expect(step.kind).toBe('battle')
+    expect(s.run?.coins).toBe((before?.coins ?? 0) - 7)
+    expect(s.run?.phase).toEqual({ type: 'wave', index: 2 })
+    expect(savedRun(storage)?.phase).toEqual({ type: 'wave', index: 2 })
+    expect(s.autoPrep((run) => run).kind).toBe('battle') // not in prep: no-op
+  })
 })
+

@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { autopilotMove } from '../../battle/autopilot'
 import { ARENA_H, ARENA_W, CAMERA_ZOOM } from '../../battle/constants'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
@@ -33,6 +34,8 @@ export class BattleScene extends Phaser.Scene {
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>
   private elapsed = 0
   private over = false
+  /** Dev bot drives the movement (`?bot=1`). */
+  private autopilot = false
   /** Joystick vector in [-1, 1], written by the UI scene. */
   move = { x: 0, y: 0 }
   paused = false
@@ -52,6 +55,7 @@ export class BattleScene extends Phaser.Scene {
   create(): void {
     const { stageId, round, loadout, characterId, seed } = this.config
     const rand = createRandom(seed)
+    this.autopilot = this.registry.get('autopilot') === true
     this.drawFloor(rand)
 
     const anims = CHARACTER_ANIMS[characterId]
@@ -145,6 +149,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.over || this.paused) return
     const dt = Math.min(deltaMs / 1000, MAX_DT)
     this.elapsed += dt
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed)
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 
