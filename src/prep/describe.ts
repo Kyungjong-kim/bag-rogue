@@ -1,0 +1,71 @@
+import { ITEMS, STAR_DAMAGE, type AccessoryEffect, type WeaponPattern } from '../core/data/items'
+import type { ItemId, RejectReason, Star } from '../core/types'
+
+export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = {
+  wrongPhase: '지금은 할 수 없어요',
+  notEnoughCoins: '코인이 부족해요',
+  stagingFull: '대기칸이 가득 찼어요',
+  emptySlot: '이미 산 칸이에요',
+  unknownItem: '알 수 없는 아이템이에요',
+  outOfBag: '가방 밖에는 놓을 수 없어요',
+  blocked: '다른 아이템과 겹쳐요',
+  notTouchingBag: '가방 조각은 가방에 맞닿게 놓아야 해요',
+  outOfBoard: '더 넓힐 수 없는 자리예요',
+  bagPieceNotInStaging: '가방 조각은 대기칸에서 놓아요',
+  maxLevel: '이미 최대 단계예요',
+  notEnoughStars: '별이 부족해요',
+  invalidAmount: '잘못된 코인 값이에요',
+}
+
+const PATTERN_TEXT: Readonly<Record<WeaponPattern, string>> = {
+  stab: '가장 가까운 적을 찌름',
+  arc: '앞쪽 120°를 벰',
+  projectile: '화살을 쏨',
+  pierce: '직선으로 관통',
+  boomerang: '던졌다가 돌아오며 관통',
+  spin: '몸 주위를 회전',
+  explosion: '적 위치에 범위 폭발',
+  chain: '적 4명까지 번개 연쇄',
+}
+
+function effectText(effect: AccessoryEffect): string {
+  switch (effect.kind) {
+    case 'damagePct':
+      return `닿은 무기 피해 +${effect.value}%`
+    case 'attackSpeedPct':
+      return `닿은 무기 공격속도 +${effect.value}%`
+    case 'burn':
+      return `닿은 무기 적중 시 화상 ${effect.duration}초 (초당 ${effect.dps})`
+    case 'armor':
+      return `방어 +${effect.value}`
+    case 'maxHp':
+      return `최대 체력 +${effect.value}`
+    case 'regen':
+      return `체력 회복 +${effect.value}/초`
+    case 'magnet':
+      return `코인 끌어오는 범위 +${effect.value}`
+    case 'coinPct':
+      return `코인 획득 +${effect.value}%`
+  }
+}
+
+export function itemTitle(itemId: ItemId, star: Star = 1): string {
+  const name = ITEMS[itemId].name
+  return star > 1 ? `${name} ★${star}` : name
+}
+
+export function shapeLabel(itemId: ItemId): string {
+  const def = ITEMS[itemId]
+  return `${def.w}×${def.h}`
+}
+
+/** Short lines for cards and the long-press tooltip. */
+export function itemLines(itemId: ItemId, star: Star = 1): string[] {
+  const def = ITEMS[itemId]
+  if (def.kind === 'weapon') {
+    const damage = Math.round(def.damage * STAR_DAMAGE[star] * 10) / 10
+    return [`피해 ${damage} · ${def.cooldown}초`, `사거리 ${def.range}`, PATTERN_TEXT[def.pattern]]
+  }
+  if (def.kind === 'accessory') return [effectText(def.effect)]
+  return ['가방 칸 2개 추가', '가방 바깥에 맞닿게 놓기']
+}
