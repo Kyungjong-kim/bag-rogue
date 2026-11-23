@@ -3,6 +3,7 @@ import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLL
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, radialAngles, withinRadius, type Point } from '../../battle/geometry'
+import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
 import { applyBurn, tickBurn, type Burn } from '../../battle/status'
@@ -66,6 +67,12 @@ interface Spin {
 }
 
 const MAX_DAMAGE_TEXTS = 40
+/** Enemy damage numbers by tier: bigger and warmer for big hits; the top tier pops in. */
+const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; pop: boolean }>> = {
+  0: { size: 8, color: '#ffffff', pop: false },
+  1: { size: 10, color: '#ffcd75', pop: false },
+  2: { size: 12, color: '#ef7d57', pop: true },
+}
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
 const MAX_SPARKS_PER_FRAME = 18
@@ -102,6 +109,7 @@ export class BattleWorld {
   private readonly magnetRadius: number
   /** Called with the damage actually taken (after armor; i-frame blocks are skipped) and where it came from. */
   private readonly onPlayerHit: (damage: number, from: Point) => void
+  private readonly onImpact: (seconds: number, force: boolean) => void
 
   constructor(options: {
     scene: Phaser.Scene
@@ -111,6 +119,8 @@ export class BattleWorld {
     player: PlayerState
     magnetRadius: number
     onPlayerHit?: (damage: number, from: Point) => void
+    /** Asks for a short freeze (hit-stop); `force` skips the cooldown. */
+    onImpact?: (seconds: number, force: boolean) => void
   }) {
     this.scene = options.scene
     this.stageId = options.stageId
@@ -119,6 +129,7 @@ export class BattleWorld {
     this.player = options.player
     this.magnetRadius = options.magnetRadius
     this.onPlayerHit = options.onPlayerHit ?? (() => undefined)
+    this.onImpact = options.onImpact ?? (() => undefined)
     if (!this.scene.textures.exists('spark')) {
       const g = this.scene.make.graphics({}, false)
       g.fillStyle(0xffffff).fillRect(0, 0, 2, 2).generateTexture('spark', 2, 2)
@@ -195,7 +206,7 @@ export class BattleWorld {
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
       this.flash(enemy)
-      this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount)
+      this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
       enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
       this.squash(enemy)
@@ -207,7 +218,12 @@ export class BattleWorld {
         this.spawnEnemy('slime', enemy.sprite.x + Math.cos(a) * 20, enemy.sprite.y + Math.sin(a) * 20)
       }
     }
-    if (enemy.hp <= 0) this.kill(enemy)
+    const killed = enemy.hp <= 0
+    if (feedback || killed) {
+      const stop = hitStopFor({ damage: amount, killed, boss: enemy.stats.boss, elite: enemy.stats.elite })
+      if (stop > 0) this.onImpact(stop, killed && enemy.stats.boss)
+    }
+    if (killed) this.kill(enemy)
   }
 
   private kill(enemy: Enemy): void {
@@ -274,7 +290,7 @@ export class BattleWorld {
   }
 
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
-  floatNumber(x: number, y: number, amount: number, style: { color?: string; size?: number; prefix?: string; force?: boolean } = {}): void {
+  floatNumber(x: number, y: number, amount: number, style: { color?: string; size?: number; prefix?: string; force?: boolean; pop?: boolean } = {}): void {
     if (this.damageTexts >= MAX_DAMAGE_TEXTS && !style.force) return
     this.damageTexts += 1
     const text = this.scene.add
@@ -287,10 +303,15 @@ export class BattleWorld {
       })
       .setOrigin(0.5)
       .setDepth(DEPTH.text)
+    if (style.pop) {
+      text.setScale(1.8)
+      this.scene.tweens.add({ targets: text, scale: 1, duration: 120, ease: 'Back.easeOut' })
+    }
     this.scene.tweens.add({
       targets: text,
       y: y - 10,
       alpha: 0,
+      delay: style.pop ? 120 : 0,
       duration: 450,
       onComplete: () => {
         text.destroy()

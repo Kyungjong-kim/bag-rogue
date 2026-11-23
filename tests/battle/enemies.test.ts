@@ -15,6 +15,12 @@ describe('enemyStats', () => {
     expect(enemyStats('forest', { kind: 'boss' }, 'goblin')).toMatchObject({ maxHp: 28, boss: false })
   })
 
+  it('marks elites (always drop coins) but not bosses or common enemies', () => {
+    expect(enemyStats('forest', { kind: 'wave', index: 4 }, 'orc').elite).toBe(true)
+    expect(enemyStats('forest', { kind: 'wave', index: 1 }, 'goblin').elite).toBe(false)
+    expect(enemyStats('forest', { kind: 'boss' }, 'giant-slime').elite).toBe(false)
+  })
+
   it('rejects enemies from another stage', () => {
     expect(() => enemyStats('forest', { kind: 'wave', index: 1 }, 'skeleton')).toThrow()
   })

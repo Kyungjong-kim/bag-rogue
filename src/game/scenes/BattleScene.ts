@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { autopilotMove } from '../../battle/autopilot'
 import { CAMERA_ZOOM } from '../../battle/constants'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
+import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
@@ -44,6 +45,7 @@ export class BattleScene extends Phaser.Scene {
   private over = false
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
+  private hitStop: HitStopState = NO_HIT_STOP
   /** Joystick vector in [-1, 1], written by the UI scene. */
   move = { x: 0, y: 0 }
   paused = false
@@ -58,6 +60,7 @@ export class BattleScene extends Phaser.Scene {
     this.over = false
     this.paused = false
     this.move = { x: 0, y: 0 }
+    this.hitStop = NO_HIT_STOP
   }
 
   create(): void {
@@ -77,6 +80,7 @@ export class BattleScene extends Phaser.Scene {
       player: this.state,
       magnetRadius: loadout.player.magnetRadius,
       onPlayerHit: (damage) => this.onPlayerHit(damage),
+      onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
     })
 
     const stage = STAGES[stageId]
@@ -192,6 +196,13 @@ export class BattleScene extends Phaser.Scene {
   update(_time: number, deltaMs: number): void {
     if (this.over || this.paused) return
     const dt = Math.min(deltaMs / 1000, MAX_DT)
+    // Hit-stop: the battle holds still for a moment; effects keep drifting slowly so it reads as impact, not lag.
+    if (this.hitStop.left > 0) {
+      this.hitStop = tickHitStop(this.hitStop, dt)
+      this.tweens.timeScale = 0.15
+      return
+    }
+    this.tweens.timeScale = 1
     this.elapsed += dt
     if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed)
     this.movePlayer(dt)
@@ -225,6 +236,7 @@ export class BattleScene extends Phaser.Scene {
     this.player.setTint(0xff3b3b)
     this.time.delayedCall(110, () => this.player.clearTint())
     this.cameras.main.shake(120, 0.006)
+    this.hitStop = requestHitStop(this.hitStop, HIT_STOP.playerHit, this.elapsed)
     this.events.emit('player-hit', damage)
   }
 
@@ -269,6 +281,7 @@ export class BattleScene extends Phaser.Scene {
   private finish(result: BattleResult, timedOut = false): void {
     if (this.over) return
     this.over = true
+    this.tweens.timeScale = 1
     this.world.clear()
     if (timedOut) {
       this.cameras.main.shake(600, 0.01)

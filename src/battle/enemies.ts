@@ -13,6 +13,8 @@ export interface EnemyStats {
   coinAmount: number
   ranged: boolean
   boss: boolean
+  /** Elites always drop a coin pile (the stage tables' `elite()` entries). */
+  elite: boolean
 }
 
 /** Concrete stats of one enemy in a round: table HP × wave multiplier × stage scale (bosses use their own HP). */
@@ -38,6 +40,7 @@ export function enemyStats(stageId: StageId, round: Round, enemyId: EnemyId): En
     coinAmount: def.coinAmount,
     ranged: def.ranged,
     boss: isBoss,
+    elite: !isBoss && def.coinChance >= 1,
   }
 }
 
