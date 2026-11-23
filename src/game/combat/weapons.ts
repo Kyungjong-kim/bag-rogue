@@ -21,6 +21,9 @@ type Fire = (ctx: WeaponContext, w: WeaponLoadout) => boolean
 
 const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to.x - from.x)
 
+/** Spark colour for a weapon's hits: lightning blue, fire orange when it burns, otherwise white. */
+const hitColor = (w: WeaponLoadout): number => (w.weaponId === 'lightning-orb' ? COLORS.lightning : w.burn ? COLORS.fire : COLORS.white)
+
 /** Short-lived weapon sprite that tweens from the player toward `angle`. */
 function swing(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: number): void {
   const key = WEAPON_ART[w.weaponId]
@@ -41,7 +44,7 @@ const stab: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
   swing(ctx, w, angleTo(ctx.player, target.sprite), w.range * 0.5)
-  ctx.world.damage(target, w.damage, w.burn)
+  ctx.world.damage(target, w.damage, w.burn, true, { color: hitColor(w), knock: 0.8 })
   return true
 }
 
@@ -49,7 +52,7 @@ const arc: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
-  for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn)
+  for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w) })
   const g = ctx.scene.add.graphics().setDepth(DEPTH.weaponFx)
   g.fillStyle(COLORS.white, 0.35)
   g.slice(ctx.player.x, ctx.player.y, w.range, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, false)
@@ -64,7 +67,7 @@ const projectile: Fire = (ctx, w) => {
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_arrow').setRotation(angle + Math.PI / 2).setDepth(DEPTH.projectile)
-  ctx.world.addProjectile({ sprite, kind: 'arrow', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: w.range })
+  ctx.world.addProjectile({ sprite, kind: 'arrow', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: w.range, color: hitColor(w) })
   return true
 }
 
@@ -72,7 +75,7 @@ const pierce: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
-  for (const e of ctx.world.inLine(ctx.player, angle, w.range, SPEAR_HALF_WIDTH)) ctx.world.damage(e, w.damage, w.burn)
+  for (const e of ctx.world.inLine(ctx.player, angle, w.range, SPEAR_HALF_WIDTH)) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w) })
   swing(ctx, w, angle, w.range * 0.8)
   return true
 }
@@ -82,7 +85,7 @@ const boomerang: Fire = (ctx, w) => {
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_throwing_axe').setDepth(DEPTH.projectile)
-  ctx.world.addProjectile({ sprite, kind: 'axe', vx: Math.cos(angle) * BOOMERANG_SPEED, vy: Math.sin(angle) * BOOMERANG_SPEED, damage: w.damage, burn: w.burn, range: w.range })
+  ctx.world.addProjectile({ sprite, kind: 'axe', vx: Math.cos(angle) * BOOMERANG_SPEED, vy: Math.sin(angle) * BOOMERANG_SPEED, damage: w.damage, burn: w.burn, range: w.range, color: hitColor(w) })
   return true
 }
 
@@ -113,7 +116,7 @@ const chain: Fire = (ctx, w) => {
   for (const e of hits) g.lineTo(e.sprite.x, e.sprite.y)
   g.strokePath()
   ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 140, onComplete: () => g.destroy() })
-  for (const e of hits) ctx.world.damage(e, w.damage, w.burn)
+  for (const e of hits) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w), knock: 0.3 })
   return true
 }
 

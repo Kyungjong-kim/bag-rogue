@@ -3,6 +3,7 @@ import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLL
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, radialAngles, withinRadius, type Point } from '../../battle/geometry'
+import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
 import { applyBurn, tickBurn, type Burn } from '../../battle/status'
 import type { EnemyId } from '../../core/data/stages'
@@ -19,6 +20,17 @@ export interface Enemy {
   radius: number
   fireTimer: number
   lastSpinHit: number
+  knock: Knock
+  /** Art scale; the sprite's own scale changes while it squashes. */
+  baseScale: number
+  squashing: boolean
+}
+
+/** How a hit looks: spark colour, where it came from (knockback direction) and how hard it pushes. */
+export interface HitStyle {
+  color?: number
+  from?: Point
+  knock?: number
 }
 
 export type ProjectileKind = 'arrow' | 'axe' | 'fireball' | 'bullet'
@@ -34,6 +46,8 @@ export interface Projectile {
   range: number
   returning: boolean
   hit: Set<Enemy>
+  /** Spark colour for its hits. */
+  color?: number
 }
 
 interface Coin {
@@ -50,6 +64,9 @@ interface Spin {
 }
 
 const MAX_DAMAGE_TEXTS = 40
+/** Hit sparks per hit, and at most this many new sparks per frame (big crowds). */
+const SPARKS_PER_HIT = 6
+const MAX_SPARKS_PER_FRAME = 60
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -61,6 +78,10 @@ export class BattleWorld {
   private readonly coins: Coin[] = []
   private readonly spins: Spin[] = []
   private damageTexts = 0
+  private sparks: Phaser.GameObjects.Particles.ParticleEmitter
+  private sparksThisFrame = 0
+  /** Player position from the last update: the default knockback source. */
+  private lastPlayer: Point = { x: 0, y: 0 }
   /** Raw coins picked up this round. */
   collected = 0
   bossDefeated = false
@@ -90,6 +111,14 @@ export class BattleWorld {
     this.player = options.player
     this.magnetRadius = options.magnetRadius
     this.onPlayerHit = options.onPlayerHit ?? (() => undefined)
+    if (!this.scene.textures.exists('spark')) {
+      const g = this.scene.make.graphics({}, false)
+      g.fillStyle(0xffffff).fillRect(0, 0, 2, 2).generateTexture('spark', 2, 2)
+      g.destroy()
+    }
+    this.sparks = this.scene.add
+      .particles(0, 0, 'spark', { speed: { min: 50, max: 130 }, lifespan: 260, scale: { start: 1.5, end: 0 }, emitting: false, maxParticles: 500 })
+      .setDepth(DEPTH.weaponFx)
   }
 
   // --- spawning -------------------------------------------------------------
@@ -98,7 +127,10 @@ export class BattleWorld {
     const stats = enemyStats(this.stageId, this.round, enemyId)
     const art = ENEMY_ART[enemyId]
     const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
-    const enemy: Enemy = { sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity }
+    const enemy: Enemy = {
+      sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity,
+      knock: NO_KNOCK, baseScale: art.scale, squashing: false,
+    }
     this.enemies.push(enemy)
     return enemy
   }
@@ -145,14 +177,17 @@ export class BattleWorld {
 
   // --- damage ---------------------------------------------------------------
 
-  damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null, feedback = true): void {
+  damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null, feedback = true, style: HitStyle = {}): void {
     if (enemy.hp <= 0) return
     const before = enemy.hp / enemy.stats.maxHp
     enemy.hp -= amount
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
       this.flash(enemy)
-      this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.sprite.scale, amount)
+      this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount)
+      this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white)
+      enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
+      this.squash(enemy)
     }
     if (enemy.stats.boss && enemy.stats.id === 'giant-slime') {
       const splits = crossedThresholds(before, Math.max(0, enemy.hp) / enemy.stats.maxHp, SLIME_SPLIT_THRESHOLDS)
@@ -171,6 +206,31 @@ export class BattleWorld {
     if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
     if (enemy.stats.boss) this.bossDefeated = true
     enemy.sprite.destroy()
+  }
+
+  private spark(x: number, y: number, color: number): void {
+    if (this.sparksThisFrame >= MAX_SPARKS_PER_FRAME) return
+    this.sparksThisFrame += SPARKS_PER_HIT
+    this.sparks.particleTint = color
+    this.sparks.emitParticleAt(x, y, SPARKS_PER_HIT)
+  }
+
+  /** A quick squash-and-stretch on hit (bosses only wobble). Skipped while one is already running. */
+  private squash(enemy: Enemy): void {
+    if (enemy.squashing) return
+    enemy.squashing = true
+    const k = enemy.stats.boss ? 0.06 : 0.22
+    this.scene.tweens.add({
+      targets: enemy.sprite,
+      scaleX: enemy.baseScale * (1 + k),
+      scaleY: enemy.baseScale * (1 - k),
+      duration: 55,
+      yoyo: true,
+      onComplete: () => {
+        enemy.squashing = false
+        if (enemy.sprite.active) enemy.sprite.setScale(enemy.baseScale)
+      },
+    })
   }
 
   private flash(enemy: Enemy): void {
@@ -217,7 +277,7 @@ export class BattleWorld {
   }
 
   explode(x: number, y: number, damage: number, burn: { dps: number; duration: number } | null): void {
-    for (const e of this.within({ x, y }, EXPLOSION_RADIUS)) this.damage(e, damage, burn)
+    for (const e of this.within({ x, y }, EXPLOSION_RADIUS)) this.damage(e, damage, burn, true, { color: COLORS.fire, from: { x, y }, knock: 1.3 })
     const ring = this.scene.add.circle(x, y, EXPLOSION_RADIUS, COLORS.fire, 0.45).setDepth(DEPTH.weaponFx)
     this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.2, duration: 220, onComplete: () => ring.destroy() })
   }
@@ -250,6 +310,8 @@ export class BattleWorld {
 
   /** `view` is the camera's world view; `heading` the player's move vector (enemies left behind reappear ahead). */
   update(dt: number, now: number, player: Point, view: ViewRect, heading: Point): void {
+    this.lastPlayer = { x: player.x, y: player.y }
+    this.sparksThisFrame = 0
     this.relocateStragglers(view, heading)
     this.moveEnemies(dt, player)
     this.tickEnemyStatus(dt, now, player)
@@ -303,8 +365,10 @@ export class BattleWorld {
           }
         }
       }
-      s.x += dx * dt
-      s.y += dy * dt
+      const pushed = stepKnock(e.knock, dt)
+      e.knock = pushed.knock
+      s.x += dx * dt + pushed.dx
+      s.y += dy * dt + pushed.dy
       s.setFlipX(player.x < s.x)
       s.setDepth(entityDepth(s.y))
       if (dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
@@ -377,7 +441,7 @@ export class BattleWorld {
           continue
         }
         p.hit.add(target)
-        this.damage(target, p.damage, p.burn)
+        this.damage(target, p.damage, p.burn, true, { color: p.color, from: { x: p.sprite.x - p.vx, y: p.sprite.y - p.vy }, knock: 0.8 })
         if (p.kind === 'arrow') {
           this.removeProjectile(p)
           continue
@@ -413,7 +477,7 @@ export class BattleWorld {
       for (const e of this.within(player, spin.range)) {
         if (now - e.lastSpinHit < SPIN_HIT_COOLDOWN) continue
         e.lastSpinHit = now
-        this.damage(e, spin.damage, spin.burn)
+        this.damage(e, spin.damage, spin.burn, true, { knock: 1.4, color: spin.burn ? COLORS.fire : COLORS.white })
       }
     }
   }
