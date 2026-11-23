@@ -222,3 +222,22 @@ test('battle key captures are released once the battle has ended into a menu', a
   expect(prevented).toBe(false)
   expect(errors).toEqual([])
 })
+
+test('prep: a staged item can be selected and rotated before it is dragged into the bag', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.addInitScript((text) => localStorage.setItem('bagrogue.run.v1', text), preparedRun())
+  await openPrep(page)
+  await tapGame(page, 49, 88) // buy the dagger -> staging slot 0
+  await tapGame(page, 313, 88) // shop card 3: bag piece (1×2) -> staging slot 1
+  await page.waitForTimeout(100)
+  await tapGame(page, 92 + 64 + 24, 224) // tap staging slot 1: select the bag piece
+  await tapGame(page, 82, 548) // 회전
+  await page.waitForTimeout(100)
+  // drag it so its (now 2×1) footprint lands just outside the bag's right edge (x 4..5, y 0)
+  await dragGame(page, [92 + 64 + 24, 224], [36 + 4 * 48 + 24, 258 + 24])
+  await page.waitForTimeout(150)
+  const cells = await page.evaluate(() => (window as SessionWindow).__session?.run?.bag.cells ?? [])
+  expect(cells).toEqual(expect.arrayContaining(['4,0', '5,0']))
+  expect(errors).toEqual([])
+})
+

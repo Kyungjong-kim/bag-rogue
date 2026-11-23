@@ -10,6 +10,7 @@ import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/de
 import { BOARD, CELL, GIVE_UP, GIVE_UP_HIT, NEXT, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
 import { ACCESSORY_HINT, FIRST_PREP_HINT, firstAccessoryBought, showFirstPrepHint } from '../../prep/hints'
 import { findOwned, previewDrop } from '../../prep/preview'
+import { nextRotation, rotateInBag } from '../../prep/rotate'
 import { loadoutSummary, summaryChanges, type LoadoutSummary } from '../../prep/summary'
 import { itemTexture, itemTint } from '../assets'
 import { COLORS, TEXT_STYLE, VIEW_W } from '../view'
@@ -53,6 +54,8 @@ export class PrepScene extends Phaser.Scene {
   private overlayText!: Phaser.GameObjects.Text
   private press: Press | null = null
   private selected: string | null = null
+  /** Rotation chosen for staged items (core keeps rotation only for placed ones); used when they are dragged. */
+  private stagingRot = new Map<string, Rotation>()
   private tooltip: Phaser.GameObjects.Container | null = null
   private toasts = 0
   private hoverKey: string | null = null
@@ -71,6 +74,7 @@ export class PrepScene extends Phaser.Scene {
     this.goTo = this.registry.get('goTo') as (step: Step) => void
     this.press = null
     this.selected = null
+    this.stagingRot = new Map()
     this.tooltip = null
     this.toasts = 0
     this.hoverKey = null
@@ -132,10 +136,11 @@ export class PrepScene extends Phaser.Scene {
     text(8, STAGING_Y + 16, '대기칸', { ...TEXT_STYLE, color: MUTED })
     for (let i = 0; i < STAGING_SLOTS; i++) {
       const r = stagingRect(i)
-      add(this.add.rectangle(r.x, r.y, r.w, r.h, 0x1b2148).setOrigin(0).setStrokeStyle(1, 0x3b4252))
       const item = run.staging[i]
+      const isSelected = item !== null && item !== undefined && item.uid === this.selected
+      add(this.add.rectangle(r.x, r.y, r.w, r.h, 0x1b2148).setOrigin(0).setStrokeStyle(isSelected ? 2 : 1, isSelected ? 0xffcd75 : 0x3b4252))
       if (item && !(this.press?.dragging && item.uid === this.press.uid)) {
-        add(this.itemArt(item.itemId, 0, r, ART_SCALE))
+        add(this.itemArt(item.itemId, this.stagingRot.get(item.uid) ?? 0, r, ART_SCALE))
         if (item.star > 1) text(r.x + r.w - 2, r.y + 2, `★${item.star}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0)
       }
     }
@@ -273,7 +278,7 @@ export class PrepScene extends Phaser.Scene {
     }
     const stagingSlot = stagingSlotAt(p.x, p.y)
     const staged = stagingSlot >= 0 ? run.staging[stagingSlot] : null
-    if (staged) return this.beginPress(p, staged.uid, 'staging', 0, CELL / 2, CELL / 2)
+    if (staged) return this.beginPress(p, staged.uid, 'staging', this.stagingRot.get(staged.uid) ?? 0, CELL / 2, CELL / 2)
     const cell = boardCellAt(p.x, p.y)
     const placed = cell ? run.bag.items.find((i) => itemCells(i).some((c) => c.x === cell.x && c.y === cell.y)) : undefined
     if (placed) {
@@ -325,7 +330,11 @@ export class PrepScene extends Phaser.Scene {
     this.overlayText.setText('')
     // A cancelled touch (touchcancel) never drops anything.
     if (press.dragging && !p.wasCanceled) this.drop(press, p)
-    else this.render()
+    else {
+      // A tap on a staged item selects it, so it can be rotated before it is dragged into the bag.
+      if (!press.dragging && press.from === 'staging') this.selected = press.uid
+      this.render()
+    }
   }
 
   private drop(press: Press, p: Phaser.Input.Pointer): void {
@@ -337,7 +346,10 @@ export class PrepScene extends Phaser.Scene {
       const a = anchorCell(p.x, p.y, press.grabX, press.grabY)
       return this.dispatch({ type: 'place', uid: press.uid, x: a.x, y: a.y, rot: press.rot })
     }
-    if (press.from === 'bag' && p.y >= STAGING_Y - 8 && p.y < BOARD.y - 4) return this.dispatch({ type: 'unplace', uid: press.uid })
+    if (press.from === 'bag' && p.y >= STAGING_Y - 8 && p.y < BOARD.y - 4) {
+      this.stagingRot.set(press.uid, press.rot) // keep the orientation it had in the bag
+      return this.dispatch({ type: 'unplace', uid: press.uid })
+    }
     this.render()
   }
 
@@ -358,8 +370,24 @@ export class PrepScene extends Phaser.Scene {
       this.updateDrag(press.pointer)
       return
     }
-    const item = this.run?.bag.items.find((i) => i.uid === this.selected)
-    if (item) this.dispatch({ type: 'place', uid: item.uid, x: item.x, y: item.y, rot: ((item.rot + 1) % 4) as Rotation })
+    const run = this.run
+    const uid = this.selected
+    if (!run || !uid) return
+    if (run.staging.some((s) => s?.uid === uid)) {
+      this.stagingRot.set(uid, nextRotation(this.stagingRot.get(uid) ?? 0))
+      return this.render()
+    }
+    // In the bag: turn in place, else nudge to the nearest spot that fits, else back to staging (turned).
+    const r = rotateInBag(run, uid)
+    if (r.kind === 'place') return this.dispatch({ type: 'place', uid, x: r.x, y: r.y, rot: r.rot })
+    if (r.kind === 'staging') {
+      this.stagingRot.set(uid, r.rot)
+      this.dispatch({ type: 'unplace', uid })
+      this.selected = uid
+      this.toast('자리가 없어 대기칸으로 옮겼어요')
+      return this.render()
+    }
+    this.toast(REJECT_MESSAGES.stagingFull)
   }
 
   private buildGhost(): void {
@@ -464,7 +492,7 @@ export class PrepScene extends Phaser.Scene {
       if (e.type === 'rejected') this.toast(REJECT_MESSAGES[e.reason])
       if ((e.type === 'sold' || e.type === 'unplaced') && this.selected === e.uid) this.selected = null
     }
-    if (this.selected !== null && !this.run?.bag.items.some((i) => i.uid === this.selected)) this.selected = null
+    if (this.selected !== null && !(this.run && findOwned(this.run, this.selected))) this.selected = null
     this.render()
     const after = this.summary()
     if (before && after) this.flashChanges(before, after)
