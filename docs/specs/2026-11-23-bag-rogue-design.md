@@ -44,7 +44,8 @@
 - 액션 합계 330초 + 정비 5회(회당 약 15초) ≈ 6.7분.
 - 웨이브는 시간이 끝나면 종료된다(남은 적은 사라진다). 웨이브 중 체력이 0이면 패배.
 - **패배하면 패배한 라운드에서 런이 끝난다.** 그 라운드(웨이브·보스)의 코인은 지급하지 않는다. 기록되는 도달 라운드는 그 라운드 번호(보스 = 6).
-- **일시정지 메뉴**: 웨이브·보스 중 일시정지 버튼(모바일) 또는 `Esc`(데스크톱)로 시간이 멈추고 메뉴가 열린다 — 조작법 보기, **재개**, **런 종료**. 런 종료는 그 라운드에서의 패배와 같다(코인 없음, 도달 라운드 = 현재 라운드). 앱이 백그라운드로 가면 자동으로 일시정지한다.
+- **일시정지 메뉴**: 웨이브·보스 중 일시정지 버튼(모바일) 또는 `Esc`(데스크톱)로 시간이 멈추고 메뉴가 열린다 — 조작법 보기, **재개**, **스테이지 포기**. 스테이지 포기는 그 라운드에서의 패배와 같다(코인 없음, 도달 라운드 = 현재 라운드). 앱이 백그라운드로 가면 자동으로 일시정지한다.
+- **정비 화면**에도 머리줄에 **스테이지 포기** 버튼이 있다. 확인 창(취소/포기)을 거쳐 그 정비 번호까지로 정산하고 결과 화면으로 간다.
 - 나중에 온라인 모바일로 확장할 것을 고려해 **웨이브 도중 이어하기는 두지 않는다.** 웨이브 도중 앱이 강제 종료되면 다음 실행 때 그 라운드에서 런 종료로 정산한다.
 - 보스 웨이브는 보스를 처치하면 클리어. 90초 안에 못 잡으면 패배(화면 흔들림·붉은 번쩍임 후 「시간 초과…」 배너, 결과는 패배와 같음).
 - **체력은 웨이브 시작마다 최대치로 회복**된다. 긴장은 웨이브 안에서 만든다.
@@ -237,7 +238,7 @@ src/
     geometry.ts · spawner.ts · enemies.ts · player.ts · status.ts · result.ts
   store/store.ts          Store<State, Command, Event> (getState, dispatch, subscribe, replace) — 런·메타·화면 공용
   save/storage.ts         localStorage 읽기/쓰기, 깨진 저장 백업, 디바운스
-  flow/session.ts         GameSession: 런·메타 스토어, 저장, 단계(idle·battle·prep·result) 결정, 전투 결과 반영, 런 정산, 진행 초기화
+  flow/session.ts         GameSession: 런·메타 스토어, 저장, 단계(idle·battle·prep·result) 결정, 전투 결과 반영, 런 정산, 스테이지 포기(abandonRun), 모든 기록 삭제(resetProgress)
   flow/screen.ts          Screen(title·select·progress·settings·game·result) 스토어, screenFor(step) (Plan 4)
   menu/                   엔진·UI 무관 메뉴 데이터 (Plan 4): select.ts · progress.ts · result.ts
   prep/                   엔진 무관 정비 화면 로직 (Plan 3)
@@ -270,7 +271,7 @@ prep(n) ─nextWave→ wave(n+1)        (n < 5)
 prep(5) ─nextWave→ boss
 boss ─bossEnded{win:true}→ won
 boss ─bossEnded{win:false}→ lost
-wave(n) | prep(n) | boss ─abandon→ lost   (일시정지 메뉴의 런 종료, 웨이브 도중 강제 종료)
+wave(n) | prep(n) | boss ─abandon→ lost   (일시정지 메뉴·정비 화면의 스테이지 포기, 웨이브 도중 강제 종료)
 ```
 
 - 패배(`alive:false`, `win:false`, `abandon`)는 보고된 코인을 지급하지 않는다. `lost.reached`는 그 라운드 번호(정비 n에서 종료 = n, 보스 = 6).
@@ -328,7 +329,7 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
 
 ```
 타이틀 → 캐릭터·스테이지 선택 → [전투 ↔ 정비] × 5 → 보스 → 결과 → 타이틀
-   └ 해금·강화, 설정(진행 초기화)
+   └ 해금·강화, 설정(조작 안내, 모든 기록 삭제)
 ```
 
 ### 4.3 전투 화면 (Phaser)
@@ -364,20 +365,19 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
 | 화면 | 내용 | 주로 쓰는 ui-kit |
 |---|---|---|
 | 타이틀 | 시작, 해금·강화, 설정 | button, card |
-| 선택 | 캐릭터 카드 2장, 스테이지 2개(잠금 표시) | card, radio-group, badge, tooltip |
-| 결과 | 클리어/패배, 도달 웨이브, 얻은 별, 새 해금 | card, badge, button |
+| 선택 | 캐릭터 2명·스테이지 2개를 라디오로 고름. 설명 줄에 능력치·해금 조건·최고 기록 | radio-group, button |
+| 결과 | 스테이지 클리어!/스테이지 실패, 도달 웨이브, 얻은 코인·별, 새 해금 | card, badge, button |
 | 해금·강화 | 강화 3종 단계·비용, 해금 목록과 조건 | progress, button, tabs, badge |
-| 설정 | 조작 안내, 진행 초기화(확인 대화상자) | card, alert-dialog, button |
+| 설정 | 조작 안내, 모든 기록 삭제(별·강화·해금·최고 기록·안내 기록, 확인 대화상자) | card, alert-dialog, button |
 
-- 다크 테마(`data-theme="dark"`)에 글꼴만 Galmuri로 바꾼다. 메뉴는 캔버스 위 고정 레이어(`#ui`)이고 게임 중에는 비어 있어 입력을 막지 않는다.
+- 다크 테마(`data-theme="dark"`)에 글꼴만 Galmuri로 바꾼다. 메뉴는 캔버스 위 고정 레이어(`#ui`, `pointer-events: none`)이고 메뉴 화면만 입력을 받는다. 게임 중에는 메뉴를 그리지 않고 토스트만 남는다. 메뉴가 보이는 동안 Phaser 루프는 잠든다(배터리).
 - 첫 실행·런 종료 후에는 타이틀. 저장된 런이 정비 단계면 타이틀을 건너뛰고 그 정비로, 웨이브 도중이었으면 결과 화면으로 간다.
 - 불러오기 알림(저장 손상·저장 불가·라운드 도중 종료)은 처음 보이는 메뉴에서 토스트로, 바로 게임으로 들어가면 정비·전투 화면에서 보여준다.
 - 결과 화면: "다시 하기"(같은 캐릭터·스테이지로 새 런), "타이틀로".
-- 선택 화면: 잠긴 캐릭터·스테이지는 고를 수 없고 해금 조건을 보여준다. 스테이지마다 최고 기록 배지.
-| 설정 | 진행 초기화(확인창) | alert-dialog, button |
+- 선택 화면: 잠긴 캐릭터·스테이지는 고를 수 없고 해금 조건을 보여준다. 스테이지 설명 줄에 최고 기록.
 
 - ui-kit에 없는 컴포넌트가 필요하면 ui-kit에 먼저 추가를 검토한 뒤 소비한다.
-- ui-kit 소비: git dependency `github:Kyungjong-kim/ui-kit` (반복 수정이 잦으면 `file:../ui-kit`).
+- ui-kit 소비: `file:../ui-kit` + `install-links=true` (ui-kit `dist`가 git에 없어 git dependency 불가, 7장 참고). npm 배포 후에는 버전 의존성으로 바꾼다.
 
 ### 4.6 에셋 매핑
 
@@ -453,7 +453,7 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
 ### 6.3 화면 (Playwright)
 
 - **스모크**: 정비 단계 런을 저장소에 넣고 시작 → 상점 카드 탭 구매 → 대기칸 아이템을 가방 칸으로 드래그 → 새로고침 후 그대로인지 → 판매 영역으로 끌어 판매 → 다음 웨이브 → 웨이브 도중 새로고침하면 그 라운드에서 런 종료·결과 화면. 콘솔 에러 0.
-- **메뉴**: 타이틀 → 선택(캐릭터·스테이지) → 그 선택으로 런 시작, 잠긴 항목 선택 불가, 강화 구매가 별을 쓰고 새로고침 후에도 유지, 진행 초기화(취소/확인), 깨진 메타 저장 알림, 결과 화면 → 다시 하기.
+- **메뉴**: 타이틀 → 선택(캐릭터·스테이지) → 그 선택으로 런 시작, 잠긴 항목 선택 불가, 강화 구매가 별을 쓰고 새로고침 후에도 유지, 모든 기록 삭제(취소/확인), 깨진 메타 저장 알림, 결과 화면 → 다시 하기, 정비 화면 스테이지 포기(취소/포기 → 스테이지 실패), 전투 뒤 메뉴에서 방향키 기본 동작 유지.
 - **첫 판 안내**: 첫 장신구 구매·첫 대기칸 → 가방 배치 후 메타의 안내 기록이 켜지고 저장되는지.
 - **성능**: 개발 모드에서 적 200마리 생성 후 5초간 평균 fps ≥ 50.
 
