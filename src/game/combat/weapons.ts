@@ -40,6 +40,28 @@ function swing(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: numbe
   })
 }
 
+/** Last sweep direction per weapon, so consecutive swings alternate left→right and right→left. */
+const sweepDirection = new Map<string, 1 | -1>()
+
+/** Sword sweep: the blade pivots at the hilt through the whole cone, following the player. */
+function sweep(ctx: WeaponContext, w: WeaponLoadout, angle: number): void {
+  const key = WEAPON_ART[w.weaponId]
+  if (!key) return
+  const dir = sweepDirection.get(w.uid) === 1 ? -1 : 1
+  sweepDirection.set(w.uid, dir)
+  const from = angle - dir * ARC_HALF_ANGLE + Math.PI / 2
+  const to = angle + dir * ARC_HALF_ANGLE + Math.PI / 2
+  const img = ctx.scene.add.image(ctx.player.x, ctx.player.y, key).setOrigin(0.5, 0.9).setRotation(from).setDepth(DEPTH.weaponFx)
+  ctx.scene.tweens.add({
+    targets: img,
+    rotation: to,
+    duration: 110,
+    ease: 'Cubic.easeOut',
+    onUpdate: () => img.setPosition(ctx.player.x, ctx.player.y),
+    onComplete: () => ctx.scene.tweens.add({ targets: img, alpha: 0, duration: 70, onComplete: () => img.destroy() }),
+  })
+}
+
 const stab: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
@@ -58,7 +80,7 @@ const arc: Fire = (ctx, w) => {
   g.slice(ctx.player.x, ctx.player.y, w.range, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, false)
   g.fillPath()
   ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() })
-  swing(ctx, w, angle, w.range * 0.6)
+  sweep(ctx, w, angle)
   return true
 }
 
