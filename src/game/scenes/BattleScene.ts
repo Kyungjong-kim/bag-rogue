@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { autopilotMove } from '../../battle/autopilot'
-import { ARENA_H, ARENA_W, CAMERA_ZOOM } from '../../battle/constants'
+import { CAMERA_ZOOM } from '../../battle/constants'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
@@ -10,8 +10,14 @@ import { BOSS_TIME_LIMIT, WAVE_COUNT } from '../../core/constants'
 import { STAGES } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
+import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
+
+/** Side of the random floor pattern (world px) and how far the floor reaches past the view on each side. */
+const FLOOR_PATTERN = 256
+const FLOOR_SEED = 0x0f100d
+const FLOOR_PAD = 32
 
 export interface HudState {
   hp: number
@@ -28,6 +34,7 @@ export class BattleScene extends Phaser.Scene {
   private config!: BattleConfig
   private world!: BattleWorld
   private player!: Phaser.GameObjects.Sprite
+  private floor!: Phaser.GameObjects.TileSprite
   private state!: PlayerState
   private spawner!: Spawner
   private timers: { left: number }[] = []
@@ -56,10 +63,10 @@ export class BattleScene extends Phaser.Scene {
     const { stageId, round, loadout, characterId, seed } = this.config
     const rand = createRandom(seed)
     this.autopilot = this.registry.get('autopilot') === true
-    this.drawFloor(rand)
+    this.drawFloor()
 
     const anims = CHARACTER_ANIMS[characterId]
-    this.player = this.add.sprite(ARENA_W / 2, ARENA_H / 2, `${anims.idle}_f0`).play(anims.idle)
+    this.player = this.add.sprite(0, 0, `${anims.idle}_f0`).play(anims.idle)
     this.state = createPlayerState(loadout.player)
     this.world = new BattleWorld({
       scene: this,
@@ -75,7 +82,7 @@ export class BattleScene extends Phaser.Scene {
     const lastWave = stage.waves[WAVE_COUNT - 1]
     if (round.kind === 'boss') {
       this.spawner = createSpawner(stage.boss.minions, lastWave?.maxAlive ?? 200)
-      this.world.spawnEnemy(stage.boss.enemyId, ARENA_W / 2, ARENA_H / 2 - 120)
+      this.world.spawnEnemy(stage.boss.enemyId, 0, -120)
       this.cameras.main.shake(300, 0.006)
     } else {
       const wave = stage.waves[round.index - 1]
@@ -85,7 +92,7 @@ export class BattleScene extends Phaser.Scene {
     this.timers = loadout.weapons.map((w) => ({ left: w.cooldown * 0.5 }))
 
     const camera = this.cameras.main
-    camera.setBounds(0, 0, ARENA_W, ARENA_H).setZoom(CAMERA_ZOOM).startFollow(this.player, true, 0.2, 0.2)
+    camera.setZoom(CAMERA_ZOOM).startFollow(this.player, true, 0.2, 0.2)
 
     const keyboard = this.input.keyboard
     if (!keyboard) throw new Error('Keyboard plugin missing')
@@ -107,12 +114,40 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
-  private drawFloor(rand: () => number): void {
-    const rt = this.add.renderTexture(0, 0, ARENA_W, ARENA_H).setOrigin(0).setDepth(-10)
-    rt.beginDraw()
-    for (let y = 0; y < ARENA_H; y += 16) for (let x = 0; x < ARENA_W; x += 16) rt.batchDraw(`floor_${1 + Math.floor(rand() * 8)}`, x, y)
-    for (let x = 0; x < ARENA_W; x += 16) rt.batchDraw('wall_mid', x, 0)
-    rt.endDraw()
+  /**
+   * Endless floor: a random 256 px tile pattern (made once per game from the 0x72 floor tiles, with its own
+   * fixed seed so battle randomness is untouched) repeated by a TileSprite that follows the camera; its tile
+   * offset equals its world position, so tiles stay put.
+   */
+  private drawFloor(): void {
+    const key = 'floor-pattern'
+    if (!this.textures.exists(key)) {
+      // A canvas texture (TileSprite cannot repeat a RenderTexture-backed one).
+      const rand = createRandom(FLOOR_SEED)
+      const canvas = this.textures.createCanvas(key, FLOOR_PATTERN, FLOOR_PATTERN)
+      const ctx = canvas?.getContext()
+      if (!canvas || !ctx) throw new Error('Cannot create the floor texture')
+      ctx.imageSmoothingEnabled = false
+      for (let y = 0; y < FLOOR_PATTERN; y += 16) {
+        for (let x = 0; x < FLOOR_PATTERN; x += 16) {
+          const frame = this.textures.getFrame(`floor_${1 + Math.floor(rand() * 8)}`)
+          ctx.drawImage(frame.source.image as CanvasImageSource, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, x, y, 16, 16)
+        }
+      }
+      canvas.refresh()
+    }
+    const w = VIEW_W / CAMERA_ZOOM + 2 * FLOOR_PAD
+    const h = VIEW_H / CAMERA_ZOOM + 2 * FLOOR_PAD
+    // The player starts at (0, 0); centre the floor there until the camera reports its first view.
+    this.floor = this.add.tileSprite(-w / 2, -h / 2, w, h, key).setOrigin(0).setDepth(-10).setTilePosition(-w / 2, -h / 2)
+  }
+
+  /** Keeps the floor under the camera; called every frame after the player moved. */
+  private followFloor(): void {
+    const view = this.cameras.main.worldView
+    const x = Math.floor(view.x) - FLOOR_PAD
+    const y = Math.floor(view.y) - FLOOR_PAD
+    this.floor.setPosition(x, y).setTilePosition(x, y)
   }
 
   isOver(): boolean {
@@ -176,9 +211,10 @@ export class BattleScene extends Phaser.Scene {
         }
       }
     })
-    this.world.update(dt, this.elapsed, this.player)
+    this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
     this.player.setAlpha(this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
+    this.followFloor()
     this.checkEnd()
   }
 
@@ -201,8 +237,8 @@ export class BattleScene extends Phaser.Scene {
       y /= len
     }
     const speed = this.config.loadout.player.moveSpeed
-    this.player.x = Phaser.Math.Clamp(this.player.x + x * speed * dt, 8, ARENA_W - 8)
-    this.player.y = Phaser.Math.Clamp(this.player.y + y * speed * dt, 16, ARENA_H - 8)
+    this.player.x += x * speed * dt
+    this.player.y += y * speed * dt
     this.player.setDepth(this.player.y)
     const anims = CHARACTER_ANIMS[this.config.characterId]
     if (len > 0.1) {

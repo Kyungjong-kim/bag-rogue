@@ -17,10 +17,10 @@ describe('autopilotMove', () => {
     expect(m.y).toBeLessThan(-0.3)
   })
 
-  it('steers off the walls and never exceeds a full joystick push', () => {
-    const corner = autopilotMove({ x: 4, y: 4 }, [{ x: 20, y: 20 }], [], 0)
-    expect(corner.x).toBeGreaterThan(0)
-    expect(corner.y).toBeGreaterThan(0)
-    expect(len(corner)).toBeLessThanOrEqual(1.000001)
+  it('never exceeds a full joystick push when crowded', () => {
+    const crowd = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 180 + 10 + i, y: 320 + i }))
+    const m = autopilotMove(center, crowd, [], 0)
+    expect(m.x).toBeLessThan(0)
+    expect(len(m)).toBeLessThanOrEqual(1.000001)
   })
 })

@@ -1,6 +1,4 @@
 /** Battle tuning that the core balance model does not cover. Engine-free. */
-export const ARENA_W = 360
-export const ARENA_H = 640
 /** Seconds of invulnerability after the player takes contact damage. */
 export const PLAYER_IFRAMES = 0.5
 /** Player and enemy bodies are circles; contact happens when centers are closer than the sum. */

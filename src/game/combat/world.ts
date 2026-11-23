@@ -1,7 +1,8 @@
 import Phaser from 'phaser'
-import { ARENA_H, ARENA_W, COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLLEY_EVERY, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
+import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLLEY_EVERY, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
-import { chainTargets, clamp, dist2, inCone, inLine, nearestIndex, radialAngles, withinRadius, type Point } from '../../battle/geometry'
+import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
+import { chainTargets, dist2, inCone, inLine, nearestIndex, radialAngles, withinRadius, type Point } from '../../battle/geometry'
 import { hurt, type PlayerState } from '../../battle/player'
 import { applyBurn, tickBurn, type Burn } from '../../battle/status'
 import type { EnemyId } from '../../core/data/stages'
@@ -101,19 +102,10 @@ export class BattleWorld {
     return enemy
   }
 
-  /** A point just outside the camera view, clamped inside the arena. */
-  spawnPoint(view: Phaser.Geom.Rectangle): Point {
-    const m = SPAWN_MARGIN
-    const valid: number[] = []
-    if (view.x - m >= 8) valid.push(0)
-    if (view.right + m <= ARENA_W - 8) valid.push(1)
-    if (view.y - m >= 8) valid.push(2)
-    if (view.bottom + m <= ARENA_H - 8) valid.push(3)
-    const side = valid.length > 0 ? (valid[Math.floor(this.rand() * valid.length)] ?? 0) : Math.floor(this.rand() * 4)
-    const t = this.rand()
-    const x = side === 0 ? view.x - m : side === 1 ? view.right + m : view.x + t * view.width
-    const y = side === 2 ? view.y - m : side === 3 ? view.bottom + m : view.y + t * view.height
-    return { x: clamp(x, 8, ARENA_W - 8), y: clamp(y, 8, ARENA_H - 8) }
+  /** A point just outside the camera view, on the given side or a random one (the field has no edges). */
+  spawnPoint(view: ViewRect, side: Side | null = null): Point {
+    const s = side ?? (Math.floor(this.rand() * 4) as Side)
+    return pointOutside(view, s, this.rand(), SPAWN_MARGIN)
   }
 
   // --- queries used by weapons ----------------------------------------------
@@ -255,12 +247,22 @@ export class BattleWorld {
 
   // --- per-frame update -------------------------------------------------------
 
-  update(dt: number, now: number, player: Point): void {
+  /** `view` is the camera's world view; `heading` the player's move vector (enemies left behind reappear ahead). */
+  update(dt: number, now: number, player: Point, view: ViewRect, heading: Point): void {
+    this.relocateStragglers(view, heading)
     this.moveEnemies(dt, player)
     this.tickEnemyStatus(dt, now, player)
     this.moveProjectiles(dt, player)
     this.updateSpins(now, player)
     this.updateCoins(dt, player)
+  }
+
+  private relocateStragglers(view: ViewRect, heading: Point): void {
+    for (const e of this.enemies) {
+      if (!isFarFromView(e.sprite, view)) continue
+      const p = this.spawnPoint(view, sideAhead(heading))
+      e.sprite.setPosition(p.x, p.y)
+    }
   }
 
   private moveEnemies(dt: number, player: Point): void {
@@ -300,8 +302,8 @@ export class BattleWorld {
           }
         }
       }
-      s.x = clamp(s.x + dx * dt, 4, ARENA_W - 4)
-      s.y = clamp(s.y + dy * dt, 4, ARENA_H - 4)
+      s.x += dx * dt
+      s.y += dy * dt
       s.setFlipX(player.x < s.x)
       s.setDepth(s.y)
       if (dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
