@@ -11,6 +11,10 @@ describe('rollOffers', () => {
     expect(rollOffers({ ...run, shop: { ...run.shop, rerolls: 1 } })).not.toEqual(rollOffers(run))
   })
 
+  it('matches the golden offers for seed 11, squire, forest, prep 1, no rerolls', () => {
+    expect(rollOffers(inPrep())).toEqual(['herb', 'whetstone', 'longsword', 'life-ring'])
+  })
+
   it('only offers pool items or bag pieces', () => {
     const run = inPrep()
     for (let rerolls = 0; rerolls < 50; rerolls++) {

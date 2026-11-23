@@ -31,6 +31,26 @@ describe('run settlement', () => {
   })
 })
 
+describe('immutability', () => {
+  it('leaves prev untouched after a successful applyMeta', () => {
+    const prev = { ...createMeta(), stars: 20 }
+    const before = structuredClone(prev)
+    const result = applyMeta(prev, { type: 'buyUpgrade', key: 'maxHp' })
+    expect(result.events.some((e) => e.type === 'rejected')).toBe(false)
+    expect(prev).toEqual(before)
+    const finished = applyMeta(prev, { type: 'runFinished', summary: summary({ won: true, reached: 6 }) })
+    expect(finished.state).not.toBe(prev)
+    expect(prev).toEqual(before)
+  })
+
+  it('returns the same prev object when rejected', () => {
+    const prev = createMeta()
+    const result = applyMeta(prev, { type: 'buyUpgrade', key: 'maxHp' })
+    expect(result.state).toBe(prev)
+    expect(result.events).toEqual([{ type: 'rejected', reason: 'notEnoughStars' }])
+  })
+})
+
 describe('upgrades', () => {
   it('costs 5, 10, 15... stars and stops at level 5', () => {
     let state = { ...createMeta(), stars: 100 }

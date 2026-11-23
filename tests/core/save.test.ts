@@ -38,3 +38,26 @@ describe('run save', () => {
     expect(parseRun(JSON.stringify({ ...raw, stageId: '__proto__' }))).toEqual({ ok: false, error: 'invalidShape' })
   })
 })
+
+describe('save edge cases', () => {
+  it('rejects run version 2 and non-object roots for both parsers', () => {
+    expect(parseRun(JSON.stringify({ ...inPrep(), version: 2 }))).toEqual({ ok: false, error: 'unsupportedVersion' })
+    for (const text of ['null', '[]', '5']) {
+      expect(parseRun(text)).toEqual({ ok: false, error: 'unsupportedVersion' })
+      expect(parseMeta(text)).toEqual({ ok: false, error: 'unsupportedVersion' })
+    }
+  })
+
+  it('round-trips terminal and boss phases', () => {
+    for (const phase of [{ type: 'boss' }, { type: 'won' }, { type: 'lost', reached: 6 }] as const) {
+      const run = { ...inPrep(), phase }
+      expect(parseRun(serialize(run))).toEqual({ ok: true, data: run })
+    }
+  })
+
+  it('rejects out-of-range phase indexes', () => {
+    for (const phase of [{ type: 'wave', index: 6 }, { type: 'lost', reached: 7 }]) {
+      expect(parseRun(JSON.stringify({ ...inPrep(), phase }))).toEqual({ ok: false, error: 'invalidShape' })
+    }
+  })
+})
