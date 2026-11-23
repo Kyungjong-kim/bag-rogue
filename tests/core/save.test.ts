@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import { applyMeta, createMeta } from '../../src/core/meta'
+import { parseMeta, parseRun, serialize } from '../../src/core/save'
+import { inPrep } from './helpers'
+
+describe('meta save', () => {
+  it('round-trips', () => {
+    const meta = applyMeta(createMeta(), { type: 'runFinished', summary: { stageId: 'forest', won: true, reached: 6, coinsEarned: 120, bestStar: 3 } }).state
+    expect(parseMeta(serialize(meta))).toEqual({ ok: true, data: meta })
+  })
+
+  it('reports broken JSON, unknown versions and bad shapes', () => {
+    expect(parseMeta('{oops')).toEqual({ ok: false, error: 'invalidJson' })
+    expect(parseMeta(JSON.stringify({ ...createMeta(), version: 2 }))).toEqual({ ok: false, error: 'unsupportedVersion' })
+    expect(parseMeta(JSON.stringify({ ...createMeta(), unlocked: ['dragon'] }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseMeta(JSON.stringify({ ...createMeta(), upgrades: { maxHp: 9, startCoins: 0, moveSpeed: 0 } }))).toEqual({ ok: false, error: 'invalidShape' })
+  })
+})
+
+describe('run save', () => {
+  it('round-trips a run in prep', () => {
+    const run = inPrep()
+    expect(parseRun(serialize(run))).toEqual({ ok: true, data: run })
+  })
+
+  it('rejects missing fields, unknown items and cells off the board', () => {
+    const raw = JSON.parse(serialize(inPrep()))
+    expect(parseRun(JSON.stringify({ ...raw, coins: undefined }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseRun(JSON.stringify({ ...raw, pool: ['laser'] }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseRun(JSON.stringify({ ...raw, bag: { ...raw.bag, cells: ['9,9'] } }))).toEqual({ ok: false, error: 'invalidShape' })
+    expect(parseRun(JSON.stringify({ ...raw, staging: [null] }))).toEqual({ ok: false, error: 'invalidShape' })
+  })
+})
