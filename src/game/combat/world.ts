@@ -132,13 +132,15 @@ export class BattleWorld {
 
   // --- damage ---------------------------------------------------------------
 
-  damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null): void {
+  damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null, feedback = true): void {
     if (enemy.hp <= 0) return
     const before = enemy.hp / enemy.stats.maxHp
     enemy.hp -= amount
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
-    this.flash(enemy)
-    this.showDamage(enemy.sprite.x, enemy.sprite.y - 10 * enemy.sprite.scale, amount)
+    if (feedback) {
+      this.flash(enemy)
+      this.showDamage(enemy.sprite.x, enemy.sprite.y - 10 * enemy.sprite.scale, amount)
+    }
     if (enemy.stats.boss && enemy.stats.id === 'giant-slime') {
       const splits = crossedThresholds(before, Math.max(0, enemy.hp) / enemy.stats.maxHp, SLIME_SPLIT_THRESHOLDS)
       for (let s = 0; s < splits * SLIME_SPLIT_COUNT; s++) {
@@ -284,10 +286,8 @@ export class BattleWorld {
       if (e.burn) {
         const r = tickBurn(e.burn, dt)
         e.burn = r.burn
-        if (r.damage > 0) {
-          e.hp -= r.damage
-          if (e.hp <= 0) this.kill(e)
-        }
+        if (r.damage > 0) this.damage(e, r.damage, null, false)
+        if (e.hp <= 0) continue
       }
       if (!e.stats.ranged && !(e.stats.boss && e.stats.id === 'big-demon')) continue
       e.fireTimer -= dt

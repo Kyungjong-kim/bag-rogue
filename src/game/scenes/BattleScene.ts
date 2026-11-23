@@ -99,7 +99,11 @@ export class BattleScene extends Phaser.Scene {
     this.scene.launch('battle-ui', { battle: this })
     const onHidden = () => this.setPaused(true)
     this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden)
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden))
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden)
+      this.scene.stop('battle-ui')
+      if (this.paused) this.anims.resumeAll()
+    })
   }
 
   private drawFloor(rand: () => number): void {
@@ -108,6 +112,10 @@ export class BattleScene extends Phaser.Scene {
     for (let y = 0; y < ARENA_H; y += 16) for (let x = 0; x < ARENA_W; x += 16) rt.batchDraw(`floor_${1 + Math.floor(rand() * 8)}`, x, y)
     for (let x = 0; x < ARENA_W; x += 16) rt.batchDraw('wall_mid', x, 0)
     rt.endDraw()
+  }
+
+  isOver(): boolean {
+    return this.over
   }
 
   setPaused(paused: boolean): void {

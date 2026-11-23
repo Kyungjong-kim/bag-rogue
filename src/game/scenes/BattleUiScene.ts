@@ -60,10 +60,16 @@ export class BattleUiScene extends Phaser.Scene {
     this.input.on('pointerupoutside', release)
     this.input.keyboard?.on('keydown-ESC', () => (this.menu ? this.closeMenu() : this.openMenu()))
 
-    this.battle.events.on('paused-changed', (paused: boolean) => {
+    const onPausedChanged = (paused: boolean) => {
       if (paused && !this.menu) this.openMenu()
+    }
+    const onFinishing = (result: BattleResult) => this.banner(result)
+    this.battle.events.on('paused-changed', onPausedChanged)
+    this.battle.events.once('battle-finishing', onFinishing)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.battle.events.off('paused-changed', onPausedChanged)
+      this.battle.events.off('battle-finishing', onFinishing)
     })
-    this.battle.events.once('battle-finishing', (result: BattleResult) => this.banner(result))
   }
 
   update(): void {
@@ -89,7 +95,7 @@ export class BattleUiScene extends Phaser.Scene {
   }
 
   private openMenu(): void {
-    if (this.menu) return
+    if (this.menu || this.battle.isOver()) return
     this.stickOrigin = null
     this.battle.move = { x: 0, y: 0 }
     this.battle.setPaused(true)
