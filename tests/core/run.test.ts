@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest'
+import { cellKey } from '../../src/core/bag/grid'
+import { BAG_PIECE, ITEMS, WEAPONS } from '../../src/core/data/items'
+import { applyRun, createRun } from '../../src/core/run'
+import type { ItemId, RunState } from '../../src/core/types'
+import { freshMeta, inPrep, newRun, play } from './helpers'
+
+const withOffers = (run: RunState, offers: ItemId[]): RunState => ({ ...run, shop: { offers, rerolls: 0 } })
+const price = (id: ItemId): number => {
+  const def = ITEMS[id]
+  return def.kind === 'bagPiece' ? def.basePrice : def.price
+}
+const stagedUid = (run: RunState, index = 0): string => {
+  const item = run.staging[index]
+  if (!item) throw new Error(`staging ${index} is empty`)
+  return item.uid
+}
+
+describe('createRun', () => {
+  it('starts the squire on wave 1 with a placed longsword and 5 coins', () => {
+    const run = newRun()
+    expect(run.phase).toEqual({ type: 'wave', index: 1 })
+    expect(run.coins).toBe(5)
+    expect(run.bag.cells).toHaveLength(12)
+    expect(run.bag.items).toEqual([{ uid: 'i1', itemId: 'longsword', star: 1, paid: WEAPONS.longsword.price, x: 0, y: 0, rot: 0 }])
+    expect(run.staging).toEqual([null, null, null])
+  })
+
+  it('applies the start-coin upgrade and the hunter loadout', () => {
+    const meta = { ...freshMeta(), upgrades: { maxHp: 0, startCoins: 3, moveSpeed: 0 } }
+    const run = createRun({ seed: 1, characterId: 'hunter', stageId: 'forest', meta })
+    expect(run.coins).toBe(5 + 6)
+    expect(run.bag.cells).toHaveLength(12)
+    expect(run.bag.items.map((i) => i.itemId)).toEqual(['bow', 'feather'])
+  })
+})
+
+describe('phases', () => {
+  it('goes to prep with coins and a fresh shop after surviving a wave', () => {
+    const { state, events } = applyRun(newRun(), { type: 'waveEnded', coins: 12, alive: true })
+    expect(state.phase).toEqual({ type: 'prep', index: 1 })
+    expect(state.coins).toBe(17)
+    expect(state.coinsEarned).toBe(12)
+    expect(state.shop.offers).toHaveLength(4)
+    expect(events).toContainEqual({ type: 'phaseChanged', phase: { type: 'prep', index: 1 } })
+  })
+
+  it('adds the lucky pendant bonus to earned coins', () => {
+    const run = newRun()
+    run.bag.items.push({ uid: 'p', itemId: 'lucky-pendant', star: 1, paid: 6, x: 3, y: 0, rot: 0 })
+    expect(applyRun(run, { type: 'waveEnded', coins: 25, alive: true }).state.coins).toBe(5 + 25 + 2)
+  })
+
+  it('loses when dying in a wave', () => {
+    expect(applyRun(newRun(), { type: 'waveEnded', coins: 3, alive: false }).state.phase).toEqual({ type: 'lost', reached: 1 })
+  })
+
+  it('moves from prep to the next wave, and from prep 5 to the boss', () => {
+    expect(play(inPrep(), { type: 'nextWave' }).phase).toEqual({ type: 'wave', index: 2 })
+    expect(play({ ...inPrep(), phase: { type: 'prep', index: 5 } }, { type: 'nextWave' }).phase).toEqual({ type: 'boss' })
+  })
+
+  it('ends the run after the boss', () => {
+    const boss = { ...newRun(), phase: { type: 'boss' as const } }
+    expect(play(boss, { type: 'bossEnded', coins: 4, win: true }).phase).toEqual({ type: 'won' })
+    expect(play(boss, { type: 'bossEnded', coins: 0, win: false }).phase).toEqual({ type: 'lost', reached: 6 })
+  })
+
+  it('rejects commands in the wrong phase and keeps the same state object', () => {
+    const run = newRun()
+    const result = applyRun(run, { type: 'buy', slot: 0 })
+    expect(result.state).toBe(run)
+    expect(result.events).toEqual([{ type: 'rejected', reason: 'wrongPhase' }])
+    expect(applyRun(run, { type: 'nextWave' }).events).toEqual([{ type: 'rejected', reason: 'wrongPhase' }])
+  })
+})
+
+describe('buy and sell', () => {
+  it('moves the item to staging, pays and empties the offer', () => {
+    const { state, events } = applyRun(withOffers(inPrep(), ['dagger', 'whetstone', 'bag-piece', 'bow']), { type: 'buy', slot: 0 })
+    expect(state.coins).toBe(100 - price('dagger'))
+    expect(state.staging[0]).toMatchObject({ itemId: 'dagger', star: 1, paid: price('dagger') })
+    expect(state.shop.offers[0]).toBeNull()
+    expect(events).toContainEqual({ type: 'bought', uid: stagedUid(state), itemId: 'dagger' })
+  })
+
+  it('counts bag pieces for pricing', () => {
+    const state = play(withOffers(inPrep(), ['bag-piece', 'bag-piece', 'dagger', 'dagger']), { type: 'buy', slot: 0 }, { type: 'buy', slot: 1 })
+    expect(state.bagPiecesBought).toBe(2)
+    expect(state.coins).toBe(100 - BAG_PIECE.basePrice - (BAG_PIECE.basePrice + BAG_PIECE.priceStep))
+  })
+
+  it('rejects empty slots, missing coins and a full staging area', () => {
+    const run = withOffers(inPrep(), ['dagger', 'dagger', 'dagger', 'dagger'])
+    expect(applyRun(play(run, { type: 'buy', slot: 0 }), { type: 'buy', slot: 0 }).events).toEqual([{ type: 'rejected', reason: 'emptySlot' }])
+    expect(applyRun({ ...run, coins: 1 }, { type: 'buy', slot: 0 }).events).toEqual([{ type: 'rejected', reason: 'notEnoughCoins' }])
+    const full = play(run, { type: 'buy', slot: 0 }, { type: 'buy', slot: 1 }, { type: 'buy', slot: 2 })
+    expect(applyRun(full, { type: 'buy', slot: 3 }).events).toEqual([{ type: 'rejected', reason: 'stagingFull' }])
+  })
+
+  it('sells from staging or bag for half the price', () => {
+    const run = play(withOffers(inPrep(), ['dagger', 'dagger', 'dagger', 'dagger']), { type: 'buy', slot: 0 })
+    const sold = play(run, { type: 'sell', uid: stagedUid(run) })
+    expect(sold.coins).toBe(run.coins + Math.floor(price('dagger') / 2))
+    expect(sold.staging[0]).toBeNull()
+    const noSword = play(inPrep(), { type: 'sell', uid: 'i1' })
+    expect(noSword.bag.items).toEqual([])
+    expect(noSword.coins).toBe(100 + Math.floor(WEAPONS.longsword.price / 2))
+  })
+})
+
+describe('placing', () => {
+  const bought = (offers: ItemId[], slots: number[]): RunState =>
+    play(withOffers(inPrep(), offers), ...slots.map((slot) => ({ type: 'buy' as const, slot })))
+
+  it('places a staged item into free cells', () => {
+    const run = bought(['great-hammer', 'dagger', 'dagger', 'dagger'], [0])
+    const state = play(run, { type: 'place', uid: stagedUid(run), x: 1, y: 0, rot: 0 })
+    expect(state.staging[0]).toBeNull()
+    expect(state.bag.items.find((i) => i.itemId === 'great-hammer')).toMatchObject({ x: 1, y: 0, rot: 0 })
+  })
+
+  it('rejects overlap and cells outside the bag', () => {
+    const run = bought(['great-hammer', 'dagger', 'dagger', 'dagger'], [0])
+    const uid = stagedUid(run)
+    expect(applyRun(run, { type: 'place', uid, x: 0, y: 0, rot: 1 }).events).toEqual([{ type: 'rejected', reason: 'blocked' }])
+    expect(applyRun(run, { type: 'place', uid, x: 2, y: 0, rot: 1 }).events).toEqual([{ type: 'rejected', reason: 'outOfBag' }])
+  })
+
+  it('moves and rotates an item already in the bag', () => {
+    const state = play(inPrep(), { type: 'place', uid: 'i1', x: 1, y: 2, rot: 1 })
+    expect(state.bag.items[0]).toMatchObject({ x: 1, y: 2, rot: 1 })
+  })
+
+  it('merges two equal weapons into the next star', () => {
+    let run = bought(['dagger', 'dagger', 'dagger', 'whetstone'], [0, 1])
+    run = play(run, { type: 'place', uid: stagedUid(run, 0), x: 1, y: 0, rot: 0 })
+    const { state, events } = applyRun(run, { type: 'place', uid: stagedUid(run, 1), x: 1, y: 0, rot: 0 })
+    const dagger = state.bag.items.find((i) => i.itemId === 'dagger')
+    expect(dagger).toMatchObject({ star: 2, paid: 2 * price('dagger') })
+    expect(state.staging[1]).toBeNull()
+    expect(state.bestStar).toBe(2)
+    expect(events).toContainEqual({ type: 'merged', uid: dagger?.uid, star: 2 })
+  })
+
+  it('does not merge different stars or accessories', () => {
+    let run = bought(['whetstone', 'whetstone', 'dagger', 'dagger'], [0, 1])
+    run = play(run, { type: 'place', uid: stagedUid(run, 0), x: 1, y: 0, rot: 0 })
+    expect(applyRun(run, { type: 'place', uid: stagedUid(run, 1), x: 1, y: 0, rot: 0 }).events).toEqual([
+      { type: 'rejected', reason: 'blocked' },
+    ])
+    const starTwo = play(inPrep(), { type: 'unplace', uid: 'i1' })
+    starTwo.staging[0] = { uid: 'i1', itemId: 'longsword', star: 2, paid: 20 }
+    starTwo.bag.items.push({ uid: 'x', itemId: 'longsword', star: 1, paid: 10, x: 0, y: 0, rot: 0 })
+    expect(applyRun(starTwo, { type: 'place', uid: 'i1', x: 0, y: 0, rot: 0 }).events).toEqual([{ type: 'rejected', reason: 'blocked' }])
+  })
+
+  it('turns a bag piece into new bag cells', () => {
+    const run = bought(['bag-piece', 'dagger', 'dagger', 'dagger'], [0])
+    const { state, events } = applyRun(run, { type: 'place', uid: stagedUid(run), x: 4, y: 0, rot: 0 })
+    expect(state.bag.cells).toContain(cellKey(4, 0))
+    expect(state.bag.cells).toContain(cellKey(4, 1))
+    expect(state.bag.cells).toHaveLength(14)
+    expect(state.staging[0]).toBeNull()
+    expect(events).toContainEqual({ type: 'bagExpanded', cells: [{ x: 4, y: 0 }, { x: 4, y: 1 }] })
+    expect(applyRun(run, { type: 'place', uid: stagedUid(run), x: 5, y: 0, rot: 0 }).events).toEqual([
+      { type: 'rejected', reason: 'notTouchingBag' },
+    ])
+  })
+
+  it('unplaces into staging and rejects when staging is full', () => {
+    const state = play(inPrep(), { type: 'unplace', uid: 'i1' })
+    expect(state.bag.items).toEqual([])
+    expect(state.staging[0]).toEqual({ uid: 'i1', itemId: 'longsword', star: 1, paid: WEAPONS.longsword.price })
+    const full = bought(['dagger', 'dagger', 'dagger', 'dagger'], [0, 1, 2])
+    expect(applyRun(full, { type: 'unplace', uid: 'i1' }).events).toEqual([{ type: 'rejected', reason: 'stagingFull' }])
+  })
+})
