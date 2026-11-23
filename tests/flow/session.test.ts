@@ -100,6 +100,36 @@ describe('GameSession', () => {
     expect(step.kind === 'result' && step.outcome.summary).toMatchObject({ won: false, reached: 1 })
   })
 
+  describe('abandonRun', () => {
+    it('settles a run abandoned in prep at that prep', () => {
+      const { s, storage } = session()
+      s.startRun()
+      s.reportBattle({ kind: 'cleared', coins: 4 })
+      s.nextWave()
+      s.reportBattle({ kind: 'cleared', coins: 6 })
+      expect(s.run?.phase).toEqual({ type: 'prep', index: 2 })
+      const coins = s.run?.coinsEarned
+      const starsBefore = s.meta.getState().stars
+      s.flush()
+      expect(savedRun(storage)).not.toBeNull()
+      const step = s.abandonRun()
+      expect(step.kind).toBe('result')
+      if (step.kind !== 'result') return
+      expect(step.outcome.summary).toMatchObject({ won: false, reached: 2, coinsEarned: coins })
+      expect(step.outcome.starsGained).toBeGreaterThan(0)
+      expect(s.meta.getState().stars).toBe(starsBefore + step.outcome.starsGained)
+      expect(s.run).toBeNull()
+      expect(storage.getItem(RUN_KEY)).toBeNull()
+      expect(s.dismissResult()).toEqual({ kind: 'idle' })
+    })
+
+    it('does nothing without a run', () => {
+      const { s } = session()
+      expect(s.abandonRun()).toEqual({ kind: 'idle' })
+      expect(s.meta.getState().stars).toBe(0)
+    })
+  })
+
   it('records a boss win with clear stars and unlocks', () => {
     const { s } = session()
     s.startRun()

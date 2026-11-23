@@ -6,7 +6,7 @@ import { priceOf, rerollCost, sellRefund } from '../../core/shop'
 import type { ItemId, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
 import type { GameSession, PrepCommand, Step } from '../../flow/session'
 import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/describe'
-import { BOARD, CELL, NEXT, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
+import { BOARD, CELL, GIVE_UP, NEXT, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
 import { ACCESSORY_HINT, FIRST_PREP_HINT, firstAccessoryBought, showFirstPrepHint } from '../../prep/hints'
 import { findOwned, previewDrop } from '../../prep/preview'
 import { loadoutSummary, summaryChanges, type LoadoutSummary } from '../../prep/summary'
@@ -57,6 +57,9 @@ export class PrepScene extends Phaser.Scene {
   private hoverKey: string | null = null
   private hoverTimer: Phaser.Time.TimerEvent | null = null
   private hint: Phaser.GameObjects.Container | null = null
+  private hintTween: Phaser.Tweens.Tween | null = null
+  private hintSlot = -1
+  private quitPanel: Phaser.GameObjects.Container | null = null
 
   constructor() {
     super('prep')
@@ -72,6 +75,9 @@ export class PrepScene extends Phaser.Scene {
     this.hoverKey = null
     this.hoverTimer = null
     this.hint = null
+    this.hintTween = null
+    this.hintSlot = -1
+    this.quitPanel = null
     this.cameras.main.setBackgroundColor(COLORS.ink)
     this.layer = this.add.container(0, 0)
     this.overlay = this.add.graphics().setDepth(50)
@@ -106,6 +112,8 @@ export class PrepScene extends Phaser.Scene {
 
     add(this.add.rectangle(0, 0, VIEW_W, 28, COLORS.panel).setOrigin(0))
     text(8, 8, index < WAVE_COUNT ? `정비 ${index}/${WAVE_COUNT}` : `정비 ${index}/${WAVE_COUNT} · 다음은 보스`)
+    add(this.add.rectangle(GIVE_UP.x, GIVE_UP.y, GIVE_UP.w, GIVE_UP.h, 0x1a1c2c).setOrigin(0).setStrokeStyle(1, 0x3b4252))
+    text(GIVE_UP.x + GIVE_UP.w / 2, GIVE_UP.y + GIVE_UP.h / 2, '스테이지 포기', { ...TEXT_STYLE, fontSize: '9px', color: MUTED }).setOrigin(0.5)
     add(this.add.image(VIEW_W - 60, 14, 'coin_anim_f0').setScale(2))
     text(VIEW_W - 48, 8, String(run.coins), { ...TEXT_STYLE, color: GOLD })
 
@@ -146,18 +154,28 @@ export class PrepScene extends Phaser.Scene {
 
   /** Spec §2.11: a finger gliding from the first staged item to the bag until the player places one. */
   private renderFirstPrepHint(run: RunState): void {
-    this.hint?.destroy()
-    this.hint = null
     const slot = run.staging.findIndex((s) => s !== null)
-    if (this.press?.dragging || slot < 0 || !showFirstPrepHint(run, this.session.meta.getState())) return
+    const wanted = !this.press?.dragging && slot >= 0 && showFirstPrepHint(run, this.session.meta.getState())
+    if (wanted && this.hint && this.hintSlot === slot) return // keep gliding; unrelated re-renders must not restart it
+    this.removeHint()
+    if (!wanted) return
     const from = stagingRect(slot)
     const to = cellOrigin({ x: 1, y: 1 })
     const c = this.add.container(0, 0).setDepth(65)
     const label = this.add.text(VIEW_W / 2, BOARD.y + BOARD.h - 12, FIRST_PREP_HINT, { ...TEXT_STYLE, color: GOLD, backgroundColor: '#1a1c2c', padding: { x: 4, y: 1 } }).setOrigin(0.5)
     const finger = this.add.circle(from.x + from.w / 2, from.y + from.h / 2, 7, COLORS.white, 0.85).setStrokeStyle(2, 0x1a1c2c)
     c.add([label, finger])
-    this.tweens.add({ targets: finger, x: to.x + CELL / 2, y: to.y + CELL / 2, duration: 900, delay: 250, hold: 250, repeat: -1, repeatDelay: 300, ease: 'Sine.easeInOut' })
+    this.hintTween = this.tweens.add({ targets: finger, x: to.x + CELL / 2, y: to.y + CELL / 2, duration: 900, delay: 250, hold: 250, repeat: -1, repeatDelay: 300, ease: 'Sine.easeInOut' })
     this.hint = c
+    this.hintSlot = slot
+  }
+
+  private removeHint(): void {
+    this.hintTween?.remove()
+    this.hintTween = null
+    this.hint?.destroy()
+    this.hint = null
+    this.hintSlot = -1
   }
 
   /** Spec §2.11: a one-time bubble over staging when the first accessory is bought. */
@@ -234,9 +252,11 @@ export class PrepScene extends Phaser.Scene {
     const run = this.run
     if (!run) return
     this.clearHover()
+    if (this.quitPanel) return this.onQuitDown(p)
     if (this.press?.dragging && p.id !== this.press.pointer.id) return this.rotate()
     if (this.press) return
     if (contains(NEXT, p.x, p.y)) return this.goTo(this.session.nextWave())
+    if (contains(GIVE_UP, p.x, p.y)) return this.openQuit(run)
     if (contains(ROTATE, p.x, p.y)) return this.rotate()
     if (contains(REROLL, p.x, p.y)) return this.dispatch({ type: 'reroll' })
     for (let slot = 0; slot < run.shop.offers.length; slot++) {
@@ -274,6 +294,7 @@ export class PrepScene extends Phaser.Scene {
   }
 
   private onMove(p: Phaser.Input.Pointer): void {
+    if (this.quitPanel) return
     const press = this.press
     if (!press) return this.onHover(p)
     if (p.id !== press.pointer.id) return
@@ -317,6 +338,7 @@ export class PrepScene extends Phaser.Scene {
 
   /** Rotates the dragged item, or the selected bag item in place. */
   private rotate(): void {
+    if (this.quitPanel) return
     const press = this.press
     if (press?.dragging) {
       press.rot = ((press.rot + 1) % 4) as Rotation
@@ -384,6 +406,38 @@ export class PrepScene extends Phaser.Scene {
       const { w, h } = rotatedSize(target.itemId, target.rot)
       const o = cellOrigin(target)
       this.overlay.lineBetween(centerX, centerY, o.x + (w * CELL) / 2, o.y + (h * CELL) / 2)
+    }
+  }
+
+  // --- give up -----------------------------------------------------------------
+
+  private openQuit(run: RunState): void {
+    if (this.quitPanel || run.phase.type !== 'prep') return
+    this.hideTooltip()
+    const q = this.add.container(0, 0).setDepth(90)
+    const P = QUIT_PANEL
+    const mid = P.x + P.w / 2
+    q.add(this.add.rectangle(0, 0, VIEW_W, 640, COLORS.ink, 0.8).setOrigin(0))
+    q.add(this.add.rectangle(P.x, P.y, P.w, P.h, COLORS.panel).setOrigin(0).setStrokeStyle(1, COLORS.white))
+    q.add(this.add.text(mid, P.y + 28, '스테이지를 포기할까요?', { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '12px' }).setOrigin(0.5))
+    q.add(this.add.text(mid, P.y + 76, `지금까지 도달한 정비 ${run.phase.index}까지로 정산됩니다`, { ...TEXT_STYLE, color: MUTED, align: 'center', wordWrap: { width: P.w - 32 } }).setOrigin(0.5))
+    const button = (r: Rect, label: string, color: string): void => {
+      q.add(this.add.rectangle(r.x, r.y, r.w, r.h, 0x1a1c2c).setOrigin(0).setStrokeStyle(1, COLORS.white))
+      q.add(this.add.text(r.x + r.w / 2, r.y + r.h / 2, label, { ...TEXT_STYLE, color }).setOrigin(0.5))
+    }
+    button(QUIT_CANCEL, '취소', '#f4f4f4')
+    button(QUIT_CONFIRM, '포기', '#ef7d57')
+    this.quitPanel = q
+  }
+
+  private onQuitDown(p: Phaser.Input.Pointer): void {
+    if (contains(QUIT_CONFIRM, p.x, p.y)) {
+      this.quitPanel?.destroy()
+      this.quitPanel = null
+      this.goTo(this.session.abandonRun())
+    } else if (contains(QUIT_CANCEL, p.x, p.y)) {
+      this.quitPanel?.destroy()
+      this.quitPanel = null
     }
   }
 
@@ -457,6 +511,7 @@ export class PrepScene extends Phaser.Scene {
 
   /** Mouse-only hover tooltip (spec §2.2); touch pointers use the long press. */
   private onHover(p: Phaser.Input.Pointer): void {
+    if (this.quitPanel) return
     const target = p.wasTouch ? null : this.hoverTargetAt(p.x, p.y)
     const key = target ? (target.kind === 'offer' ? `offer:${target.slot}` : `owned:${target.uid}`) : null
     if (key === this.hoverKey) return

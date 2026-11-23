@@ -131,12 +131,20 @@ export class GameSession {
     return this.step()
   }
 
+  /** Prep → 스테이지 포기: ends the run as a loss at the current prep and settles it. No-op without a run. */
+  abandonRun(): Step {
+    if (!this.runStore) return this.step()
+    this.runStore.dispatch({ type: 'abandon' })
+    this.settleIfOver()
+    return this.step()
+  }
+
   dismissResult(): Step {
     this.outcome = null
     return this.step()
   }
 
-  /** Settings → 진행 초기화: drops the run and all meta progress (stars, upgrades, unlocks, records, tutorial). */
+  /** Settings → 모든 기록 삭제: drops the run and all meta progress (stars, upgrades, unlocks, records, tutorial). */
   resetProgress(): Step {
     this.detachRun()
     this.outcome = null

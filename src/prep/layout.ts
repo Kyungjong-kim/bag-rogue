@@ -14,6 +14,11 @@ export const BOARD = { x: 36, y: 258, w: BOARD_W * CELL, h: BOARD_H * CELL } as 
 export const HEADER: Rect = { x: 0, y: 0, w: 360, h: 28 }
 export const REROLL: Rect = { x: 6, y: 148, w: 164, h: 28 }
 export const SELL: Rect = { x: 182, y: 148, w: 172, h: 28 }
+/** 스테이지 포기: small header button left of the coin icon (x≈292). */
+export const GIVE_UP: Rect = { x: 212, y: 3, w: 76, h: 22 }
+export const QUIT_PANEL: Rect = { x: 50, y: 232, w: 260, h: 176 }
+export const QUIT_CANCEL: Rect = { x: 66, y: 352, w: 110, h: 40 }
+export const QUIT_CONFIRM: Rect = { x: 184, y: 352, w: 110, h: 40 }
 export const ROTATE: Rect = { x: 36, y: 530, w: 92, h: 36 }
 export const NEXT: Rect = { x: 140, y: 530, w: 184, h: 36 }
 export const SUMMARY_Y = 506

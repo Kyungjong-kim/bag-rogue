@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD, CELL, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt } from '../../src/prep/layout'
+import { BOARD, CELL, GIVE_UP, HEADER, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt } from '../../src/prep/layout'
 
 describe('prep layout', () => {
   it('maps screen points to board cells and back', () => {
@@ -25,5 +25,21 @@ describe('prep layout', () => {
     expect(stagingSlotAt(0, 0)).toBe(-1)
     expect(contains({ x: 0, y: 0, w: 10, h: 10 }, 10, 5)).toBe(false)
     expect(() => cardRect(4)).toThrow()
+  })
+
+  it('fits the 스테이지 포기 button in the header, left of the coin icon', () => {
+    expect(GIVE_UP.x).toBeGreaterThanOrEqual(HEADER.x)
+    expect(GIVE_UP.y).toBeGreaterThanOrEqual(HEADER.y)
+    expect(GIVE_UP.y + GIVE_UP.h).toBeLessThanOrEqual(HEADER.y + HEADER.h)
+    expect(GIVE_UP.x + GIVE_UP.w).toBeLessThan(292) // coin icon (x≈292) and count
+  })
+
+  it('keeps the confirm buttons inside the panel and apart', () => {
+    for (const b of [QUIT_CANCEL, QUIT_CONFIRM]) {
+      expect(b.x).toBeGreaterThanOrEqual(QUIT_PANEL.x)
+      expect(b.x + b.w).toBeLessThanOrEqual(QUIT_PANEL.x + QUIT_PANEL.w)
+      expect(b.y + b.h).toBeLessThanOrEqual(QUIT_PANEL.y + QUIT_PANEL.h)
+    }
+    expect(QUIT_CANCEL.x + QUIT_CANCEL.w).toBeLessThan(QUIT_CONFIRM.x)
   })
 })

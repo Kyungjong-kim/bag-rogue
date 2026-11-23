@@ -3,13 +3,14 @@ import { createMeta } from '../src/core/meta'
 import { applyRun, createRun } from '../src/core/run'
 import { serialize } from '../src/core/save'
 import type { RunState } from '../src/core/types'
+import { GIVE_UP, QUIT_CANCEL, QUIT_CONFIRM, type Rect } from '../src/prep/layout'
 
 type SessionWindow = Window & {
   __session?: {
     run: RunState | null
     notices: string[]
     step(): { kind: string }
-    meta: { getState(): { tutorial: { firstPrep: boolean; firstAccessory: boolean } } }
+    meta: { getState(): { stars: number; tutorial: { firstPrep: boolean; firstAccessory: boolean } } }
   }
   __battle?: () => { debugState(): { elapsed: number } }
   __loadNotices?: string[]
@@ -109,7 +110,7 @@ test('prep: buy, place, survive a reload, sell, start the next wave; a reload mi
   expect(notices).toContain('라운드 도중 종료되어 그 라운드에서 런이 끝났습니다')
   expect(await page.evaluate(() => localStorage.getItem('bagrogue.run.v1'))).toBeNull()
 
-  await expect(page.getByRole('heading', { name: '런 종료' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '스테이지 실패' })).toBeVisible()
   await page.getByRole('button', { name: '다시 하기' }).click()
   await page.waitForFunction(() => (window as SessionWindow).__session?.step().kind === 'battle')
   expect((await run(page))?.phase).toEqual({ type: 'wave', index: 1 })
@@ -157,5 +158,67 @@ test('first prep: the bag hint stays until a staged item is placed; the first ac
   expect(await tutorial()).toEqual({ firstPrep: true, firstAccessory: true })
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bagrogue.meta.v1') ?? '{}') as { tutorial?: object })
   expect(saved.tutorial).toEqual({ firstPrep: true, firstAccessory: true })
+  expect(errors).toEqual([])
+})
+
+test('prep: 스테이지 포기 asks first; cancel keeps prep, confirm settles the run as a failure', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.addInitScript((text) => localStorage.setItem('bagrogue.run.v1', text), preparedRun())
+  await openPrep(page)
+  const stars = () => page.evaluate(() => (window as SessionWindow).__session?.meta.getState().stars ?? 0)
+  const starsBefore = await stars()
+  const center = (r: Rect): [number, number] => [r.x + r.w / 2, r.y + r.h / 2]
+
+  await tapGame(page, ...center(GIVE_UP))
+  await page.waitForTimeout(150)
+  await tapGame(page, 49, 88) // a shop card behind the panel is ignored
+  await page.waitForTimeout(100)
+  expect((await run(page))?.coins).toBe(60)
+  await tapGame(page, ...center(QUIT_CANCEL))
+  await page.waitForTimeout(100)
+  expect(await stepKind(page)).toBe('prep')
+  await tapGame(page, 49, 88) // input works again
+  await page.waitForTimeout(100)
+  expect((await run(page))?.coins).toBe(54)
+
+  await tapGame(page, ...center(GIVE_UP))
+  await page.waitForTimeout(150)
+  await tapGame(page, ...center(QUIT_CONFIRM))
+  await expect(page.getByRole('heading', { name: '스테이지 실패' })).toBeVisible()
+  expect(await stepKind(page)).toBe('result')
+  expect(await page.evaluate(() => localStorage.getItem('bagrogue.run.v1'))).toBeNull()
+  expect(await stars()).toBeGreaterThan(starsBefore)
+  expect(errors).toEqual([])
+})
+
+test('battle key captures are released once the battle has ended into a menu', async ({ page }) => {
+  const errors = collectErrors(page)
+  await page.addInitScript((text) => {
+    if (sessionStorage.getItem('seeded')) return
+    localStorage.setItem('bagrogue.run.v1', text)
+    sessionStorage.setItem('seeded', '1')
+  }, preparedRun())
+  await openPrep(page)
+  await tapGame(page, 232, 548) // 다음 웨이브
+  await page.waitForFunction(() => ((window as SessionWindow).__battle?.()?.debugState().elapsed ?? 0) > 0.3)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(200)
+  await tapGame(page, 180, 360) // 스테이지 포기
+  await page.waitForTimeout(200)
+  await tapGame(page, 180, 325) // 확인
+  await expect(page.getByRole('heading', { name: '스테이지 실패' })).toBeVisible()
+
+  const prevented = await page.evaluate(async () => {
+    let result: boolean | null = null
+    const record = (e: KeyboardEvent) => {
+      result = e.defaultPrevented
+    }
+    // Bubble phase on window: runs after Phaser's document/window key listeners.
+    window.addEventListener('keydown', record)
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', keyCode: 40, bubbles: true, cancelable: true }))
+    window.removeEventListener('keydown', record)
+    return result
+  })
+  expect(prevented).toBe(false)
   expect(errors).toEqual([])
 })
