@@ -33,6 +33,7 @@ function load<T>(storage: KeyValueStorage | null, key: string, parse: (text: str
   const parsed = parse(text)
   if (parsed.ok) return { kind: 'loaded', data: parsed.data }
   try {
+    // Only the latest corrupt save is kept: a later corruption overwrites the previous backup.
     storage.setItem(backupKey(key), text)
     storage.removeItem(key)
   } catch {

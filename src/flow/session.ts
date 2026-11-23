@@ -10,6 +10,9 @@ import type { CharacterId, MetaCommand, MetaEvent, MetaState, RunCommand, RunEve
 import { clearRun, createDebouncer, loadMeta, loadRun, writeMeta, writeRun, type Debouncer, type KeyValueStorage } from '../save/storage'
 import { Store } from '../store/store'
 
+/** The run commands the prep screen may send; leaving prep goes through nextWave(), ending a run through reportBattle(). */
+export type PrepCommand = Extract<RunCommand, { type: 'buy' | 'sell' | 'reroll' | 'place' | 'unplace' }>
+
 export interface RunChoice {
   characterId: CharacterId
   stageId: StageId
@@ -107,18 +110,23 @@ export class GameSession {
     if (!this.runStore || !round) return this.step()
     this.runStore.dispatch(toRunCommand(round, result))
     this.settleIfOver()
+    // Entering prep is a save point (spec §5); settled runs are already cleared.
+    if (this.run?.phase.type === 'prep') {
+      this.runSaver.cancel()
+      this.saveRunNow()
+    }
     return this.step()
   }
 
   /** Shop, bag and staging commands during prep. Returns the run events (including rejections). */
-  dispatchPrep(command: RunCommand): RunEvent[] {
+  dispatchPrep(command: PrepCommand): RunEvent[] {
     return this.runStore?.dispatch(command) ?? []
   }
 
   /** Leaves prep for the next wave (or the boss). The run is saved immediately in its battle phase. */
   nextWave(): Step {
     this.runStore?.dispatch({ type: 'nextWave' })
-    this.runSaver.flush()
+    this.runSaver.cancel()
     this.saveRunNow()
     return this.step()
   }

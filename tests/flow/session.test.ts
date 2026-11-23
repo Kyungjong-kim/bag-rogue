@@ -47,6 +47,29 @@ describe('GameSession', () => {
     expect(savedRun(storage)?.shop.rerolls).toBe(1)
   })
 
+  it('saves immediately when a cleared wave enters prep, without waiting for the debounce', () => {
+    const storage = new MemoryStorage()
+    const s = new GameSession({ storage, randomSeed: seeds(42), runSaveDelayMs: 60_000 })
+    s.startRun()
+    expect(savedRun(storage)?.phase).toEqual({ type: 'wave', index: 1 })
+    s.reportBattle({ kind: 'cleared', coins: 9 })
+    expect(savedRun(storage)?.phase).toEqual({ type: 'prep', index: 1 })
+    expect(savedRun(storage)?.coins).toBe(14)
+  })
+
+  it('debounces prep commands but writes startRun and nextWave at once', () => {
+    const storage = new MemoryStorage()
+    const s = new GameSession({ storage, randomSeed: seeds(42), runSaveDelayMs: 60_000 })
+    s.startRun()
+    expect(savedRun(storage)).not.toBeNull()
+    s.reportBattle({ kind: 'cleared', coins: 9 })
+    s.dispatchPrep({ type: 'reroll' })
+    expect(savedRun(storage)?.shop.rerolls).toBe(0)
+    s.nextWave()
+    expect(savedRun(storage)?.phase).toEqual({ type: 'wave', index: 2 })
+    expect(savedRun(storage)?.shop.rerolls).toBe(1)
+  })
+
   it('saves the run immediately in its battle phase on nextWave', () => {
     const { s, storage } = session()
     s.startRun()
