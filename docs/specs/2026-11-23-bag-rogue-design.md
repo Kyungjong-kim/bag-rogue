@@ -235,25 +235,28 @@ src/
   battle/                 엔진 무관 전투 규칙 (Plan 2)
     config.ts             BattleConfig, BATTLE_ENDED (전투 ↔ 런 루프 계약)
     geometry.ts · spawner.ts · enemies.ts · player.ts · status.ts · result.ts
-  store/store.ts          Store<State, Command, Event> (getState, dispatch, subscribe) — 런·메타 공용
+  store/store.ts          Store<State, Command, Event> (getState, dispatch, subscribe, replace) — 런·메타·화면 공용
   save/storage.ts         localStorage 읽기/쓰기, 깨진 저장 백업, 디바운스
-  flow/session.ts         GameSession: 런·메타 스토어, 저장, 단계(idle·battle·prep·result) 결정, 전투 결과 반영, 런 정산 (Plan 3)
+  flow/session.ts         GameSession: 런·메타 스토어, 저장, 단계(idle·battle·prep·result) 결정, 전투 결과 반영, 런 정산, 진행 초기화
+  flow/screen.ts          Screen(title·select·progress·settings·game·result) 스토어, screenFor(step) (Plan 4)
+  menu/                   엔진·UI 무관 메뉴 데이터 (Plan 4): select.ts · progress.ts · result.ts
   prep/                   엔진 무관 정비 화면 로직 (Plan 3)
-    layout.ts · preview.ts · describe.ts · summary.ts   좌표·놓기 미리보기·문구·장비 요약
+    layout.ts · preview.ts · describe.ts · summary.ts · hints.ts   좌표·놓기 미리보기·문구·장비 요약·첫 판 안내 판정
   game/                   Phaser
     scenes/BootScene      에셋 로드, 애니메이션 정의
     scenes/BattleScene    이동, 자동 공격, 적 생성, 충돌, 코인
     scenes/PrepScene      상점 카드, 대기칸, 가방 격자 드래그·회전·판매, 장비 요약
-    scenes/ResultScene    최소 결과 화면 (Plan 4에서 React 결과 화면으로 교체)
-    flow.ts               GameSession 단계 → 씬 전환, BATTLE_ENDED 연결
+    flow.ts               GameSession 단계 → 씬 시작·정지 + Screen 갱신, BATTLE_ENDED 연결
     combat/weapons.ts     무기 행동 8종 (패턴별 함수 맵)
     combat/world.ts       적·투사체·코인·회전 무기·보스 패턴
     scenes/BattleUiScene  HUD·조이스틱·일시정지 메뉴 (1배율)
-  ui/                     React + ui-kit
-    App.tsx               화면 전환 (title → select → game → result / meta)
-    screens/              Title, Select, Result, Meta, Settings
-    GameHost.tsx          Phaser 게임 생성·파괴, 스토어 연결
-  main.tsx
+  ui/                     React + ui-kit (phaser·game/ import 금지 — GameSession과 goTo로만 게임을 움직임)
+    App.tsx               Screen에 따라 메뉴 표시, 게임 중에는 아무것도 그리지 않음, 알림 토스트
+    MenuLayout.tsx        휴대폰 폭 메뉴 틀, 별 표시
+    screens/              TitleScreen, SelectScreen, ProgressScreen(해금·강화), SettingsScreen, ResultScreen
+    useStoreState.ts      Store → React (useSyncExternalStore)
+    app.css               Tailwind v4 + ui-kit 토큰·테마, 메뉴 글꼴 Galmuri
+  main.tsx                GameSession·Screen 스토어 생성, Phaser 부팅 후 startFlow + React 렌더
 ```
 
 ### 3.3 런 상태 머신
@@ -294,7 +297,8 @@ interface Loadout {
 PrepScene 조작 → session.dispatchPrep(cmd) → runStore → core.apply → 이벤트 → PrepScene 갱신 + 300ms 디바운스 저장
 "다음 웨이브" → session.nextWave() → 즉시 저장 → computeLoadout → BattleScene.start(BattleConfig)
 BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCommand → runStore
-런 종료(won/lost) → metaStore.dispatch({ type: 'runFinished', result }) → 별·해금 → Result 화면 (Plan 3은 Phaser 최소 화면, Plan 4에서 React)
+런 종료(won/lost) → metaStore.dispatch({ type: 'runFinished', result }) → 별·해금 → Screen 'result' → React 결과 화면
+메뉴(React) → session.startRun(choice) / dismissResult() / resetProgress() → goTo(step) → 씬 시작 또는 Screen 변경
 ```
 
 ### 3.6 성능
@@ -363,6 +367,13 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
 | 선택 | 캐릭터 카드 2장, 스테이지 2개(잠금 표시) | card, radio-group, badge, tooltip |
 | 결과 | 클리어/패배, 도달 웨이브, 얻은 별, 새 해금 | card, badge, button |
 | 해금·강화 | 강화 3종 단계·비용, 해금 목록과 조건 | progress, button, tabs, badge |
+| 설정 | 조작 안내, 진행 초기화(확인 대화상자) | card, alert-dialog, button |
+
+- 다크 테마(`data-theme="dark"`)에 글꼴만 Galmuri로 바꾼다. 메뉴는 캔버스 위 고정 레이어(`#ui`)이고 게임 중에는 비어 있어 입력을 막지 않는다.
+- 첫 실행·런 종료 후에는 타이틀. 저장된 런이 정비 단계면 타이틀을 건너뛰고 그 정비로, 웨이브 도중이었으면 결과 화면으로 간다.
+- 불러오기 알림(저장 손상·저장 불가·라운드 도중 종료)은 처음 보이는 메뉴에서 토스트로, 바로 게임으로 들어가면 정비·전투 화면에서 보여준다.
+- 결과 화면: "다시 하기"(같은 캐릭터·스테이지로 새 런), "타이틀로".
+- 선택 화면: 잠긴 캐릭터·스테이지는 고를 수 없고 해금 조건을 보여준다. 스테이지마다 최고 기록 배지.
 | 설정 | 진행 초기화(확인창) | alert-dialog, button |
 
 - ui-kit에 없는 컴포넌트가 필요하면 ui-kit에 먼저 추가를 검토한 뒤 소비한다.
@@ -442,7 +453,8 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
 ### 6.3 화면 (Playwright)
 
 - **스모크**: 정비 단계 런을 저장소에 넣고 시작 → 상점 카드 탭 구매 → 대기칸 아이템을 가방 칸으로 드래그 → 새로고침 후 그대로인지 → 판매 영역으로 끌어 판매 → 다음 웨이브 → 웨이브 도중 새로고침하면 그 라운드에서 런 종료·결과 화면. 콘솔 에러 0.
-- **메뉴**: 타이틀 → 선택 → 결과 화면 이동이 되는지.
+- **메뉴**: 타이틀 → 선택(캐릭터·스테이지) → 그 선택으로 런 시작, 잠긴 항목 선택 불가, 강화 구매가 별을 쓰고 새로고침 후에도 유지, 진행 초기화(취소/확인), 깨진 메타 저장 알림, 결과 화면 → 다시 하기.
+- **첫 판 안내**: 첫 장신구 구매·첫 대기칸 → 가방 배치 후 메타의 안내 기록이 켜지고 저장되는지.
 - **성능**: 개발 모드에서 적 200마리 생성 후 5초간 평균 fps ≥ 50.
 
 ### 6.4 수동 플레이 (v1 완료 조건)
@@ -453,12 +465,14 @@ BattleScene 종료 → BATTLE_ENDED → session.reportBattle(result) → toRunCo
 ### 6.5 품질 가드
 
 - TypeScript `strict`.
-- ESLint: `src/{core,battle,store,save,flow,prep}/**`에서 `phaser`·`react` import 금지.
+- ESLint: `src/{core,battle,store,save,flow,prep,menu}/**`에서 `phaser`·`react` import 금지, `src/ui/**`에서 `phaser`·`game/` import 금지.
 - tsconfig 분리: 앱(`src`, `tests`)은 `vite/client` 타입만, 노드 쪽(`scripts`, `e2e`, 설정 파일)은 `tsconfig.node.json`에서 `node` 타입.
 
 ## 7. 도구 체인
 
-Vite + TypeScript + Phaser 3 + React 19 + `@kyungjong-kim/ui-kit` + Vitest + Playwright, npm. 폰트 Galmuri(npm). 에셋 0x72 DungeonTileset II + Alex's 16x16 RPG Item Pack 1·2 (모두 CC0).
+Vite + TypeScript + Phaser 3 + React 19 + `@kyungjong-kim/ui-kit` + Tailwind v4 + Vitest + Playwright, npm.
+- JSX는 Vite(esbuild)가 tsconfig `jsx: react-jsx`로 변환한다. `@vitejs/plugin-react`는 쓰지 않는다(6.x는 Vite 8 필요, Fast Refresh는 필요 없음).
+- ui-kit는 `file:../ui-kit` + `.npmrc`의 `install-links=true`로 설치한다. 링크가 아니라 패키지(`dist`)를 복사해 넣으므로 ui-kit 폴더(pnpm)를 건드리지 않고 의존성도 bag-rogue 쪽에 설치된다. ui-kit를 바꾸면 ui-kit에서 빌드 후 `npm install`을 다시 한다. 체크아웃 옆에 `~/projects/ui-kit`(빌드된 `dist`)가 있어야 설치된다. 폰트 Galmuri(npm). 에셋 0x72 DungeonTileset II + Alex's 16x16 RPG Item Pack 1·2 (모두 CC0).
 
 ## 8. 열린 결정 (구현 계획 전에 정함)
 
