@@ -42,3 +42,23 @@ export function Stars({ count }: { count: number }) {
     </Text>
   )
 }
+
+export function Gold({ amount }: { amount: number }) {
+  return (
+    <Text variant="typography-label-md-medium" className="text-[var(--color-text-secondary)]">
+      <span role="img" aria-label={`골드 ${amount}`}>
+        ● {amount}
+      </span>
+    </Text>
+  )
+}
+
+/** Stars and gold side by side, for screen headers. */
+export function Wallet({ stars, gold }: { stars: number; gold: number }) {
+  return (
+    <div className="flex items-center gap-group-sm">
+      <Gold amount={gold} />
+      <Stars count={stars} />
+    </div>
+  )
+}

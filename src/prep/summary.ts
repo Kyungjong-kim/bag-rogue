@@ -1,6 +1,6 @@
 import { computeLoadout } from '../core/bag/loadout'
 import { effectiveDps } from '../core/balance'
-import type { RunState, UpgradeKey } from '../core/types'
+import type { RunState } from '../core/types'
 
 export interface LoadoutSummary {
   dps: number
@@ -10,8 +10,8 @@ export interface LoadoutSummary {
 }
 
 /** Numbers for the prep screen's loadout line (same model as the balance simulation). */
-export function loadoutSummary(run: RunState, upgrades: Record<UpgradeKey, number>): LoadoutSummary {
-  const loadout = computeLoadout(run.bag, run.characterId, upgrades)
+export function loadoutSummary(run: RunState): LoadoutSummary {
+  const loadout = computeLoadout(run.bag, run.characterId, run.mods)
   return {
     dps: Math.round(effectiveDps(loadout)),
     armor: loadout.player.armor,

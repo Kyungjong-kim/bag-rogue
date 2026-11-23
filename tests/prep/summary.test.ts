@@ -8,7 +8,7 @@ describe('loadoutSummary', () => {
   it('summarises the starting squire', () => {
     const run = createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta: createMeta() })
     const lw = WEAPONS.longsword
-    expect(loadoutSummary(run, createMeta().upgrades)).toEqual({ dps: Math.round((lw.damage / lw.cooldown) * lw.hits), armor: 0, maxHp: 100, regen: 0 })
+    expect(loadoutSummary(run)).toEqual({ dps: Math.round((lw.damage / lw.cooldown) * lw.hits), armor: 0, maxHp: 100, regen: 0 })
   })
 
   it('lists only the numbers that changed, signed', () => {

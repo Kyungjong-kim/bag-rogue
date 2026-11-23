@@ -33,7 +33,7 @@ export function ResultScreen({ outcome, totalStars, onAgain, onTitle }: ResultSc
             얻은 코인 {view.coins}
           </Text>
           <Text variant="typography-label-lg-medium" className="text-[var(--color-text-warning-strong)]">
-            ★ +{view.starsGained} (보유 {totalStars})
+            ★ +{view.starsGained} (보유 {totalStars}) · 골드 +{view.gold}
           </Text>
         </CardBody>
       </Card>

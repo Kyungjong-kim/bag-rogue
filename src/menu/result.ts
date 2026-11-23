@@ -10,6 +10,7 @@ export interface ResultView {
   reached: string
   coins: number
   starsGained: number
+  gold: number
   unlocks: string[]
 }
 
@@ -22,6 +23,7 @@ export function resultView(outcome: RunOutcome): ResultView {
     reached: `${STAGES[summary.stageId].name} · ${reached}`,
     coins: summary.coinsEarned,
     starsGained,
+    gold: summary.gold,
     unlocks: unlocked.map((id) => UNLOCKS.find((u) => u.id === id)?.name ?? id),
   }
 }

@@ -13,6 +13,10 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = {
   outOfBoard: '더 넓힐 수 없는 자리예요',
   bagPieceNotInStaging: '가방 조각은 대기칸에서 놓아요',
   maxLevel: '이미 최대 단계예요',
+  notEnoughGold: '골드가 부족해요',
+  levelCapped: '돌파해야 더 올릴 수 있어요',
+  levelTooLow: '성장 레벨이 부족해요',
+  alreadyOwned: '이미 가지고 있어요',
   notEnoughStars: '별이 부족해요',
   invalidAmount: '잘못된 코인 값이에요',
 }

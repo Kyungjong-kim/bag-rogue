@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMeta } from '../../src/core/meta'
-import { bestLabel, characterOptions, stageOptions } from '../../src/menu/select'
+import { bestLabel, characterOptions, stageOptions, startWeaponOptions } from '../../src/menu/select'
 
 describe('select options', () => {
   it('locks the hunter and the crypt until the forest is cleared', () => {
@@ -24,4 +24,13 @@ describe('select options', () => {
   it('labels best records', () => {
     expect([0, 1, 5, 6, 7].map(bestLabel)).toEqual([null, '최고 웨이브 1', '최고 웨이브 5', '보스 도달', '클리어'])
   })
+
+  it('offers unlocked weapons as an extra start only with the perk', () => {
+    expect(startWeaponOptions(createMeta())).toEqual([])
+    const ids = startWeaponOptions({ ...createMeta(), perks: ['startWeapon'] }).map((w) => w.id)
+    expect(ids).toContain('dagger')
+    expect(ids).not.toContain('throwing-axe') // still locked
+    expect(ids).not.toContain('whetstone') // accessories are not weapons
+  })
 })
+

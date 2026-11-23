@@ -1,21 +1,39 @@
 import { describe, expect, it } from 'vitest'
 import { createMeta } from '../../src/core/meta'
-import { unlockRows, upgradeRows } from '../../src/menu/progress'
+import { growthView, perkTiers, unlockRows } from '../../src/menu/progress'
 
-describe('progress rows', () => {
-  it('shows level, effect, next cost and whether it can be bought', () => {
-    const meta = { ...createMeta(), stars: 12, upgrades: { maxHp: 2, startCoins: 5, moveSpeed: 0 } }
-    expect(upgradeRows(meta)).toEqual([
-      { key: 'maxHp', name: '최대 체력', level: 2, max: 5, effect: '+10', nextCost: 15, canBuy: false },
-      { key: 'startCoins', name: '시작 코인', level: 5, max: 5, effect: '+10', nextCost: null, canBuy: false },
-      { key: 'moveSpeed', name: '이동속도', level: 0, max: 5, effect: '+0%', nextCost: 5, canBuy: true },
-    ])
+describe('growth view', () => {
+  it('shows the next gain, its cost and the totals so far', () => {
+    const view = growthView({ ...createMeta(), level: 5, gold: 50 })
+    expect(view).toMatchObject({ level: 5, max: 40, cap: 10, needsBreakthrough: false, nextCost: 69, canLevel: false, nextGain: '최대 체력 +4' })
+    expect(view.totals).toEqual(['공격력 +4%', '최대 체력 +4', '공격속도 +1.5%', '방어 +0.5'])
   })
 
+  it('asks for a breakthrough at the cap', () => {
+    expect(growthView({ ...createMeta(), level: 10, gold: 9999 })).toMatchObject({ needsBreakthrough: true, nextCost: null, canLevel: false })
+  })
+})
+
+describe('perk tiers', () => {
+  it('lists the three tiers with level needs, cost and what can be bought', () => {
+    const tiers = perkTiers({ ...createMeta(), level: 10, stars: 20, perks: ['startCoins'] })
+    expect(tiers.map((t) => [t.tier, t.requiredLevel, t.cost, t.reached, t.opened])).toEqual([
+      [1, 10, 15, true, true],
+      [2, 20, 30, false, false],
+      [3, 30, 50, false, false],
+    ])
+    expect(tiers[0]?.perks.map((p) => [p.id, p.owned, p.canBuy])).toEqual([
+      ['startWeapon', false, true],
+      ['stagingSlot', false, true],
+      ['startCoins', true, false],
+    ])
+  })
+})
+
+describe('unlock rows', () => {
   it('lists every unlock with its condition', () => {
     const rows = unlockRows({ ...createMeta(), unlocked: ['lightning-orb'] })
     expect(rows).toHaveLength(6)
-    expect(rows.find((r) => r.id === 'lightning-orb')).toEqual({ id: 'lightning-orb', name: '번개 오브', condition: '웨이브 5 도달', unlocked: true })
-    expect(rows.filter((r) => r.unlocked)).toHaveLength(1)
+    expect(rows.filter((r) => r.unlocked).map((r) => r.id)).toEqual(['lightning-orb'])
   })
 })

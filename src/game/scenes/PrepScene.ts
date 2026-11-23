@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { greedyStrategy } from '../../core/balance'
 import { itemCells, rotatedSize } from '../../core/bag/grid'
-import { BOARD_H, BOARD_W, STAGING_SLOTS, WAVE_COUNT } from '../../core/constants'
+import { BOARD_H, BOARD_W, WAVE_COUNT } from '../../core/constants'
 import { ITEMS } from '../../core/data/items'
 import { priceOf, rerollCost, sellRefund } from '../../core/shop'
 import type { ItemId, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
@@ -129,12 +129,12 @@ export class PrepScene extends Phaser.Scene {
     run.shop.offers.forEach((itemId, slot) => this.renderCard(run, slot, itemId, add, text))
 
     const cost = rerollCost(run)
-    this.button(REROLL, `새로고침 ${cost}`, run.coins >= cost, add, text)
+    this.button(REROLL, cost === 0 ? '무료 새로고침' : `새로고침 ${cost}`, run.coins >= cost, add, text)
     add(this.add.rectangle(SELL.x, SELL.y, SELL.w, SELL.h, 0x3b1b24).setOrigin(0).setStrokeStyle(1, 0xb13e53))
     text(SELL.x + SELL.w / 2, SELL.y + SELL.h / 2, '여기로 끌어 판매', { ...TEXT_STYLE, color: '#ef7d57' }).setOrigin(0.5)
 
     text(8, STAGING_Y + 16, '대기칸', { ...TEXT_STYLE, color: MUTED })
-    for (let i = 0; i < STAGING_SLOTS; i++) {
+    for (let i = 0; i < run.staging.length; i++) {
       const r = stagingRect(i)
       const item = run.staging[i]
       const isSelected = item !== null && item !== undefined && item.uid === this.selected
@@ -155,7 +155,7 @@ export class PrepScene extends Phaser.Scene {
     }
     for (const item of run.bag.items) if (!(this.press?.dragging && item.uid === this.press.uid)) this.renderPlaced(item, add, text)
 
-    const s = loadoutSummary(run, this.session.meta.getState().upgrades)
+    const s = loadoutSummary(run)
     text(VIEW_W / 2, SUMMARY_Y, `피해/초 ${s.dps}   방어 ${s.armor}   체력 ${s.maxHp}${s.regen > 0 ? `   회복 ${s.regen}/초` : ''}`, { ...TEXT_STYLE, color: MUTED }).setOrigin(0.5, 0)
     this.button(ROTATE, '회전 (R)', this.selected !== null, add, text)
     this.button(NEXT, index < WAVE_COUNT ? `다음 웨이브 ${index + 1} >` : '보스 전투 >', true, add, text)
@@ -276,7 +276,7 @@ export class PrepScene extends Phaser.Scene {
         return
       }
     }
-    const stagingSlot = stagingSlotAt(p.x, p.y)
+    const stagingSlot = stagingSlotAt(p.x, p.y, run.staging.length)
     const staged = stagingSlot >= 0 ? run.staging[stagingSlot] : null
     if (staged) return this.beginPress(p, staged.uid, 'staging', this.stagingRot.get(staged.uid) ?? 0, CELL / 2, CELL / 2)
     const cell = boardCellAt(p.x, p.y)
@@ -413,7 +413,7 @@ export class PrepScene extends Phaser.Scene {
     if (contains(SELL, p.x, p.y)) {
       const owned = findOwned(run, press.uid)
       this.overlay.fillStyle(0xb13e53, 0.5).fillRect(SELL.x, SELL.y, SELL.w, SELL.h)
-      if (owned) this.overlayText.setPosition(SELL.x + SELL.w / 2, SELL.y - 10).setText(`판매 +${sellRefund(owned)}`)
+      if (owned) this.overlayText.setPosition(SELL.x + SELL.w / 2, SELL.y - 10).setText(`판매 +${sellRefund(owned, this.run?.mods.sellRate ?? 0.5)}`)
       return
     }
     if (!boardCellAt(p.x, p.y)) return
@@ -500,7 +500,7 @@ export class PrepScene extends Phaser.Scene {
 
   private summary(): LoadoutSummary | null {
     const run = this.run
-    return run ? loadoutSummary(run, this.session.meta.getState().upgrades) : null
+    return run ? loadoutSummary(run) : null
   }
 
   /** Floats the changed loadout numbers above the summary line: green when better, red when worse. */
@@ -522,7 +522,7 @@ export class PrepScene extends Phaser.Scene {
     const run = this.run
     const owned = run && findOwned(run, uid)
     if (!owned) return
-    this.showTooltip(itemTitle(owned.itemId, owned.star), itemLines(owned.itemId, owned.star), `판매 ${sellRefund(owned)}`)
+    this.showTooltip(itemTitle(owned.itemId, owned.star), itemLines(owned.itemId, owned.star), `판매 ${sellRefund(owned, this.run?.mods.sellRate ?? 0.5)}`)
   }
 
   private showOfferTooltip(slot: number): void {
@@ -560,7 +560,7 @@ export class PrepScene extends Phaser.Scene {
     for (let slot = 0; slot < run.shop.offers.length; slot++) {
       if (run.shop.offers[slot] && contains(cardRect(slot), x, y)) return { kind: 'offer', slot }
     }
-    const staged = run.staging[stagingSlotAt(x, y)]
+    const staged = run.staging[stagingSlotAt(x, y, run.staging.length)]
     if (staged) return { kind: 'owned', uid: staged.uid }
     const cell = boardCellAt(x, y)
     const placed = cell ? run.bag.items.find((i) => itemCells(i).some((c) => c.x === cell.x && c.y === cell.y)) : undefined

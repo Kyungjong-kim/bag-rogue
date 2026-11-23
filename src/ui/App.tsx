@@ -2,7 +2,7 @@ import { Toaster, toast } from '@kyungjong-kim/ui-kit'
 import { useEffect } from 'react'
 import type { Screen, ScreenStore } from '../flow/screen'
 import type { GameSession, Step } from '../flow/session'
-import { ProgressScreen } from './screens/ProgressScreen'
+import { GrowthScreen } from './screens/GrowthScreen'
 import { ResultScreen } from './screens/ResultScreen'
 import { SelectScreen } from './screens/SelectScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -35,9 +35,16 @@ export function App({ session, screens, goTo }: AppProps) {
     <>
       {inMenu && (
         <div className="pointer-events-auto h-full">
-          {screen.kind === 'title' && <TitleScreen stars={meta.stars} show={show} />}
+          {screen.kind === 'title' && <TitleScreen stars={meta.stars} gold={meta.gold} show={show} />}
           {screen.kind === 'select' && <SelectScreen meta={meta} initial={session.lastChoice} onStart={(choice) => goTo(session.startRun(choice))} onBack={toTitle} />}
-          {screen.kind === 'progress' && <ProgressScreen meta={meta} onBuy={(key) => session.meta.dispatch({ type: 'buyUpgrade', key })} onBack={toTitle} />}
+          {screen.kind === 'progress' && (
+            <GrowthScreen
+              meta={meta}
+              onLevelUp={() => session.meta.dispatch({ type: 'levelUp' })}
+              onBuyPerk={(id) => session.meta.dispatch({ type: 'buyPerk', id })}
+              onBack={toTitle}
+            />
+          )}
           {screen.kind === 'settings' && (
             <SettingsScreen
               onReset={() => {

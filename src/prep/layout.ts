@@ -1,4 +1,4 @@
-import { BOARD_H, BOARD_W, SHOP_SLOTS, STAGING_SLOTS } from '../core/constants'
+import { BOARD_H, BOARD_W, SHOP_SLOTS, STAGING_SLOTS, STAGING_SLOTS_MAX } from '../core/constants'
 import type { Cell } from '../core/types'
 
 /** Prep screen layout in logical 360×640 pixels (drawn at 1×). */
@@ -32,7 +32,7 @@ export function cardRect(slot: number): Rect {
 }
 
 export function stagingRect(slot: number): Rect {
-  if (slot < 0 || slot >= STAGING_SLOTS) throw new Error(`bad staging slot ${slot}`)
+  if (slot < 0 || slot >= STAGING_SLOTS_MAX) throw new Error(`bad staging slot ${slot}`)
   return { x: 92 + slot * 64, y: STAGING_Y, w: CELL, h: CELL }
 }
 
@@ -64,7 +64,8 @@ export function anchorCell(pointerX: number, pointerY: number, grabX: number, gr
   }
 }
 
-export function stagingSlotAt(x: number, y: number): number {
-  for (let i = 0; i < STAGING_SLOTS; i++) if (contains(stagingRect(i), x, y)) return i
+/** Staging slot under (x, y) among the first `count` slots (3, or 4 with the perk), or -1. */
+export function stagingSlotAt(x: number, y: number, count: number = STAGING_SLOTS): number {
+  for (let i = 0; i < count; i++) if (contains(stagingRect(i), x, y)) return i
   return -1
 }

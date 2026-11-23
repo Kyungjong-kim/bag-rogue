@@ -6,7 +6,7 @@ import { BOSS_REACHED } from '../core/constants'
 import { applyMeta, createMeta } from '../core/meta'
 import { hashSeed } from '../core/rng'
 import { applyRun, createRun, summarizeRun } from '../core/run'
-import type { CharacterId, MetaCommand, MetaEvent, MetaState, RunCommand, RunEvent, RunState, RunSummary, StageId, UnlockId, UpgradeKey } from '../core/types'
+import type { CharacterId, MetaCommand, MetaEvent, MetaState, RunCommand, RunEvent, RunState, RunSummary, StageId, UnlockId, WeaponId } from '../core/types'
 import { clearRun, createDebouncer, loadMeta, loadRun, writeMeta, writeRun, type Debouncer, type KeyValueStorage } from '../save/storage'
 import { Store } from '../store/store'
 
@@ -16,6 +16,8 @@ export type PrepCommand = Extract<RunCommand, { type: 'buy' | 'sell' | 'reroll' 
 export interface RunChoice {
   characterId: CharacterId
   stageId: StageId
+  /** With the "추가 시작 무기" perk. */
+  startWeapon?: WeaponId | null
 }
 
 export interface RunOutcome {
@@ -97,7 +99,7 @@ export class GameSession {
   startRun(choice: RunChoice = this.choice): Step {
     this.choice = choice
     this.outcome = null
-    const run = createRun({ seed: this.randomSeed(), characterId: choice.characterId, stageId: choice.stageId, meta: this.meta.getState() })
+    const run = createRun({ seed: this.randomSeed(), characterId: choice.characterId, stageId: choice.stageId, meta: this.meta.getState(), startWeapon: choice.startWeapon ?? null })
     this.attachRun(run)
     this.saveRunNow()
     return this.step()
@@ -124,10 +126,10 @@ export class GameSession {
   }
 
   /** Dev bot: lets a balance strategy shop and place for this prep, then starts the next round. */
-  autoPrep(strategy: (run: RunState, upgrades: Record<UpgradeKey, number>) => RunState): Step {
+  autoPrep(strategy: (run: RunState) => RunState): Step {
     const run = this.run
     if (!this.runStore || !run || run.phase.type !== 'prep') return this.step()
-    this.runStore.replace(strategy(run, this.meta.getState().upgrades))
+    this.runStore.replace(strategy(run))
     return this.nextWave()
   }
 
@@ -152,7 +154,7 @@ export class GameSession {
     return this.step()
   }
 
-  /** Settings → 모든 기록 삭제: drops the run and all meta progress (stars, upgrades, unlocks, records, tutorial). */
+  /** Settings → 모든 기록 삭제: drops the run and all meta progress (stars, gold, growth, perks, unlocks, records, tutorial). */
   resetProgress(): Step {
     this.detachRun()
     this.outcome = null
@@ -218,7 +220,7 @@ export class GameSession {
       stageId: run.stageId,
       characterId: run.characterId,
       round,
-      loadout: computeLoadout(run.bag, run.characterId, this.meta.getState().upgrades),
+      loadout: computeLoadout(run.bag, run.characterId, run.mods),
       seed: hashSeed(run.seed, index),
     }
   }

@@ -85,7 +85,7 @@ describe('GameSession', () => {
     s.reportBattle({ kind: 'cleared', coins: 0 })
     s.nextWave()
     const step = s.reportBattle({ kind: 'died' })
-    expect(step).toEqual({ kind: 'result', outcome: { summary: { stageId: 'forest', won: false, reached: 2, coinsEarned: 0, bestStar: 1 }, starsGained: 2, unlocked: [] } })
+    expect(step).toEqual({ kind: 'result', outcome: { summary: { stageId: 'forest', won: false, reached: 2, coinsEarned: 0, bestStar: 1, gold: 5 + 5 }, starsGained: 2, unlocked: [] } })
     expect(s.run).toBeNull()
     expect(storage.getItem(RUN_KEY)).toBeNull()
     const meta = parseMeta(storage.getItem(META_KEY) ?? '')
@@ -189,7 +189,7 @@ describe('GameSession', () => {
 
   it('resets progress: drops the run and the saved meta', () => {
     const { s, storage } = session()
-    s.meta.dispatch({ type: 'runFinished', summary: { stageId: 'forest', won: true, reached: 7, coinsEarned: 120, bestStar: 3 } })
+    s.meta.dispatch({ type: 'runFinished', summary: { stageId: 'forest', won: true, reached: 7, coinsEarned: 120, bestStar: 3, gold: 0 } })
     s.startRun()
     expect(s.meta.getState().stars).toBeGreaterThan(0)
     expect(s.resetProgress()).toEqual({ kind: 'idle' })

@@ -1,9 +1,9 @@
 import { Button, RadioGroup, RadioGroupItem } from '@kyungjong-kim/ui-kit'
 import { useState } from 'react'
-import type { CharacterId, MetaState, StageId } from '../../core/types'
+import type { CharacterId, MetaState, StageId, WeaponId } from '../../core/types'
 import type { RunChoice } from '../../flow/session'
-import { characterOptions, stageOptions } from '../../menu/select'
-import { MenuLayout, Stars } from '../MenuLayout'
+import { characterOptions, stageOptions, startWeaponOptions } from '../../menu/select'
+import { MenuLayout, Wallet } from '../MenuLayout'
 
 interface SelectScreenProps {
   meta: MetaState
@@ -19,14 +19,18 @@ export function SelectScreen({ meta, initial, onStart, onBack }: SelectScreenPro
     list.find((o) => o.id === wanted && !o.locked)?.id ?? list.find((o) => !o.locked)?.id ?? wanted
   const [characterId, setCharacterId] = useState(firstOpen(characters, initial.characterId) as CharacterId)
   const [stageId, setStageId] = useState(firstOpen(stages, initial.stageId) as StageId)
+  const weapons = startWeaponOptions(meta)
+  const NONE = 'none'
+  const [startWeapon, setStartWeapon] = useState<string>(weapons.some((w) => w.id === initial.startWeapon) ? (initial.startWeapon ?? NONE) : NONE)
+  const chosenWeapon = startWeapon === NONE ? null : (startWeapon as WeaponId)
 
   return (
     <MenuLayout
       title="모험 준비"
-      aside={<Stars count={meta.stars} />}
+      aside={<Wallet stars={meta.stars} gold={meta.gold} />}
       onBack={onBack}
       footer={
-        <Button size="lg" onClick={() => onStart({ characterId, stageId })}>
+        <Button size="lg" onClick={() => onStart({ characterId, stageId, startWeapon: chosenWeapon })}>
           출발
         </Button>
       }
@@ -47,6 +51,14 @@ export function SelectScreen({ meta, initial, onStart, onBack }: SelectScreenPro
           />
         ))}
       </RadioGroup>
+      {weapons.length > 0 && (
+        <RadioGroup label="추가 시작 무기" value={startWeapon} onValueChange={setStartWeapon}>
+          <RadioGroupItem value={NONE} label="없음" />
+          {weapons.map((w) => (
+            <RadioGroupItem key={w.id} value={w.id} label={w.name} />
+          ))}
+        </RadioGroup>
+      )}
     </MenuLayout>
   )
 }

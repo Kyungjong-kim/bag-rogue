@@ -1,16 +1,80 @@
-import { UNLOCKS, UPGRADE_MAX, UPGRADES } from '../core/data/meta'
-import type { MetaState, UnlockId, UpgradeKey } from '../core/types'
+import { GROWTH_MAX, GROWTH_STATS, PERK_COST, PERKS, UNLOCKS, growthCap, growthCost, growthStatOf, growthTotals } from '../core/data/meta'
+import { perkRequiredLevel } from '../core/meta'
+import type { MetaState, PerkId, UnlockId } from '../core/types'
 
-export interface UpgradeRow {
-  key: UpgradeKey
-  name: string
+export interface GrowthView {
   level: number
   max: number
-  /** e.g. "+10" or "+6%" for the current level. */
-  effect: string
-  /** Cost of the next level, or null at the maximum. */
+  /** Highest level reachable before the next breakthrough. */
+  cap: number
+  /** At the cap and waiting for a breakthrough perk. */
+  needsBreakthrough: boolean
+  /** Gold for the next level, or null at the maximum / cap. */
   nextCost: number | null
+  canLevel: boolean
+  /** What the next level adds, e.g. "공격력 +2%". */
+  nextGain: string | null
+  /** Totals so far, e.g. ["공격력 +6%", "최대 체력 +8", …]. */
+  totals: string[]
+}
+
+const fmt = (v: number): string => String(Math.round(v * 10) / 10)
+
+export function growthView(meta: MetaState): GrowthView {
+  const cap = growthCap(meta.perks)
+  const atCap = meta.level >= cap
+  const nextCost = meta.level < GROWTH_MAX && !atCap ? growthCost(meta.level + 1) : null
+  const next = meta.level < GROWTH_MAX ? growthStatOf(meta.level + 1) : null
+  const totals = growthTotals(meta.level)
+  return {
+    level: meta.level,
+    max: GROWTH_MAX,
+    cap,
+    needsBreakthrough: atCap && meta.level < GROWTH_MAX,
+    nextCost,
+    canLevel: nextCost !== null && meta.gold >= nextCost,
+    nextGain: next ? `${next.name} +${fmt(next.perLevel)}${next.unit}` : null,
+    totals: GROWTH_STATS.map((s) => `${s.name} +${fmt(totals[s.stat])}${s.unit}`),
+  }
+}
+
+export interface PerkRow {
+  id: PerkId
+  name: string
+  description: string
+  owned: boolean
   canBuy: boolean
+}
+
+export interface PerkTier {
+  tier: 1 | 2 | 3
+  requiredLevel: number
+  cost: number
+  /** The growth level reaches this tier's cap (its perks can be bought). */
+  reached: boolean
+  /** A perk of this tier is owned, which lifted the cap. */
+  opened: boolean
+  perks: PerkRow[]
+}
+
+export function perkTiers(meta: MetaState): PerkTier[] {
+  return ([1, 2, 3] as const).map((tier) => {
+    const defs = PERKS.filter((p) => p.tier === tier)
+    const requiredLevel = defs[0] ? perkRequiredLevel(defs[0].id) : GROWTH_MAX
+    const cost = PERK_COST[tier]
+    const reached = meta.level >= requiredLevel
+    return {
+      tier,
+      requiredLevel,
+      cost,
+      reached,
+      opened: defs.some((d) => meta.perks.includes(d.id)),
+      perks: defs.map((d) => {
+        const owned = meta.perks.includes(d.id)
+        return { id: d.id, name: d.name, description: d.description, owned, canBuy: !owned && reached && meta.stars >= cost }
+      }),
+    }
+  })
 }
 
 export interface UnlockRow {
@@ -18,24 +82,6 @@ export interface UnlockRow {
   name: string
   condition: string
   unlocked: boolean
-}
-
-const UNITS: Readonly<Record<UpgradeKey, string>> = { maxHp: '', startCoins: '', moveSpeed: '%' }
-
-export function upgradeRows(meta: MetaState): UpgradeRow[] {
-  return Object.values(UPGRADES).map((u) => {
-    const level = meta.upgrades[u.key]
-    const nextCost = level < UPGRADE_MAX ? u.cost(level) : null
-    return {
-      key: u.key,
-      name: u.name,
-      level,
-      max: UPGRADE_MAX,
-      effect: `+${level * u.perLevel}${UNITS[u.key]}`,
-      nextCost,
-      canBuy: nextCost !== null && meta.stars >= nextCost,
-    }
-  })
 }
 
 export function unlockRows(meta: MetaState): UnlockRow[] {

@@ -2,8 +2,9 @@ import { BOSS_REACHED } from '../core/constants'
 import { CHARACTERS } from '../core/data/characters'
 import { UNLOCKS } from '../core/data/meta'
 import { STAGES } from '../core/data/stages'
-import { ITEMS } from '../core/data/items'
-import type { CharacterId, MetaState, StageId, UnlockId } from '../core/types'
+import { ITEMS, WEAPONS } from '../core/data/items'
+import { availableItems } from '../core/run'
+import type { CharacterId, MetaState, StageId, UnlockId, WeaponId } from '../core/types'
 
 export interface CharacterOption {
   id: CharacterId
@@ -50,3 +51,17 @@ export function stageOptions(meta: MetaState): StageOption[] {
     return { id: s.id, name: s.name, locked, lockHint: locked ? hintFor(s.unlock) : null, best: bestLabel(meta.best[s.id]), cleared: meta.best[s.id] > BOSS_REACHED }
   })
 }
+
+export interface StartWeaponOption {
+  id: WeaponId
+  name: string
+}
+
+/** Weapons the "추가 시작 무기" perk may add (unlocked ones); empty without the perk. */
+export function startWeaponOptions(meta: MetaState): StartWeaponOption[] {
+  if (!meta.perks.includes('startWeapon')) return []
+  return availableItems(meta.unlocked)
+    .filter((id): id is WeaponId => ITEMS[id].kind === 'weapon')
+    .map((id) => ({ id, name: WEAPONS[id].name }))
+}
+
