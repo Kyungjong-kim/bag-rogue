@@ -6,7 +6,7 @@ import { priceOf, rerollCost, sellRefund } from '../../core/shop'
 import type { ItemId, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
 import type { GameSession, PrepCommand, Step } from '../../flow/session'
 import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/describe'
-import { BOARD, CELL, GIVE_UP, NEXT, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
+import { BOARD, CELL, GIVE_UP, GIVE_UP_HIT, NEXT, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
 import { ACCESSORY_HINT, FIRST_PREP_HINT, firstAccessoryBought, showFirstPrepHint } from '../../prep/hints'
 import { findOwned, previewDrop } from '../../prep/preview'
 import { loadoutSummary, summaryChanges, type LoadoutSummary } from '../../prep/summary'
@@ -256,7 +256,7 @@ export class PrepScene extends Phaser.Scene {
     if (this.press?.dragging && p.id !== this.press.pointer.id) return this.rotate()
     if (this.press) return
     if (contains(NEXT, p.x, p.y)) return this.goTo(this.session.nextWave())
-    if (contains(GIVE_UP, p.x, p.y)) return this.openQuit(run)
+    if (contains(GIVE_UP_HIT, p.x, p.y)) return this.openQuit(run)
     if (contains(ROTATE, p.x, p.y)) return this.rotate()
     if (contains(REROLL, p.x, p.y)) return this.dispatch({ type: 'reroll' })
     for (let slot = 0; slot < run.shop.offers.length; slot++) {

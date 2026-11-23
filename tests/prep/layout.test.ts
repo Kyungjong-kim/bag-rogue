@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD, CELL, GIVE_UP, HEADER, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt } from '../../src/prep/layout'
+import { BOARD, CELL, GIVE_UP, GIVE_UP_HIT, HEADER, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt } from '../../src/prep/layout'
 
 describe('prep layout', () => {
   it('maps screen points to board cells and back', () => {
@@ -32,6 +32,9 @@ describe('prep layout', () => {
     expect(GIVE_UP.y).toBeGreaterThanOrEqual(HEADER.y)
     expect(GIVE_UP.y + GIVE_UP.h).toBeLessThanOrEqual(HEADER.y + HEADER.h)
     expect(GIVE_UP.x + GIVE_UP.w).toBeLessThan(292) // coin icon (x≈292) and count
+    expect(contains(GIVE_UP_HIT, GIVE_UP.x, GIVE_UP.y) && contains(GIVE_UP_HIT, GIVE_UP.x + GIVE_UP.w - 1, GIVE_UP.y + GIVE_UP.h - 1)).toBe(true)
+    expect(GIVE_UP_HIT.y + GIVE_UP_HIT.h).toBeLessThanOrEqual(HEADER.y + HEADER.h)
+    expect(GIVE_UP_HIT.x + GIVE_UP_HIT.w).toBeLessThan(292)
   })
 
   it('keeps the confirm buttons inside the panel and apart', () => {
