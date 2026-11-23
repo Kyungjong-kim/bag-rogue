@@ -53,6 +53,7 @@ export class BattleScene extends Phaser.Scene {
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
+  private lastStandShown = false
   /** Joystick vector in [-1, 1], written by the UI scene. */
   move = { x: 0, y: 0 }
   paused = false
@@ -69,6 +70,7 @@ export class BattleScene extends Phaser.Scene {
     this.move = { x: 0, y: 0 }
     this.hitStop = NO_HIT_STOP
     this.bossPending = false
+    this.lastStandShown = false
   }
 
   create(): void {
@@ -90,6 +92,7 @@ export class BattleScene extends Phaser.Scene {
       magnetRadius: loadout.player.magnetRadius,
       onPlayerHit: (damage) => this.onPlayerHit(damage),
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
+      bossDamagePct: loadout.player.bossDamagePct,
     })
 
     const stage = STAGES[stageId]
@@ -249,6 +252,10 @@ export class BattleScene extends Phaser.Scene {
 
   /** Player hit feedback: red damage number, red flash, short shake; the UI adds the edge flash and HP ghost. */
   private onPlayerHit(damage: number): void {
+    if (this.state.lastStandUsed && !this.lastStandShown) {
+      this.lastStandShown = true
+      this.world.floatNumber(this.player.x, this.player.y - 28, 0, { color: '#ffcd75', size: 12, label: '버티기!', force: true, pop: true })
+    }
     this.world.floatNumber(this.player.x, this.player.y - 16, damage, { color: '#ff5d5d', size: 10, prefix: '-', force: true })
     this.player.setTint(0xff3b3b)
     this.time.delayedCall(110, () => this.player.clearTint())
@@ -291,7 +298,7 @@ export class BattleScene extends Phaser.Scene {
     if (round.kind === 'boss') {
       if (this.world.bossDefeated) {
         this.world.collectAll()
-        return this.finish({ kind: 'cleared', coins: this.world.collected })
+        return this.finish({ kind: 'cleared', coins: this.world.collected, lastStandUsed: this.state.lastStandUsed })
       }
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
       return
@@ -299,7 +306,7 @@ export class BattleScene extends Phaser.Scene {
     const duration = STAGES[this.config.stageId].waves[round.index - 1]?.duration ?? 0
     if (this.elapsed >= duration) {
       this.world.collectAll()
-      this.finish({ kind: 'cleared', coins: this.world.collected })
+      this.finish({ kind: 'cleared', coins: this.world.collected, lastStandUsed: this.state.lastStandUsed })
     }
   }
 

@@ -8,10 +8,13 @@ export interface PlayerState {
   regen: number
   /** Seconds of invulnerability left. */
   iframes: number
+  /** "한 번 버티기" still available; `lastStandUsed` records that it fired. */
+  lastStand: boolean
+  lastStandUsed: boolean
 }
 
 export function createPlayerState(player: PlayerLoadout): PlayerState {
-  return { hp: player.maxHp, maxHp: player.maxHp, armor: player.armor, regen: player.regen, iframes: 0 }
+  return { hp: player.maxHp, maxHp: player.maxHp, armor: player.armor, regen: player.regen, iframes: 0, lastStand: player.lastStand, lastStandUsed: false }
 }
 
 /** Contact damage after armor; never below 1. */
@@ -25,6 +28,12 @@ export function hurt(state: PlayerState, raw: number): number {
   const dmg = mitigated(raw, state.armor)
   state.hp = Math.max(0, state.hp - dmg)
   state.iframes = PLAYER_IFRAMES
+  // "한 번 버티기": the first lethal hit of the run leaves 1 HP instead.
+  if (state.hp <= 0 && state.lastStand) {
+    state.hp = 1
+    state.lastStand = false
+    state.lastStandUsed = true
+  }
   return dmg
 }
 

@@ -3,7 +3,7 @@ import { PLAYER_IFRAMES } from '../../src/battle/constants'
 import { createPlayerState, hurt, isDead, mitigated, tickPlayer } from '../../src/battle/player'
 import { applyBurn, tickBurn, tickCooldown } from '../../src/battle/status'
 
-const loadout = { maxHp: 100, armor: 3, regen: 1, moveSpeed: 80, magnetRadius: 40, coinBonus: 0 }
+const loadout = { maxHp: 100, armor: 3, regen: 1, moveSpeed: 80, magnetRadius: 40, coinBonus: 0, bossDamagePct: 0, lastStand: false }
 
 describe('player state', () => {
   it('applies armor with a minimum of 1', () => {
@@ -49,5 +49,15 @@ describe('status effects', () => {
     expect(tickCooldown(t, 1, 0.016)).toBe(1)
     expect(tickCooldown(t, 1, 0.5)).toBe(0)
     expect(tickCooldown(t, 1, 2.6)).toBe(3)
+  })
+
+  it('"한 번 버티기" turns the first lethal hit into 1 HP, once', () => {
+    const p = createPlayerState({ ...loadout, lastStand: true })
+    p.hp = 5
+    hurt(p, 20)
+    expect(p).toMatchObject({ hp: 1, lastStand: false, lastStandUsed: true })
+    tickPlayer(p, PLAYER_IFRAMES)
+    hurt(p, 20)
+    expect(isDead(p)).toBe(true)
   })
 })

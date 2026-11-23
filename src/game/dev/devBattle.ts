@@ -5,6 +5,7 @@ import { createBag } from '../../core/bag/grid'
 import { computeLoadout } from '../../core/bag/loadout'
 import type { CharacterId, ItemId, PlacedItem, Star, StageId } from '../../core/types'
 import { CHARACTERS } from '../../core/data/characters'
+import { NO_MODS } from '../../core/data/meta'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 
 type Build = 'start' | 'mid' | 'strong'
@@ -29,7 +30,7 @@ export function configFromUrl(search: string): BattleConfig {
   const build = (q.get('build') ?? 'start') as Build
   const bag = createBag(6, 5)
   bag.items = build === 'start' ? CHARACTERS[characterId].start.map((s, i) => item(`s${i}`, s.itemId, s.x, s.y, 1, s.rot === 1 ? 1 : 0)) : BUILDS[build] ?? []
-  const loadout = computeLoadout(bag, characterId, { maxHp: 0, startCoins: 0, moveSpeed: 0 })
+  const loadout = computeLoadout(bag, characterId, NO_MODS)
   return { stageId, round, characterId, loadout, seed: Number(q.get('seed') ?? 1) >>> 0 }
 }
 

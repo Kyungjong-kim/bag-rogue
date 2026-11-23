@@ -110,6 +110,7 @@ export class BattleWorld {
   /** Called with the damage actually taken (after armor; i-frame blocks are skipped) and where it came from. */
   private readonly onPlayerHit: (damage: number, from: Point) => void
   private readonly onImpact: (seconds: number, force: boolean) => void
+  private readonly bossDamagePct: number
 
   constructor(options: {
     scene: Phaser.Scene
@@ -121,6 +122,8 @@ export class BattleWorld {
     onPlayerHit?: (damage: number, from: Point) => void
     /** Asks for a short freeze (hit-stop); `force` skips the cooldown. */
     onImpact?: (seconds: number, force: boolean) => void
+    /** Extra damage against the boss (%), from the "보스 사냥꾼" perk. */
+    bossDamagePct?: number
   }) {
     this.scene = options.scene
     this.stageId = options.stageId
@@ -130,6 +133,7 @@ export class BattleWorld {
     this.magnetRadius = options.magnetRadius
     this.onPlayerHit = options.onPlayerHit ?? (() => undefined)
     this.onImpact = options.onImpact ?? (() => undefined)
+    this.bossDamagePct = options.bossDamagePct ?? 0
     if (!this.scene.textures.exists('spark')) {
       const g = this.scene.make.graphics({}, false)
       g.fillStyle(0xffffff).fillRect(0, 0, 2, 2).generateTexture('spark', 2, 2)
@@ -201,6 +205,7 @@ export class BattleWorld {
 
   damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null, feedback = true, style: HitStyle = {}): void {
     if (enemy.hp <= 0) return
+    if (enemy.stats.boss) amount *= 1 + this.bossDamagePct / 100
     const before = enemy.hp / enemy.stats.maxHp
     enemy.hp -= amount
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
@@ -290,11 +295,11 @@ export class BattleWorld {
   }
 
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
-  floatNumber(x: number, y: number, amount: number, style: { color?: string; size?: number; prefix?: string; force?: boolean; pop?: boolean } = {}): void {
+  floatNumber(x: number, y: number, amount: number, style: { color?: string; size?: number; prefix?: string; force?: boolean; pop?: boolean; label?: string } = {}): void {
     if (this.damageTexts >= MAX_DAMAGE_TEXTS && !style.force) return
     this.damageTexts += 1
     const text = this.scene.add
-      .text(x, y, `${style.prefix ?? ''}${Math.round(amount)}`, {
+      .text(x, y, style.label ?? `${style.prefix ?? ''}${Math.round(amount)}`, {
         fontFamily: 'GalmuriMono7',
         fontSize: `${style.size ?? 8}px`,
         color: style.color ?? '#ffffff',
