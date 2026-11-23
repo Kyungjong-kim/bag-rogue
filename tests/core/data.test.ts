@@ -17,8 +17,8 @@ describe('data tables', () => {
     for (const [key, def] of Object.entries(ITEMS)) expect(def.id).toBe(key)
   })
 
-  it('uses only v1 shapes (1x1, 1x2, 1x3, 2x2)', () => {
-    const allowed = new Set(['1x1', '1x2', '1x3', '2x2'])
+  it('uses only known shapes (1x1, 1x2, 1x3, 2x2, and the 1x4 bag piece)', () => {
+    const allowed = new Set(['1x1', '1x2', '1x3', '2x2', '1x4'])
     for (const def of Object.values(ITEMS)) expect(allowed.has(`${def.w}x${def.h}`), def.id).toBe(true)
   })
 

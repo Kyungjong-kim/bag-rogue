@@ -75,8 +75,10 @@ describe('bag pieces', () => {
     expect(checkBagPiecePlacement(bag, 3, 3, 2, 'bag-piece-l')).toBeNull()
     // ㄱ at (3,2) would cover the bag cell (3,2).
     expect(checkBagPiecePlacement(bag, 3, 2, 0, 'bag-piece-l')).toBe('blocked')
-    expect(checkBagPiecePlacement(bag, 4, 3, 0, 'bag-piece-4')).toBe('notTouchingBag')
-    expect(checkBagPiecePlacement(bag, 4, 2, 0, 'bag-piece-4')).toBeNull()
+    expect(checkBagPiecePlacement(bag, 5, 0, 0, 'bag-piece-4')).toBe('notTouchingBag')
+    expect(checkBagPiecePlacement(bag, 4, 0, 0, 'bag-piece-4')).toBeNull() // the free column beside the bag
+    expect(checkBagPiecePlacement(bag, 0, 3, 1, 'bag-piece-4')).toBeNull() // the free row below it
+    expect(checkBagPiecePlacement(bag, 4, 2, 0, 'bag-piece-4')).toBe('outOfBoard')
   })
 })
 

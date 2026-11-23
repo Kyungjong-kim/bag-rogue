@@ -75,7 +75,7 @@ export const BAG_PIECES: Readonly<Record<BagPieceId, BagPieceDef>> = {
   'bag-piece-1': { kind: 'bagPiece', id: 'bag-piece-1', name: '작은 가방 조각', w: 1, h: 1, basePrice: 3, priceStep: 3 },
   'bag-piece': { kind: 'bagPiece', id: 'bag-piece', name: '가방 조각', w: 1, h: 2, basePrice: 6, priceStep: 3 },
   'bag-piece-l': { kind: 'bagPiece', id: 'bag-piece-l', name: 'ㄱ자 가방 조각', w: 2, h: 2, shape: [[0, 0], [1, 0], [1, 1]], basePrice: 9, priceStep: 3 },
-  'bag-piece-4': { kind: 'bagPiece', id: 'bag-piece-4', name: '큰 가방 조각', w: 2, h: 2, basePrice: 12, priceStep: 3 },
+  'bag-piece-4': { kind: 'bagPiece', id: 'bag-piece-4', name: '긴 가방 조각', w: 1, h: 4, basePrice: 12, priceStep: 3 },
 }
 export const BAG_PIECE: BagPieceDef = BAG_PIECES['bag-piece']
 export const BAG_PIECE_IDS = Object.keys(BAG_PIECES) as BagPieceId[]
