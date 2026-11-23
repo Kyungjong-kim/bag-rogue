@@ -1,0 +1,110 @@
+import { expect, test, type Page } from '@playwright/test'
+import { createMeta } from '../src/core/meta'
+import { applyRun, createRun } from '../src/core/run'
+import { serialize } from '../src/core/save'
+import type { RunState } from '../src/core/types'
+
+type SessionWindow = Window & {
+  __session?: {
+    run: RunState | null
+    notices: string[]
+    step(): { kind: string }
+  }
+  __battle?: () => { debugState(): { elapsed: number } }
+}
+
+/** A run in its first prep phase with 60 coins and a known shop. */
+function preparedRun(): string {
+  let run: RunState = createRun({ seed: 7, characterId: 'squire', stageId: 'forest', meta: createMeta() })
+  run = applyRun(run, { type: 'waveEnded', coins: 0, alive: true }).state
+  run = { ...run, coins: 60, shop: { offers: ['dagger', 'whetstone', 'great-hammer', 'bag-piece'], rerolls: 0 } }
+  return serialize(run)
+}
+
+function collectErrors(page: Page): string[] {
+  const errors: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  page.on('pageerror', (e) => errors.push(e.message))
+  return errors
+}
+
+/** Converts logical 360x640 game coordinates to page coordinates. */
+async function gamePoint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  const box = await page.locator('canvas').boundingBox()
+  if (!box) throw new Error('canvas not found')
+  return { x: box.x + (x / 360) * box.width, y: box.y + (y / 640) * box.height }
+}
+
+async function tapGame(page: Page, x: number, y: number): Promise<void> {
+  const p = await gamePoint(page, x, y)
+  await page.mouse.click(p.x, p.y)
+}
+
+async function dragGame(page: Page, from: [number, number], to: [number, number]): Promise<void> {
+  const a = await gamePoint(page, ...from)
+  const b = await gamePoint(page, ...to)
+  await page.mouse.move(a.x, a.y)
+  await page.mouse.down()
+  await page.mouse.move(b.x, b.y, { steps: 8 })
+  await page.mouse.up()
+}
+
+const run = (page: Page) => page.evaluate(() => (window as SessionWindow).__session?.run ?? null)
+const stepKind = (page: Page) => page.evaluate(() => (window as SessionWindow).__session?.step().kind)
+
+async function openPrep(page: Page): Promise<void> {
+  await page.goto('/')
+  await page.waitForFunction(() => (window as SessionWindow).__session?.step().kind === 'prep')
+  await page.waitForTimeout(300) // let PrepScene finish create()
+}
+
+test('prep: buy, place, survive a reload, sell, start the next wave; a reload mid-wave ends the run', async ({ page }) => {
+  const errors = collectErrors(page)
+  // Seed the save once; reloads in this tab must see what the game wrote, not the seed.
+  await page.addInitScript((text) => {
+    if (sessionStorage.getItem('seeded')) return
+    localStorage.setItem('bagrogue.run.v1', text)
+    sessionStorage.setItem('seeded', '1')
+  }, preparedRun())
+  await openPrep(page)
+  expect((await run(page))?.coins).toBe(60)
+
+  await tapGame(page, 49, 88) // shop card 0: dagger, 6 coins
+  await page.waitForTimeout(100)
+  let state = await run(page)
+  expect(state?.coins).toBe(54)
+  expect(state?.staging.map((s) => s?.itemId ?? null)).toEqual(['dagger', null, null])
+
+  await dragGame(page, [116, 224], [36 + 48 + 24, 258 + 24]) // staging slot 0 -> bag cell (1,0)
+  await page.waitForTimeout(100)
+  state = await run(page)
+  expect(state?.staging).toEqual([null, null, null])
+  expect(state?.bag.items.find((i) => i.itemId === 'dagger')).toMatchObject({ x: 1, y: 0 })
+
+  await page.waitForTimeout(400) // debounced run save (300 ms)
+  await page.reload()
+  await openPrep(page)
+  state = await run(page)
+  expect(state?.coins).toBe(54)
+  expect(state?.bag.items.find((i) => i.itemId === 'dagger')).toMatchObject({ x: 1, y: 0 })
+
+  await dragGame(page, [36 + 48 + 24, 258 + 24], [268, 162]) // bag cell (1,0) -> sell zone
+  await page.waitForTimeout(100)
+  state = await run(page)
+  expect(state?.coins).toBe(57)
+  expect(state?.bag.items.some((i) => i.itemId === 'dagger')).toBe(false)
+
+  await tapGame(page, 232, 548) // 다음 웨이브
+  await page.waitForFunction(() => ((window as SessionWindow).__battle?.()?.debugState().elapsed ?? 0) > 0.3)
+  expect(await stepKind(page)).toBe('battle')
+  expect((await run(page))?.phase).toEqual({ type: 'wave', index: 2 })
+
+  await page.reload()
+  await page.waitForFunction(() => (window as SessionWindow).__session?.step().kind === 'result')
+  const notices = await page.evaluate(() => (window as SessionWindow).__session?.notices ?? [])
+  expect(notices).toContain('라운드 도중 종료되어 그 라운드에서 런이 끝났습니다')
+  expect(await page.evaluate(() => localStorage.getItem('bagrogue.run.v1'))).toBeNull()
+  expect(errors).toEqual([])
+})
