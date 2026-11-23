@@ -1,0 +1,401 @@
+import Phaser from 'phaser'
+import { ARENA_H, ARENA_W, COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLLEY_EVERY, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
+import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
+import { chainTargets, clamp, dist2, inCone, inLine, nearestIndex, radialAngles, withinRadius, type Point } from '../../battle/geometry'
+import { hurt, type PlayerState } from '../../battle/player'
+import { applyBurn, tickBurn, type Burn } from '../../battle/status'
+import type { EnemyId } from '../../core/data/stages'
+import type { StageId } from '../../core/types'
+import { ENEMY_ART } from '../assets'
+import { COLORS } from '../view'
+
+export interface Enemy {
+  sprite: Phaser.GameObjects.Sprite
+  stats: EnemyStats
+  hp: number
+  burn: Burn | null
+  radius: number
+  fireTimer: number
+  lastSpinHit: number
+}
+
+export type ProjectileKind = 'arrow' | 'axe' | 'fireball' | 'bullet'
+
+export interface Projectile {
+  sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Arc
+  kind: ProjectileKind
+  vx: number
+  vy: number
+  damage: number
+  burn: { dps: number; duration: number } | null
+  traveled: number
+  range: number
+  returning: boolean
+  hit: Set<Enemy>
+}
+
+interface Coin {
+  sprite: Phaser.GameObjects.Sprite
+  value: number
+}
+
+interface Spin {
+  until: number
+  damage: number
+  range: number
+  burn: { dps: number; duration: number } | null
+  hammer: Phaser.GameObjects.Image
+}
+
+const MAX_DAMAGE_TEXTS = 40
+
+/**
+ * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
+ * Movement and collisions are plain distance checks (no physics engine) so behaviour is easy to reason about.
+ */
+export class BattleWorld {
+  readonly enemies: Enemy[] = []
+  private readonly projectiles: Projectile[] = []
+  private readonly coins: Coin[] = []
+  private readonly spins: Spin[] = []
+  private damageTexts = 0
+  /** Raw coins picked up this round. */
+  collected = 0
+  bossDefeated = false
+
+  private readonly scene: Phaser.Scene
+  private readonly stageId: StageId
+  private readonly round: Round
+  private readonly rand: () => number
+  private readonly player: PlayerState
+  private readonly magnetRadius: number
+
+  constructor(options: { scene: Phaser.Scene; stageId: StageId; round: Round; rand: () => number; player: PlayerState; magnetRadius: number }) {
+    this.scene = options.scene
+    this.stageId = options.stageId
+    this.round = options.round
+    this.rand = options.rand
+    this.player = options.player
+    this.magnetRadius = options.magnetRadius
+  }
+
+  // --- spawning -------------------------------------------------------------
+
+  spawnEnemy(enemyId: EnemyId, x: number, y: number): Enemy {
+    const stats = enemyStats(this.stageId, this.round, enemyId)
+    const art = ENEMY_ART[enemyId]
+    const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim)
+    const enemy: Enemy = { sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity }
+    this.enemies.push(enemy)
+    return enemy
+  }
+
+  /** A point just outside the camera view, clamped inside the arena. */
+  spawnPoint(view: Phaser.Geom.Rectangle): Point {
+    const side = Math.floor(this.rand() * 4)
+    const t = this.rand()
+    const m = 24
+    const x = side === 0 ? view.x - m : side === 1 ? view.right + m : view.x + t * view.width
+    const y = side === 2 ? view.y - m : side === 3 ? view.bottom + m : view.y + t * view.height
+    return { x: clamp(x, 8, ARENA_W - 8), y: clamp(y, 8, ARENA_H - 8) }
+  }
+
+  // --- queries used by weapons ----------------------------------------------
+
+  positions(): Point[] {
+    return this.enemies.map((e) => ({ x: e.sprite.x, y: e.sprite.y }))
+  }
+
+  nearest(origin: Point, range: number): Enemy | null {
+    return this.enemies[nearestIndex(origin, this.positions(), range)] ?? null
+  }
+
+  inCone(origin: Point, angle: number, halfAngle: number, range: number): Enemy[] {
+    return this.pick(inCone(origin, angle, halfAngle, range, this.positions()))
+  }
+
+  inLine(origin: Point, angle: number, length: number, halfWidth: number): Enemy[] {
+    return this.pick(inLine(origin, angle, length, halfWidth, this.positions()))
+  }
+
+  within(center: Point, radius: number): Enemy[] {
+    return this.pick(withinRadius(center, this.positions(), radius))
+  }
+
+  chain(origin: Point, range: number, hop: number, max: number): Enemy[] {
+    return this.pick(chainTargets(origin, this.positions(), range, hop, max))
+  }
+
+  private pick(indices: number[]): Enemy[] {
+    return indices.map((i) => this.enemies[i]).filter((e): e is Enemy => e !== undefined)
+  }
+
+  // --- damage ---------------------------------------------------------------
+
+  damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null): void {
+    if (enemy.hp <= 0) return
+    const before = enemy.hp / enemy.stats.maxHp
+    enemy.hp -= amount
+    if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
+    this.flash(enemy)
+    this.showDamage(enemy.sprite.x, enemy.sprite.y - 10 * enemy.sprite.scale, amount)
+    if (enemy.stats.boss && enemy.stats.id === 'giant-slime') {
+      const splits = crossedThresholds(before, Math.max(0, enemy.hp) / enemy.stats.maxHp, SLIME_SPLIT_THRESHOLDS)
+      for (let s = 0; s < splits * SLIME_SPLIT_COUNT; s++) {
+        const a = this.rand() * Math.PI * 2
+        this.spawnEnemy('slime', enemy.sprite.x + Math.cos(a) * 20, enemy.sprite.y + Math.sin(a) * 20)
+      }
+    }
+    if (enemy.hp <= 0) this.kill(enemy)
+  }
+
+  private kill(enemy: Enemy): void {
+    const index = this.enemies.indexOf(enemy)
+    if (index >= 0) this.enemies.splice(index, 1)
+    const coins = coinDrop(enemy.stats, this.rand())
+    if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
+    if (enemy.stats.boss) this.bossDefeated = true
+    enemy.sprite.destroy()
+  }
+
+  private flash(enemy: Enemy): void {
+    enemy.sprite.setTint(0xff6b6b)
+    this.scene.time.delayedCall(60, () => {
+      if (enemy.sprite.active) enemy.sprite.clearTint()
+    })
+  }
+
+  private showDamage(x: number, y: number, amount: number): void {
+    if (this.damageTexts >= MAX_DAMAGE_TEXTS) return
+    this.damageTexts += 1
+    const text = this.scene.add
+      .text(x, y, String(Math.round(amount)), { fontFamily: 'GalmuriMono7', fontSize: '8px', color: '#ffffff', stroke: '#1a1c2c', strokeThickness: 2 })
+      .setOrigin(0.5)
+      .setDepth(5000)
+    this.scene.tweens.add({
+      targets: text,
+      y: y - 10,
+      alpha: 0,
+      duration: 450,
+      onComplete: () => {
+        text.destroy()
+        this.damageTexts -= 1
+      },
+    })
+  }
+
+  // --- projectiles, spins, effects -------------------------------------------
+
+  addProjectile(p: Omit<Projectile, 'traveled' | 'returning' | 'hit'>): void {
+    this.projectiles.push({ ...p, traveled: 0, returning: false, hit: new Set() })
+  }
+
+  addSpin(spin: Spin): void {
+    this.spins.push(spin)
+  }
+
+  explode(x: number, y: number, damage: number, burn: { dps: number; duration: number } | null): void {
+    for (const e of this.within({ x, y }, EXPLOSION_RADIUS)) this.damage(e, damage, burn)
+    const ring = this.scene.add.circle(x, y, EXPLOSION_RADIUS, COLORS.fire, 0.45).setDepth(4000)
+    this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.2, duration: 220, onComplete: () => ring.destroy() })
+  }
+
+  private dropCoin(x: number, y: number, value: number): void {
+    const sprite = this.scene.add.sprite(x, y, 'coin_anim_f0').play('coin_anim').setDepth(1)
+    this.coins.push({ sprite, value })
+  }
+
+  /** Picks up every coin left on the field (end of a cleared round). */
+  collectAll(): void {
+    for (const c of this.coins) {
+      this.collected += c.value
+      c.sprite.destroy()
+    }
+    this.coins.length = 0
+  }
+
+  /** Removes every enemy and projectile without rewards (round over). */
+  clear(): void {
+    for (const e of this.enemies) e.sprite.destroy()
+    this.enemies.length = 0
+    for (const p of this.projectiles) p.sprite.destroy()
+    this.projectiles.length = 0
+    for (const s of this.spins) s.hammer.destroy()
+    this.spins.length = 0
+  }
+
+  // --- per-frame update -------------------------------------------------------
+
+  update(dt: number, now: number, player: Point): void {
+    this.moveEnemies(dt, player)
+    this.tickEnemyStatus(dt, now, player)
+    this.moveProjectiles(dt, player)
+    this.updateSpins(now, player)
+    this.updateCoins(dt, player)
+  }
+
+  private moveEnemies(dt: number, player: Point): void {
+    const cell = 16
+    const buckets = new Map<string, Enemy[]>()
+    const key = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`
+    for (const e of this.enemies) {
+      const k = key(e.sprite.x, e.sprite.y)
+      const list = buckets.get(k)
+      if (list) list.push(e)
+      else buckets.set(k, [e])
+    }
+    for (const e of this.enemies) {
+      const s = e.sprite
+      let dx = player.x - s.x
+      let dy = player.y - s.y
+      const d = Math.hypot(dx, dy) || 1
+      let dir = 1
+      if (e.stats.ranged && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
+      dx = (dx / d) * e.stats.speed * dir
+      dy = (dy / d) * e.stats.speed * dir
+      // soft separation from neighbours in the 3x3 bucket block
+      const cx = Math.floor(s.x / cell)
+      const cy = Math.floor(s.y / cell)
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          for (const o of buckets.get(`${cx + ox},${cy + oy}`) ?? []) {
+            if (o === e) continue
+            const sx = s.x - o.sprite.x
+            const sy = s.y - o.sprite.y
+            const sd = Math.hypot(sx, sy)
+            const min = ENEMY_SEPARATION * Math.max(1, (e.radius + o.radius) / (2 * ENEMY_RADIUS))
+            if (sd > 0 && sd < min) {
+              dx += (sx / sd) * (min - sd) * 8
+              dy += (sy / sd) * (min - sd) * 8
+            }
+          }
+        }
+      }
+      s.x = clamp(s.x + dx * dt, 4, ARENA_W - 4)
+      s.y = clamp(s.y + dy * dt, 4, ARENA_H - 4)
+      s.setFlipX(player.x < s.x)
+      s.setDepth(s.y)
+      if (dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) hurt(this.player, e.stats.damage)
+    }
+  }
+
+  private tickEnemyStatus(dt: number, now: number, player: Point): void {
+    for (const e of [...this.enemies]) {
+      if (e.burn) {
+        const r = tickBurn(e.burn, dt)
+        e.burn = r.burn
+        if (r.damage > 0) {
+          e.hp -= r.damage
+          if (e.hp <= 0) this.kill(e)
+        }
+      }
+      if (!e.stats.ranged && !(e.stats.boss && e.stats.id === 'big-demon')) continue
+      e.fireTimer -= dt
+      if (e.fireTimer > 0) continue
+      if (e.stats.boss) {
+        e.fireTimer = DEMON_VOLLEY_EVERY
+        for (const a of radialAngles(DEMON_VOLLEY_BULLETS, now)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
+      } else {
+        e.fireTimer = NECROMANCER_FIRE_EVERY
+        const d = Math.hypot(player.x - e.sprite.x, player.y - e.sprite.y) || 1
+        this.enemyBullet(e, (player.x - e.sprite.x) / d, (player.y - e.sprite.y) / d)
+      }
+    }
+  }
+
+  private enemyBullet(from: Enemy, ux: number, uy: number): void {
+    const sprite = this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(3000)
+    this.projectiles.push({
+      sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
+      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(),
+    })
+  }
+
+  private moveProjectiles(dt: number, player: Point): void {
+    for (const p of [...this.projectiles]) {
+      if (p.kind === 'axe' && p.returning) {
+        const d = Math.hypot(player.x - p.sprite.x, player.y - p.sprite.y) || 1
+        const speed = Math.hypot(p.vx, p.vy)
+        p.vx = ((player.x - p.sprite.x) / d) * speed
+        p.vy = ((player.y - p.sprite.y) / d) * speed
+        if (d < 8) {
+          this.removeProjectile(p)
+          continue
+        }
+      }
+      const step = Math.hypot(p.vx, p.vy) * dt
+      p.sprite.x += p.vx * dt
+      p.sprite.y += p.vy * dt
+      p.traveled += step
+      if (p.kind === 'axe') p.sprite.rotation += 12 * dt
+      if (p.kind === 'bullet') {
+        if (dist2(p.sprite, player) < (PLAYER_RADIUS + 3) ** 2) {
+          hurt(this.player, p.damage)
+          this.removeProjectile(p)
+        } else if (p.traveled >= p.range) this.removeProjectile(p)
+        continue
+      }
+      const target = this.enemies.find((e) => !p.hit.has(e) && dist2(p.sprite, e.sprite) < (e.radius + 4) ** 2)
+      if (target) {
+        if (p.kind === 'fireball') {
+          this.explode(p.sprite.x, p.sprite.y, p.damage, p.burn)
+          this.removeProjectile(p)
+          continue
+        }
+        p.hit.add(target)
+        this.damage(target, p.damage, p.burn)
+        if (p.kind === 'arrow') {
+          this.removeProjectile(p)
+          continue
+        }
+      }
+      if (p.traveled >= p.range) {
+        if (p.kind === 'axe' && !p.returning) {
+          p.returning = true
+          p.hit.clear()
+        } else if (p.kind === 'fireball') {
+          this.explode(p.sprite.x, p.sprite.y, p.damage, p.burn)
+          this.removeProjectile(p)
+        } else if (p.kind !== 'axe') this.removeProjectile(p)
+      }
+    }
+  }
+
+  private removeProjectile(p: Projectile): void {
+    const i = this.projectiles.indexOf(p)
+    if (i >= 0) this.projectiles.splice(i, 1)
+    p.sprite.destroy()
+  }
+
+  private updateSpins(now: number, player: Point): void {
+    for (const spin of [...this.spins]) {
+      if (now >= spin.until) {
+        spin.hammer.destroy()
+        this.spins.splice(this.spins.indexOf(spin), 1)
+        continue
+      }
+      const a = now * 10
+      spin.hammer.setPosition(player.x + Math.cos(a) * spin.range * 0.7, player.y + Math.sin(a) * spin.range * 0.7).setRotation(a + Math.PI / 2)
+      for (const e of this.within(player, spin.range)) {
+        if (now - e.lastSpinHit < SPIN_HIT_COOLDOWN) continue
+        e.lastSpinHit = now
+        this.damage(e, spin.damage, spin.burn)
+      }
+    }
+  }
+
+  private updateCoins(dt: number, player: Point): void {
+    for (const c of [...this.coins]) {
+      const d2 = dist2(c.sprite, player)
+      if (d2 <= COIN_PICKUP_RADIUS ** 2) {
+        this.collected += c.value
+        c.sprite.destroy()
+        this.coins.splice(this.coins.indexOf(c), 1)
+      } else if (d2 <= this.magnetRadius ** 2) {
+        const d = Math.sqrt(d2)
+        c.sprite.x += ((player.x - c.sprite.x) / d) * COIN_MAGNET_SPEED * dt
+        c.sprite.y += ((player.y - c.sprite.y) / d) * COIN_MAGNET_SPEED * dt
+      }
+    }
+  }
+}

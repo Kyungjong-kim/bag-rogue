@@ -1,0 +1,239 @@
+import Phaser from 'phaser'
+import { ARENA_H, ARENA_W, CAMERA_ZOOM } from '../../battle/constants'
+import type { Round } from '../../battle/enemies'
+import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
+import type { BattleResult } from '../../battle/result'
+import { createSpawner, type Spawner } from '../../battle/spawner'
+import { tickCooldown } from '../../battle/status'
+import type { Loadout } from '../../core/bag/loadout'
+import { BOSS_TIME_LIMIT, WAVE_COUNT } from '../../core/constants'
+import { STAGES } from '../../core/data/stages'
+import { createRandom } from '../../core/rng'
+import type { CharacterId, StageId } from '../../core/types'
+import { CHARACTER_ANIMS } from '../assets'
+import { fireWeapon } from '../combat/weapons'
+import { BattleWorld } from '../combat/world'
+
+export interface BattleConfig {
+  stageId: StageId
+  round: Round
+  characterId: CharacterId
+  loadout: Loadout
+  seed: number
+}
+
+/** Emitted on `game.events` once the round is over (after the end banner). */
+export const BATTLE_ENDED = 'battle-ended'
+
+export interface HudState {
+  hp: number
+  maxHp: number
+  label: string
+  timeLeft: number
+  coins: number
+  bossHp: number | null
+}
+
+const MAX_DT = 0.05
+
+export class BattleScene extends Phaser.Scene {
+  private config!: BattleConfig
+  private world!: BattleWorld
+  private player!: Phaser.GameObjects.Sprite
+  private state!: PlayerState
+  private spawner!: Spawner
+  private timers: { left: number }[] = []
+  private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>
+  private elapsed = 0
+  private over = false
+  /** Joystick vector in [-1, 1], written by the UI scene. */
+  move = { x: 0, y: 0 }
+  paused = false
+
+  constructor() {
+    super('battle')
+  }
+
+  init(config: BattleConfig): void {
+    this.config = config
+    this.elapsed = 0
+    this.over = false
+    this.paused = false
+    this.move = { x: 0, y: 0 }
+  }
+
+  create(): void {
+    const { stageId, round, loadout, characterId, seed } = this.config
+    const rand = createRandom(seed)
+    this.drawFloor(rand)
+
+    const anims = CHARACTER_ANIMS[characterId]
+    this.player = this.add.sprite(ARENA_W / 2, ARENA_H / 2, `${anims.idle}_f0`).play(anims.idle)
+    this.state = createPlayerState(loadout.player)
+    this.world = new BattleWorld({ scene: this, stageId, round, rand, player: this.state, magnetRadius: loadout.player.magnetRadius })
+
+    const stage = STAGES[stageId]
+    const lastWave = stage.waves[WAVE_COUNT - 1]
+    if (round.kind === 'boss') {
+      this.spawner = createSpawner(stage.boss.minions, lastWave?.maxAlive ?? 200)
+      this.world.spawnEnemy(stage.boss.enemyId, ARENA_W / 2, ARENA_H / 2 - 120)
+      this.cameras.main.shake(300, 0.006)
+    } else {
+      const wave = stage.waves[round.index - 1]
+      if (!wave) throw new Error(`No wave ${round.index}`)
+      this.spawner = createSpawner(wave.spawns, wave.maxAlive)
+    }
+    this.timers = loadout.weapons.map((w) => ({ left: w.cooldown * 0.5 }))
+
+    const camera = this.cameras.main
+    camera.setBounds(0, 0, ARENA_W, ARENA_H).setZoom(CAMERA_ZOOM).startFollow(this.player, true, 0.2, 0.2)
+
+    const keyboard = this.input.keyboard
+    if (!keyboard) throw new Error('Keyboard plugin missing')
+    const K = Phaser.Input.Keyboard.KeyCodes
+    this.keys = {
+      up: keyboard.addKey(K.UP), down: keyboard.addKey(K.DOWN), left: keyboard.addKey(K.LEFT), right: keyboard.addKey(K.RIGHT),
+      w: keyboard.addKey(K.W), a: keyboard.addKey(K.A), s: keyboard.addKey(K.S), d: keyboard.addKey(K.D),
+    }
+
+    this.scene.launch('battle-ui', { battle: this })
+    const onHidden = () => this.setPaused(true)
+    this.game.events.on(Phaser.Core.Events.HIDDEN, onHidden)
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.HIDDEN, onHidden))
+  }
+
+  private drawFloor(rand: () => number): void {
+    const rt = this.add.renderTexture(0, 0, ARENA_W, ARENA_H).setOrigin(0).setDepth(-10)
+    rt.beginDraw()
+    for (let y = 0; y < ARENA_H; y += 16) for (let x = 0; x < ARENA_W; x += 16) rt.batchDraw(`floor_${1 + Math.floor(rand() * 8)}`, x, y)
+    for (let x = 0; x < ARENA_W; x += 16) rt.batchDraw('wall_mid', x, 0)
+    rt.endDraw()
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.over || this.paused === paused) return
+    this.paused = paused
+    if (paused) {
+      this.tweens.pauseAll()
+      this.anims.pauseAll()
+    } else {
+      this.tweens.resumeAll()
+      this.anims.resumeAll()
+    }
+    this.events.emit('paused-changed', paused)
+  }
+
+  /** Pause menu "end run": the round ends as a loss. */
+  abandon(): void {
+    this.setPaused(false)
+    this.finish({ kind: 'abandoned' })
+  }
+
+  hudState(): HudState {
+    const round = this.config.round
+    const stage = STAGES[this.config.stageId]
+    const duration = round.kind === 'boss' ? BOSS_TIME_LIMIT : (stage.waves[round.index - 1]?.duration ?? 0)
+    const boss = this.world.enemies.find((e) => e.stats.boss)
+    return {
+      hp: Math.ceil(this.state.hp),
+      maxHp: this.state.maxHp,
+      label: round.kind === 'boss' ? 'BOSS' : `W${round.index}`,
+      timeLeft: Math.max(0, duration - this.elapsed),
+      coins: this.world.collected,
+      bossHp: boss ? Math.max(0, boss.hp) / boss.stats.maxHp : null,
+    }
+  }
+
+  update(_time: number, deltaMs: number): void {
+    if (this.over || this.paused) return
+    const dt = Math.min(deltaMs / 1000, MAX_DT)
+    this.elapsed += dt
+    this.movePlayer(dt)
+    tickPlayer(this.state, dt)
+
+    for (const id of this.spawner.tick(dt, this.world.enemies.length)) {
+      const p = this.world.spawnPoint(this.cameras.main.worldView)
+      this.world.spawnEnemy(id, p.x, p.y)
+    }
+    const ctx = { scene: this, world: this.world, player: this.player, now: this.elapsed }
+    this.config.loadout.weapons.forEach((w, i) => {
+      const timer = this.timers[i]
+      if (timer) for (let n = tickCooldown(timer, w.cooldown, dt); n > 0; n--) fireWeapon(ctx, w)
+    })
+    this.world.update(dt, this.elapsed, this.player)
+    this.player.setAlpha(this.state.iframes > 0 ? 0.6 : 1)
+    this.checkEnd()
+  }
+
+  private movePlayer(dt: number): void {
+    const k = this.keys
+    let x = this.move.x + (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0)
+    let y = this.move.y + (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0)
+    const len = Math.hypot(x, y)
+    if (len > 1) {
+      x /= len
+      y /= len
+    }
+    const speed = this.config.loadout.player.moveSpeed
+    this.player.x = Phaser.Math.Clamp(this.player.x + x * speed * dt, 8, ARENA_W - 8)
+    this.player.y = Phaser.Math.Clamp(this.player.y + y * speed * dt, 16, ARENA_H - 8)
+    this.player.setDepth(this.player.y)
+    const anims = CHARACTER_ANIMS[this.config.characterId]
+    if (len > 0.1) {
+      this.player.play(anims.run, true)
+      if (Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
+    } else this.player.play(anims.idle, true)
+  }
+
+  private checkEnd(): void {
+    const round = this.config.round
+    if (isDead(this.state)) return this.finish({ kind: 'died' })
+    if (round.kind === 'boss') {
+      if (this.world.bossDefeated) {
+        this.world.collectAll()
+        return this.finish({ kind: 'cleared', coins: this.world.collected })
+      }
+      if (this.elapsed >= BOSS_TIME_LIMIT) return this.finish({ kind: 'died' })
+      return
+    }
+    const duration = STAGES[this.config.stageId].waves[round.index - 1]?.duration ?? 0
+    if (this.elapsed >= duration) {
+      this.world.collectAll()
+      this.finish({ kind: 'cleared', coins: this.world.collected })
+    }
+  }
+
+  private finish(result: BattleResult): void {
+    if (this.over) return
+    this.over = true
+    this.world.clear()
+    this.events.emit('battle-finishing', result)
+    this.time.delayedCall(1200, () => this.game.events.emit(BATTLE_ENDED, result))
+  }
+
+  /** Dev/test hooks. */
+  debugState(): { elapsed: number; enemies: number; hp: number; coins: number; over: boolean } {
+    return { elapsed: this.elapsed, enemies: this.world.enemies.length, hp: this.state.hp, coins: this.world.collected, over: this.over }
+  }
+
+  debugSpawn(count: number): void {
+    const ids = this.config.round.kind === 'boss' ? STAGES[this.config.stageId].boss.minions : (STAGES[this.config.stageId].waves[this.config.round.index - 1]?.spawns ?? [])
+    for (let i = 0; i < count; i++) {
+      const rule = ids[i % ids.length]
+      if (!rule) return
+      const p = this.world.spawnPoint(this.cameras.main.worldView)
+      this.world.spawnEnemy(rule.enemyId, p.x, p.y)
+    }
+  }
+
+  /** Ends the round as if its timer ran out (boss rounds end as a timeout loss). */
+  debugSkip(): void {
+    this.elapsed = 1e6
+    this.state.iframes = 1e6
+  }
+
+  /** Makes the player ignore damage (performance tests). */
+  debugInvincible(): void {
+    this.state.iframes = 1e9
+  }
+}

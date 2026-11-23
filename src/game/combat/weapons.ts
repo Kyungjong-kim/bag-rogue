@@ -1,0 +1,114 @@
+import type Phaser from 'phaser'
+import { ARC_HALF_ANGLE, BOOMERANG_SPEED, CHAIN_HOP_RANGE, CHAIN_MAX_TARGETS, PROJECTILE_SPEED, SPEAR_HALF_WIDTH, SPIN_DURATION } from '../../battle/constants'
+import type { Point } from '../../battle/geometry'
+import type { WeaponLoadout } from '../../core/bag/loadout'
+import type { WeaponPattern } from '../../core/data/items'
+import { WEAPON_ART } from '../assets'
+import { COLORS } from '../view'
+import type { BattleWorld } from './world'
+
+export interface WeaponContext {
+  scene: Phaser.Scene
+  world: BattleWorld
+  player: Point
+  /** Scene time in seconds. */
+  now: number
+}
+
+type Fire = (ctx: WeaponContext, w: WeaponLoadout) => void
+
+const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to.x - from.x)
+
+/** Short-lived weapon sprite that tweens from the player toward `angle`. */
+function swing(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: number): void {
+  const key = WEAPON_ART[w.weaponId]
+  if (!key) return
+  const img = ctx.scene.add.image(ctx.player.x, ctx.player.y, key).setRotation(angle + Math.PI / 2).setDepth(4000)
+  ctx.scene.tweens.add({
+    targets: img,
+    x: ctx.player.x + Math.cos(angle) * reach,
+    y: ctx.player.y + Math.sin(angle) * reach,
+    alpha: 0.2,
+    duration: 120,
+    yoyo: true,
+    onComplete: () => img.destroy(),
+  })
+}
+
+const stab: Fire = (ctx, w) => {
+  const target = ctx.world.nearest(ctx.player, w.range)
+  if (!target) return
+  swing(ctx, w, angleTo(ctx.player, target.sprite), w.range * 0.5)
+  ctx.world.damage(target, w.damage, w.burn)
+}
+
+const arc: Fire = (ctx, w) => {
+  const target = ctx.world.nearest(ctx.player, w.range)
+  if (!target) return
+  const angle = angleTo(ctx.player, target.sprite)
+  for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn)
+  const g = ctx.scene.add.graphics().setDepth(4000)
+  g.fillStyle(COLORS.white, 0.35)
+  g.slice(ctx.player.x, ctx.player.y, w.range, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, false)
+  g.fillPath()
+  ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() })
+  swing(ctx, w, angle, w.range * 0.6)
+}
+
+const projectile: Fire = (ctx, w) => {
+  const target = ctx.world.nearest(ctx.player, w.range)
+  if (!target) return
+  const angle = angleTo(ctx.player, target.sprite)
+  const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_arrow').setRotation(angle + Math.PI / 2).setDepth(3000)
+  ctx.world.addProjectile({ sprite, kind: 'arrow', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: w.range })
+}
+
+const pierce: Fire = (ctx, w) => {
+  const target = ctx.world.nearest(ctx.player, w.range)
+  if (!target) return
+  const angle = angleTo(ctx.player, target.sprite)
+  for (const e of ctx.world.inLine(ctx.player, angle, w.range, SPEAR_HALF_WIDTH)) ctx.world.damage(e, w.damage, w.burn)
+  swing(ctx, w, angle, w.range * 0.8)
+}
+
+const boomerang: Fire = (ctx, w) => {
+  const target = ctx.world.nearest(ctx.player, w.range)
+  if (!target) return
+  const angle = angleTo(ctx.player, target.sprite)
+  const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_throwing_axe').setDepth(3000)
+  ctx.world.addProjectile({ sprite, kind: 'axe', vx: Math.cos(angle) * BOOMERANG_SPEED, vy: Math.sin(angle) * BOOMERANG_SPEED, damage: w.damage, burn: w.burn, range: w.range })
+}
+
+const spin: Fire = (ctx, w) => {
+  if (!ctx.world.nearest(ctx.player, w.range * 2)) return
+  const hammer = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_big_hammer').setDepth(4000)
+  ctx.world.addSpin({ until: ctx.now + SPIN_DURATION, damage: w.damage, range: w.range, burn: w.burn, hammer })
+}
+
+const explosion: Fire = (ctx, w) => {
+  const target = ctx.world.nearest(ctx.player, w.range)
+  if (!target) return
+  const angle = angleTo(ctx.player, target.sprite)
+  const dist = Math.hypot(target.sprite.x - ctx.player.x, target.sprite.y - ctx.player.y)
+  const sprite = ctx.scene.add.circle(ctx.player.x, ctx.player.y, 3, COLORS.fire).setDepth(3000)
+  ctx.world.addProjectile({ sprite, kind: 'fireball', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: dist })
+}
+
+const chain: Fire = (ctx, w) => {
+  const hits = ctx.world.chain(ctx.player, w.range, CHAIN_HOP_RANGE, CHAIN_MAX_TARGETS)
+  if (hits.length === 0) return
+  const g = ctx.scene.add.graphics().setDepth(4000)
+  g.lineStyle(1, COLORS.lightning, 1)
+  g.beginPath()
+  g.moveTo(ctx.player.x, ctx.player.y)
+  for (const e of hits) g.lineTo(e.sprite.x, e.sprite.y)
+  g.strokePath()
+  ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 140, onComplete: () => g.destroy() })
+  for (const e of hits) ctx.world.damage(e, w.damage, w.burn)
+}
+
+const FIRE: Readonly<Record<WeaponPattern, Fire>> = { stab, arc, projectile, pierce, boomerang, spin, explosion, chain }
+
+export function fireWeapon(ctx: WeaponContext, weapon: WeaponLoadout): void {
+  FIRE[weapon.pattern](ctx, weapon)
+}
