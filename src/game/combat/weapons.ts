@@ -40,6 +40,9 @@ function swing(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: numbe
   })
 }
 
+/** Sword sweep length (ms): slow enough to read as a swing, well under the sword's cooldown. */
+const SWEEP_MS = 220
+
 /** Last sweep direction per weapon, so consecutive swings alternate left→right and right→left. */
 const sweepDirection = new Map<string, 1 | -1>()
 
@@ -55,8 +58,8 @@ function sweep(ctx: WeaponContext, w: WeaponLoadout, angle: number): void {
   ctx.scene.tweens.add({
     targets: img,
     rotation: to,
-    duration: 110,
-    ease: 'Cubic.easeOut',
+    duration: SWEEP_MS,
+    ease: 'Quad.easeInOut',
     onUpdate: () => img.setPosition(ctx.player.x, ctx.player.y),
     onComplete: () => ctx.scene.tweens.add({ targets: img, alpha: 0, duration: 70, onComplete: () => img.destroy() }),
   })
@@ -79,7 +82,7 @@ const arc: Fire = (ctx, w) => {
   g.fillStyle(COLORS.white, 0.35)
   g.slice(ctx.player.x, ctx.player.y, w.range, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, false)
   g.fillPath()
-  ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() })
+  ctx.scene.tweens.add({ targets: g, alpha: 0, duration: SWEEP_MS + 60, onComplete: () => g.destroy() })
   sweep(ctx, w, angle)
   return true
 }
