@@ -6,7 +6,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/{core,battle,store,save,flow,prep}/**/*.ts'],
+    files: ['src/{core,battle,store,save,flow,prep,menu}/**/*.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -16,6 +16,15 @@ export default tseslint.config(
             { group: ['react', 'react/*', 'react-dom', 'react-dom/*'], message: 'rules, flow and prep logic must stay UI-free.' },
           ],
         },
+      ],
+    },
+  },
+  {
+    files: ['src/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [{ group: ['phaser', 'phaser/*', '**/game/**'], message: 'menus talk to the game only through GameSession and goTo.' }] },
       ],
     },
   },
