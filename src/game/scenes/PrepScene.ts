@@ -7,6 +7,7 @@ import type { ItemId, PlacedItem, Rotation, RunEvent, RunState } from '../../cor
 import type { GameSession, PrepCommand, Step } from '../../flow/session'
 import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/describe'
 import { BOARD, CELL, NEXT, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
+import { ACCESSORY_HINT, FIRST_PREP_HINT, firstAccessoryBought, showFirstPrepHint } from '../../prep/hints'
 import { findOwned, previewDrop } from '../../prep/preview'
 import { loadoutSummary, summaryChanges, type LoadoutSummary } from '../../prep/summary'
 import { itemTexture, itemTint } from '../assets'
@@ -55,6 +56,7 @@ export class PrepScene extends Phaser.Scene {
   private toasts = 0
   private hoverKey: string | null = null
   private hoverTimer: Phaser.Time.TimerEvent | null = null
+  private hint: Phaser.GameObjects.Container | null = null
 
   constructor() {
     super('prep')
@@ -69,6 +71,7 @@ export class PrepScene extends Phaser.Scene {
     this.toasts = 0
     this.hoverKey = null
     this.hoverTimer = null
+    this.hint = null
     this.cameras.main.setBackgroundColor(COLORS.ink)
     this.layer = this.add.container(0, 0)
     this.overlay = this.add.graphics().setDepth(50)
@@ -138,6 +141,29 @@ export class PrepScene extends Phaser.Scene {
     text(VIEW_W / 2, SUMMARY_Y, `피해/초 ${s.dps}   방어 ${s.armor}   체력 ${s.maxHp}${s.regen > 0 ? `   회복 ${s.regen}/초` : ''}`, { ...TEXT_STYLE, color: MUTED }).setOrigin(0.5, 0)
     this.button(ROTATE, '회전 (R)', this.selected !== null, add, text)
     this.button(NEXT, index < WAVE_COUNT ? `다음 웨이브 ${index + 1} >` : '보스 전투 >', true, add, text)
+    this.renderFirstPrepHint(run)
+  }
+
+  /** Spec §2.11: a finger gliding from the first staged item to the bag until the player places one. */
+  private renderFirstPrepHint(run: RunState): void {
+    this.hint?.destroy()
+    this.hint = null
+    const slot = run.staging.findIndex((s) => s !== null)
+    if (this.press?.dragging || slot < 0 || !showFirstPrepHint(run, this.session.meta.getState())) return
+    const from = stagingRect(slot)
+    const to = cellOrigin({ x: 1, y: 1 })
+    const c = this.add.container(0, 0).setDepth(65)
+    const label = this.add.text(VIEW_W / 2, BOARD.y + BOARD.h - 12, FIRST_PREP_HINT, { ...TEXT_STYLE, color: GOLD, backgroundColor: '#1a1c2c', padding: { x: 4, y: 1 } }).setOrigin(0.5)
+    const finger = this.add.circle(from.x + from.w / 2, from.y + from.h / 2, 7, COLORS.white, 0.85).setStrokeStyle(2, 0x1a1c2c)
+    c.add([label, finger])
+    this.tweens.add({ targets: finger, x: to.x + CELL / 2, y: to.y + CELL / 2, duration: 900, delay: 250, hold: 250, repeat: -1, repeatDelay: 300, ease: 'Sine.easeInOut' })
+    this.hint = c
+  }
+
+  /** Spec §2.11: a one-time bubble over staging when the first accessory is bought. */
+  private showAccessoryHint(): void {
+    const bubble = this.add.text(VIEW_W / 2, STAGING_Y - 12, ACCESSORY_HINT, { ...TEXT_STYLE, color: '#1a1c2c', backgroundColor: '#ffcd75', padding: { x: 6, y: 3 } }).setOrigin(0.5).setDepth(66)
+    this.tweens.add({ targets: bubble, alpha: 0, delay: 2500, duration: 400, onComplete: () => bubble.destroy() })
   }
 
   private renderCard(
@@ -365,7 +391,16 @@ export class PrepScene extends Phaser.Scene {
 
   private dispatch(command: PrepCommand): void {
     const before = this.summary()
+    const fromStaging = command.type === 'place' && this.run?.staging.some((s) => s?.uid === command.uid) === true
     const events: RunEvent[] = this.session.dispatchPrep(command)
+    const meta = this.session.meta.getState()
+    if (fromStaging && !meta.tutorial.firstPrep && events.some((e) => e.type === 'placed' || e.type === 'merged')) {
+      this.session.meta.dispatch({ type: 'tutorialSeen', key: 'firstPrep' })
+    }
+    if (firstAccessoryBought(events, meta)) {
+      this.session.meta.dispatch({ type: 'tutorialSeen', key: 'firstAccessory' })
+      this.showAccessoryHint()
+    }
     for (const e of events) {
       if (e.type === 'rejected') this.toast(REJECT_MESSAGES[e.reason])
       if ((e.type === 'sold' || e.type === 'unplaced') && this.selected === e.uid) this.selected = null
