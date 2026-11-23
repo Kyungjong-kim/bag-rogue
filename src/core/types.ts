@@ -86,6 +86,8 @@ export type RunCommand =
   | { type: 'waveEnded'; coins: number; alive: boolean }
   | { type: 'nextWave' }
   | { type: 'bossEnded'; coins: number; win: boolean }
+  /** Ends the run as lost from a wave, prep or boss phase (pause menu, or an app killed mid-wave). Pays nothing. */
+  | { type: 'abandon' }
   | { type: 'buy'; slot: number }
   | { type: 'sell'; uid: string }
   | { type: 'reroll' }

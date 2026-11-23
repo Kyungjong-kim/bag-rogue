@@ -67,6 +67,46 @@ describe('phases', () => {
     expect(play(boss, { type: 'bossEnded', coins: 0, win: false }).phase).toEqual({ type: 'lost', reached: 6 })
   })
 
+  it('pays nothing for a lost boss fight', () => {
+    const boss = { ...newRun(), phase: { type: 'boss' as const } }
+    const lost = play(boss, { type: 'bossEnded', coins: 10, win: false })
+    expect(lost.coins).toBe(boss.coins)
+    expect(lost.coinsEarned).toBe(boss.coinsEarned)
+    expect(lost.phase).toEqual({ type: 'lost', reached: 6 })
+    const rejected = applyRun(boss, { type: 'bossEnded', coins: -1, win: false })
+    expect(rejected.events).toEqual([{ type: 'rejected', reason: 'invalidAmount' }])
+  })
+
+  describe('abandon', () => {
+    it('loses from a wave, a prep and the boss with the right reached value', () => {
+      const wave2 = { ...newRun(), phase: { type: 'wave' as const, index: 2 } }
+      const prep3 = { ...inPrep(), phase: { type: 'prep' as const, index: 3 } }
+      const boss = { ...newRun(), phase: { type: 'boss' as const } }
+      expect(play(wave2, { type: 'abandon' }).phase).toEqual({ type: 'lost', reached: 2 })
+      expect(play(prep3, { type: 'abandon' }).phase).toEqual({ type: 'lost', reached: 3 })
+      expect(play(boss, { type: 'abandon' }).phase).toEqual({ type: 'lost', reached: 6 })
+    })
+
+    it('changes no coins, emits phaseChanged and can be summarized', () => {
+      const prep = inPrep(7)
+      const result = applyRun(prep, { type: 'abandon' })
+      expect(result.state.coins).toBe(7)
+      expect(result.state.coinsEarned).toBe(prep.coinsEarned)
+      expect(result.events).toEqual([{ type: 'phaseChanged', phase: { type: 'lost', reached: 1 } }])
+      expect(summarizeRun(result.state)).toEqual({ stageId: 'forest', won: false, reached: 1, coinsEarned: 0, bestStar: 1 })
+    })
+
+    it('is rejected after the run is over, keeping the same state object', () => {
+      const won = play({ ...newRun(), phase: { type: 'boss' as const } }, { type: 'bossEnded', coins: 0, win: true })
+      const lost = play(newRun(), { type: 'abandon' })
+      for (const done of [won, lost]) {
+        const result = applyRun(done, { type: 'abandon' })
+        expect(result.state).toBe(done)
+        expect(result.events).toEqual([{ type: 'rejected', reason: 'wrongPhase' }])
+      }
+    })
+  })
+
   it('rejects negative, fractional and NaN coin reports and keeps the same state object', () => {
     const wave = newRun()
     const boss = { ...newRun(), phase: { type: 'boss' as const } }
@@ -85,7 +125,7 @@ describe('phases', () => {
     expect(summarizeRun(lost)).toEqual({ stageId: 'forest', won: false, reached: 1, coinsEarned: 0, bestStar: 1 })
     const boss = { ...newRun(), phase: { type: 'boss' as const } }
     const bossLost = play(boss, { type: 'bossEnded', coins: 4, win: false })
-    expect(summarizeRun(bossLost)).toEqual({ stageId: 'forest', won: false, reached: 6, coinsEarned: 4, bestStar: 1 })
+    expect(summarizeRun(bossLost)).toEqual({ stageId: 'forest', won: false, reached: 6, coinsEarned: 0, bestStar: 1 })
     const won = play(boss, { type: 'bossEnded', coins: 4, win: true })
     const summary = summarizeRun(won)
     expect(summary).toEqual({ stageId: 'forest', won: true, reached: 6, coinsEarned: 4, bestStar: 1 })
@@ -144,6 +184,16 @@ describe('buy and sell', () => {
     const noSword = play(inPrep(), { type: 'sell', uid: 'i1' })
     expect(noSword.bag.items).toEqual([])
     expect(noSword.coins).toBe(100 + Math.floor(WEAPONS.longsword.price / 2))
+  })
+
+  it('lets the starting longsword be sold and the refund pay for a reroll', () => {
+    const prep = { ...inPrep(0), phase: { type: 'prep' as const, index: 1 } }
+    expect(applyRun(prep, { type: 'reroll' }).events).toEqual([{ type: 'rejected', reason: 'notEnoughCoins' }])
+    const sold = play(prep, { type: 'sell', uid: 'i1' })
+    expect(sold.coins).toBe(Math.floor(WEAPONS.longsword.price / 2))
+    const rerolled = play(sold, { type: 'reroll' })
+    expect(rerolled.coins).toBe(sold.coins - 1)
+    expect(rerolled.shop.rerolls).toBe(1)
   })
 })
 

@@ -76,6 +76,8 @@ function runCommand(state: RunState, command: RunCommand, events: RunEvent[]): R
       return nextWave(state, events)
     case 'bossEnded':
       return bossEnded(state, command.coins, command.win, events)
+    case 'abandon':
+      return abandon(state, events)
     case 'buy':
       return buy(state, command.slot, events)
     case 'sell':
@@ -147,8 +149,15 @@ function nextWave(state: RunState, events: RunEvent[]): RejectReason | null {
 function bossEnded(state: RunState, coins: number, win: boolean, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'boss') return 'wrongPhase'
   if (!isValidCoins(coins)) return 'invalidAmount'
-  earn(state, coins, events)
+  if (win) earn(state, coins, events)
   setPhase(state, win ? { type: 'won' } : { type: 'lost', reached: BOSS_REACHED }, events)
+  return null
+}
+
+function abandon(state: RunState, events: RunEvent[]): RejectReason | null {
+  const { phase } = state
+  if (phase.type === 'won' || phase.type === 'lost') return 'wrongPhase'
+  setPhase(state, { type: 'lost', reached: phase.type === 'boss' ? BOSS_REACHED : phase.index }, events)
   return null
 }
 
