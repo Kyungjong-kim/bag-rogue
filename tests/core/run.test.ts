@@ -28,6 +28,14 @@ describe('createRun', () => {
     expect(run.staging).toEqual([null, null, null])
   })
 
+  it('centres the starting bag on the board so it can grow on every side', () => {
+    const squire = createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta: freshMeta() })
+    expect([...squire.bag.cells].sort()).toEqual(['1,1', '1,2', '1,3', '2,1', '2,2', '2,3', '3,1', '3,2', '3,3', '4,1', '4,2', '4,3'])
+    expect(squire.bag.items[0]).toMatchObject({ itemId: 'longsword', x: 1, y: 1 })
+    const hunter = createRun({ seed: 1, characterId: 'hunter', stageId: 'forest', meta: freshMeta() })
+    expect(hunter.bag.items.map((i) => [i.itemId, i.x, i.y])).toEqual([['bow', 1, 0], ['feather', 2, 0]])
+  })
+
   it('starts the hunter with bow and feather', () => {
     const run = createRun({ seed: 1, characterId: 'hunter', stageId: 'forest', meta: freshMeta() })
     expect(run.bag.cells).toHaveLength(12)
@@ -40,7 +48,7 @@ describe('createRun', () => {
     const run = createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta, startWeapon: 'dagger' })
     expect(run.coins).toBe(5 + 10)
     expect(run.staging).toHaveLength(4)
-    expect(run.bag.cells).toEqual(expect.arrayContaining([cellKey(4, 0), cellKey(4, 1)]))
+    expect(run.bag.cells).toEqual(expect.arrayContaining([cellKey(5, 1), cellKey(5, 2)])) // right of the centred bag's top two rows
     expect(run.bag.items.map((i) => i.itemId)).toEqual(['longsword', 'dagger'])
     expect(run.bag.items[1]).toMatchObject({ paid: WEAPONS.dagger.price })
     expect(run.mods.damagePct).toBe(10) // level 20: five damage levels

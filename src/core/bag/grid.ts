@@ -16,10 +16,16 @@ export function parseCellKey(key: string): Cell {
   return { x: x ?? 0, y: y ?? 0 }
 }
 
-export function createBag(w: number, h: number): BagState {
+/** A w×h bag whose top-left cell is (ox, oy) on the board. */
+export function createBag(w: number, h: number, ox = 0, oy = 0): BagState {
   const cells: string[] = []
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push(cellKey(x, y))
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) cells.push(cellKey(ox + x, oy + y))
   return { cells, items: [] }
+}
+
+/** Where a starting w×h bag sits: centred on the board, so bag pieces can extend it on every side. */
+export function bagOrigin(w: number, h: number): Cell {
+  return { x: Math.floor((BOARD_W - w) / 2), y: Math.floor((BOARD_H - h) / 2) }
 }
 
 /** Width/height after rotation. All v1 shapes are rectangles, so odd rotations swap the sides. */

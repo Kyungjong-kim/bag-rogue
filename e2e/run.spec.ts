@@ -80,20 +80,20 @@ test('prep: buy, place, survive a reload, sell, start the next wave; a reload mi
   expect(state?.coins).toBe(54)
   expect(state?.staging.map((s) => s?.itemId ?? null)).toEqual(['dagger', null, null])
 
-  await dragGame(page, [116, 224], [36 + 48 + 24, 258 + 24]) // staging slot 0 -> bag cell (1,0)
+  await dragGame(page, [116, 224], [36 + 2 * 48 + 24, 258 + 48 + 24]) // staging slot 0 -> bag cell (2,1), right of the sword in the centred bag
   await page.waitForTimeout(100)
   state = await run(page)
   expect(state?.staging).toEqual([null, null, null])
-  expect(state?.bag.items.find((i) => i.itemId === 'dagger')).toMatchObject({ x: 1, y: 0 })
+  expect(state?.bag.items.find((i) => i.itemId === 'dagger')).toMatchObject({ x: 2, y: 1 })
 
   await page.waitForTimeout(400) // debounced run save (300 ms)
   await page.reload()
   await openPrep(page)
   state = await run(page)
   expect(state?.coins).toBe(54)
-  expect(state?.bag.items.find((i) => i.itemId === 'dagger')).toMatchObject({ x: 1, y: 0 })
+  expect(state?.bag.items.find((i) => i.itemId === 'dagger')).toMatchObject({ x: 2, y: 1 })
 
-  await dragGame(page, [36 + 48 + 24, 258 + 24], [268, 162]) // bag cell (1,0) -> sell zone
+  await dragGame(page, [36 + 2 * 48 + 24, 258 + 48 + 24], [268, 162]) // bag cell (2,1) -> sell zone
   await page.waitForTimeout(100)
   state = await run(page)
   expect(state?.coins).toBe(57)
@@ -153,7 +153,7 @@ test('first prep: the bag hint stays until a staged item is placed; the first ac
   await page.waitForTimeout(100)
   expect(await tutorial()).toEqual({ firstPrep: false, firstAccessory: true })
 
-  await dragGame(page, [116, 224], [36 + 48 + 24, 258 + 24]) // staging slot 0 -> bag cell (1,0)
+  await dragGame(page, [116, 224], [36 + 2 * 48 + 24, 258 + 48 + 24]) // staging slot 0 -> bag cell (2,1), right of the sword in the centred bag
   await page.waitForTimeout(100)
   expect(await tutorial()).toEqual({ firstPrep: true, firstAccessory: true })
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bagrogue.meta.v1') ?? '{}') as { tutorial?: object })

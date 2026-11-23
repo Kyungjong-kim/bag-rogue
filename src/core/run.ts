@@ -1,4 +1,4 @@
-import { checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, isInBag, itemAt, cellKey } from './bag/grid'
+import { bagOrigin, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, isInBag, itemAt, cellKey } from './bag/grid'
 import { coinBonusOf } from './bag/loadout'
 import { BOSS_REACHED, STAGING_SLOTS, STAGING_SLOTS_MAX, WAVE_COUNT } from './constants'
 import { CHARACTERS } from './data/characters'
@@ -46,14 +46,16 @@ export interface RunOptions {
 export function createRun(options: RunOptions): RunState {
   const { meta } = options
   const character = CHARACTERS[options.characterId]
-  const bag = createBag(character.bag.w, character.bag.h)
+  const origin = bagOrigin(character.bag.w, character.bag.h)
+  const bag = createBag(character.bag.w, character.bag.h, origin.x, origin.y)
   // "시작 가방 +2칸": two cells right of the top two rows.
-  if (meta.perks.includes('bagCells')) bag.cells.push(cellKey(character.bag.w, 0), cellKey(character.bag.w, 1))
+  if (meta.perks.includes('bagCells')) bag.cells.push(cellKey(origin.x + character.bag.w, origin.y), cellKey(origin.x + character.bag.w, origin.y + 1))
   let nextUid = 1
   for (const start of character.start) {
     const def = ITEMS[start.itemId]
     const price = def.kind === 'bagPiece' ? def.basePrice : def.price
-    bag.items.push({ uid: `i${nextUid++}`, itemId: start.itemId, star: 1, paid: price, x: start.x, y: start.y, rot: start.rot })
+    // Start positions are relative to the bag's top-left.
+    bag.items.push({ uid: `i${nextUid++}`, itemId: start.itemId, star: 1, paid: price, x: origin.x + start.x, y: origin.y + start.y, rot: start.rot })
   }
   const staging = Array<OwnedItem | null>(meta.perks.includes('stagingSlot') ? STAGING_SLOTS_MAX : STAGING_SLOTS).fill(null)
   const extra = meta.perks.includes('startWeapon') ? options.startWeapon : null

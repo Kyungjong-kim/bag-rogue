@@ -3,10 +3,11 @@ import { createMeta } from '../../src/core/meta'
 import { applyRun, createRun } from '../../src/core/run'
 import type { RunState } from '../../src/core/types'
 import { ROTATE_KICKS, rotateInBag } from '../../src/prep/rotate'
+import { atOrigin } from '../core/helpers'
 
 /** Squire bag is 4×3 with the longsword (1×2) standing at (0,0). */
 const prep = (): RunState => {
-  const run = createRun({ seed: 7, characterId: 'squire', stageId: 'forest', meta: createMeta() })
+  const run = atOrigin(createRun({ seed: 7, characterId: 'squire', stageId: 'forest', meta: createMeta() }))
   return { ...applyRun(run, { type: 'waveEnded', coins: 0, alive: true }).state, coins: 60, shop: { offers: ['spear', 'dagger', 'great-hammer', 'bag-piece'], rerolls: 0 } }
 }
 const sword = (run: RunState) => run.bag.items.find((i) => i.itemId === 'longsword')

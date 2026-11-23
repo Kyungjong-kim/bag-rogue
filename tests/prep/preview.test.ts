@@ -3,10 +3,11 @@ import { createMeta } from '../../src/core/meta'
 import { applyRun, createRun } from '../../src/core/run'
 import type { ItemId, RunState } from '../../src/core/types'
 import { linkedWeapons, previewDrop } from '../../src/prep/preview'
+import { atOrigin } from '../core/helpers'
 
 /** Squire run in prep 1 (longsword i1 at 0,0 vertical) with the given items bought into staging. */
 function prepWith(...items: ItemId[]): RunState {
-  let run = createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta: createMeta() })
+  let run = atOrigin(createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta: createMeta() }))
   run = applyRun(run, { type: 'waveEnded', coins: 0, alive: true }).state
   run = { ...run, coins: 999, shop: { offers: [...items, ...Array(4).fill(null)].slice(0, 4), rerolls: 0 } }
   items.forEach((_, slot) => (run = applyRun(run, { type: 'buy', slot }).state))
