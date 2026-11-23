@@ -6,6 +6,7 @@ import type { WeaponPattern } from '../../core/data/items'
 import { WEAPON_ART } from '../assets'
 import { COLORS } from '../view'
 import type { BattleWorld } from './world'
+import { DEPTH } from '../depth'
 
 export interface WeaponContext {
   scene: Phaser.Scene
@@ -24,7 +25,7 @@ const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to
 function swing(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: number): void {
   const key = WEAPON_ART[w.weaponId]
   if (!key) return
-  const img = ctx.scene.add.image(ctx.player.x, ctx.player.y, key).setRotation(angle + Math.PI / 2).setDepth(4000)
+  const img = ctx.scene.add.image(ctx.player.x, ctx.player.y, key).setRotation(angle + Math.PI / 2).setDepth(DEPTH.weaponFx)
   ctx.scene.tweens.add({
     targets: img,
     x: ctx.player.x + Math.cos(angle) * reach,
@@ -49,7 +50,7 @@ const arc: Fire = (ctx, w) => {
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn)
-  const g = ctx.scene.add.graphics().setDepth(4000)
+  const g = ctx.scene.add.graphics().setDepth(DEPTH.weaponFx)
   g.fillStyle(COLORS.white, 0.35)
   g.slice(ctx.player.x, ctx.player.y, w.range, angle - ARC_HALF_ANGLE, angle + ARC_HALF_ANGLE, false)
   g.fillPath()
@@ -62,7 +63,7 @@ const projectile: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
-  const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_arrow').setRotation(angle + Math.PI / 2).setDepth(3000)
+  const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_arrow').setRotation(angle + Math.PI / 2).setDepth(DEPTH.projectile)
   ctx.world.addProjectile({ sprite, kind: 'arrow', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: w.range })
   return true
 }
@@ -80,14 +81,14 @@ const boomerang: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
-  const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_throwing_axe').setDepth(3000)
+  const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_throwing_axe').setDepth(DEPTH.projectile)
   ctx.world.addProjectile({ sprite, kind: 'axe', vx: Math.cos(angle) * BOOMERANG_SPEED, vy: Math.sin(angle) * BOOMERANG_SPEED, damage: w.damage, burn: w.burn, range: w.range })
   return true
 }
 
 const spin: Fire = (ctx, w) => {
   if (!ctx.world.nearest(ctx.player, w.range * 2)) return false
-  const hammer = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_big_hammer').setDepth(4000)
+  const hammer = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_big_hammer').setDepth(DEPTH.weaponFx)
   ctx.world.addSpin({ until: ctx.now + SPIN_DURATION, damage: w.damage, range: w.range, burn: w.burn, hammer })
   return true
 }
@@ -97,7 +98,7 @@ const explosion: Fire = (ctx, w) => {
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   const dist = Math.hypot(target.sprite.x - ctx.player.x, target.sprite.y - ctx.player.y)
-  const sprite = ctx.scene.add.circle(ctx.player.x, ctx.player.y, 3, COLORS.fire).setDepth(3000)
+  const sprite = ctx.scene.add.circle(ctx.player.x, ctx.player.y, 3, COLORS.fire).setDepth(DEPTH.projectile)
   ctx.world.addProjectile({ sprite, kind: 'fireball', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: dist })
   return true
 }
@@ -105,7 +106,7 @@ const explosion: Fire = (ctx, w) => {
 const chain: Fire = (ctx, w) => {
   const hits = ctx.world.chain(ctx.player, w.range, CHAIN_HOP_RANGE, CHAIN_MAX_TARGETS)
   if (hits.length === 0) return false
-  const g = ctx.scene.add.graphics().setDepth(4000)
+  const g = ctx.scene.add.graphics().setDepth(DEPTH.weaponFx)
   g.lineStyle(1, COLORS.lightning, 1)
   g.beginPath()
   g.moveTo(ctx.player.x, ctx.player.y)

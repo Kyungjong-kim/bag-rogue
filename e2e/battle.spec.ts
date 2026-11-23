@@ -114,3 +114,20 @@ test('keeps at least 50 fps with 200 enemies', async ({ page }) => {
 test('keeps at least 50 fps with 200 enemies and a strong build', async ({ page }) => {
   await measureFps(page, 'strong')
 })
+
+test('on the endless field, sprites stay in front of the floor after running far up', async ({ page }) => {
+  const errors = collectErrors(page)
+  await open(page, 'stage=forest&round=4&build=mid')
+  await page.keyboard.down('ArrowUp')
+  await page.waitForTimeout(3000)
+  await page.keyboard.up('ArrowUp')
+  const r = await page.evaluate(() => {
+    const scene = (window as unknown as { __battle: () => { children: { list: { depth: number; type: string }[] } } }).__battle()
+    const floor = scene.children.list.find((o) => o.type === 'TileSprite')?.depth ?? 0
+    const sprites = scene.children.list.filter((o) => o.type === 'Sprite')
+    return { sprites: sprites.length, hidden: sprites.filter((o) => o.depth <= floor).length }
+  })
+  expect(r.sprites).toBeGreaterThan(1)
+  expect(r.hidden).toBe(0)
+  expect(errors).toEqual([])
+})

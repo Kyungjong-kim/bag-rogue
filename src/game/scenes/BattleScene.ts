@@ -13,6 +13,7 @@ import { CHARACTER_ANIMS } from '../assets'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
+import { DEPTH, entityDepth } from '../depth'
 
 /** Side of the random floor pattern (world px) and how far the floor reaches past the view on each side. */
 const FLOOR_PATTERN = 256
@@ -139,7 +140,7 @@ export class BattleScene extends Phaser.Scene {
     const w = VIEW_W / CAMERA_ZOOM + 2 * FLOOR_PAD
     const h = VIEW_H / CAMERA_ZOOM + 2 * FLOOR_PAD
     // The player starts at (0, 0); centre the floor there until the camera reports its first view.
-    this.floor = this.add.tileSprite(-w / 2, -h / 2, w, h, key).setOrigin(0).setDepth(-10).setTilePosition(-w / 2, -h / 2)
+    this.floor = this.add.tileSprite(-w / 2, -h / 2, w, h, key).setOrigin(0).setDepth(DEPTH.floor).setTilePosition(-w / 2, -h / 2)
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -239,7 +240,7 @@ export class BattleScene extends Phaser.Scene {
     const speed = this.config.loadout.player.moveSpeed
     this.player.x += x * speed * dt
     this.player.y += y * speed * dt
-    this.player.setDepth(this.player.y)
+    this.player.setDepth(entityDepth(this.player.y))
     const anims = CHARACTER_ANIMS[this.config.characterId]
     if (len > 0.1) {
       this.player.play(anims.run, true)

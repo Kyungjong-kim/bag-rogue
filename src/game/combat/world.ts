@@ -9,6 +9,7 @@ import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { ENEMY_ART } from '../assets'
 import { COLORS } from '../view'
+import { DEPTH, entityDepth } from '../depth'
 
 export interface Enemy {
   sprite: Phaser.GameObjects.Sprite
@@ -96,7 +97,7 @@ export class BattleWorld {
   spawnEnemy(enemyId: EnemyId, x: number, y: number): Enemy {
     const stats = enemyStats(this.stageId, this.round, enemyId)
     const art = ENEMY_ART[enemyId]
-    const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim)
+    const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
     const enemy: Enemy = { sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity }
     this.enemies.push(enemy)
     return enemy
@@ -192,7 +193,7 @@ export class BattleWorld {
         strokeThickness: 2,
       })
       .setOrigin(0.5)
-      .setDepth(5000)
+      .setDepth(DEPTH.text)
     this.scene.tweens.add({
       targets: text,
       y: y - 10,
@@ -217,12 +218,12 @@ export class BattleWorld {
 
   explode(x: number, y: number, damage: number, burn: { dps: number; duration: number } | null): void {
     for (const e of this.within({ x, y }, EXPLOSION_RADIUS)) this.damage(e, damage, burn)
-    const ring = this.scene.add.circle(x, y, EXPLOSION_RADIUS, COLORS.fire, 0.45).setDepth(4000)
+    const ring = this.scene.add.circle(x, y, EXPLOSION_RADIUS, COLORS.fire, 0.45).setDepth(DEPTH.weaponFx)
     this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.2, duration: 220, onComplete: () => ring.destroy() })
   }
 
   private dropCoin(x: number, y: number, value: number): void {
-    const sprite = this.scene.add.sprite(x, y, 'coin_anim_f0').play('coin_anim').setDepth(1)
+    const sprite = this.scene.add.sprite(x, y, 'coin_anim_f0').play('coin_anim').setDepth(DEPTH.coin)
     this.coins.push({ sprite, value })
   }
 
@@ -305,7 +306,7 @@ export class BattleWorld {
       s.x += dx * dt
       s.y += dy * dt
       s.setFlipX(player.x < s.x)
-      s.setDepth(s.y)
+      s.setDepth(entityDepth(s.y))
       if (dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
         const taken = hurt(this.player, e.stats.damage)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
@@ -336,7 +337,7 @@ export class BattleWorld {
   }
 
   private enemyBullet(from: Enemy, ux: number, uy: number): void {
-    const sprite = this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(3000)
+    const sprite = this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
       burn: null, traveled: 0, range: 400, returning: false, hit: new Set(),
