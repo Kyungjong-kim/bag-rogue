@@ -5,7 +5,7 @@ import { ITEMS } from './data/items'
 import { STAGES, type SpawnRule, type StageDef } from './data/stages'
 import { applyRun, createRun, summarizeRun } from './run'
 import { priceOf, rerollCost, rollOffers } from './shop'
-import type { CharacterId, ItemId, MetaState, Rotation, RunCommand, RunState, StageId, UpgradeKey, WeaponId } from './types'
+import type { CharacterId, ItemId, MetaState, Rotation, RunCommand, RunState, StageId, WeaponId } from './types'
 
 /** Tuning constants of the approximate combat model. */
 export const MODEL = {
@@ -78,7 +78,8 @@ export function estimateBoss(stageId: StageId, loadout: Loadout): Estimate & { s
 // ---------------------------------------------------------------------------
 // Bots: drive the real run reducer with the estimate model standing in for combat.
 
-export type Strategy = (run: RunState, upgrades: Record<UpgradeKey, number>) => RunState
+/** A prep decision maker for the simulation; meta progress reaches it through `run.mods`. */
+export type Strategy = (run: RunState) => RunState
 
 export interface SimResult {
   won: boolean
@@ -95,15 +96,14 @@ export function simulateRun(options: {
   strategy: Strategy
 }): SimResult {
   let run = createRun(options)
-  const upgrades = options.meta.upgrades
-  const loadoutOf = (r: RunState) => computeLoadout(r.bag, r.characterId, upgrades)
+  const loadoutOf = (r: RunState) => computeLoadout(r.bag, r.characterId, r.mods)
   for (let guard = 0; guard < 50; guard++) {
     const phase = run.phase
     if (phase.type === 'wave') {
       const est = estimateWave(run.stageId, phase.index, loadoutOf(run))
       run = applyRun(run, { type: 'waveEnded', coins: est.coins, alive: est.alive }).state
     } else if (phase.type === 'prep') {
-      run = options.strategy(run, upgrades)
+      run = options.strategy(run)
       run = applyRun(run, { type: 'nextWave' }).state
     } else if (phase.type === 'boss') {
       const est = estimateBoss(run.stageId, loadoutOf(run))
@@ -145,19 +145,19 @@ function placements(run: RunState, uid: string): RunCommand[] {
 }
 
 /** Score = DPS weighted by how safely the next fight goes. */
-function score(run: RunState, upgrades: Record<UpgradeKey, number>, nextWave: number): number {
-  const loadout = computeLoadout(run.bag, run.characterId, upgrades)
+function score(run: RunState, nextWave: number): number {
+  const loadout = computeLoadout(run.bag, run.characterId, run.mods)
   const est = nextWave <= WAVE_COUNT ? estimateWave(run.stageId, nextWave, loadout) : estimateBoss(run.stageId, loadout)
   const margin = Math.max(-1, Math.min(1, (loadout.player.maxHp - est.damageTaken) / loadout.player.maxHp))
   return effectiveDps(loadout) * (1.5 + margin)
 }
 
-function bestPlacement(run: RunState, uid: string, upgrades: Record<UpgradeKey, number>, nextWave: number): RunState | null {
+function bestPlacement(run: RunState, uid: string, nextWave: number): RunState | null {
   let best: RunState | null = null
   let bestScore = Number.NEGATIVE_INFINITY
   for (const command of placements(run, uid)) {
     const next = applyRun(run, command).state
-    const s = score(next, upgrades, nextWave)
+    const s = score(next, nextWave)
     if (s > bestScore) {
       best = next
       bestScore = s
@@ -168,11 +168,11 @@ function bestPlacement(run: RunState, uid: string, upgrades: Record<UpgradeKey, 
 
 /** Buys whatever raises the score most per coin; expands the bag when it is nearly full. */
 export function greedyStrategy(filter: (itemId: ItemId) => boolean = () => true): Strategy {
-  return (start, upgrades) => {
+  return (start) => {
     let run = start
     const nextWave = run.phase.type === 'prep' ? run.phase.index + 1 : WAVE_COUNT + 1
     for (let step = 0; step < 30; step++) {
-      const base = score(run, upgrades, nextWave)
+      const base = score(run, nextWave)
       let choice: RunState | null = null
       let choiceValue = 0
       run.shop.offers.forEach((itemId, slot) => {
@@ -180,14 +180,14 @@ export function greedyStrategy(filter: (itemId: ItemId) => boolean = () => true)
         const bought = applyRun(run, { type: 'buy', slot })
         const boughtEvent = bought.events.find((e) => e.type === 'bought')
         if (!boughtEvent || boughtEvent.type !== 'bought') return
-        const placed = bestPlacement(bought.state, boughtEvent.uid, upgrades, nextWave)
+        const placed = bestPlacement(bought.state, boughtEvent.uid, nextWave)
         if (!placed) return
         const value =
           itemId === 'bag-piece'
             ? freeCellCount(run.bag) < 2
               ? Number.MAX_SAFE_INTEGER
               : 0
-            : (score(placed, upgrades, nextWave) - base) / priceOf(run, itemId)
+            : (score(placed, nextWave) - base) / priceOf(run, itemId)
         if (value > choiceValue) {
           choice = placed
           choiceValue = value
@@ -210,11 +210,11 @@ export function greedyStrategy(filter: (itemId: ItemId) => boolean = () => true)
 /** Greedy buyer that may only ever see (and buy) one weapon; accessories and bag pieces stay allowed. */
 export function monoWeaponStrategy(weaponId: WeaponId): Strategy {
   const greedy = greedyStrategy((item) => item === weaponId || ITEMS[item].kind !== 'weapon')
-  return (start, upgrades) => {
+  return (start) => {
     const pool = [weaponId, ...start.pool.filter((id) => ITEMS[id].kind === 'accessory')]
     const restricted: RunState = { ...start, pool }
     const run: RunState = { ...restricted, shop: { ...start.shop, offers: rollOffers(restricted) } }
-    return greedy(run, upgrades)
+    return greedy(run)
   }
 }
 

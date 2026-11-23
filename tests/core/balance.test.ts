@@ -19,14 +19,14 @@ function greedyRuns(stageId: StageId, meta: MetaState) {
 
 describe('balance model', () => {
   it('computes area and single-target DPS from the loadout', () => {
-    const loadout = computeLoadout(newRun().bag, 'squire', createMeta().upgrades)
+    const loadout = computeLoadout(newRun().bag, 'squire', newRun().mods)
     const sword = WEAPONS.longsword
     expect(effectiveDps(loadout)).toBeCloseTo((sword.damage / sword.cooldown) * sword.hits)
     expect(singleTargetDps(loadout)).toBeCloseTo(sword.damage / sword.cooldown)
   })
 
   it('makes later waves harder for the same loadout', () => {
-    const loadout = computeLoadout(newRun().bag, 'squire', createMeta().upgrades)
+    const loadout = computeLoadout(newRun().bag, 'squire', newRun().mods)
     const taken = [1, 2, 3].map((wave) => estimateWave('forest', wave, loadout).damageTaken)
     expect(taken[0]).toBeLessThan(taken[1] ?? 0)
     expect(taken[1]).toBeLessThan(taken[2] ?? 0)

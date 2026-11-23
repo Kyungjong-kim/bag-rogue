@@ -1,9 +1,9 @@
 import { checkBagPiecePlacement, checkItemPlacement, createBag, footprint, itemAt, cellKey } from './bag/grid'
 import { coinBonusOf } from './bag/loadout'
-import { BOSS_REACHED, STAGING_SLOTS, WAVE_COUNT } from './constants'
+import { BOSS_REACHED, STAGING_SLOTS, STAGING_SLOTS_MAX, WAVE_COUNT } from './constants'
 import { CHARACTERS } from './data/characters'
-import { ITEMS } from './data/items'
-import { BASE_START_COINS, LOCKED_ITEMS, UPGRADES } from './data/meta'
+import { ITEMS, WEAPONS } from './data/items'
+import { BASE_START_COINS, LOCKED_ITEMS, runModsFor } from './data/meta'
 import { priceOf, rerollCost, rollOffers, sellRefund } from './shop'
 import type {
   CharacterId,
@@ -21,6 +21,7 @@ import type {
   RunSummary,
   StageId,
   UnlockId,
+  WeaponId,
 } from './types'
 
 /** Weapons and accessories the shop may offer, given the player's unlocks. */
@@ -33,31 +34,61 @@ export function availableItems(unlocked: readonly UnlockId[]): ItemId[] {
   return (Object.keys(ITEMS) as ItemId[]).filter((id) => ITEMS[id].kind !== 'bagPiece' && !locked.has(id))
 }
 
-export function createRun(options: { seed: number; characterId: CharacterId; stageId: StageId; meta: MetaState }): RunState {
+export interface RunOptions {
+  seed: number
+  characterId: CharacterId
+  stageId: StageId
+  meta: MetaState
+  /** With the "추가 시작 무기" perk: an unlocked weapon to start with as well. */
+  startWeapon?: WeaponId | null
+}
+
+export function createRun(options: RunOptions): RunState {
+  const { meta } = options
   const character = CHARACTERS[options.characterId]
   const bag = createBag(character.bag.w, character.bag.h)
+  // "시작 가방 +2칸": two cells right of the top two rows.
+  if (meta.perks.includes('bagCells')) bag.cells.push(cellKey(character.bag.w, 0), cellKey(character.bag.w, 1))
   let nextUid = 1
   for (const start of character.start) {
     const def = ITEMS[start.itemId]
     const price = def.kind === 'bagPiece' ? def.basePrice : def.price
     bag.items.push({ uid: `i${nextUid++}`, itemId: start.itemId, star: 1, paid: price, x: start.x, y: start.y, rot: start.rot })
   }
+  const staging = Array<OwnedItem | null>(meta.perks.includes('stagingSlot') ? STAGING_SLOTS_MAX : STAGING_SLOTS).fill(null)
+  const extra = meta.perks.includes('startWeapon') ? options.startWeapon : null
+  const pool = availableItems(meta.unlocked)
+  if (extra && pool.includes(extra)) {
+    const owned: OwnedItem = { uid: `i${nextUid++}`, itemId: extra, star: 1, paid: WEAPONS[extra].price }
+    const spot = firstFit(bag, extra)
+    if (spot) bag.items.push({ ...owned, ...spot })
+    else staging[0] = owned
+  }
   return {
-    version: 1,
+    version: 2,
     seed: options.seed >>> 0,
     characterId: options.characterId,
     stageId: options.stageId,
-    pool: availableItems(options.meta.unlocked),
+    pool,
     phase: { type: 'wave', index: 1 },
-    coins: BASE_START_COINS + options.meta.upgrades.startCoins * UPGRADES.startCoins.perLevel,
+    coins: BASE_START_COINS + (meta.perks.includes('startCoins') ? 10 : 0),
     bag,
-    staging: Array<OwnedItem | null>(STAGING_SLOTS).fill(null),
+    staging,
     shop: { offers: [], rerolls: 0 },
     bagPiecesBought: 0,
     nextUid,
     coinsEarned: 0,
     bestStar: 1,
+    mods: runModsFor(meta),
   }
+}
+
+/** First spot (row by row, upright then turned) where the item fits in the bag, or null. */
+function firstFit(bag: RunState['bag'], itemId: ItemId): { x: number; y: number; rot: Rotation } | null {
+  for (const rot of [0, 1] as Rotation[]) {
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (!checkItemPlacement(bag, itemId, x, y, rot)) return { x, y, rot }
+  }
+  return null
 }
 
 export function applyRun(prev: RunState, command: RunCommand): Result<RunState, RunEvent> {
@@ -71,7 +102,7 @@ export function applyRun(prev: RunState, command: RunCommand): Result<RunState, 
 function runCommand(state: RunState, command: RunCommand, events: RunEvent[]): RejectReason | null {
   switch (command.type) {
     case 'waveEnded':
-      return waveEnded(state, command.coins, command.alive, events)
+      return waveEnded(state, command.coins, command.alive, command.lastStandUsed === true, events)
     case 'nextWave':
       return nextWave(state, events)
     case 'bossEnded':
@@ -104,7 +135,7 @@ function addCoins(state: RunState, delta: number, events: RunEvent[]): void {
 
 /** Battle reports raw coins; lucky pendants add their bonus here. */
 function earn(state: RunState, raw: number, events: RunEvent[]): void {
-  const total = raw + Math.floor(raw * coinBonusOf(state.bag))
+  const total = raw + Math.floor(raw * coinBonusOf(state.bag, state.mods.accessoryPct))
   state.coinsEarned += total
   addCoins(state, total, events)
 }
@@ -121,12 +152,21 @@ export function summarizeRun(run: RunState): RunSummary | null {
     reached: phase.type === 'won' ? BOSS_REACHED : phase.reached,
     coinsEarned: run.coinsEarned,
     bestStar: run.bestStar,
+    gold: settleGold(run, phase.type === 'won'),
   }
 }
 
-function waveEnded(state: RunState, coins: number, alive: boolean, events: RunEvent[]): RejectReason | null {
+/** Coins left + the price paid for every item kept (all of it on a clear, half on a loss). Bag pieces are spent. */
+export function settleGold(run: RunState, won: boolean): number {
+  const owned = [...run.bag.items, ...run.staging.filter((s): s is OwnedItem => s !== null)]
+  const value = owned.reduce((sum, item) => sum + item.paid, 0)
+  return run.coins + (won ? value : Math.floor(value * 0.5))
+}
+
+function waveEnded(state: RunState, coins: number, alive: boolean, lastStandUsed: boolean, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'wave') return 'wrongPhase'
   if (!isValidCoins(coins)) return 'invalidAmount'
+  if (lastStandUsed) state.mods.lastStand = false
   const index = state.phase.index
   if (!alive) {
     setPhase(state, { type: 'lost', reached: index }, events)
@@ -197,7 +237,7 @@ function sell(state: RunState, uid: string, events: RunEvent[]): RejectReason | 
   if (state.phase.type !== 'prep') return 'wrongPhase'
   const found = locate(state, uid)
   if (!found) return 'unknownItem'
-  const refund = sellRefund(found.item)
+  const refund = sellRefund(found.item, state.mods.sellRate)
   remove(state, found)
   addCoins(state, refund, events)
   events.push({ type: 'sold', uid, refund })

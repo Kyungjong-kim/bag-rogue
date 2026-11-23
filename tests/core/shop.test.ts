@@ -50,8 +50,16 @@ describe('prices', () => {
     expect(rerollCost(run)).toBe(1)
   })
 
-  it('refunds half of everything paid, rounded down', () => {
-    expect(sellRefund({ uid: 'a', itemId: 'dagger', star: 1, paid: 5 })).toBe(2)
-    expect(sellRefund({ uid: 'a', itemId: 'dagger', star: 2, paid: 8 })).toBe(4)
+  it('refunds half of everything paid (three quarters with the perk), rounded down', () => {
+    expect(sellRefund({ uid: 'a', itemId: 'dagger', star: 1, paid: 5 }, 0.5)).toBe(2)
+    expect(sellRefund({ uid: 'a', itemId: 'dagger', star: 2, paid: 8 }, 0.5)).toBe(4)
+    expect(sellRefund({ uid: 'a', itemId: 'dagger', star: 2, paid: 8 }, 0.75)).toBe(6)
+  })
+
+  it('makes the first reroll of each prep free with the perk', () => {
+    const run = inPrep()
+    const free = { ...run, mods: { ...run.mods, freeReroll: true } }
+    expect(rerollCost(free)).toBe(0)
+    expect(rerollCost({ ...free, shop: { ...free.shop, rerolls: 1 } })).toBe(2)
   })
 })

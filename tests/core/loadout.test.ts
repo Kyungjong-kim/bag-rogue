@@ -3,9 +3,10 @@ import { createBag } from '../../src/core/bag/grid'
 import { computeLoadout } from '../../src/core/bag/loadout'
 import { BASE_MAGNET_RADIUS, BASE_MOVE_SPEED } from '../../src/core/constants'
 import { WEAPONS } from '../../src/core/data/items'
+import { NO_MODS, runModsFor } from '../../src/core/data/meta'
 import type { BagState, PlacedItem, Star } from '../../src/core/types'
 
-const NO_UPGRADES = { maxHp: 0, startCoins: 0, moveSpeed: 0 }
+const NO_UPGRADES = NO_MODS
 const placed = (uid: string, itemId: PlacedItem['itemId'], x: number, y: number, star: Star = 1): PlacedItem => ({
   uid, itemId, star, paid: 0, x, y, rot: 0,
 })
@@ -55,7 +56,7 @@ describe('computeLoadout', () => {
     expect(three?.damage).toBeCloseTo(WEAPONS.dagger.damage * 3.2)
   })
 
-  it('sums global accessories, character base and upgrades', () => {
+  it('sums global accessories and the character base', () => {
     const bag = bagWith(
       placed('a', 'leather-armor', 0, 0),
       placed('r', 'life-ring', 2, 0),
@@ -63,9 +64,18 @@ describe('computeLoadout', () => {
       placed('n', 'pull-necklace', 2, 1),
       placed('p', 'lucky-pendant', 3, 1),
     )
-    const { player } = computeLoadout(bag, 'hunter', { maxHp: 2, startCoins: 0, moveSpeed: 5 })
-    expect(player).toMatchObject({ maxHp: 80 + 10 + 20, armor: 3, regen: 0.5, magnetRadius: BASE_MAGNET_RADIUS + 40 })
-    expect(player.moveSpeed).toBeCloseTo(BASE_MOVE_SPEED * 1.1 * 1.15)
+    const { player } = computeLoadout(bag, 'hunter', NO_UPGRADES)
+    expect(player).toMatchObject({ maxHp: 80 + 20, armor: 3, regen: 0.5, magnetRadius: BASE_MAGNET_RADIUS + 40 })
+    expect(player.moveSpeed).toBeCloseTo(BASE_MOVE_SPEED * 1.1)
     expect(player.coinBonus).toBeCloseTo(0.1)
+  })
+
+  it('applies growth level stats and perks from the run modifiers', () => {
+    const mods = runModsFor({ level: 8, perks: ['accessoryBoost', 'bossDamage', 'lastStand'] })
+    // level 8: damage +4%, HP +8, attack speed +3%, armor +1
+    const { weapons, player } = computeLoadout(bagWith(placed('d', 'dagger', 0, 0), placed('w', 'whetstone', 1, 0)), 'squire', mods)
+    expect(weapons[0]?.damage).toBeCloseTo(WEAPONS.dagger.damage * (1 + (20 * 1.2) / 100) * 1.04)
+    expect(weapons[0]?.cooldown).toBeCloseTo(WEAPONS.dagger.cooldown / 1.03)
+    expect(player).toMatchObject({ maxHp: 100 + 8, armor: 1, bossDamagePct: 20, lastStand: true })
   })
 })

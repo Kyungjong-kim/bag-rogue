@@ -27,12 +27,25 @@ describe('createRun', () => {
     expect(run.staging).toEqual([null, null, null])
   })
 
-  it('applies the start-coin upgrade and the hunter loadout', () => {
-    const meta = { ...freshMeta(), upgrades: { maxHp: 0, startCoins: 3, moveSpeed: 0 } }
-    const run = createRun({ seed: 1, characterId: 'hunter', stageId: 'forest', meta })
-    expect(run.coins).toBe(5 + 6)
+  it('starts the hunter with bow and feather', () => {
+    const run = createRun({ seed: 1, characterId: 'hunter', stageId: 'forest', meta: freshMeta() })
     expect(run.bag.cells).toHaveLength(12)
     expect(run.bag.items.map((i) => i.itemId)).toEqual(['bow', 'feather'])
+    expect(run.mods).toMatchObject({ damagePct: 0, sellRate: 0.5, freeReroll: false, lastStand: false })
+  })
+
+  it('applies breakthrough perks to the start: coins, staging, bag cells and an extra weapon', () => {
+    const meta = { ...freshMeta(), level: 20, perks: ['startCoins' as const, 'stagingSlot' as const, 'bagCells' as const, 'startWeapon' as const] }
+    const run = createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta, startWeapon: 'dagger' })
+    expect(run.coins).toBe(5 + 10)
+    expect(run.staging).toHaveLength(4)
+    expect(run.bag.cells).toEqual(expect.arrayContaining([cellKey(4, 0), cellKey(4, 1)]))
+    expect(run.bag.items.map((i) => i.itemId)).toEqual(['longsword', 'dagger'])
+    expect(run.bag.items[1]).toMatchObject({ paid: WEAPONS.dagger.price })
+    expect(run.mods.damagePct).toBe(10) // level 20: five damage levels
+    // without the perk, or with a locked weapon, nothing extra is added
+    expect(createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta: freshMeta(), startWeapon: 'dagger' }).bag.items).toHaveLength(1)
+    expect(createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta, startWeapon: 'throwing-axe' }).bag.items).toHaveLength(1)
   })
 })
 
@@ -93,7 +106,7 @@ describe('phases', () => {
       expect(result.state.coins).toBe(7)
       expect(result.state.coinsEarned).toBe(prep.coinsEarned)
       expect(result.events).toEqual([{ type: 'phaseChanged', phase: { type: 'lost', reached: 1 } }])
-      expect(summarizeRun(result.state)).toEqual({ stageId: 'forest', won: false, reached: 1, coinsEarned: 0, bestStar: 1 })
+      expect(summarizeRun(result.state)).toMatchObject({ stageId: 'forest', won: false, reached: 1, coinsEarned: 0, bestStar: 1 })
     })
 
     it('is rejected after the run is over, keeping the same state object', () => {
@@ -122,13 +135,13 @@ describe('phases', () => {
 
   it('summarizes finished runs and nothing else', () => {
     const lost = play(newRun(), { type: 'waveEnded', coins: 3, alive: false })
-    expect(summarizeRun(lost)).toEqual({ stageId: 'forest', won: false, reached: 1, coinsEarned: 0, bestStar: 1 })
+    expect(summarizeRun(lost)).toMatchObject({ stageId: 'forest', won: false, reached: 1, coinsEarned: 0, bestStar: 1 })
     const boss = { ...newRun(), phase: { type: 'boss' as const } }
     const bossLost = play(boss, { type: 'bossEnded', coins: 4, win: false })
-    expect(summarizeRun(bossLost)).toEqual({ stageId: 'forest', won: false, reached: 6, coinsEarned: 0, bestStar: 1 })
+    expect(summarizeRun(bossLost)).toMatchObject({ stageId: 'forest', won: false, reached: 6, coinsEarned: 0, bestStar: 1 })
     const won = play(boss, { type: 'bossEnded', coins: 4, win: true })
     const summary = summarizeRun(won)
-    expect(summary).toEqual({ stageId: 'forest', won: true, reached: 6, coinsEarned: 4, bestStar: 1 })
+    expect(summary).toMatchObject({ stageId: 'forest', won: true, reached: 6, coinsEarned: 4, bestStar: 1 })
     expect(summary && starsFor(summary)).toBe(16)
     expect(summarizeRun(newRun())).toBeNull()
     expect(summarizeRun(inPrep())).toBeNull()
@@ -288,5 +301,23 @@ describe('placing', () => {
     expect(state.staging[0]).toEqual({ uid: 'i1', itemId: 'longsword', star: 1, paid: WEAPONS.longsword.price })
     const full = bought(['dagger', 'dagger', 'dagger', 'dagger'], [0, 1, 2])
     expect(applyRun(full, { type: 'unplace', uid: 'i1' }).events).toEqual([{ type: 'rejected', reason: 'stagingFull' }])
+  })
+})
+
+describe('gold settlement', () => {
+  it('pays coins left plus the price of kept items: all on a clear, half on a loss', () => {
+    const lost = play(inPrep(20), { type: 'abandon' })
+    const swordPrice = WEAPONS.longsword.price
+    expect(summarizeRun(lost)?.gold).toBe(20 + Math.floor(swordPrice * 0.5))
+    let won = play(inPrep(20), { type: 'nextWave' })
+    for (let i = 2; i <= 5; i++) won = play(won, { type: 'waveEnded', coins: 0, alive: true }, { type: 'nextWave' })
+    won = play(won, { type: 'bossEnded', coins: 7, win: true })
+    expect(summarizeRun(won)?.gold).toBe(won.coins + swordPrice)
+  })
+
+  it('spends the run\'s last stand when a wave reports it', () => {
+    const run = { ...newRun(), mods: { ...newRun().mods, lastStand: true } }
+    expect(applyRun(run, { type: 'waveEnded', coins: 0, alive: true, lastStandUsed: true }).state.mods.lastStand).toBe(false)
+    expect(applyRun(run, { type: 'waveEnded', coins: 0, alive: true }).state.mods.lastStand).toBe(true)
   })
 })

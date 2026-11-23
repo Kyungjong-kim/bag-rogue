@@ -1,34 +1,52 @@
-import { BOARD_H, BOARD_W, STAGING_SLOTS } from './constants'
+import { BOARD_H, BOARD_W, STAGING_SLOTS, STAGING_SLOTS_MAX } from './constants'
 import { CHARACTERS } from './data/characters'
 import { isItemId } from './data/items'
-import { UNLOCKS, UPGRADE_MAX } from './data/meta'
+import { GROWTH_MAX, NO_MODS, PERKS, UNLOCKS, refundV1Upgrades } from './data/meta'
 import { STAGES } from './data/stages'
-import type { MetaState, RunState, UnlockId } from './types'
+import type { MetaState, PerkId, RunState, UnlockId } from './types'
 
-export const SAVE_VERSION = 1
+/** Current layout of both saves; v1 saves are converted on load. */
+export const SAVE_VERSION = 2
 export type ParseError = 'invalidJson' | 'unsupportedVersion' | 'invalidShape'
 export type Parsed<T> = { ok: true; data: T } | { ok: false; error: ParseError }
 
 const UNLOCK_IDS: readonly UnlockId[] = UNLOCKS.map((u) => u.id)
+const PERK_IDS: readonly PerkId[] = PERKS.map((p) => p.id)
 
 export function serialize(data: MetaState | RunState): string {
   return JSON.stringify(data)
 }
 
-/** Converts older layouts to the current one. Only v1 exists, so it is passed through. */
-export function migrate(raw: unknown): unknown | null {
-  return isRecord(raw) && raw.version === SAVE_VERSION ? raw : null
+/**
+ * v1 meta → v2: the star upgrades are gone, so the stars spent on them come back; gold and growth start at 0.
+ * Anything not shaped like v1 is returned unchanged for the shape check to judge.
+ */
+export function migrateMeta(raw: unknown): unknown | null {
+  if (!isRecord(raw)) return null
+  if (raw.version === SAVE_VERSION) return raw
+  if (raw.version !== 1) return null
+  const { upgrades, ...rest } = raw
+  const refund = isRecord(upgrades) ? refundV1Upgrades(upgrades as Record<string, number>) : 0
+  return { ...rest, version: 2, stars: (isInt(raw.stars) ? raw.stars : 0) + refund, gold: 0, level: 0, perks: [] }
+}
+
+/** v1 run → v2: runs saved before meta progress had no modifiers. */
+export function migrateRun(raw: unknown): unknown | null {
+  if (!isRecord(raw)) return null
+  if (raw.version === SAVE_VERSION) return raw
+  if (raw.version !== 1) return null
+  return { ...raw, version: 2, mods: NO_MODS }
 }
 
 export function parseMeta(text: string): Parsed<MetaState> {
-  return parseWith(text, isMetaState)
+  return parseWith(text, migrateMeta, isMetaState)
 }
 
 export function parseRun(text: string): Parsed<RunState> {
-  return parseWith(text, isRunState)
+  return parseWith(text, migrateRun, isRunState)
 }
 
-function parseWith<T>(text: string, guard: (v: unknown) => v is T): Parsed<T> {
+function parseWith<T>(text: string, migrate: (raw: unknown) => unknown | null, guard: (v: unknown) => v is T): Parsed<T> {
   let raw: unknown
   try {
     raw = JSON.parse(text)
@@ -71,13 +89,17 @@ function isPhase(v: unknown): boolean {
 
 export function isMetaState(v: unknown): v is MetaState {
   if (!isRecord(v)) return false
-  const { upgrades, best, tutorial, unlocked } = v
+  const { perks, best, tutorial, unlocked } = v
   return (
-    v.version === 1 &&
+    v.version === 2 &&
     isInt(v.stars) &&
     v.stars >= 0 &&
-    isRecord(upgrades) &&
-    ['maxHp', 'startCoins', 'moveSpeed'].every((k) => inRange(upgrades[k], 0, UPGRADE_MAX)) &&
+    isInt(v.gold) &&
+    v.gold >= 0 &&
+    inRange(v.level, 0, GROWTH_MAX) &&
+    Array.isArray(perks) &&
+    perks.every((id) => PERK_IDS.includes(id)) &&
+    new Set(perks).size === perks.length &&
     Array.isArray(unlocked) &&
     unlocked.every((id) => UNLOCK_IDS.includes(id)) &&
     isRecord(best) &&
@@ -92,7 +114,7 @@ export function isRunState(v: unknown): v is RunState {
   if (!isRecord(v)) return false
   const { bag, staging, shop, pool } = v
   return (
-    v.version === 1 &&
+    v.version === 2 &&
     isInt(v.seed) &&
     typeof v.characterId === 'string' &&
     Object.hasOwn(CHARACTERS, v.characterId) &&
@@ -109,7 +131,8 @@ export function isRunState(v: unknown): v is RunState {
     Array.isArray(bag.items) &&
     bag.items.every(isPlaced) &&
     Array.isArray(staging) &&
-    staging.length === STAGING_SLOTS &&
+    staging.length >= STAGING_SLOTS &&
+    staging.length <= STAGING_SLOTS_MAX &&
     staging.every((s) => s === null || isOwned(s)) &&
     isRecord(shop) &&
     Array.isArray(shop.offers) &&
@@ -118,6 +141,20 @@ export function isRunState(v: unknown): v is RunState {
     isInt(v.bagPiecesBought) &&
     isInt(v.nextUid) &&
     isInt(v.coinsEarned) &&
-    isStar(v.bestStar)
+    isStar(v.bestStar) &&
+    isMods(v.mods)
+  )
+}
+
+function isMods(v: unknown): boolean {
+  if (!isRecord(v)) return false
+  const num = (k: string) => typeof v[k] === 'number' && Number.isFinite(v[k]) && (v[k] as number) >= 0
+  return (
+    ['damagePct', 'attackSpeedPct', 'maxHp', 'armor', 'accessoryPct', 'bossDamagePct'].every(num) &&
+    typeof v.freeReroll === 'boolean' &&
+    typeof v.sellRate === 'number' &&
+    v.sellRate > 0 &&
+    v.sellRate <= 1 &&
+    typeof v.lastStand === 'boolean'
   )
 }

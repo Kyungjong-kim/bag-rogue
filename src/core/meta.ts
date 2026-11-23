@@ -1,12 +1,14 @@
 import { BOSS_REACHED } from './constants'
-import { CLEAR_BONUS_STARS, UPGRADE_MAX, UPGRADES } from './data/meta'
-import type { MetaCommand, MetaEvent, MetaState, RejectReason, Result, RunSummary, UnlockId, UpgradeKey } from './types'
+import { CLEAR_BONUS_STARS, GROWTH_MAX, PERK_COST, growthCap, growthCost, perkDef, GROWTH_CAPS } from './data/meta'
+import type { MetaCommand, MetaEvent, MetaState, PerkId, RejectReason, Result, RunSummary, UnlockId } from './types'
 
 export function createMeta(): MetaState {
   return {
-    version: 1,
+    version: 2,
     stars: 0,
-    upgrades: { maxHp: 0, startCoins: 0, moveSpeed: 0 },
+    gold: 0,
+    level: 0,
+    perks: [],
     unlocked: [],
     best: { forest: 0, crypt: 0 },
     tutorial: { firstPrep: false, firstAccessory: false },
@@ -41,8 +43,10 @@ function runCommand(state: MetaState, command: MetaCommand, events: MetaEvent[])
     case 'runFinished':
       finishRun(state, command.summary, events)
       return null
-    case 'buyUpgrade':
-      return buyUpgrade(state, command.key, events)
+    case 'levelUp':
+      return levelUp(state, events)
+    case 'buyPerk':
+      return buyPerk(state, command.id, events)
     case 'tutorialSeen':
       state.tutorial[command.key] = true
       return null
@@ -53,6 +57,10 @@ function finishRun(state: MetaState, summary: RunSummary, events: MetaEvent[]): 
   const stars = starsFor(summary)
   state.stars += stars
   events.push({ type: 'starsChanged', delta: stars })
+  if (summary.gold > 0) {
+    state.gold += summary.gold
+    events.push({ type: 'goldChanged', delta: summary.gold })
+  }
   const record = summary.won ? BOSS_REACHED + 1 : summary.reached
   state.best[summary.stageId] = Math.max(state.best[summary.stageId], record)
   for (const id of unlocksFor(summary)) {
@@ -62,14 +70,31 @@ function finishRun(state: MetaState, summary: RunSummary, events: MetaEvent[]): 
   }
 }
 
-function buyUpgrade(state: MetaState, key: UpgradeKey, events: MetaEvent[]): RejectReason | null {
-  const level = state.upgrades[key]
-  if (level >= UPGRADE_MAX) return 'maxLevel'
-  const cost = UPGRADES[key].cost(level)
+function levelUp(state: MetaState, events: MetaEvent[]): RejectReason | null {
+  if (state.level >= GROWTH_MAX) return 'maxLevel'
+  if (state.level >= growthCap(state.perks)) return 'levelCapped'
+  const cost = growthCost(state.level + 1)
+  if (state.gold < cost) return 'notEnoughGold'
+  state.gold -= cost
+  state.level += 1
+  events.push({ type: 'goldChanged', delta: -cost })
+  events.push({ type: 'leveledUp', level: state.level })
+  return null
+}
+
+/** Breakthrough perks need the growth level of their tier's cap (10 / 20 / 30). */
+export function perkRequiredLevel(id: PerkId): number {
+  return GROWTH_CAPS[perkDef(id).tier - 1] ?? GROWTH_MAX
+}
+
+function buyPerk(state: MetaState, id: PerkId, events: MetaEvent[]): RejectReason | null {
+  if (state.perks.includes(id)) return 'alreadyOwned'
+  if (state.level < perkRequiredLevel(id)) return 'levelTooLow'
+  const cost = PERK_COST[perkDef(id).tier]
   if (state.stars < cost) return 'notEnoughStars'
   state.stars -= cost
-  state.upgrades[key] = level + 1
+  state.perks.push(id)
   events.push({ type: 'starsChanged', delta: -cost })
-  events.push({ type: 'upgraded', key, level: level + 1 })
+  events.push({ type: 'perkBought', id })
   return null
 }

@@ -8,12 +8,14 @@ export function priceOf(run: RunState, itemId: ItemId): number {
   return def.kind === 'bagPiece' ? def.basePrice + def.priceStep * run.bagPiecesBought : def.price
 }
 
+/** 1, 2, 3 … coins per prep; with the "무료 새로고침" perk the first one costs nothing. */
 export function rerollCost(run: RunState): number {
-  return 1 + run.shop.rerolls
+  return run.mods.freeReroll && run.shop.rerolls === 0 ? 0 : 1 + run.shop.rerolls
 }
 
-export function sellRefund(item: OwnedItem): number {
-  return Math.floor(item.paid / 2)
+/** Half the paid price (three quarters with the "좋은 흥정" perk). */
+export function sellRefund(item: OwnedItem, sellRate: number): number {
+  return Math.floor(item.paid * sellRate)
 }
 
 /** Offers depend only on (seed, prep index, reroll count), so reloading cannot change them. */

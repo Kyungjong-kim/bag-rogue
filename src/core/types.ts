@@ -22,7 +22,33 @@ export type AccessoryId =
 export type ItemId = WeaponId | AccessoryId | 'bag-piece'
 export type CharacterId = 'squire' | 'hunter'
 export type StageId = 'forest' | 'crypt'
-export type UpgradeKey = 'maxHp' | 'startCoins' | 'moveSpeed'
+export type PerkId =
+  | 'startWeapon'
+  | 'stagingSlot'
+  | 'startCoins'
+  | 'bagCells'
+  | 'freeReroll'
+  | 'bossDamage'
+  | 'lastStand'
+  | 'accessoryBoost'
+  | 'sellRate'
+
+/** Meta progress applied to one run, fixed at run start (growth level stats and breakthrough perks). */
+export interface RunMods {
+  damagePct: number
+  attackSpeedPct: number
+  maxHp: number
+  armor: number
+  /** Extra % on every accessory effect. */
+  accessoryPct: number
+  bossDamagePct: number
+  /** The first reroll of each prep is free. */
+  freeReroll: boolean
+  /** Fraction of the paid price returned when selling. */
+  sellRate: number
+  /** "한 번 버티기" still available this run. */
+  lastStand: boolean
+}
 export type UnlockId = 'hunter' | 'crypt' | 'lightning-orb' | 'throwing-axe' | 'fire-charm' | 'lucky-pendant'
 
 export interface Cell {
@@ -65,7 +91,7 @@ export type Phase =
   | { type: 'lost'; reached: number }
 
 export interface RunState {
-  version: 1
+  version: 2
   seed: number
   characterId: CharacterId
   stageId: StageId
@@ -80,10 +106,12 @@ export interface RunState {
   nextUid: number
   coinsEarned: number
   bestStar: Star
+  mods: RunMods
 }
 
 export type RunCommand =
-  | { type: 'waveEnded'; coins: number; alive: boolean }
+  /** `lastStandUsed`: the battle spent the run's one "한 번 버티기". */
+  | { type: 'waveEnded'; coins: number; alive: boolean; lastStandUsed?: boolean }
   | { type: 'nextWave' }
   | { type: 'bossEnded'; coins: number; win: boolean }
   /** Ends the run as lost from a wave, prep or boss phase (pause menu, or an app killed mid-wave). Pays nothing. */
@@ -113,6 +141,10 @@ export type RejectReason =
   | 'maxLevel'
   | 'notEnoughStars'
   | 'invalidAmount'
+  | 'notEnoughGold'
+  | 'levelCapped'
+  | 'levelTooLow'
+  | 'alreadyOwned'
 
 export type RunEvent =
   | { type: 'phaseChanged'; phase: Phase }
@@ -127,9 +159,13 @@ export type RunEvent =
   | { type: 'rejected'; reason: RejectReason }
 
 export interface MetaState {
-  version: 1
+  version: 2
   stars: number
-  upgrades: Record<UpgradeKey, number>
+  gold: number
+  /** Growth level 0..GROWTH_MAX, bought with gold. */
+  level: number
+  /** Breakthrough perks bought with stars. */
+  perks: PerkId[]
   unlocked: UnlockId[]
   /** Best wave reached per stage: 1-5 waves, 6 = reached boss, 7 = cleared. */
   best: Record<StageId, number>
@@ -142,17 +178,22 @@ export interface RunSummary {
   reached: number
   coinsEarned: number
   bestStar: Star
+  /** Gold settled at the end: coins left + item value (full on a clear, half on a loss). */
+  gold: number
 }
 
 export type MetaCommand =
   | { type: 'runFinished'; summary: RunSummary }
-  | { type: 'buyUpgrade'; key: UpgradeKey }
+  | { type: 'levelUp' }
+  | { type: 'buyPerk'; id: PerkId }
   | { type: 'tutorialSeen'; key: 'firstPrep' | 'firstAccessory' }
 
 export type MetaEvent =
   | { type: 'starsChanged'; delta: number }
   | { type: 'unlocked'; id: UnlockId }
-  | { type: 'upgraded'; key: UpgradeKey; level: number }
+  | { type: 'goldChanged'; delta: number }
+  | { type: 'leveledUp'; level: number }
+  | { type: 'perkBought'; id: PerkId }
   | { type: 'rejected'; reason: RejectReason }
 
 export interface Result<S, E> {
