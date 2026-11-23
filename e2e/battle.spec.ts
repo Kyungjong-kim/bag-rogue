@@ -69,7 +69,7 @@ test('giving up the stage from the pause menu reports abandon', async ({ page })
   await page.waitForTimeout(200)
   await tapGame(page, 180, 360) // 스테이지 포기
   await page.waitForTimeout(200)
-  await tapGame(page, 180, 325) // 종료
+  await tapGame(page, 180, 325) // 포기
   await page.waitForFunction(() => (window as DevWindow).__lastBattle !== undefined, null, { timeout: 5000 })
   expect(await page.evaluate(() => (window as DevWindow).__lastBattle?.command)).toEqual({ type: 'abandon' })
   expect(errors).toEqual([])

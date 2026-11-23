@@ -118,7 +118,7 @@ export class BattleUiScene extends Phaser.Scene {
     q.add(this.add.rectangle(0, 0, VIEW_W, VIEW_H, COLORS.ink, 0.75).setOrigin(0).setInteractive())
     q.add(this.add.rectangle(VIEW_W / 2, VIEW_H / 2, 260, 150, COLORS.panel).setStrokeStyle(1, COLORS.white))
     q.add(this.add.text(VIEW_W / 2, VIEW_H / 2 - 45, '스테이지를 포기할까요?\n이 라운드에서 패배로 끝나요', { ...TEXT_STYLE, align: 'center' }).setOrigin(0.5))
-    this.button(q, VIEW_H / 2 + 5, '종료', () => {
+    this.button(q, VIEW_H / 2 + 5, '포기', () => {
       q.destroy()
       this.menu = null
       this.battle.abandon()
