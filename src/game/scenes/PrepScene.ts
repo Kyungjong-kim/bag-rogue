@@ -374,10 +374,8 @@ export class PrepScene extends Phaser.Scene {
     const run = this.run
     // Dropped on another staged item: combine when it is the same item and star.
     const target = run ? this.stagingTargetAt(run, press.uid, p.x, p.y) : null
-    if (target) {
-      if (canCombine(run, press.uid, target.uid)) return this.dispatch({ type: 'combine', uid: press.uid, targetUid: target.uid })
-      return this.render()
-    }
+    if (target && canCombine(run, press.uid, target.uid)) return this.dispatch({ type: 'combine', uid: press.uid, targetUid: target.uid })
+    if (target && press.from === 'staging') return this.render()
     if (contains(SELL, p.x, p.y)) {
       if (this.selected === press.uid) this.selected = null
       return this.dispatch({ type: 'sell', uid: press.uid })
@@ -467,9 +465,10 @@ export class PrepScene extends Phaser.Scene {
       return
     }
     const target = this.stagingTargetAt(run, press.uid, p.x, p.y)
-    if (target) {
+    const ok = !!target && canCombine(run, press.uid, target.uid)
+    // A bag item dropped on a staged item it cannot combine with just goes back to staging (no red mark).
+    if (target && (ok || press.from === 'staging')) {
       const r = stagingRect(run.staging.findIndex((s) => s?.uid === target.uid))
-      const ok = canCombine(run, press.uid, target.uid)
       this.overlay.fillStyle(ok ? 0xffcd75 : 0xb13e53, 0.45).fillRect(r.x, r.y, r.w, r.h)
       if (ok) this.overlayText.setPosition(r.x + r.w / 2, r.y - 10).setText(`★${target.star + 1}`)
       return
@@ -540,7 +539,9 @@ export class PrepScene extends Phaser.Scene {
     const fromStaging = command.type === 'place' && this.run?.staging.some((s) => s?.uid === command.uid) === true
     const events: RunEvent[] = this.session.dispatchPrep(command)
     const meta = this.session.meta.getState()
-    if (fromStaging && !meta.tutorial.firstPrep && events.some((e) => e.type === 'placed' || e.type === 'merged')) {
+    const bag = this.run?.bag
+    const landedInBag = events.some((e) => (e.type === 'placed' && !!bag && bag.items.some((i) => i.uid === e.uid && isInBag(bag, i))) || e.type === 'merged')
+    if (fromStaging && !meta.tutorial.firstPrep && landedInBag) {
       this.session.meta.dispatch({ type: 'tutorialSeen', key: 'firstPrep' })
     }
     if (firstAccessoryBought(events, meta)) {

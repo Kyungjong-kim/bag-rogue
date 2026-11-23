@@ -1,5 +1,5 @@
 import type { Cell, Rotation, RunState } from '../core/types'
-import { fitsInBag } from '../core/bag/grid'
+import { fitsInBag, isInBag } from '../core/bag/grid'
 import { previewDrop } from './preview'
 
 /** Where a rotated bag item goes: in place or nudged nearby, else back to staging (rotated), else nowhere. */
@@ -15,17 +15,19 @@ export const ROTATE_KICKS: readonly Cell[] = (() => {
 export const nextRotation = (rot: Rotation): Rotation => ((rot + 1) % 4) as Rotation
 
 /**
- * Rotating an item that sits in the bag: keep its spot if the turned shape fits, otherwise the nearest spot
+ * Rotating an item that sits on the board: keep its spot if the turned shape fits, otherwise the nearest spot
  * where it fits on its own (never a merge, which would be a surprise), otherwise send it to staging.
  */
 export function rotateInBag(run: RunState, uid: string): RotateResult {
   const item = run.bag.items.find((i) => i.uid === uid)
   if (!item) return { kind: 'none' }
   const rot = nextRotation(item.rot)
+  // An item parked in the workspace may turn anywhere on the board; an item in the bag stays in the bag.
+  const parked = !isInBag(run.bag, item)
   for (const k of ROTATE_KICKS) {
     const x = item.x + k.x
     const y = item.y + k.y
-    if (fitsInBag(run.bag, item.itemId, x, y, rot) && previewDrop(run, uid, x, y, rot).kind === 'place') return { kind: 'place', x, y, rot }
+    if ((parked || fitsInBag(run.bag, item.itemId, x, y, rot)) && previewDrop(run, uid, x, y, rot).kind === 'place') return { kind: 'place', x, y, rot }
   }
   return run.staging.some((s) => s === null) ? { kind: 'staging', rot } : { kind: 'none' }
 }

@@ -107,3 +107,24 @@ export function bulletAngles(attack: 'ring' | 'spiral' | 'fan', aim: number, wav
 export function slamHits(center: { x: number; y: number }, p: { x: number; y: number }, playerRadius: number): boolean {
   return Math.hypot(p.x - center.x, p.y - center.y) <= BOSS_SLAM_RADIUS + playerRadius
 }
+
+/** Spiral volleys: the first fires with the attack, the rest follow on the battle clock. */
+export const BOSS_SPIRAL_WAVES = 3
+export const BOSS_SPIRAL_GAP = 0.16
+
+/** Remaining spiral volleys of one attack. */
+export interface SpiralState {
+  wave: number
+  timer: number
+}
+
+/** After wave 0 has fired. */
+export const startSpiral = (): SpiralState | null => (BOSS_SPIRAL_WAVES > 1 ? { wave: 1, timer: BOSS_SPIRAL_GAP } : null)
+
+/** Advances the schedule; `fire` is the wave index due this step (at most one per step). */
+export function stepSpiral(state: SpiralState, dt: number): { state: SpiralState | null; fire: number | null } {
+  const timer = state.timer - dt
+  if (timer > 0) return { state: { ...state, timer }, fire: null }
+  const next = state.wave + 1
+  return { state: next < BOSS_SPIRAL_WAVES ? { wave: next, timer: timer + BOSS_SPIRAL_GAP } : null, fire: state.wave }
+}

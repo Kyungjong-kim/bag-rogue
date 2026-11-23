@@ -31,6 +31,14 @@ describe('rotateInBag', () => {
     expect(rotateInBag(run, uid)).toEqual({ kind: 'place', x: 2, y: 0, rot: 1 })
   })
 
+  it('turns an item parked in the workspace where it stands', () => {
+    let run = prep()
+    const uid = sword(run)?.uid ?? ''
+    run = applyRun(run, { type: 'place', uid, x: 4, y: 0, rot: 0 }).state // outside the 4-wide bag
+    expect(sword(run)).toMatchObject({ x: 4, y: 0 })
+    expect(rotateInBag(run, uid)).toEqual({ kind: 'place', x: 4, y: 0, rot: 1 })
+  })
+
   it('falls back to staging when no nearby spot fits, and gives up when staging is full', () => {
     let run = prep()
     // a 1×3 spear standing in the 3-tall bag cannot lie down once every other cell is taken

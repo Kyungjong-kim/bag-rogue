@@ -23,4 +23,12 @@ describe('autopilotMove', () => {
     expect(m.x).toBeLessThan(0)
     expect(len(m)).toBeLessThanOrEqual(1.000001)
   })
+
+  it('runs straight out of a boss warning zone, ignoring coins until clear', () => {
+    const out = autopilotMove(center, [], [{ x: 150, y: 320 }], 0, [{ x: 190, y: 320, r: 40 }])
+    expect(out.x).toBeCloseTo(-1)
+    expect(len(out)).toBeCloseTo(1)
+    const clear = autopilotMove(center, [], [], 0, [{ x: 400, y: 320, r: 40 }])
+    expect(len(clear)).toBeLessThanOrEqual(0.36)
+  })
 })

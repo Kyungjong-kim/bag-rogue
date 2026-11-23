@@ -253,7 +253,7 @@ function combine(state: RunState, uid: string, targetUid: string, events: RunEve
   const found = locate(state, uid)
   const target = locate(state, targetUid)
   if (!found || !target) return 'unknownItem'
-  if (!canMerge(found.item, target.item)) return 'blocked'
+  if (!canMerge(found.item, target.item)) return 'cannotCombine'
   mergeInto(state, found, target.item, events)
   return null
 }

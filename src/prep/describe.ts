@@ -12,6 +12,7 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = {
   notTouchingBag: '가방 조각은 가방에 맞닿게 놓아야 해요',
   outOfBoard: '더 넓힐 수 없는 자리예요',
   bagPieceNotInStaging: '가방 조각은 대기칸에서 놓아요',
+  cannotCombine: '같은 아이템·같은 ★끼리만 합성할 수 있어요',
   maxLevel: '이미 최대 단계예요',
   notEnoughGold: '골드가 부족해요',
   levelCapped: '돌파해야 더 올릴 수 있어요',

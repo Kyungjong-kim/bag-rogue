@@ -221,7 +221,7 @@ export class BattleScene extends Phaser.Scene {
     }
     this.tweens.timeScale = 1
     this.elapsed += dt
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed)
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones())
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOSS_SLAM_RADIUS, BOSS_TIMING, bulletAngles, createBossAi, slamHits, stepBossAi, type BossAttack } from '../../src/battle/bossAi'
+import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_TIMING, bulletAngles, createBossAi, slamHits, startSpiral, stepBossAi, stepSpiral, type BossAttack } from '../../src/battle/bossAi'
 
 const LIST: BossAttack[] = ['slam', 'charge']
 
@@ -41,5 +41,31 @@ describe('boss AI', () => {
     expect(fan[2]).toBeCloseTo(Math.PI / 2)
     expect(slamHits({ x: 0, y: 0 }, { x: BOSS_SLAM_RADIUS + 5, y: 0 }, 6)).toBe(true)
     expect(slamHits({ x: 0, y: 0 }, { x: BOSS_SLAM_RADIUS + 7, y: 0 }, 6)).toBe(false)
+  })
+
+  it('cycles the whole attack list and starts over', () => {
+    const list = BOSS_ATTACKS['big-demon'] ?? []
+    let state = createBossAi()
+    const warned: BossAttack[] = []
+    for (let i = 0; i < 600 && warned.length < list.length + 1; i++) {
+      const r = stepBossAi(state, 0.1, 1, list)
+      state = r.state
+      if (r.warn) warned.push(r.warn)
+    }
+    expect(warned).toEqual([...list, list[0]])
+  })
+
+  it('fires the spiral volleys one gap apart on the battle clock', () => {
+    let sp = startSpiral()
+    const fired: number[] = []
+    let t = 0
+    while (sp && t < 2) {
+      const r = stepSpiral(sp, 0.05)
+      t += 0.05
+      sp = r.state
+      if (r.fire !== null) fired.push(r.fire)
+    }
+    expect(fired).toEqual(Array.from({ length: BOSS_SPIRAL_WAVES - 1 }, (_, i) => i + 1))
+    expect(t).toBeCloseTo(Math.ceil(((BOSS_SPIRAL_WAVES - 1) * BOSS_SPIRAL_GAP) / 0.05) * 0.05)
   })
 })

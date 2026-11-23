@@ -47,6 +47,16 @@ describe('run save', () => {
     expect(parseRun(serialize(run))).toEqual({ ok: true, data: run })
   })
 
+  it('round-trips new bag pieces in staging and an item parked outside the bag', () => {
+    const base = inPrep()
+    const run = {
+      ...base,
+      staging: [{ uid: 'p1', itemId: 'bag-piece-l' as const, star: 1 as const, paid: 9 }, { uid: 'p2', itemId: 'bag-piece-4' as const, star: 1 as const, paid: 12 }, null],
+      bag: { ...base.bag, items: [...base.bag.items, { uid: 'x', itemId: 'dagger' as const, star: 1 as const, paid: 6, x: 5, y: 4, rot: 0 as const }] },
+    }
+    expect(parseRun(serialize(run))).toEqual({ ok: true, data: run })
+  })
+
   it('converts a v1 run (no modifiers) and accepts four staging slots', () => {
     const v1: Record<string, unknown> = { ...inPrep(), version: 1 }
     delete v1.mods

@@ -121,7 +121,9 @@ export function simulateRun(options: {
   }
 }
 
+/** Rectangles look the same turned twice; shaped bag pieces need all four. */
 const ROTATIONS: readonly Rotation[] = [0, 1]
+const ALL_ROTATIONS: readonly Rotation[] = [0, 1, 2, 3]
 
 /** Every legal place command for a staged item (including merges). */
 function placements(run: RunState, uid: string): RunCommand[] {
@@ -130,7 +132,7 @@ function placements(run: RunState, uid: string): RunCommand[] {
   const commands: RunCommand[] = []
   for (let y = 0; y < BOARD_H; y++) {
     for (let x = 0; x < BOARD_W; x++) {
-      for (const rot of ROTATIONS) {
+      for (const rot of isBagPiece(owned.itemId) ? ALL_ROTATIONS : ROTATIONS) {
         if (isBagPiece(owned.itemId)) {
           if (!checkBagPiecePlacement(run.bag, x, y, rot, owned.itemId)) commands.push({ type: 'place', uid, x, y, rot })
           continue
@@ -187,7 +189,7 @@ export function greedyStrategy(filter: (itemId: ItemId) => boolean = () => true)
         const value =
           isBagPiece(itemId)
             ? freeCellCount(run.bag) < 2
-              ? Number.MAX_SAFE_INTEGER
+              ? Number.MAX_SAFE_INTEGER - priceOf(run, itemId) // any piece will do: the cheapest
               : 0
             : (score(placed, nextWave) - base) / priceOf(run, itemId)
         if (value > choiceValue) {

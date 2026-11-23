@@ -55,6 +55,10 @@ describe('createRun', () => {
     // without the perk, or with a locked weapon, nothing extra is added
     expect(createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta: freshMeta(), startWeapon: 'dagger' }).bag.items).toHaveLength(1)
     expect(createRun({ seed: 1, characterId: 'squire', stageId: 'forest', meta, startWeapon: 'throwing-axe' }).bag.items).toHaveLength(1)
+    // the hunter's 3×4 bag starts at (1,0): the perk cells land right of its top two rows, still on the board
+    const hunter = createRun({ seed: 1, characterId: 'hunter', stageId: 'forest', meta })
+    expect(hunter.bag.cells).toEqual(expect.arrayContaining([cellKey(4, 0), cellKey(4, 1)]))
+    expect(hunter.bag.cells).toHaveLength(14)
   })
 })
 
@@ -249,12 +253,35 @@ describe('placing', () => {
     const { state, events } = applyRun(run, { type: 'combine', uid: a, targetUid: b })
     expect(events).toEqual([{ type: 'merged', uid: b, star: 2 }])
     expect(state.staging.filter((s) => s?.itemId === 'dagger').map((s) => s?.star)).toEqual([2, 1])
-    expect(applyRun(state, { type: 'combine', uid: c, targetUid: b }).events).toEqual([{ type: 'rejected', reason: 'blocked' }]) // stars differ
-    expect(applyRun(run, { type: 'combine', uid: a, targetUid: 'i1' }).events).toEqual([{ type: 'rejected', reason: 'blocked' }]) // dagger onto the longsword
+    expect(applyRun(state, { type: 'combine', uid: c, targetUid: b }).events).toEqual([{ type: 'rejected', reason: 'cannotCombine' }]) // stars differ
+    expect(applyRun(run, { type: 'combine', uid: a, targetUid: 'i1' }).events).toEqual([{ type: 'rejected', reason: 'cannotCombine' }]) // dagger onto the longsword
     const withSword = bought(['longsword', 'dagger', 'dagger', 'dagger'], [0])
     const sword = play(withSword, { type: 'combine', uid: 'i1', targetUid: stagedUid(withSword, 0) })
     expect(sword.bag.items).toEqual([])
     expect(sword.staging[0]).toMatchObject({ itemId: 'longsword', star: 2 })
+  })
+
+  it('never combines bag pieces or past ★3, and only during prep', () => {
+    const pieces = bought(['bag-piece', 'bag-piece', 'dagger', 'dagger'], [0, 1])
+    expect(applyRun(pieces, { type: 'combine', uid: stagedUid(pieces, 0), targetUid: stagedUid(pieces, 1) }).events).toEqual([{ type: 'rejected', reason: 'cannotCombine' }])
+    const stars = bought(['dagger', 'dagger', 'dagger', 'dagger'], [0, 1])
+    const three = { ...stars, staging: stars.staging.map((s) => (s ? { ...s, star: 3 as const } : s)) }
+    expect(applyRun(three, { type: 'combine', uid: stagedUid(three, 0), targetUid: stagedUid(three, 1) }).events).toEqual([{ type: 'rejected', reason: 'cannotCombine' }])
+    const inWave = { ...stars, phase: { type: 'wave' as const, index: 2 } }
+    expect(applyRun(inWave, { type: 'combine', uid: stagedUid(stars, 0), targetUid: stagedUid(stars, 1) }).events).toEqual([{ type: 'rejected', reason: 'wrongPhase' }])
+  })
+
+  it('gives a parked accessory no effect on the weapon it touches', () => {
+    let run = bought(['whetstone', 'dagger', 'dagger', 'dagger'], [0])
+    const stone = stagedUid(run, 0)
+    const base = computeLoadout(run.bag, run.characterId, run.mods).weapons[0]!.damage
+    // longsword stands at (0,0)-(0,1); (0,3) is below the 3-tall bag but touches nothing; (1,0) is inside and touches it
+    const inside = play(run, { type: 'place', uid: stone, x: 1, y: 0, rot: 0 })
+    expect(computeLoadout(inside.bag, inside.characterId, inside.mods).weapons[0]!.damage).toBeGreaterThan(base)
+    run = { ...run, bag: { ...run.bag, items: run.bag.items.map((i) => ({ ...i, y: 1 })) } } // sword at (0,1)-(0,2)
+    const parked = play(run, { type: 'place', uid: stone, x: 0, y: 3, rot: 0 }) // workspace, touching the sword's bottom
+    expect(parked.bag.items.some((i) => i.uid === stone)).toBe(true)
+    expect(computeLoadout(parked.bag, parked.characterId, parked.mods).weapons[0]!.damage).toBe(base)
   })
 
   it('keeps bag pieces off cells used by parked items', () => {
@@ -334,8 +361,8 @@ describe('placing', () => {
     let run = bought(['bag-piece-l', 'bag-piece-1', 'bag-piece-4', 'dagger'], [0, 1, 2])
     expect(run.bagPiecesBought).toBe(3)
     const [l, one, four] = run.staging.map((s) => s!.uid)
-    run = play(run, { type: 'place', uid: l!, x: 4, y: 0, rot: 0 }, { type: 'place', uid: one!, x: 0, y: 3, rot: 0 }, { type: 'place', uid: four!, x: 1, y: 3, rot: 0 })
-    for (const c of ['4,0', '5,0', '5,1', '0,3', '1,3', '2,3', '1,4', '2,4']) expect(run.bag.cells).toContain(c)
+    run = play(run, { type: 'place', uid: l!, x: 4, y: 0, rot: 0 }, { type: 'place', uid: one!, x: 4, y: 2, rot: 0 }, { type: 'place', uid: four!, x: 0, y: 3, rot: 1 })
+    for (const c of ['4,0', '5,0', '5,1', '4,2', '0,3', '1,3', '2,3', '3,3']) expect(run.bag.cells).toContain(c)
     expect(run.bag.cells).not.toContain('4,1')
     expect(run.bag.cells).toHaveLength(12 + 3 + 1 + 4)
   })

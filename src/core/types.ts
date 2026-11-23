@@ -19,7 +19,7 @@ export type AccessoryId =
   | 'herb'
   | 'pull-necklace'
   | 'lucky-pendant'
-/** Bag pieces: 2-cell bar (the original), single cell, L of 3 (turn it for ㄱ/ㄴ), 2×2 square. */
+/** Bag pieces: 2-cell bar (the original), single cell, L of 3 (turn it for ㄱ/ㄴ), 4-cell bar (a centred bag has one free row/column around it). */
 export type BagPieceId = 'bag-piece' | 'bag-piece-1' | 'bag-piece-l' | 'bag-piece-4'
 export type ItemId = WeaponId | AccessoryId | BagPieceId
 export type CharacterId = 'squire' | 'hunter'
@@ -144,6 +144,7 @@ export type RejectReason =
   | 'notTouchingBag'
   | 'outOfBoard'
   | 'bagPieceNotInStaging'
+  | 'cannotCombine'
   | 'maxLevel'
   | 'notEnoughStars'
   | 'invalidAmount'

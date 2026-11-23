@@ -3,7 +3,8 @@ import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
-import { BOSS_ATTACKS, BOSS_CHARGE_SPEED, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import type { DangerZone } from '../../battle/autopilot'
+import { BOSS_ATTACKS, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -30,6 +31,10 @@ export interface Enemy {
   ai: BossAiState | null
   aim: Point | null
   telegraph: Phaser.GameObjects.Graphics | null
+  /** Where the warned attack will land, as circles (for the dev bot). */
+  zones: DangerZone[]
+  /** Spiral volleys still to fire. */
+  spiral: SpiralState | null
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -163,7 +168,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity,
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -179,6 +184,11 @@ export class BattleWorld {
 
   coinPositions(): Point[] {
     return this.coins.map((c) => ({ x: c.sprite.x, y: c.sprite.y }))
+  }
+
+  /** Active boss warning zones (the dev bot steps out of them). */
+  dangerZones(): DangerZone[] {
+    return this.enemies.flatMap((e) => e.zones)
   }
 
   positions(): Point[] {
@@ -299,7 +309,7 @@ export class BattleWorld {
   private flash(enemy: Enemy): void {
     enemy.sprite.setTint(0xff6b6b)
     this.scene.time.delayedCall(60, () => {
-      if (!enemy.sprite.active) return
+      if (!enemy.sprite.active || enemy.hp <= 0) return
       if (enemy.ai?.enraged) enemy.sprite.setTint(ENRAGED_TINT)
       else enemy.sprite.clearTint()
     })
@@ -398,6 +408,7 @@ export class BattleWorld {
   private relocateStragglers(view: ViewRect, heading: Point): void {
     for (const e of this.enemies) {
       if (!isFarFromView(e.sprite, view)) continue
+      if (e.telegraph) continue // its warning is drawn where it stands
       const p = this.spawnPoint(view, sideAhead(heading))
       e.sprite.setPosition(p.x, p.y)
     }
@@ -434,13 +445,14 @@ export class BattleWorld {
       const len = e.ai?.mode === 'act' && e.ai.attack === 'charge' && e.aim ? 1 : d
       dx = (dx / len) * speed * dir
       dy = (dy / len) * speed * dir
+      const planted = !!e.ai && (e.ai.mode === 'telegraph' || e.ai.mode === 'recover')
       // soft separation from neighbours in the 3x3 bucket block
       const cx = Math.floor(s.x / cell)
       const cy = Math.floor(s.y / cell)
       for (let ox = -1; ox <= 1; ox++) {
         for (let oy = -1; oy <= 1; oy++) {
           for (const o of buckets.get(`${cx + ox},${cy + oy}`) ?? []) {
-            if (o === e) continue
+            if (o === e || planted) continue
             const sx = s.x - o.sprite.x
             const sy = s.y - o.sprite.y
             const sd = Math.hypot(sx, sy)
@@ -452,7 +464,7 @@ export class BattleWorld {
           }
         }
       }
-      const pushed = stepKnock(e.knock, dt)
+      const pushed = planted ? { knock: NO_KNOCK, dx: 0, dy: 0 } : stepKnock(e.knock, dt)
       e.knock = pushed.knock
       s.x += dx * dt + pushed.dx
       s.y += dy * dt + pushed.dy
@@ -489,6 +501,11 @@ export class BattleWorld {
       if (!e.ai) continue
       const step = stepBossAi(e.ai, dt, Math.max(0, e.hp) / e.stats.maxHp, BOSS_ATTACKS[e.stats.id] ?? [])
       e.ai = step.state
+      if (e.spiral) {
+        const sp = stepSpiral(e.spiral, dt)
+        e.spiral = sp.state
+        if (sp.fire !== null) for (const a of bulletAngles('spiral', 0, sp.fire)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
+      }
       if (step.enraged) this.enrage(e)
       if (step.warn) this.warn(e, step.warn, player)
       if (step.fire) this.fire(e, step.fire, player)
@@ -496,6 +513,7 @@ export class BattleWorld {
   }
 
   private dropTelegraph(e: Enemy): void {
+    e.zones = []
     if (!e.telegraph) return
     this.scene.tweens.killTweensOf(e.telegraph)
     e.telegraph.destroy()
@@ -516,10 +534,13 @@ export class BattleWorld {
     if (attack === 'charge') {
       const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
       e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
-      const len = e.stats.speed * BOSS_CHARGE_SPEED * 0.6 + e.radius
+      const len = e.stats.speed * BOSS_CHARGE_SPEED * (e.ai?.enraged ? BOSS_ENRAGED_SPEED : 1) * BOSS_TIMING.charge + e.radius
       g.lineStyle(e.radius * 1.6, 0xe43b44, 0.3).lineBetween(s.x, s.y, s.x + e.aim.x * len, s.y + e.aim.y * len)
+      const steps = Math.ceil(len / e.radius)
+      for (let i = 0; i <= steps; i++) e.zones.push({ x: s.x + e.aim.x * (len * i) / steps, y: s.y + e.aim.y * (len * i) / steps, r: e.radius + PLAYER_RADIUS })
     } else if (attack === 'slam') {
       e.aim = { x: player.x, y: player.y }
+      e.zones = [{ x: player.x, y: player.y, r: BOSS_SLAM_RADIUS + PLAYER_RADIUS }]
       g.fillStyle(0xe43b44, 0.25).fillCircle(player.x, player.y, BOSS_SLAM_RADIUS).lineStyle(2, 0xe43b44, 0.8).strokeCircle(player.x, player.y, BOSS_SLAM_RADIUS)
     } else {
       e.aim = null
@@ -549,12 +570,8 @@ export class BattleWorld {
       const aim = Math.atan2(player.y - s.y, player.x - s.x)
       for (const a of bulletAngles('fan', aim)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
     } else if (attack === 'spiral') {
-      for (let wave = 0; wave < 3; wave++) {
-        this.scene.time.delayedCall(wave * 160, () => {
-          if (!s.active || e.hp <= 0) return
-          for (const a of bulletAngles('spiral', 0, wave)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
-        })
-      }
+      for (const a of bulletAngles('spiral', 0, 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
+      e.spiral = startSpiral()
     }
   }
 
