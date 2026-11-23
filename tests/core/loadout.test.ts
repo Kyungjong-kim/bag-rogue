@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { createBag } from '../../src/core/bag/grid'
+import { computeLoadout } from '../../src/core/bag/loadout'
+import { BASE_MAGNET_RADIUS, BASE_MOVE_SPEED } from '../../src/core/constants'
+import { WEAPONS } from '../../src/core/data/items'
+import type { BagState, PlacedItem, Star } from '../../src/core/types'
+
+const NO_UPGRADES = { maxHp: 0, startCoins: 0, moveSpeed: 0 }
+const placed = (uid: string, itemId: PlacedItem['itemId'], x: number, y: number, star: Star = 1): PlacedItem => ({
+  uid, itemId, star, paid: 0, x, y, rot: 0,
+})
+const bagWith = (...items: PlacedItem[]): BagState => ({ ...createBag(4, 3), items })
+
+describe('computeLoadout', () => {
+  it('uses base weapon stats with no accessories', () => {
+    const { weapons } = computeLoadout(bagWith(placed('s', 'longsword', 0, 0)), 'squire', NO_UPGRADES)
+    expect(weapons).toHaveLength(1)
+    expect(weapons[0]).toMatchObject({ uid: 's', damage: WEAPONS.longsword.damage, cooldown: WEAPONS.longsword.cooldown, burn: null })
+  })
+
+  it('applies whetstone, feather and fire charm only to adjacent weapons, and stacks them', () => {
+    const bag = bagWith(
+      placed('s', 'longsword', 0, 0),
+      placed('w1', 'whetstone', 1, 0),
+      placed('w2', 'whetstone', 1, 1),
+      placed('f', 'feather', 0, 2),
+      placed('c', 'fire-charm', 2, 2),
+      placed('d', 'dagger', 3, 0),
+    )
+    const [sword, dagger] = computeLoadout(bag, 'squire', NO_UPGRADES).weapons
+    expect(sword?.damage).toBeCloseTo(WEAPONS.longsword.damage * 1.4)
+    expect(sword?.cooldown).toBeCloseTo(WEAPONS.longsword.cooldown / 1.15)
+    expect(sword?.burn).toBeNull()
+    expect(dagger?.damage).toBe(WEAPONS.dagger.damage)
+  })
+
+  it('gives burn to a weapon next to a fire charm', () => {
+    const bag = bagWith(placed('d', 'dagger', 0, 0), placed('c', 'fire-charm', 1, 0))
+    expect(computeLoadout(bag, 'squire', NO_UPGRADES).weapons[0]?.burn).toEqual({ dps: 3, duration: 3 })
+  })
+
+  it('scales damage by star', () => {
+    const bag = bagWith(placed('a', 'dagger', 0, 0, 2), placed('b', 'dagger', 2, 0, 3))
+    const [two, three] = computeLoadout(bag, 'squire', NO_UPGRADES).weapons
+    expect(two?.damage).toBeCloseTo(WEAPONS.dagger.damage * 1.8)
+    expect(three?.damage).toBeCloseTo(WEAPONS.dagger.damage * 3.2)
+  })
+
+  it('sums global accessories, character base and upgrades', () => {
+    const bag = bagWith(
+      placed('a', 'leather-armor', 0, 0),
+      placed('r', 'life-ring', 2, 0),
+      placed('h', 'herb', 3, 0),
+      placed('n', 'pull-necklace', 2, 1),
+      placed('p', 'lucky-pendant', 3, 1),
+    )
+    const { player } = computeLoadout(bag, 'hunter', { maxHp: 2, startCoins: 0, moveSpeed: 5 })
+    expect(player).toMatchObject({ maxHp: 80 + 10 + 20, armor: 3, regen: 0.5, magnetRadius: BASE_MAGNET_RADIUS + 40 })
+    expect(player.moveSpeed).toBeCloseTo(BASE_MOVE_SPEED * 1.1 * 1.15)
+    expect(player.coinBonus).toBeCloseTo(0.1)
+  })
+})

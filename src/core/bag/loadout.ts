@@ -1,0 +1,94 @@
+import { BASE_MAGNET_RADIUS, BASE_MOVE_SPEED } from '../constants'
+import { CHARACTERS } from '../data/characters'
+import { ITEMS, STAR_DAMAGE, type WeaponPattern } from '../data/items'
+import { UPGRADES } from '../data/meta'
+import type { BagState, CharacterId, Star, UpgradeKey, WeaponId } from '../types'
+import { areAdjacent } from './grid'
+
+export interface WeaponLoadout {
+  uid: string
+  weaponId: WeaponId
+  star: Star
+  damage: number
+  cooldown: number
+  range: number
+  pattern: WeaponPattern
+  hits: number
+  burn: { dps: number; duration: number } | null
+}
+
+export interface PlayerLoadout {
+  maxHp: number
+  armor: number
+  regen: number
+  moveSpeed: number
+  magnetRadius: number
+  /** Extra coin fraction, e.g. 0.2 = +20%. */
+  coinBonus: number
+}
+
+export interface Loadout {
+  weapons: WeaponLoadout[]
+  player: PlayerLoadout
+}
+
+export function coinBonusOf(bag: BagState): number {
+  let pct = 0
+  for (const item of bag.items) {
+    const def = ITEMS[item.itemId]
+    if (def.kind === 'accessory' && def.effect.scope === 'global' && def.effect.kind === 'coinPct') pct += def.effect.value
+  }
+  return pct / 100
+}
+
+export function computeLoadout(bag: BagState, characterId: CharacterId, upgrades: Record<UpgradeKey, number>): Loadout {
+  const character = CHARACTERS[characterId]
+  const player: PlayerLoadout = {
+    maxHp: character.maxHp + upgrades.maxHp * UPGRADES.maxHp.perLevel,
+    armor: 0,
+    regen: 0,
+    moveSpeed:
+      BASE_MOVE_SPEED * (character.speedPct / 100) * (1 + (upgrades.moveSpeed * UPGRADES.moveSpeed.perLevel) / 100),
+    magnetRadius: BASE_MAGNET_RADIUS,
+    coinBonus: coinBonusOf(bag),
+  }
+  for (const item of bag.items) {
+    const def = ITEMS[item.itemId]
+    if (def.kind !== 'accessory' || def.effect.scope !== 'global') continue
+    const { kind, value } = def.effect
+    if (kind === 'armor') player.armor += value
+    else if (kind === 'maxHp') player.maxHp += value
+    else if (kind === 'regen') player.regen += value
+    else if (kind === 'magnet') player.magnetRadius += value
+  }
+
+  const weapons: WeaponLoadout[] = []
+  for (const item of bag.items) {
+    const def = ITEMS[item.itemId]
+    if (def.kind !== 'weapon') continue
+    let damagePct = 0
+    let speedPct = 0
+    let burn: WeaponLoadout['burn'] = null
+    for (const other of bag.items) {
+      if (other.uid === item.uid) continue
+      const odef = ITEMS[other.itemId]
+      if (odef.kind !== 'accessory' || odef.effect.scope !== 'adjacent' || !areAdjacent(item, other)) continue
+      const effect = odef.effect
+      if (effect.kind === 'damagePct') damagePct += effect.value
+      else if (effect.kind === 'attackSpeedPct') speedPct += effect.value
+      else burn = { dps: effect.dps, duration: effect.duration }
+    }
+    weapons.push({
+      uid: item.uid,
+      weaponId: def.id,
+      star: item.star,
+      damage: def.damage * STAR_DAMAGE[item.star] * (1 + damagePct / 100),
+      cooldown: def.cooldown / (1 + speedPct / 100),
+      range: def.range,
+      pattern: def.pattern,
+      hits: def.hits,
+      burn,
+    })
+  }
+  return { weapons, player }
+}
