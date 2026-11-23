@@ -75,7 +75,8 @@ export function itemLines(itemId: ItemId, star: Star = 1, mods: ItemMods = BASE)
   const def = ITEMS[itemId]
   if (def.kind === 'weapon') {
     const damage = num(def.damage * STAR_DAMAGE[star] * (1 + mods.damagePct / 100))
-    const cooldown = num(def.cooldown / (1 + mods.attackSpeedPct / 100))
+    const raw = def.cooldown / (1 + mods.attackSpeedPct / 100)
+    const cooldown = raw < 1 ? Math.round(raw * 100) / 100 : num(raw)
     return [`피해 ${damage} · ${cooldown}초`, `사거리 ${def.range}`, PATTERN_TEXT[def.pattern]]
   }
   if (def.kind === 'accessory') return [effectText(def.effect, STAR_DAMAGE[star] * (1 + mods.accessoryPct / 100))]

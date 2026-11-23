@@ -69,7 +69,7 @@ test('growth: gold raises the level to the cap, a breakthrough perk is bought wi
   await page.goto('/')
   await expect(page.getByLabel('골드 200')).toBeVisible()
   await page.getByRole('button', { name: '성장' }).click()
-  await page.getByRole('button', { name: '골드 133으로 레벨 올리기' }).click() // Lv 9 → 10 (the first cap)
+  await page.getByRole('button', { name: '133 올리기 (골드, 레벨 +1)' }).click() // Lv 9 → 10 (the first cap)
   await expect(page.getByLabel('골드 67')).toBeVisible()
   await expect(page.getByRole('button', { name: '돌파 필요' })).toBeDisabled()
   await page.getByRole('tab', { name: '돌파' }).click()

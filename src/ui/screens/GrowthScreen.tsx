@@ -40,7 +40,7 @@ export function GrowthScreen({ meta, onLevelUp, onBuyPerk, onBack }: GrowthScree
               <Button
                 disabled={!growth.canLevel}
                 onClick={onLevelUp}
-                aria-label={growth.nextCost === null ? undefined : `골드 ${growth.nextCost}으로 레벨 올리기`}
+                aria-label={growth.nextCost === null ? undefined : `${growth.nextCost} 올리기 (골드, 레벨 +1)`}
               >
                 {growth.nextCost === null ? (growth.needsBreakthrough ? '돌파 필요' : '최대 레벨') : `● ${growth.nextCost} 올리기`}
               </Button>
