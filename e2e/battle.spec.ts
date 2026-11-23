@@ -56,6 +56,8 @@ test('a wave runs, pauses, resumes and reports its coins', async ({ page }) => {
   const last = await page.evaluate(() => (window as DevWindow).__lastBattle)
   expect(last?.result.kind).toBe('cleared')
   expect(last?.command).toMatchObject({ type: 'waveEnded', alive: true })
+  expect(typeof last?.command.coins).toBe('number')
+  expect(last?.command.coins ?? -1).toBeGreaterThanOrEqual(0)
   expect(errors).toEqual([])
 })
 
@@ -73,8 +75,9 @@ test('ending the run from the pause menu reports abandon', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('keeps at least 50 fps with 200 enemies', async ({ page }) => {
-  await open(page, 'stage=crypt&round=5&build=start')
+async function measureFps(page: Page, build: string): Promise<void> {
+  const errors = collectErrors(page)
+  await open(page, `stage=crypt&round=5&build=${build}`)
   await page.evaluate(() => {
     const battle = (window as DevWindow).__battle?.()
     if (!battle) return
@@ -83,13 +86,31 @@ test('keeps at least 50 fps with 200 enemies', async ({ page }) => {
   })
   await page.waitForTimeout(1000)
   const result = await page.evaluate(async () => {
+    const battle = () => (window as DevWindow).__battle?.()
     const samples: number[] = []
-    for (let i = 0; i < 15; i++) {
-      await new Promise((r) => setTimeout(r, 330))
-      samples.push((window as DevWindow).__battle?.().game.loop.actualFps ?? 0)
+    let minEnemies = Infinity
+    // Top up every 110 ms (a strong build kills faster than 330 ms of refills); sample fps every third tick.
+    for (let i = 0; i < 45; i++) {
+      await new Promise((r) => setTimeout(r, 110))
+      if (i % 3 === 2) samples.push(battle()?.game.loop.actualFps ?? 0)
+      const count = battle()?.debugState().enemies ?? 0
+      minEnemies = Math.min(minEnemies, count)
+      if (count < 220) battle()?.debugSpawn(220 - count)
     }
-    return { avg: samples.reduce((a, b) => a + b, 0) / samples.length, enemies: (window as DevWindow).__battle?.().debugState().enemies ?? 0 }
+    return { avgFps: samples.reduce((a, b) => a + b, 0) / samples.length, minFps: Math.min(...samples), minEnemies }
   })
-  expect(result.enemies).toBeGreaterThanOrEqual(200)
-  expect(result.avg).toBeGreaterThanOrEqual(50)
+  const description = JSON.stringify({ build, ...result })
+  test.info().annotations.push({ type: 'fps', description })
+  console.log(`fps ${description}`)
+  expect(result.minEnemies).toBeGreaterThanOrEqual(200)
+  expect(result.avgFps).toBeGreaterThanOrEqual(50)
+  expect(errors).toEqual([])
+}
+
+test('keeps at least 50 fps with 200 enemies', async ({ page }) => {
+  await measureFps(page, 'start')
+})
+
+test('keeps at least 50 fps with 200 enemies and a strong build', async ({ page }) => {
+  await measureFps(page, 'strong')
 })

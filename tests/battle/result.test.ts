@@ -12,6 +12,10 @@ describe('toRunCommand', () => {
     expect(toRunCommand({ kind: 'boss' }, { kind: 'died' })).toEqual({ type: 'bossEnded', coins: 0, win: false })
   })
 
+  it('maps abandoning a wave round to abandon', () => {
+    expect(toRunCommand({ kind: 'wave', index: 1 }, { kind: 'abandoned' })).toEqual({ type: 'abandon' })
+  })
+
   it('maps quitting from the pause menu to abandon', () => {
     expect(toRunCommand({ kind: 'boss' }, { kind: 'abandoned' })).toEqual({ type: 'abandon' })
   })
