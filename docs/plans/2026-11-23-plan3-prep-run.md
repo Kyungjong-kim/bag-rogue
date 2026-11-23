@@ -195,13 +195,45 @@ git commit -m "chore: split app and node type checking; keep store/save/flow/pre
 
 **Files:**
 - Create: `src/store/store.ts`, `src/save/storage.ts`
-- Test: `tests/store/store.test.ts`, `tests/save/storage.test.ts`
+- Test: `tests/flow/memoryStorage.ts` (helper, also used by Task 3), `tests/store/store.test.ts`, `tests/save/storage.test.ts`
 
 **Interfaces:**
 - Consumes: `parseMeta`, `parseRun`, `serialize` from `src/core/save.ts`.
 - Produces: `Store<S, C, E>` (`getState()`, `dispatch(cmd): E[]` — notifies listeners with `(events, state)` after every command, rejections included, `subscribe(listener): () => void`); `META_KEY`, `RUN_KEY`, `backupKey`, `KeyValueStorage`, `Loaded<T>`, `browserStorage()`, `loadMeta`, `loadRun`, `writeMeta`, `writeRun`, `clearRun`, `Debouncer`, `createDebouncer(fn, ms)`.
 
 - [ ] **Step 1: Write the failing tests**
+
+Shared in-memory storage for the save and session tests:
+
+`tests/flow/memoryStorage.ts`:
+```ts
+import type { KeyValueStorage } from '../../src/save/storage'
+
+export class MemoryStorage implements KeyValueStorage {
+  readonly map = new Map<string, string>()
+  getItem(key: string): string | null {
+    return this.map.get(key) ?? null
+  }
+  setItem(key: string, value: string): void {
+    this.map.set(key, value)
+  }
+  removeItem(key: string): void {
+    this.map.delete(key)
+  }
+}
+
+export const throwingStorage: KeyValueStorage = {
+  getItem: () => {
+    throw new Error('blocked')
+  },
+  setItem: () => {
+    throw new Error('blocked')
+  },
+  removeItem: () => {
+    throw new Error('blocked')
+  },
+}
+```
 
 `tests/store/store.test.ts`:
 ```ts
@@ -451,7 +483,7 @@ Run: `npx vitest run tests/store tests/save && npm run typecheck && npm run lint
 Expected: 7 tests pass; typecheck and lint clean.
 
 ```bash
-git add src/store src/save tests/store tests/save
+git add src/store src/save tests/store tests/save tests/flow/memoryStorage.ts
 git commit -m "feat(save): add a generic store and localStorage saving with corrupt-save backup"
 ```
 
@@ -461,7 +493,7 @@ git commit -m "feat(save): add a generic store and localStorage saving with corr
 
 **Files:**
 - Create: `src/flow/session.ts`
-- Test: `tests/flow/memoryStorage.ts`, `tests/flow/session.test.ts`
+- Test: `tests/flow/session.test.ts` (uses `tests/flow/memoryStorage.ts` from Task 2)
 
 **Interfaces:**
 - Consumes: Task 2 (`Store`, storage functions); core `createRun`, `applyRun`, `summarizeRun`, `createMeta`, `applyMeta`, `computeLoadout`, `hashSeed`, `BOSS_REACHED`; battle `BattleConfig`, `Round`, `BattleResult`, `toRunCommand`.
@@ -469,36 +501,6 @@ git commit -m "feat(save): add a generic store and localStorage saving with corr
 - Battle seed: `hashSeed(run.seed, roundIndex)`, the boss uses `BOSS_REACHED` as its index.
 
 - [ ] **Step 1: Write the failing tests**
-
-`tests/flow/memoryStorage.ts`:
-```ts
-import type { KeyValueStorage } from '../../src/save/storage'
-
-export class MemoryStorage implements KeyValueStorage {
-  readonly map = new Map<string, string>()
-  getItem(key: string): string | null {
-    return this.map.get(key) ?? null
-  }
-  setItem(key: string, value: string): void {
-    this.map.set(key, value)
-  }
-  removeItem(key: string): void {
-    this.map.delete(key)
-  }
-}
-
-export const throwingStorage: KeyValueStorage = {
-  getItem: () => {
-    throw new Error('blocked')
-  },
-  setItem: () => {
-    throw new Error('blocked')
-  },
-  removeItem: () => {
-    throw new Error('blocked')
-  },
-}
-```
 
 `tests/flow/session.test.ts`:
 ```ts
@@ -849,7 +851,7 @@ Run: `npx vitest run tests/flow && npm run typecheck && npm run lint`
 Expected: 12 tests pass; typecheck and lint clean.
 
 ```bash
-git add src/flow tests/flow
+git add src/flow tests/flow/session.test.ts
 git commit -m "feat(flow): add GameSession for the run loop, saving, resume and settlement"
 ```
 
