@@ -61,7 +61,15 @@ export class BattleScene extends Phaser.Scene {
     const anims = CHARACTER_ANIMS[characterId]
     this.player = this.add.sprite(ARENA_W / 2, ARENA_H / 2, `${anims.idle}_f0`).play(anims.idle)
     this.state = createPlayerState(loadout.player)
-    this.world = new BattleWorld({ scene: this, stageId, round, rand, player: this.state, magnetRadius: loadout.player.magnetRadius })
+    this.world = new BattleWorld({
+      scene: this,
+      stageId,
+      round,
+      rand,
+      player: this.state,
+      magnetRadius: loadout.player.magnetRadius,
+      onPlayerHit: (damage) => this.onPlayerHit(damage),
+    })
 
     const stage = STAGES[stageId]
     const lastWave = stage.waves[WAVE_COUNT - 1]
@@ -169,8 +177,18 @@ export class BattleScene extends Phaser.Scene {
       }
     })
     this.world.update(dt, this.elapsed, this.player)
-    this.player.setAlpha(this.state.iframes > 0 ? 0.6 : 1)
+    // Blink while invulnerable so a hit reads at a glance.
+    this.player.setAlpha(this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
     this.checkEnd()
+  }
+
+  /** Player hit feedback: red damage number, red flash, short shake; the UI adds the edge flash and HP ghost. */
+  private onPlayerHit(damage: number): void {
+    this.world.floatNumber(this.player.x, this.player.y - 16, damage, { color: '#ff5d5d', size: 10, prefix: '-', force: true })
+    this.player.setTint(0xff3b3b)
+    this.time.delayedCall(110, () => this.player.clearTint())
+    this.cameras.main.shake(120, 0.006)
+    this.events.emit('player-hit', damage)
   }
 
   private movePlayer(dt: number): void {

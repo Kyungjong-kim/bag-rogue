@@ -69,14 +69,25 @@ export class BattleWorld {
   private readonly rand: () => number
   private readonly player: PlayerState
   private readonly magnetRadius: number
+  /** Called with the damage actually taken (after armor; i-frame blocks are skipped) and where it came from. */
+  private readonly onPlayerHit: (damage: number, from: Point) => void
 
-  constructor(options: { scene: Phaser.Scene; stageId: StageId; round: Round; rand: () => number; player: PlayerState; magnetRadius: number }) {
+  constructor(options: {
+    scene: Phaser.Scene
+    stageId: StageId
+    round: Round
+    rand: () => number
+    player: PlayerState
+    magnetRadius: number
+    onPlayerHit?: (damage: number, from: Point) => void
+  }) {
     this.scene = options.scene
     this.stageId = options.stageId
     this.round = options.round
     this.rand = options.rand
     this.player = options.player
     this.magnetRadius = options.magnetRadius
+    this.onPlayerHit = options.onPlayerHit ?? (() => undefined)
   }
 
   // --- spawning -------------------------------------------------------------
@@ -148,7 +159,7 @@ export class BattleWorld {
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
       this.flash(enemy)
-      this.showDamage(enemy.sprite.x, enemy.sprite.y - 10 * enemy.sprite.scale, amount)
+      this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.sprite.scale, amount)
     }
     if (enemy.stats.boss && enemy.stats.id === 'giant-slime') {
       const splits = crossedThresholds(before, Math.max(0, enemy.hp) / enemy.stats.maxHp, SLIME_SPLIT_THRESHOLDS)
@@ -176,11 +187,18 @@ export class BattleWorld {
     })
   }
 
-  private showDamage(x: number, y: number, amount: number): void {
-    if (this.damageTexts >= MAX_DAMAGE_TEXTS) return
+  /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
+  floatNumber(x: number, y: number, amount: number, style: { color?: string; size?: number; prefix?: string; force?: boolean } = {}): void {
+    if (this.damageTexts >= MAX_DAMAGE_TEXTS && !style.force) return
     this.damageTexts += 1
     const text = this.scene.add
-      .text(x, y, String(Math.round(amount)), { fontFamily: 'GalmuriMono7', fontSize: '8px', color: '#ffffff', stroke: '#1a1c2c', strokeThickness: 2 })
+      .text(x, y, `${style.prefix ?? ''}${Math.round(amount)}`, {
+        fontFamily: 'GalmuriMono7',
+        fontSize: `${style.size ?? 8}px`,
+        color: style.color ?? '#ffffff',
+        stroke: '#1a1c2c',
+        strokeThickness: 2,
+      })
       .setOrigin(0.5)
       .setDepth(5000)
     this.scene.tweens.add({
@@ -286,7 +304,10 @@ export class BattleWorld {
       s.y = clamp(s.y + dy * dt, 4, ARENA_H - 4)
       s.setFlipX(player.x < s.x)
       s.setDepth(s.y)
-      if (dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) hurt(this.player, e.stats.damage)
+      if (dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
+        const taken = hurt(this.player, e.stats.damage)
+        if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
+      }
     }
   }
 
@@ -339,7 +360,8 @@ export class BattleWorld {
       if (p.kind === 'axe') p.sprite.rotation += 12 * dt
       if (p.kind === 'bullet') {
         if (dist2(p.sprite, player) < (PLAYER_RADIUS + 3) ** 2) {
-          hurt(this.player, p.damage)
+          const taken = hurt(this.player, p.damage)
+          if (taken > 0) this.onPlayerHit(taken, { x: p.sprite.x, y: p.sprite.y })
           this.removeProjectile(p)
         } else if (p.traveled >= p.range) this.removeProjectile(p)
         continue

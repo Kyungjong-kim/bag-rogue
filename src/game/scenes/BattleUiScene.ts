@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import { createHpGhost, holdHpGhost, isLowHp, stepHpGhost, type HpGhost } from '../../battle/hud'
 import type { BattleResult } from '../../battle/result'
 import type { GameSession } from '../../flow/session'
 import { COLORS, TEXT_STYLE, VIEW_W, VIEW_H } from '../view'
@@ -16,6 +17,8 @@ export class BattleUiScene extends Phaser.Scene {
   private stick!: Phaser.GameObjects.Graphics
   private stickOrigin: { x: number; y: number; id: number } | null = null
   private menu: Phaser.GameObjects.Container | null = null
+  private hpGhost: HpGhost = createHpGhost(0)
+  private hitEdge!: Phaser.GameObjects.Graphics
 
   constructor() {
     super('battle-ui')
@@ -25,6 +28,7 @@ export class BattleUiScene extends Phaser.Scene {
     this.battle = data.battle
     this.stickOrigin = null
     this.menu = null
+    this.hpGhost = createHpGhost(data.battle.hudState().hp)
   }
 
   create(): void {
@@ -37,6 +41,9 @@ export class BattleUiScene extends Phaser.Scene {
     const pause = this.add.text(VIEW_W - 10, 6, 'II', { ...TEXT_STYLE, fontSize: '12px' }).setOrigin(1, 0).setPadding(6, 2, 6, 2)
     pause.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openMenu())
     this.stick = this.add.graphics().setDepth(10)
+    // Red screen edge, flashed on every player hit (drawn once, faded by alpha).
+    this.hitEdge = this.add.graphics().setDepth(5).setAlpha(0)
+    for (let i = 0; i < 4; i++) this.hitEdge.lineStyle(6, 0xe43b44, 0.55 - i * 0.12).strokeRect(3 + i * 6, 3 + i * 6, VIEW_W - 6 - i * 12, VIEW_H - 6 - i * 12)
     // Flow mode only (the dev harness has no session): load notices have nowhere else to show on a fresh run.
     const session = this.registry.get('session') as GameSession | undefined
     session?.notices.splice(0).forEach((notice, i) => this.toast(notice, i))
@@ -67,17 +74,35 @@ export class BattleUiScene extends Phaser.Scene {
       if (paused && !this.menu) this.openMenu()
     }
     const onFinishing = (result: BattleResult, info: { timedOut: boolean }) => this.banner(result, info.timedOut)
+    const onPlayerHit = () => {
+      this.hpGhost = holdHpGhost(this.hpGhost)
+      this.tweens.killTweensOf(this.hitEdge)
+      this.hitEdge.setAlpha(1)
+      this.tweens.add({ targets: this.hitEdge, alpha: 0, duration: 350 })
+    }
+    this.battle.events.on('player-hit', onPlayerHit)
     this.battle.events.on('paused-changed', onPausedChanged)
     this.battle.events.once('battle-finishing', onFinishing)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.battle.events.off('paused-changed', onPausedChanged)
       this.battle.events.off('battle-finishing', onFinishing)
+      this.battle.events.off('player-hit', onPlayerHit)
     })
   }
 
-  update(): void {
+  update(time: number, deltaMs: number): void {
     const s = this.battle.hudState()
-    this.hpBar.clear().fillStyle(COLORS.hpBack).fillRect(8, 9, 100, 10).fillStyle(COLORS.hp).fillRect(8, 9, Math.round((100 * s.hp) / s.maxHp), 10)
+    this.hpGhost = stepHpGhost(this.hpGhost, s.hp, s.maxHp, deltaMs / 1000)
+    const width = (hp: number) => Math.round((100 * hp) / s.maxHp)
+    this.hpBar
+      .clear()
+      .fillStyle(COLORS.hpBack)
+      .fillRect(8, 9, 100, 10)
+      .fillStyle(COLORS.white)
+      .fillRect(8, 9, width(this.hpGhost.value), 10)
+      .fillStyle(COLORS.hp)
+      .fillRect(8, 9, width(s.hp), 10)
+    this.hpBar.setAlpha(isLowHp(s.hp, s.maxHp) && Math.floor(time / 180) % 2 === 0 ? 0.45 : 1)
     const sec = Math.ceil(s.timeLeft)
     this.label.setText(`${s.label}  ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`)
     this.coins.setText(String(s.coins))
