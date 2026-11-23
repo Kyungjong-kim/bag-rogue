@@ -128,6 +128,8 @@ export type RunCommand =
    */
   | { type: 'place'; uid: string; x: number; y: number; rot: Rotation }
   | { type: 'unplace'; uid: string }
+  /** Merges `uid` into `targetUid` (equal item and star) wherever either sits — staging or bag. */
+  | { type: 'combine'; uid: string; targetUid: string }
 
 export type RejectReason =
   | 'wrongPhase'
@@ -135,7 +137,7 @@ export type RejectReason =
   | 'stagingFull'
   | 'emptySlot'
   | 'unknownItem'
-  | 'outOfBag'
+  | 'itemsOutsideBag'
   | 'blocked'
   | 'notTouchingBag'
   | 'outOfBoard'

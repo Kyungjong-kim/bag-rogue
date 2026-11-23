@@ -1,4 +1,4 @@
-import { checkBagPiecePlacement, checkItemPlacement, freeCellCount, itemAt } from './bag/grid'
+import { checkBagPiecePlacement, checkItemPlacement, fitsInBag, freeCellCount, itemAt } from './bag/grid'
 import { computeLoadout, type Loadout } from './bag/loadout'
 import { BOARD_H, BOARD_W, BOSS_REACHED, BOSS_TIME_LIMIT, WAVE_COUNT } from './constants'
 import { ITEMS } from './data/items'
@@ -136,8 +136,10 @@ function placements(run: RunState, uid: string): RunCommand[] {
           continue
         }
         const target = itemAt(run.bag, x, y)
-        const merge = target && target.itemId === owned.itemId && target.star === owned.star && target.star < 3 && ITEMS[owned.itemId].kind === 'weapon'
-        if (merge || !checkItemPlacement(run.bag, owned.itemId, x, y, rot)) commands.push({ type: 'place', uid, x, y, rot })
+        const merge = target && target.itemId === owned.itemId && target.star === owned.star && target.star < 3
+        // The bot only places inside the bag (the workspace outside would block the next wave).
+        const fits = fitsInBag(run.bag, owned.itemId, x, y, rot) && !checkItemPlacement(run.bag, owned.itemId, x, y, rot)
+        if (merge || fits) commands.push({ type: 'place', uid, x, y, rot })
       }
     }
   }

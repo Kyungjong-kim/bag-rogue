@@ -23,7 +23,8 @@ describe('previewDrop', () => {
   it('previews rejections with the reducer reason', () => {
     const run = prepWith('great-hammer')
     expect(previewDrop(run, staged(run, 0), 0, 0, 0)).toMatchObject({ kind: 'reject', reason: 'blocked' })
-    expect(previewDrop(run, staged(run, 0), 3, 1, 0)).toMatchObject({ kind: 'reject', reason: 'outOfBag' })
+    expect(previewDrop(run, staged(run, 0), 3, 1, 0)).toMatchObject({ kind: 'place', outside: true })
+    expect(previewDrop(run, staged(run, 0), 5, 3, 0)).toMatchObject({ kind: 'reject', reason: 'outOfBoard' })
     expect(previewDrop(run, 'nope', 0, 0, 0)).toMatchObject({ kind: 'reject', reason: 'unknownItem' })
   })
 

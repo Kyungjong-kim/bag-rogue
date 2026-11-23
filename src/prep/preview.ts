@@ -1,4 +1,4 @@
-import { areAdjacent, footprint, itemCells } from '../core/bag/grid'
+import { areAdjacent, fitsInBag, footprint, isInBag, itemCells } from '../core/bag/grid'
 import { ITEMS } from '../core/data/items'
 import { applyRun } from '../core/run'
 import type { Cell, OwnedItem, RejectReason, Rotation, RunState, Star } from '../core/types'
@@ -12,6 +12,8 @@ export interface DropPreview {
   star: Star | null
   /** Weapons an adjacent-effect accessory would touch at this spot. */
   links: string[]
+  /** A place in the workspace outside the bag: allowed, but it must move into the bag before the next wave. */
+  outside: boolean
 }
 
 export function findOwned(run: RunState, uid: string): OwnedItem | null {
@@ -21,18 +23,18 @@ export function findOwned(run: RunState, uid: string): OwnedItem | null {
 /** What dropping `uid` with its top-left at (x, y) would do, decided by running the real reducer. */
 export function previewDrop(run: RunState, uid: string, x: number, y: number, rot: Rotation): DropPreview {
   const owned = findOwned(run, uid)
-  if (!owned) return { kind: 'reject', reason: 'unknownItem', cells: [], star: null, links: [] }
+  if (!owned) return { kind: 'reject', reason: 'unknownItem', cells: [], star: null, links: [], outside: false }
   const cells = footprint(owned.itemId, x, y, rot)
   const { state, events } = applyRun(run, { type: 'place', uid, x, y, rot })
   for (const e of events) {
-    if (e.type === 'rejected') return { kind: 'reject', reason: e.reason, cells, star: null, links: [] }
+    if (e.type === 'rejected') return { kind: 'reject', reason: e.reason, cells, star: null, links: [], outside: false }
     if (e.type === 'merged') {
       const target = state.bag.items.find((i) => i.uid === e.uid)
-      return { kind: 'merge', reason: null, cells: target ? itemCells(target) : cells, star: e.star, links: [] }
+      return { kind: 'merge', reason: null, cells: target ? itemCells(target) : cells, star: e.star, links: [], outside: false }
     }
-    if (e.type === 'bagExpanded') return { kind: 'expand', reason: null, cells: e.cells, star: null, links: [] }
+    if (e.type === 'bagExpanded') return { kind: 'expand', reason: null, cells: e.cells, star: null, links: [], outside: false }
   }
-  return { kind: 'place', reason: null, cells, star: null, links: linkedWeapons(state, uid) }
+  return { kind: 'place', reason: null, cells, star: null, links: linkedWeapons(state, uid), outside: !fitsInBag(run.bag, owned.itemId, x, y, rot) }
 }
 
 /** Uids of weapons adjacent to `uid` when it is an adjacent-effect accessory placed in `run`'s bag. */
@@ -41,5 +43,6 @@ export function linkedWeapons(run: RunState, uid: string): string[] {
   if (!item) return []
   const def = ITEMS[item.itemId]
   if (def.kind !== 'accessory' || def.effect.scope !== 'adjacent') return []
-  return run.bag.items.filter((o) => ITEMS[o.itemId].kind === 'weapon' && areAdjacent(item, o)).map((o) => o.uid)
+  if (!isInBag(run.bag, item)) return []
+  return run.bag.items.filter((o) => ITEMS[o.itemId].kind === 'weapon' && isInBag(run.bag, o) && areAdjacent(item, o)).map((o) => o.uid)
 }

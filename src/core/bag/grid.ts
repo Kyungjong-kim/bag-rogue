@@ -48,7 +48,22 @@ export function freeCellCount(bag: BagState): number {
   return bag.cells.length - used
 }
 
-/** Can a normal item go here? `ignoreUid` lets an item move within the bag. */
+/** True when every cell of the item is a bag cell (only those items count in battle). */
+export function isInBag(bag: BagState, item: PlacedItem): boolean {
+  const open = new Set(bag.cells)
+  return itemCells(item).every((c) => open.has(cellKey(c.x, c.y)))
+}
+
+/** Same as isInBag for a footprint that is not placed yet. */
+export function fitsInBag(bag: BagState, itemId: ItemId, x: number, y: number, rot: Rotation): boolean {
+  const open = new Set(bag.cells)
+  return footprint(itemId, x, y, rot).every((c) => open.has(cellKey(c.x, c.y)))
+}
+
+/**
+ * Can a normal item go here? Anywhere on the board, so locked cells work as a workspace for combining
+ * (items outside the bag do not count and block the next wave). `ignoreUid` lets an item move.
+ */
 export function checkItemPlacement(
   bag: BagState,
   itemId: ItemId,
@@ -57,9 +72,8 @@ export function checkItemPlacement(
   rot: Rotation,
   ignoreUid?: string,
 ): RejectReason | null {
-  const open = new Set(bag.cells)
   const cells = footprint(itemId, x, y, rot)
-  if (cells.some((c) => !open.has(cellKey(c.x, c.y)))) return 'outOfBag'
+  if (cells.some((c) => c.x < 0 || c.y < 0 || c.x >= BOARD_W || c.y >= BOARD_H)) return 'outOfBoard'
   const taken = new Set<string>()
   for (const item of bag.items) {
     if (item.uid === ignoreUid) continue
@@ -75,6 +89,8 @@ export function checkBagPiecePlacement(bag: BagState, x: number, y: number, rot:
   if (cells.some((c) => c.x < 0 || c.y < 0 || c.x >= BOARD_W || c.y >= BOARD_H)) return 'outOfBoard'
   const open = new Set(bag.cells)
   if (cells.some((c) => open.has(cellKey(c.x, c.y)))) return 'blocked'
+  // Workspace items parked outside the bag also block an expansion onto their cells.
+  if (cells.some((c) => itemAt(bag, c.x, c.y))) return 'blocked'
   const touching = cells.some((c) => NEIGHBORS.some(([dx, dy]) => open.has(cellKey(c.x + dx, c.y + dy))))
   return touching ? null : 'notTouchingBag'
 }

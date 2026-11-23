@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cellKey } from '../../src/core/bag/grid'
+import { computeLoadout } from '../../src/core/bag/loadout'
 import { starsFor } from '../../src/core/meta'
 import { BAG_PIECE, ITEMS, WEAPONS } from '../../src/core/data/items'
 import { applyRun, createRun, summarizeRun } from '../../src/core/run'
@@ -221,11 +222,37 @@ describe('placing', () => {
     expect(state.bag.items.find((i) => i.itemId === 'great-hammer')).toMatchObject({ x: 1, y: 0, rot: 0 })
   })
 
-  it('rejects overlap and cells outside the bag', () => {
+  it('rejects overlap and the board edge; the workspace outside the bag is allowed but blocks the next wave', () => {
     const run = bought(['great-hammer', 'dagger', 'dagger', 'dagger'], [0])
     const uid = stagedUid(run)
     expect(applyRun(run, { type: 'place', uid, x: 0, y: 0, rot: 1 }).events).toEqual([{ type: 'rejected', reason: 'blocked' }])
-    expect(applyRun(run, { type: 'place', uid, x: 2, y: 0, rot: 1 }).events).toEqual([{ type: 'rejected', reason: 'outOfBag' }])
+    expect(applyRun(run, { type: 'place', uid, x: 4, y: 0, rot: 1 }).events).toEqual([{ type: 'rejected', reason: 'outOfBoard' }])
+    const parked = play(run, { type: 'place', uid, x: 2, y: 0, rot: 1 }) // sticks out of the 4-wide bag
+    expect(applyRun(parked, { type: 'nextWave' }).events).toEqual([{ type: 'rejected', reason: 'itemsOutsideBag' }])
+    // it does not count in battle
+    expect(computeLoadout(parked.bag, parked.characterId, parked.mods).weapons.map((w) => w.weaponId)).toEqual(['longsword'])
+    // moved inside, the wave can start
+    expect(applyRun(play(parked, { type: 'place', uid, x: 1, y: 0, rot: 0 }), { type: 'nextWave' }).events).toContainEqual({ type: 'phaseChanged', phase: { type: 'wave', index: 2 } })
+  })
+
+  it('combines two equal staged items, and a staged item into an equal bag item', () => {
+    const run = bought(['dagger', 'dagger', 'dagger', 'whetstone'], [0, 1, 2])
+    const [a, b, c] = [stagedUid(run, 0), stagedUid(run, 1), stagedUid(run, 2)]
+    const { state, events } = applyRun(run, { type: 'combine', uid: a, targetUid: b })
+    expect(events).toEqual([{ type: 'merged', uid: b, star: 2 }])
+    expect(state.staging.filter((s) => s?.itemId === 'dagger').map((s) => s?.star)).toEqual([2, 1])
+    expect(applyRun(state, { type: 'combine', uid: c, targetUid: b }).events).toEqual([{ type: 'rejected', reason: 'blocked' }]) // stars differ
+    expect(applyRun(run, { type: 'combine', uid: a, targetUid: 'i1' }).events).toEqual([{ type: 'rejected', reason: 'blocked' }]) // dagger onto the longsword
+    const withSword = bought(['longsword', 'dagger', 'dagger', 'dagger'], [0])
+    const sword = play(withSword, { type: 'combine', uid: 'i1', targetUid: stagedUid(withSword, 0) })
+    expect(sword.bag.items).toEqual([])
+    expect(sword.staging[0]).toMatchObject({ itemId: 'longsword', star: 2 })
+  })
+
+  it('keeps bag pieces off cells used by parked items', () => {
+    let run = bought(['dagger', 'bag-piece', 'dagger', 'dagger'], [0, 1])
+    run = play(run, { type: 'place', uid: stagedUid(run, 0), x: 4, y: 0, rot: 0 })
+    expect(applyRun(run, { type: 'place', uid: stagedUid(run, 1), x: 4, y: 0, rot: 0 }).events).toEqual([{ type: 'rejected', reason: 'blocked' }])
   })
 
   it('moves and rotates an item already in the bag', () => {

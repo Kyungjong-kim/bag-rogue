@@ -1,15 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  areAdjacent,
-  cellKey,
-  checkBagPiecePlacement,
-  checkItemPlacement,
-  createBag,
-  footprint,
-  freeCellCount,
-  itemAt,
-  rotatedSize,
-} from '../../src/core/bag/grid'
+import { areAdjacent, cellKey, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, freeCellCount, itemAt, rotatedSize } from '../../src/core/bag/grid'
 import type { BagState, PlacedItem } from '../../src/core/types'
 
 const placed = (uid: string, itemId: PlacedItem['itemId'], x: number, y: number, rot: PlacedItem['rot'] = 0): PlacedItem => ({
@@ -35,9 +25,12 @@ describe('item placement', () => {
     expect(checkItemPlacement(bagWith(), 'great-hammer', 3, 0, 0)).toBeNull()
   })
 
-  it('rejects cells outside the bag', () => {
-    expect(checkItemPlacement(bagWith(), 'great-hammer', 3, 1, 0)).toBe('outOfBag')
-    expect(checkItemPlacement(bagWith(), 'great-hammer', 2, 0, 1)).toBe('outOfBag')
+  it('allows the workspace outside the bag but not beyond the board', () => {
+    expect(checkItemPlacement(bagWith(), 'great-hammer', 3, 1, 0)).toBeNull()
+    expect(checkItemPlacement(bagWith(), 'great-hammer', 2, 0, 1)).toBeNull()
+    expect(fitsInBag(bagWith(), 'great-hammer', 3, 1, 0)).toBe(false)
+    expect(checkItemPlacement(bagWith(), 'great-hammer', 5, 3, 0)).toBe('outOfBoard')
+    expect(checkItemPlacement(bagWith(), 'great-hammer', 4, 0, 1)).toBe('outOfBoard')
   })
 
   it('rejects overlap but lets an item move over its own cells', () => {

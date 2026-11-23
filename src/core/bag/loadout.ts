@@ -2,7 +2,7 @@ import { BASE_MAGNET_RADIUS, BASE_MOVE_SPEED } from '../constants'
 import { CHARACTERS } from '../data/characters'
 import { ITEMS, STAR_DAMAGE, type WeaponPattern } from '../data/items'
 import type { BagState, CharacterId, RunMods, Star, WeaponId } from '../types'
-import { areAdjacent } from './grid'
+import { areAdjacent, isInBag } from './grid'
 
 export interface WeaponLoadout {
   uid: string
@@ -38,12 +38,15 @@ export interface Loadout {
   player: PlayerLoadout
 }
 
+/** Items that count in battle: only those fully inside the bag (the rest are parked in the workspace). */
+const counted = (bag: BagState) => bag.items.filter((item) => isInBag(bag, item))
+
 /** Accessory effect multiplier: its star, plus the "장신구 강화" perk. */
 const accessoryPower = (star: Star, accessoryPct: number): number => STAR_DAMAGE[star] * (1 + accessoryPct / 100)
 
 export function coinBonusOf(bag: BagState, accessoryPct = 0): number {
   let pct = 0
-  for (const item of bag.items) {
+  for (const item of counted(bag)) {
     const def = ITEMS[item.itemId]
     if (def.kind === 'accessory' && def.effect.scope === 'global' && def.effect.kind === 'coinPct') pct += def.effect.value * accessoryPower(item.star, accessoryPct)
   }
@@ -63,7 +66,7 @@ export function computeLoadout(bag: BagState, characterId: CharacterId, mods: Ru
     bossDamagePct: mods.bossDamagePct,
     lastStand: mods.lastStand,
   }
-  for (const item of bag.items) {
+  for (const item of counted(bag)) {
     const def = ITEMS[item.itemId]
     if (def.kind !== 'accessory' || def.effect.scope !== 'global') continue
     const { kind } = def.effect
@@ -75,13 +78,13 @@ export function computeLoadout(bag: BagState, characterId: CharacterId, mods: Ru
   }
 
   const weapons: WeaponLoadout[] = []
-  for (const item of bag.items) {
+  for (const item of counted(bag)) {
     const def = ITEMS[item.itemId]
     if (def.kind !== 'weapon') continue
     let damagePct = 0
     let speedPct = 0
     let burn: WeaponLoadout['burn'] = null
-    for (const other of bag.items) {
+    for (const other of counted(bag)) {
       if (other.uid === item.uid) continue
       const odef = ITEMS[other.itemId]
       if (odef.kind !== 'accessory' || odef.effect.scope !== 'adjacent' || !areAdjacent(item, other)) continue

@@ -1,4 +1,4 @@
-import { checkBagPiecePlacement, checkItemPlacement, createBag, footprint, itemAt, cellKey } from './bag/grid'
+import { checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, isInBag, itemAt, cellKey } from './bag/grid'
 import { coinBonusOf } from './bag/loadout'
 import { BOSS_REACHED, STAGING_SLOTS, STAGING_SLOTS_MAX, WAVE_COUNT } from './constants'
 import { CHARACTERS } from './data/characters'
@@ -90,7 +90,7 @@ export function createRun(options: RunOptions): RunState {
 /** First spot (row by row, upright then turned) where the item fits in the bag, or null. */
 function firstFit(bag: RunState['bag'], itemId: ItemId): { x: number; y: number; rot: Rotation } | null {
   for (const rot of [0, 1] as Rotation[]) {
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (!checkItemPlacement(bag, itemId, x, y, rot)) return { x, y, rot }
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (fitsInBag(bag, itemId, x, y, rot) && !checkItemPlacement(bag, itemId, x, y, rot)) return { x, y, rot }
   }
   return null
 }
@@ -121,6 +121,8 @@ function runCommand(state: RunState, command: RunCommand, events: RunEvent[]): R
       return reroll(state, events)
     case 'place':
       return place(state, command.uid, command.x, command.y, command.rot, events)
+    case 'combine':
+      return combine(state, command.uid, command.targetUid, events)
     case 'unplace':
       return unplace(state, command.uid, events)
   }
@@ -189,6 +191,7 @@ function waveEnded(state: RunState, coins: number, alive: boolean, lastStandUsed
 
 function nextWave(state: RunState, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'prep') return 'wrongPhase'
+  if (state.bag.items.some((item) => !isInBag(state.bag, item))) return 'itemsOutsideBag'
   const index = state.phase.index
   setPhase(state, index < WAVE_COUNT ? { type: 'wave', index: index + 1 } : { type: 'boss' }, events)
   return null
@@ -227,6 +230,31 @@ function buy(state: RunState, slot: number, events: RunEvent[]): RejectReason | 
 }
 
 type Located = { where: 'staging'; index: number; item: OwnedItem } | { where: 'bag'; item: PlacedItem }
+
+/** Same item, same star below 3, not a bag piece, and not itself. */
+function canMerge(src: OwnedItem, target: OwnedItem): boolean {
+  return target.uid !== src.uid && target.itemId === src.itemId && target.star === src.star && target.star < 3 && ITEMS[src.itemId].kind !== 'bagPiece'
+}
+
+/** The dragged item disappears; the target goes up one star and keeps the combined price. */
+function mergeInto(state: RunState, found: Located, target: OwnedItem, events: RunEvent[]): void {
+  remove(state, found)
+  target.star = (target.star + 1) as 2 | 3
+  target.paid += found.item.paid
+  // bestStar feeds the "무기 ★3" unlock, so only weapons count.
+  if (ITEMS[target.itemId].kind === 'weapon' && target.star > state.bestStar) state.bestStar = target.star
+  events.push({ type: 'merged', uid: target.uid, star: target.star })
+}
+
+function combine(state: RunState, uid: string, targetUid: string, events: RunEvent[]): RejectReason | null {
+  if (state.phase.type !== 'prep') return 'wrongPhase'
+  const found = locate(state, uid)
+  const target = locate(state, targetUid)
+  if (!found || !target) return 'unknownItem'
+  if (!canMerge(found.item, target.item)) return 'blocked'
+  mergeInto(state, found, target.item, events)
+  return null
+}
 
 function locate(state: RunState, uid: string): Located | null {
   const index = state.staging.findIndex((item) => item?.uid === uid)
@@ -281,20 +309,8 @@ function place(state: RunState, uid: string, x: number, y: number, rot: Rotation
   }
 
   const target = itemAt(state.bag, x, y)
-  if (
-    target &&
-    target.uid !== uid &&
-    target.itemId === src.itemId &&
-    target.star === src.star &&
-    target.star < 3 &&
-    ITEMS[src.itemId].kind !== 'bagPiece'
-  ) {
-    remove(state, found)
-    target.star = (target.star + 1) as 2 | 3
-    target.paid += src.paid
-    // bestStar feeds the "무기 ★3" unlock, so only weapons count.
-    if (ITEMS[target.itemId].kind === 'weapon' && target.star > state.bestStar) state.bestStar = target.star
-    events.push({ type: 'merged', uid: target.uid, star: target.star })
+  if (target && canMerge(src, target)) {
+    mergeInto(state, found, target, events)
     return null
   }
 

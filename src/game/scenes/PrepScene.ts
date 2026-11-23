@@ -1,10 +1,10 @@
 import Phaser from 'phaser'
 import { greedyStrategy } from '../../core/balance'
-import { itemCells, rotatedSize } from '../../core/bag/grid'
+import { isInBag, itemCells, rotatedSize } from '../../core/bag/grid'
 import { BOARD_H, BOARD_W, WAVE_COUNT } from '../../core/constants'
 import { ITEMS } from '../../core/data/items'
 import { priceOf, rerollCost, sellRefund } from '../../core/shop'
-import type { ItemId, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
+import type { ItemId, OwnedItem, PlacedItem, Rotation, RunEvent, RunState } from '../../core/types'
 import type { GameSession, PrepCommand, Step } from '../../flow/session'
 import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/describe'
 import { BOARD, CELL, GIVE_UP, GIVE_UP_HIT, NEXT, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
@@ -46,6 +46,13 @@ interface Press {
 }
 
 /** Shop, staging and the block-puzzle bag between rounds. All rules go through GameSession/core. */
+/** Same item, same star below 3, not a bag piece: the core `combine` rule, for previews. */
+function canCombine(run: RunState | null, uid: string, targetUid: string): boolean {
+  const a = run && findOwned(run, uid)
+  const b = run && findOwned(run, targetUid)
+  return !!a && !!b && a.uid !== b.uid && a.itemId === b.itemId && a.star === b.star && b.star < 3 && a.itemId !== 'bag-piece'
+}
+
 export class PrepScene extends Phaser.Scene {
   private session!: GameSession
   private goTo!: (step: Step) => void
@@ -158,7 +165,8 @@ export class PrepScene extends Phaser.Scene {
     const s = loadoutSummary(run)
     text(VIEW_W / 2, SUMMARY_Y, `피해/초 ${s.dps}   방어 ${s.armor}   체력 ${s.maxHp}${s.regen > 0 ? `   회복 ${s.regen}/초` : ''}`, { ...TEXT_STYLE, color: MUTED }).setOrigin(0.5, 0)
     this.button(ROTATE, '회전 (R)', this.selected !== null, add, text)
-    this.button(NEXT, index < WAVE_COUNT ? `다음 웨이브 ${index + 1} >` : '보스 전투 >', true, add, text)
+    const parked = run.bag.items.some((i) => !isInBag(run.bag, i))
+    this.button(NEXT, parked ? '가방 밖 정리 필요' : index < WAVE_COUNT ? `다음 웨이브 ${index + 1} >` : '보스 전투 >', !parked, add, text)
     this.renderFirstPrepHint(run)
   }
 
@@ -228,8 +236,10 @@ export class PrepScene extends Phaser.Scene {
     }
     const { w, h } = rotatedSize(item.itemId, item.rot)
     const o = cellOrigin(item)
-    g.lineStyle(2, item.uid === this.selected ? 0xffcd75 : colors.line).strokeRect(o.x + 2, o.y + 2, w * CELL - 4, h * CELL - 4)
-    add(this.itemArt(item.itemId, item.rot, { x: o.x, y: o.y, w: w * CELL, h: h * CELL }, ART_SCALE))
+    const outside = !!this.run && !isInBag(this.run.bag, item)
+    g.lineStyle(2, item.uid === this.selected ? 0xffcd75 : outside ? 0xef9f40 : colors.line).strokeRect(o.x + 2, o.y + 2, w * CELL - 4, h * CELL - 4)
+    add(this.itemArt(item.itemId, item.rot, { x: o.x, y: o.y, w: w * CELL, h: h * CELL }, ART_SCALE)).setAlpha(outside ? 0.55 : 1)
+    if (outside) text(o.x + 4, o.y + 4, '밖', { ...TEXT_STYLE, fontSize: '9px', color: '#ef9f40' })
     if (item.star > 1) text(o.x + w * CELL - 4, o.y + 4, `★${item.star}`, { ...TEXT_STYLE, color: GOLD }).setOrigin(1, 0)
   }
 
@@ -265,7 +275,11 @@ export class PrepScene extends Phaser.Scene {
     if (this.quitPanel) return this.onQuitDown(p)
     if (this.press?.dragging && p.id !== this.press.pointer.id) return this.rotate()
     if (this.press) return
-    if (contains(NEXT, p.x, p.y)) return this.goTo(this.session.nextWave())
+    if (contains(NEXT, p.x, p.y)) {
+      // Items parked outside the bag must come in (or be sold) first.
+      if (run.bag.items.some((i) => !isInBag(run.bag, i))) return this.toast(REJECT_MESSAGES.itemsOutsideBag)
+      return this.goTo(this.session.nextWave())
+    }
     if (contains(GIVE_UP_HIT, p.x, p.y)) return this.openQuit(run)
     if (contains(ROTATE, p.x, p.y)) return this.rotate()
     if (contains(REROLL, p.x, p.y)) return this.dispatch({ type: 'reroll' })
@@ -338,6 +352,13 @@ export class PrepScene extends Phaser.Scene {
   }
 
   private drop(press: Press, p: Phaser.Input.Pointer): void {
+    const run = this.run
+    // Dropped on another staged item: combine when it is the same item and star.
+    const target = run ? this.stagingTargetAt(run, press.uid, p.x, p.y) : null
+    if (target) {
+      if (canCombine(run, press.uid, target.uid)) return this.dispatch({ type: 'combine', uid: press.uid, targetUid: target.uid })
+      return this.render()
+    }
     if (contains(SELL, p.x, p.y)) {
       if (this.selected === press.uid) this.selected = null
       return this.dispatch({ type: 'sell', uid: press.uid })
@@ -351,6 +372,13 @@ export class PrepScene extends Phaser.Scene {
       return this.dispatch({ type: 'unplace', uid: press.uid })
     }
     this.render()
+  }
+
+  /** The staged item under (x, y) other than the dragged one, if any. */
+  private stagingTargetAt(run: RunState, uid: string, x: number, y: number): OwnedItem | null {
+    const slot = stagingSlotAt(x, y, run.staging.length)
+    const item = slot >= 0 ? run.staging[slot] : null
+    return item && item.uid !== uid ? item : null
   }
 
   /** Rotates the dragged item, or the selected bag item in place. */
@@ -416,10 +444,19 @@ export class PrepScene extends Phaser.Scene {
       if (owned) this.overlayText.setPosition(SELL.x + SELL.w / 2, SELL.y - 10).setText(`판매 +${sellRefund(owned, run.mods.sellRate)}`)
       return
     }
+    const target = this.stagingTargetAt(run, press.uid, p.x, p.y)
+    if (target) {
+      const r = stagingRect(run.staging.findIndex((s) => s?.uid === target.uid))
+      const ok = canCombine(run, press.uid, target.uid)
+      this.overlay.fillStyle(ok ? 0xffcd75 : 0xb13e53, 0.45).fillRect(r.x, r.y, r.w, r.h)
+      if (ok) this.overlayText.setPosition(r.x + r.w / 2, r.y - 10).setText(`★${target.star + 1}`)
+      return
+    }
     if (!boardCellAt(p.x, p.y)) return
     const a = anchorCell(p.x, p.y, press.grabX, press.grabY)
     const preview = previewDrop(run, press.uid, a.x, a.y, press.rot)
-    const color = preview.kind === 'reject' ? 0xb13e53 : preview.kind === 'merge' ? 0xffcd75 : 0x38b764
+    // Amber: allowed in the workspace outside the bag, but it must move in before the next wave.
+    const color = preview.kind === 'reject' ? 0xb13e53 : preview.kind === 'merge' ? 0xffcd75 : preview.outside ? 0xef9f40 : 0x38b764
     this.overlay.fillStyle(color, 0.4)
     for (const c of preview.cells) {
       if (c.x < 0 || c.y < 0 || c.x >= BOARD_W || c.y >= BOARD_H) continue

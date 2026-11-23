@@ -7,7 +7,7 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = {
   stagingFull: '대기칸이 가득 찼어요',
   emptySlot: '이미 산 칸이에요',
   unknownItem: '알 수 없는 아이템이에요',
-  outOfBag: '가방 밖에는 놓을 수 없어요',
+  itemsOutsideBag: '가방 밖(구매하지 않은 칸)의 아이템을 정리해야 출발할 수 있어요',
   blocked: '다른 아이템과 겹쳐요',
   notTouchingBag: '가방 조각은 가방에 맞닿게 놓아야 해요',
   outOfBoard: '더 넓힐 수 없는 자리예요',

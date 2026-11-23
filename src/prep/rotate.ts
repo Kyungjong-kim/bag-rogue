@@ -1,4 +1,5 @@
 import type { Cell, Rotation, RunState } from '../core/types'
+import { fitsInBag } from '../core/bag/grid'
 import { previewDrop } from './preview'
 
 /** Where a rotated bag item goes: in place or nudged nearby, else back to staging (rotated), else nowhere. */
@@ -24,7 +25,7 @@ export function rotateInBag(run: RunState, uid: string): RotateResult {
   for (const k of ROTATE_KICKS) {
     const x = item.x + k.x
     const y = item.y + k.y
-    if (previewDrop(run, uid, x, y, rot).kind === 'place') return { kind: 'place', x, y, rot }
+    if (fitsInBag(run.bag, item.itemId, x, y, rot) && previewDrop(run, uid, x, y, rot).kind === 'place') return { kind: 'place', x, y, rot }
   }
   return run.staging.some((s) => s === null) ? { kind: 'staging', rot } : { kind: 'none' }
 }
