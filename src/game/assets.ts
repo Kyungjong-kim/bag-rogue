@@ -1,5 +1,5 @@
 import type Phaser from 'phaser'
-import type { CharacterId, WeaponId } from '../core/types'
+import type { AccessoryId, CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
 
 const BASE = 'assets/0x72/'
@@ -49,9 +49,38 @@ export const WEAPON_ART: Readonly<Record<WeaponId, string | null>> = {
   'lightning-orb': null,
 }
 
+/**
+ * Bag/shop icons from Alex's 16x16 RPG Item Pack 1 (`A1`, files `Item__NN.png`) and 2 (`A2`, `Item_NN.png`),
+ * copied to `public/assets/items/<itemId>.png`. Weapons other than the lightning orb use their battle sprite.
+ */
+export const ITEM_ICON_SOURCES: Readonly<Record<AccessoryId | 'bag-piece' | 'lightning-orb', { pack: 'A1' | 'A2'; index: number }>> = {
+  whetstone: { pack: 'A2', index: 60 },
+  feather: { pack: 'A2', index: 70 },
+  'fire-charm': { pack: 'A2', index: 35 },
+  'leather-armor': { pack: 'A1', index: 56 },
+  'life-ring': { pack: 'A1', index: 42 },
+  herb: { pack: 'A2', index: 66 },
+  'pull-necklace': { pack: 'A1', index: 32 },
+  'lucky-pendant': { pack: 'A1', index: 33 },
+  'bag-piece': { pack: 'A2', index: 32 },
+  'lightning-orb': { pack: 'A1', index: 26 },
+}
+
+/** Texture key for an item in the bag, shop and staging. */
+export function itemTexture(itemId: ItemId): string {
+  const battle = (WEAPON_ART as Readonly<Record<string, string | null>>)[itemId]
+  return battle ?? `icon-${itemId}`
+}
+
+/** Tint for item art (the lightning orb reuses an orange orb icon). */
+export function itemTint(itemId: ItemId): number | null {
+  return itemId === 'lightning-orb' ? 0x73eff7 : null
+}
+
 export function preloadAssets(load: Phaser.Loader.LoaderPlugin): void {
   for (const name of ANIMATIONS) for (const f of FRAMES) load.image(`${name}_f${f}`, `${BASE}${name}_f${f}.png`)
   for (const name of IMAGES) load.image(name, `${BASE}${name}.png`)
+  for (const id of Object.keys(ITEM_ICON_SOURCES)) load.image(`icon-${id}`, `assets/items/${id}.png`)
 }
 
 export function createAnimations(anims: Phaser.Animations.AnimationManager): void {
