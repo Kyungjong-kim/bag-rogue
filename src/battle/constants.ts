@@ -27,8 +27,6 @@ export const BOOMERANG_SPEED = 200
 /** Giant slime splits into this many slimes at each HP threshold. */
 export const SLIME_SPLIT_COUNT = 4
 export const SLIME_SPLIT_THRESHOLDS: readonly number[] = [0.5, 0.25]
-export const DEMON_VOLLEY_EVERY = 3
-export const DEMON_VOLLEY_BULLETS = 12
 export const BOSS_DAMAGE_SCALE = 1
 /** World pixels are drawn at 2x so 16 px sprites read well on a phone; the view shows 180×320 world px. */
 export const CAMERA_ZOOM = 2

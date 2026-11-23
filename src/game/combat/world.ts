@@ -1,8 +1,9 @@
 import Phaser from 'phaser'
-import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLLEY_EVERY, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
+import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
-import { chainTargets, dist2, inCone, inLine, nearestIndex, radialAngles, withinRadius, type Point } from '../../battle/geometry'
+import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
+import { BOSS_ATTACKS, BOSS_CHARGE_SPEED, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -25,6 +26,10 @@ export interface Enemy {
   /** Art scale; the sprite's own scale changes while it squashes. */
   baseScale: number
   squashing: boolean
+  /** Bosses only: attack rhythm, the locked target of the current attack and its warning graphic. */
+  ai: BossAiState | null
+  aim: Point | null
+  telegraph: Phaser.GameObjects.Graphics | null
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -67,6 +72,8 @@ interface Spin {
 }
 
 const MAX_DAMAGE_TEXTS = 40
+/** Enraged bosses keep this tint. */
+const ENRAGED_TINT = 0xff9a7a
 /** Enemy damage numbers by tier: bigger and warmer for big hits; the top tier pops in. */
 const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; pop: boolean }>> = {
   0: { size: 8, color: '#ffffff', pop: false },
@@ -156,6 +163,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity,
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -242,6 +250,7 @@ export class BattleWorld {
 
   /** The body flashes white and pops (scale up, fade) while a burst in its colour flies out. */
   private deathEffect(enemy: Enemy): void {
+    this.dropTelegraph(enemy)
     const s = enemy.sprite
     const boss = enemy.stats.boss
     this.scene.tweens.killTweensOf(s)
@@ -290,7 +299,9 @@ export class BattleWorld {
   private flash(enemy: Enemy): void {
     enemy.sprite.setTint(0xff6b6b)
     this.scene.time.delayedCall(60, () => {
-      if (enemy.sprite.active) enemy.sprite.clearTint()
+      if (!enemy.sprite.active) return
+      if (enemy.ai?.enraged) enemy.sprite.setTint(ENRAGED_TINT)
+      else enemy.sprite.clearTint()
     })
   }
 
@@ -357,7 +368,10 @@ export class BattleWorld {
 
   /** Removes every enemy and projectile without rewards (round over). */
   clear(): void {
-    for (const e of this.enemies) e.sprite.destroy()
+    for (const e of this.enemies) {
+      this.dropTelegraph(e)
+      e.sprite.destroy()
+    }
     this.enemies.length = 0
     for (const p of this.projectiles) p.sprite.destroy()
     this.projectiles.length = 0
@@ -373,8 +387,9 @@ export class BattleWorld {
     this.sparksThisFrame = 0
     this.deathsThisFrame = 0
     this.relocateStragglers(view, heading)
+    this.tickBosses(dt, player)
     this.moveEnemies(dt, player)
-    this.tickEnemyStatus(dt, now, player)
+    this.tickEnemyStatus(dt, player)
     this.moveProjectiles(dt, player)
     this.updateSpins(now, player)
     this.updateCoins(dt, player)
@@ -405,8 +420,20 @@ export class BattleWorld {
       const d = Math.hypot(dx, dy) || 1
       let dir = 1
       if (e.stats.ranged && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
-      dx = (dx / d) * e.stats.speed * dir
-      dy = (dy / d) * e.stats.speed * dir
+      let speed = e.stats.speed
+      if (e.ai) {
+        // Bosses stand still while warning and recovering, rush during a charge, and move faster when enraged.
+        if (e.ai.mode === 'telegraph' || e.ai.mode === 'recover') speed = 0
+        else if (e.ai.mode === 'act' && e.ai.attack === 'charge' && e.aim) {
+          dx = e.aim.x
+          dy = e.aim.y
+          speed = e.stats.speed * BOSS_CHARGE_SPEED
+        }
+        if (e.ai.enraged) speed *= BOSS_ENRAGED_SPEED
+      }
+      const len = e.ai?.mode === 'act' && e.ai.attack === 'charge' && e.aim ? 1 : d
+      dx = (dx / len) * speed * dir
+      dy = (dy / len) * speed * dir
       // soft separation from neighbours in the 3x3 bucket block
       const cx = Math.floor(s.x / cell)
       const cy = Math.floor(s.y / cell)
@@ -438,7 +465,7 @@ export class BattleWorld {
     }
   }
 
-  private tickEnemyStatus(dt: number, now: number, player: Point): void {
+  private tickEnemyStatus(dt: number, player: Point): void {
     for (const e of [...this.enemies]) {
       if (e.burn) {
         const r = tickBurn(e.burn, dt)
@@ -446,16 +473,87 @@ export class BattleWorld {
         if (r.damage > 0) this.damage(e, r.damage, null, false)
         if (e.hp <= 0) continue
       }
-      if (!e.stats.ranged && !(e.stats.boss && e.stats.id === 'big-demon')) continue
+      if (!e.stats.ranged) continue
       e.fireTimer -= dt
       if (e.fireTimer > 0) continue
-      if (e.stats.boss) {
-        e.fireTimer = DEMON_VOLLEY_EVERY
-        for (const a of radialAngles(DEMON_VOLLEY_BULLETS, now)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
-      } else {
-        e.fireTimer = NECROMANCER_FIRE_EVERY
-        const d = Math.hypot(player.x - e.sprite.x, player.y - e.sprite.y) || 1
-        this.enemyBullet(e, (player.x - e.sprite.x) / d, (player.y - e.sprite.y) / d)
+      e.fireTimer = NECROMANCER_FIRE_EVERY
+      const d = Math.hypot(player.x - e.sprite.x, player.y - e.sprite.y) || 1
+      this.enemyBullet(e, (player.x - e.sprite.x) / d, (player.y - e.sprite.y) / d)
+    }
+  }
+
+  // --- boss attacks ------------------------------------------------------------
+
+  private tickBosses(dt: number, player: Point): void {
+    for (const e of this.enemies) {
+      if (!e.ai) continue
+      const step = stepBossAi(e.ai, dt, Math.max(0, e.hp) / e.stats.maxHp, BOSS_ATTACKS[e.stats.id] ?? [])
+      e.ai = step.state
+      if (step.enraged) this.enrage(e)
+      if (step.warn) this.warn(e, step.warn, player)
+      if (step.fire) this.fire(e, step.fire, player)
+    }
+  }
+
+  private dropTelegraph(e: Enemy): void {
+    if (!e.telegraph) return
+    this.scene.tweens.killTweensOf(e.telegraph)
+    e.telegraph.destroy()
+    e.telegraph = null
+  }
+
+  private enrage(e: Enemy): void {
+    e.sprite.setTint(ENRAGED_TINT)
+    this.floatNumber(e.sprite.x, e.sprite.y - 20 * e.baseScale, 0, { label: '광폭화!', color: '#ef7d57', size: 14, force: true, pop: true })
+    this.scene.cameras.main.shake(300, 0.008)
+  }
+
+  /** Locks the target and draws the warning on the ground (or a glow around the boss for bullet attacks). */
+  private warn(e: Enemy, attack: BossAttack, player: Point): void {
+    this.dropTelegraph(e)
+    const g = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
+    const s = e.sprite
+    if (attack === 'charge') {
+      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
+      e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
+      const len = e.stats.speed * BOSS_CHARGE_SPEED * 0.6 + e.radius
+      g.lineStyle(e.radius * 1.6, 0xe43b44, 0.3).lineBetween(s.x, s.y, s.x + e.aim.x * len, s.y + e.aim.y * len)
+    } else if (attack === 'slam') {
+      e.aim = { x: player.x, y: player.y }
+      g.fillStyle(0xe43b44, 0.25).fillCircle(player.x, player.y, BOSS_SLAM_RADIUS).lineStyle(2, 0xe43b44, 0.8).strokeCircle(player.x, player.y, BOSS_SLAM_RADIUS)
+    } else {
+      e.aim = null
+      g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)
+    }
+    this.scene.tweens.add({ targets: g, alpha: 0.5, duration: 160, yoyo: true, repeat: -1 })
+    e.telegraph = g
+  }
+
+  private fire(e: Enemy, attack: BossAttack, player: Point): void {
+    this.dropTelegraph(e)
+    const s = e.sprite
+    if (attack === 'slam' && e.aim) {
+      const center = e.aim
+      s.setPosition(center.x, center.y - e.radius) // it lands on the marked spot
+      const ring = this.scene.add.circle(center.x, center.y, BOSS_SLAM_RADIUS, 0xe43b44, 0.45).setDepth(DEPTH.weaponFx)
+      this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.25, duration: 260, onComplete: () => ring.destroy() })
+      this.scene.cameras.main.shake(180, 0.01)
+      if (slamHits(center, player, PLAYER_RADIUS)) {
+        const taken = hurt(this.player, e.stats.damage * BOSS_SLAM_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, center)
+      }
+      return
+    }
+    if (attack === 'ring') for (const a of bulletAngles('ring', 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
+    else if (attack === 'fan') {
+      const aim = Math.atan2(player.y - s.y, player.x - s.x)
+      for (const a of bulletAngles('fan', aim)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
+    } else if (attack === 'spiral') {
+      for (let wave = 0; wave < 3; wave++) {
+        this.scene.time.delayedCall(wave * 160, () => {
+          if (!s.active || e.hp <= 0) return
+          for (const a of bulletAngles('spiral', 0, wave)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
+        })
       }
     }
   }

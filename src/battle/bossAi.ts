@@ -1,0 +1,109 @@
+import type { EnemyId } from '../core/data/stages'
+
+/**
+ * Boss attack rhythm (engine-free): chase → telegraph (a visible warning) → act → recover, cycling through the
+ * boss's attack list. Below half HP the boss enrages once: shorter chases and warnings, faster movement.
+ */
+
+export type BossAttack = 'charge' | 'slam' | 'ring' | 'spiral' | 'fan'
+
+export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
+  'giant-slime': ['slam', 'charge', 'slam', 'charge'],
+  'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
+}
+
+export const BOSS_TIMING = {
+  chase: 2.5,
+  chaseEnraged: 1.6,
+  telegraph: 0.8,
+  telegraphEnraged: 0.6,
+  /** Charges last this long; other attacks happen at once. */
+  charge: 0.6,
+  recover: 0.4,
+} as const
+
+/** Below this HP fraction the boss enrages (once). */
+export const BOSS_ENRAGE_AT = 0.5
+/** Enraged bosses move this much faster. */
+export const BOSS_ENRAGED_SPEED = 1.3
+/** Charge speed relative to the boss's own speed. */
+export const BOSS_CHARGE_SPEED = 3.2
+/** Slam: radius (world px) and damage relative to the boss's contact damage. */
+export const BOSS_SLAM_RADIUS = 36
+export const BOSS_SLAM_DAMAGE = 1.5
+
+export type BossMode = 'chase' | 'telegraph' | 'act' | 'recover'
+
+export interface BossAiState {
+  mode: BossMode
+  /** Seconds left in the current mode. */
+  timer: number
+  /** Index of the next attack in the boss's list. */
+  next: number
+  /** The attack being telegraphed or performed. */
+  attack: BossAttack | null
+  enraged: boolean
+}
+
+export const createBossAi = (): BossAiState => ({ mode: 'chase', timer: BOSS_TIMING.chase, next: 0, attack: null, enraged: false })
+
+/** What happened this step, for the world to show and resolve. */
+export interface BossStep {
+  state: BossAiState
+  /** A telegraph started for this attack (show the warning, lock the target). */
+  warn: BossAttack | null
+  /** This attack fires now (charges start moving). */
+  fire: BossAttack | null
+  /** The boss just enraged. */
+  enraged: boolean
+}
+
+export function stepBossAi(prev: BossAiState, dt: number, hpFraction: number, attacks: readonly BossAttack[]): BossStep {
+  let state = { ...prev, timer: prev.timer - dt }
+  let enraged = false
+  if (!state.enraged && hpFraction <= BOSS_ENRAGE_AT) {
+    state = { ...state, enraged: true, timer: Math.min(state.timer, state.mode === 'chase' ? BOSS_TIMING.chaseEnraged : state.timer) }
+    enraged = true
+  }
+  if (state.timer > 0 || attacks.length === 0) return { state, warn: null, fire: null, enraged }
+  switch (state.mode) {
+    case 'chase': {
+      const attack = attacks[state.next % attacks.length] ?? null
+      return {
+        state: { ...state, mode: 'telegraph', attack, timer: state.enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph },
+        warn: attack,
+        fire: null,
+        enraged,
+      }
+    }
+    case 'telegraph':
+      return {
+        state: { ...state, mode: 'act', timer: state.attack === 'charge' ? BOSS_TIMING.charge : 0 },
+        warn: null,
+        fire: state.attack,
+        enraged,
+      }
+    case 'act':
+      return { state: { ...state, mode: 'recover', timer: BOSS_TIMING.recover }, warn: null, fire: null, enraged }
+    case 'recover':
+      return {
+        state: { ...state, mode: 'chase', attack: null, next: state.next + 1, timer: state.enraged ? BOSS_TIMING.chaseEnraged : BOSS_TIMING.chase },
+        warn: null,
+        fire: null,
+        enraged,
+      }
+  }
+}
+
+/** Directions for the bullet patterns: a full ring, one turn of a spiral wave, or a fan aimed at `aim`. */
+export function bulletAngles(attack: 'ring' | 'spiral' | 'fan', aim: number, wave = 0): number[] {
+  if (attack === 'ring') return Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2)
+  if (attack === 'spiral') return Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2 + wave * 0.25)
+  const spread = (50 * Math.PI) / 180
+  return Array.from({ length: 5 }, (_, i) => aim - spread / 2 + (spread * i) / 4)
+}
+
+/** Did a slam at `center` hit a player at `p` (with the player's body radius)? */
+export function slamHits(center: { x: number; y: number }, p: { x: number; y: number }, playerRadius: number): boolean {
+  return Math.hypot(p.x - center.x, p.y - center.y) <= BOSS_SLAM_RADIUS + playerRadius
+}
