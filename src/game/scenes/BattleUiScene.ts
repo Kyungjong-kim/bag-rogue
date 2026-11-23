@@ -43,7 +43,16 @@ export class BattleUiScene extends Phaser.Scene {
     pause.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openMenu())
     this.stick = this.add.graphics().setDepth(10)
     this.bossWarning = this.add
-      .text(VIEW_W / 2, VIEW_H * 0.32, '보스 출현!', { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '20px', color: '#ef7d57', stroke: '#1a1c2c', strokeThickness: 4 })
+      .text(VIEW_W / 2, VIEW_H * 0.32, '보스 출현!', {
+        ...TEXT_STYLE,
+        fontFamily: 'Galmuri11',
+        fontStyle: 'bold',
+        fontSize: '28px',
+        color: '#ff4d4d',
+        stroke: '#1a1c2c',
+        strokeThickness: 6,
+        shadow: { offsetX: 0, offsetY: 3, color: '#1a1c2c', fill: true },
+      })
       .setOrigin(0.5)
       .setDepth(20)
       .setVisible(false)

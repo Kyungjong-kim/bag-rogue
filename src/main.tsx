@@ -17,7 +17,7 @@ import { browserStorage } from './save/storage'
 import { App } from './ui/App'
 
 async function start(): Promise<void> {
-  await Promise.all(['10px Galmuri9', '12px Galmuri11', '8px GalmuriMono7'].map((f) => document.fonts.load(f))).catch(() => undefined)
+  await Promise.all(['10px Galmuri9', '12px Galmuri11', 'bold 12px Galmuri11', '8px GalmuriMono7'].map((f) => document.fonts.load(f))).catch(() => undefined)
   const query = new URLSearchParams(window.location.search)
   const devBattle = import.meta.env.DEV && query.get('dev') === 'battle'
   // ?bot=1 (dev only): a bot moves in battle and shops in prep, for watching the game.
