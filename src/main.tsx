@@ -22,6 +22,8 @@ async function start(): Promise<void> {
   const devBattle = import.meta.env.DEV && query.get('dev') === 'battle'
   // ?bot=1 (dev only): a bot moves in battle and shops in prep, for watching the game.
   const autopilot = import.meta.env.DEV && query.get('bot') === '1'
+  // ?speed=N (dev only): run battles N× faster, for measuring difficulty with the bot.
+  const devSpeed = import.meta.env.DEV ? Math.min(8, Math.max(1, Number(query.get('speed') ?? 1) || 1)) : 1
   const session = new GameSession({ storage: browserStorage(), randomSeed })
   const screens = createScreenStore()
   document.addEventListener('visibilitychange', () => {
@@ -45,6 +47,7 @@ async function start(): Promise<void> {
     callbacks: {
       preBoot: (game) => {
         game.registry.set('autopilot', autopilot)
+        game.registry.set('devSpeed', devSpeed)
         game.registry.set('onReady', (g: Phaser.Game) => {
           if (import.meta.env.DEV) Object.assign(window, { __battle: () => g.scene.getScene('battle') })
           if (devBattle) return startDevBattle(g)

@@ -46,6 +46,8 @@ export class BattleScene extends Phaser.Scene {
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
   private hitStop: HitStopState = NO_HIT_STOP
+  /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
+  private devSpeed = 1
   /** Joystick vector in [-1, 1], written by the UI scene. */
   move = { x: 0, y: 0 }
   paused = false
@@ -67,6 +69,7 @@ export class BattleScene extends Phaser.Scene {
     const { stageId, round, loadout, characterId, seed } = this.config
     const rand = createRandom(seed)
     this.autopilot = this.registry.get('autopilot') === true
+    this.devSpeed = Math.max(1, Math.floor(Number(this.registry.get('devSpeed') ?? 1)))
     this.drawFloor()
 
     const anims = CHARACTER_ANIMS[characterId]
@@ -194,8 +197,12 @@ export class BattleScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number): void {
-    if (this.over || this.paused) return
     const dt = Math.min(deltaMs / 1000, MAX_DT)
+    // Dev fast-forward (?speed=N): N fixed-size steps per frame, so collisions keep their usual precision.
+    for (let i = 0; i < this.devSpeed && !this.over && !this.paused; i++) this.step(dt)
+  }
+
+  private step(dt: number): void {
     // Hit-stop: the battle holds still for a moment; effects keep drifting slowly so it reads as impact, not lag.
     if (this.hitStop.left > 0) {
       this.hitStop = tickHitStop(this.hitStop, dt)
