@@ -104,7 +104,7 @@ test('a corrupt meta save shows a notice on the title screen', async ({ page }) 
   expect(await page.evaluate(() => localStorage.getItem('bagrogue.meta.v1_backup'))).toBe('{not json')
 })
 
-test('menus and toasts use the pixel theme: square corners and the Galmuri font', async ({ page }) => {
+test('menus and toasts use the pixel theme: stepped corners and the Galmuri font', async ({ page }) => {
   await page.addInitScript(() => {
     if (sessionStorage.getItem('seeded')) return
     localStorage.setItem('bagrogue.meta.v1', '{not json') // a load notice, so a toast shows
@@ -115,7 +115,9 @@ test('menus and toasts use the pixel theme: square corners and the Galmuri font'
   const toast = page.locator('[data-sonner-toast]')
   await expect(toast).toBeVisible()
   await expect(start).toHaveCSS('border-top-left-radius', '0px')
+  await expect(start).toHaveCSS('clip-path', /^polygon\(0px 2px, 1px 2px, 1px 1px, 2px 1px/)
   await expect(start).toHaveCSS('font-family', /^Galmuri11/)
   await expect(toast).toHaveCSS('border-top-left-radius', '0px')
+  await expect(toast).toHaveCSS('clip-path', /^polygon\(0px 3px, 1px 3px, 1px 1px, 3px 1px/)
   await expect(toast).toHaveCSS('font-family', /^Galmuri11/)
 })

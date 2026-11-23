@@ -5,10 +5,11 @@
 
 /*
  * Pixel theme (spec §4.5): ui-kit components restyled to match the Phaser screens by overriding
- * ui-kit tokens only — no forked components. `data-theme="pixel"` on <html> replaces ui-kit's dark
+ * ui-kit tokens — no forked components. `data-theme="pixel"` on <html> replaces ui-kit's dark
  * theme, so every semantic color the menus use is set here. Palette: the game's (src/game/view.ts,
- * PrepScene), based on Sweetie 16. Square corners, hard offset shadows, Galmuri at whole multiples
- * of its 12px grid. Borders stay 1px: the prep screen strokes 1 logical px (≈1 CSS px on a phone).
+ * PrepScene), based on Sweetie 16. Stepped pixel corners (below), hard offset shadows, Galmuri at
+ * whole multiples of its 12px grid. Borders stay 1px: the prep screen strokes 1 logical px (≈1 CSS
+ * px on a phone).
  */
 [data-theme="pixel"] {
   color-scheme: dark;
@@ -88,7 +89,7 @@
   --color-border-hover: var(--px-line-hi);
   --color-border-inverse: var(--px-muted);
   --color-border-disabled: var(--px-off);
-  --color-border-focus: var(--px-gold);
+  --color-border-focus: var(--px-white); /* drawn inside stepped controls, so it must show on gold too */
   --color-border-input-default: var(--px-line-hi);
   --color-border-input-hover: var(--px-muted);
   --color-border-input-focus: var(--px-gold);
@@ -125,7 +126,7 @@
   --color-interactive-destructive-bg-hover: color-mix(in srgb, var(--px-red) 80%, var(--px-white));
   --color-interactive-destructive-text: var(--px-white);
 
-  /* Shape: square corners, hard offset shadows */
+  /* Shape: radius 0 here; the stepped corners below replace it. Hard offset shadows. */
   --token-radius-xxs: 0;
   --token-radius-xs: 0;
   --token-radius-sm: 0;
@@ -200,6 +201,103 @@
   --token-typography-label-xs-line-height: 16px;
   --token-typography-caption-size: 12px;
   --token-typography-caption-line-height: 16px;
+}
+
+/*
+ * Stepped pixel corners. border-radius cannot draw stairs, so every element ui-kit would round
+ * (its rounded-* utilities, and the toast) is clipped to a staircase instead: 2 px steps for
+ * controls, badges and radios, 3 px for cards, dialogs and toasts.
+ *   2 px: ..XXX     3 px: ...XXX
+ *         .X...           .XX...
+ *         X....           .X....
+ *                         X.....
+ * Clipping removes the outer corner pixels of a 1px border, so ::before (inheriting the border
+ * color) draws the inner step pixels that close the outline. Elements with a hard shadow clip to
+ * the union of the box and its shadow (needs shadow offset >= step). Focus rings would be clipped
+ * away, so on these elements they are drawn inside the edge instead.
+ * Layered as components so ui-kit's position utilities (fixed dialogs) still win.
+ */
+@layer components {
+  [data-theme="pixel"] :is(.rounded-xxs, .rounded-xs, .rounded-full) {
+    --px-a: 2px;
+    --px-m: 1px;
+  }
+  [data-theme="pixel"] :is(.rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, [data-sonner-toast]) {
+    --px-a: 3px;
+    --px-m: 2px;
+  }
+  /* The progress track is 2px tall: a 1px notch. */
+  [data-theme="pixel"] :is([role="progressbar"], [role="progressbar"] > *) {
+    --px-a: 1px;
+    --px-m: 0px;
+  }
+
+  [data-theme="pixel"] :is(.rounded-xxs, .rounded-xs, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-full, [data-sonner-toast]) {
+    clip-path: polygon(
+      0 var(--px-a), 1px var(--px-a), 1px 1px, var(--px-a) 1px, var(--px-a) 0,
+      calc(100% - var(--px-a)) 0, calc(100% - var(--px-a)) 1px, calc(100% - 1px) 1px, calc(100% - 1px) var(--px-a), 100% var(--px-a),
+      100% calc(100% - var(--px-a)), calc(100% - 1px) calc(100% - var(--px-a)), calc(100% - 1px) calc(100% - 1px), calc(100% - var(--px-a)) calc(100% - 1px), calc(100% - var(--px-a)) 100%,
+      var(--px-a) 100%, var(--px-a) calc(100% - 1px), 1px calc(100% - 1px), 1px calc(100% - var(--px-a)), 0 calc(100% - var(--px-a))
+    );
+  }
+
+  /* Box plus its 4px hard shadow (--token-shadow-default-lg/xl), both stepped. */
+  [data-theme="pixel"] :is(.rounded-sm, .rounded-md, .rounded-lg, .rounded-xl):is(.shadow-default-lg, .shadow-default-xl),
+  [data-theme="pixel"] [data-sonner-toast] {
+    --px-s: 4px;
+    clip-path: polygon(
+      0 var(--px-a), 1px var(--px-a), 1px 1px, var(--px-a) 1px, var(--px-a) 0,
+      calc(100% - var(--px-a)) 0, calc(100% - var(--px-a)) 1px, calc(100% - 1px) 1px, calc(100% - 1px) var(--px-a), 100% var(--px-a),
+      100% var(--px-s), calc(100% + var(--px-s) - var(--px-a)) var(--px-s),
+      calc(100% + var(--px-s) - var(--px-a)) calc(var(--px-s) + 1px), calc(100% + var(--px-s) - 1px) calc(var(--px-s) + 1px),
+      calc(100% + var(--px-s) - 1px) calc(var(--px-s) + var(--px-a)), calc(100% + var(--px-s)) calc(var(--px-s) + var(--px-a)),
+      calc(100% + var(--px-s)) calc(100% + var(--px-s) - var(--px-a)), calc(100% + var(--px-s) - 1px) calc(100% + var(--px-s) - var(--px-a)),
+      calc(100% + var(--px-s) - 1px) calc(100% + var(--px-s) - 1px), calc(100% + var(--px-s) - var(--px-a)) calc(100% + var(--px-s) - 1px),
+      calc(100% + var(--px-s) - var(--px-a)) calc(100% + var(--px-s)),
+      calc(var(--px-s) + var(--px-a)) calc(100% + var(--px-s)), calc(var(--px-s) + var(--px-a)) calc(100% + var(--px-s) - 1px),
+      calc(var(--px-s) + 1px) calc(100% + var(--px-s) - 1px), calc(var(--px-s) + 1px) calc(100% + var(--px-s) - var(--px-a)),
+      var(--px-s) calc(100% + var(--px-s) - var(--px-a)), var(--px-s) 100%,
+      var(--px-a) 100%, var(--px-a) calc(100% - 1px), 1px calc(100% - 1px), 1px calc(100% - var(--px-a)), 0 calc(100% - var(--px-a))
+    );
+  }
+
+  /* Inner step pixels of a bordered box, in its border color (the toast is positioned by sonner). */
+  [data-theme="pixel"] :is(.rounded-xxs, .rounded-xs, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-full).border {
+    position: relative;
+  }
+  [data-theme="pixel"] :is(.rounded-xxs, .rounded-xs, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-full).border::before,
+  [data-theme="pixel"] [data-sonner-toast]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid;
+    border-color: inherit;
+    pointer-events: none;
+    --px-corner: linear-gradient(#000 0 0);
+    -webkit-mask:
+      var(--px-corner) left top / var(--px-m) 1px no-repeat,
+      var(--px-corner) left top / 1px var(--px-m) no-repeat,
+      var(--px-corner) right top / var(--px-m) 1px no-repeat,
+      var(--px-corner) right top / 1px var(--px-m) no-repeat,
+      var(--px-corner) left bottom / var(--px-m) 1px no-repeat,
+      var(--px-corner) left bottom / 1px var(--px-m) no-repeat,
+      var(--px-corner) right bottom / var(--px-m) 1px no-repeat,
+      var(--px-corner) right bottom / 1px var(--px-m) no-repeat;
+    mask:
+      var(--px-corner) left top / var(--px-m) 1px no-repeat,
+      var(--px-corner) left top / 1px var(--px-m) no-repeat,
+      var(--px-corner) right top / var(--px-m) 1px no-repeat,
+      var(--px-corner) right top / 1px var(--px-m) no-repeat,
+      var(--px-corner) left bottom / var(--px-m) 1px no-repeat,
+      var(--px-corner) left bottom / 1px var(--px-m) no-repeat,
+      var(--px-corner) right bottom / var(--px-m) 1px no-repeat,
+      var(--px-corner) right bottom / 1px var(--px-m) no-repeat;
+  }
+}
+
+/* Focus rings sit inside stepped controls (outside, the clip would hide them). Unlayered to beat the focus-ring utility. */
+[data-theme="pixel"] :is(.rounded-xxs, .rounded-xs, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-full).focus-ring:focus-visible {
+  outline-offset: -2px;
 }
 
 /* sonner injects its own font stack and 13px toasts at runtime (after this sheet), so outrank it. */
