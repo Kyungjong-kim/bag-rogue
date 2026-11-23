@@ -24,17 +24,18 @@ export const CHARACTER_ANIMS: Readonly<Record<CharacterId, { idle: string; run: 
 }
 
 /** Animation, display scale and body radius (world px) per enemy. */
-export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; radius: number }>> = {
-  slime: { anim: 'swampy_anim', scale: 1, radius: 6 },
-  imp: { anim: 'imp_run_anim', scale: 1, radius: 5 },
-  goblin: { anim: 'goblin_run_anim', scale: 1, radius: 6 },
-  orc: { anim: 'orc_warrior_run_anim', scale: 1.25, radius: 8 },
-  'giant-slime': { anim: 'swampy_anim', scale: 3, radius: 18 },
-  skeleton: { anim: 'skelet_run_anim', scale: 1, radius: 6 },
-  zombie: { anim: 'tiny_zombie_run_anim', scale: 1, radius: 5 },
-  necromancer: { anim: 'necromancer_anim', scale: 1, radius: 6 },
-  'big-zombie': { anim: 'big_zombie_run_anim', scale: 1, radius: 12 },
-  'big-demon': { anim: 'big_demon_run_anim', scale: 2, radius: 22 },
+/** Battle art per enemy; `color` is its dominant colour, used for the death burst. */
+export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; radius: number; color: number }>> = {
+  slime: { anim: 'swampy_anim', scale: 1, radius: 6, color: 0x38b764 },
+  imp: { anim: 'imp_run_anim', scale: 1, radius: 5, color: 0xd04648 },
+  goblin: { anim: 'goblin_run_anim', scale: 1, radius: 6, color: 0x6daa2c },
+  orc: { anim: 'orc_warrior_run_anim', scale: 1.25, radius: 8, color: 0x7a9e3c },
+  'giant-slime': { anim: 'swampy_anim', scale: 3, radius: 18, color: 0x38b764 },
+  skeleton: { anim: 'skelet_run_anim', scale: 1, radius: 6, color: 0xdeeed6 },
+  zombie: { anim: 'tiny_zombie_run_anim', scale: 1, radius: 5, color: 0x6daa2c },
+  necromancer: { anim: 'necromancer_anim', scale: 1, radius: 6, color: 0x8a5fbf },
+  'big-zombie': { anim: 'big_zombie_run_anim', scale: 1, radius: 12, color: 0x6daa2c },
+  'big-demon': { anim: 'big_demon_run_anim', scale: 2, radius: 22, color: 0xd04648 },
 }
 
 /** Battle sprite of each weapon (lightning orb has none: it draws chain lines). */

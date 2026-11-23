@@ -69,6 +69,10 @@ const MAX_DAMAGE_TEXTS = 40
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
 const MAX_SPARKS_PER_FRAME = 18
+/** Death bursts: particles per kill (bosses get a big one), and at most this many bursts per frame. */
+const DEATH_PARTICLES = 8
+const BOSS_DEATH_PARTICLES = 48
+const MAX_DEATH_BURSTS_PER_FRAME = 5
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -82,6 +86,8 @@ export class BattleWorld {
   private damageTexts = 0
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter
   private sparksThisFrame = 0
+  private deaths: Phaser.GameObjects.Particles.ParticleEmitter
+  private deathsThisFrame = 0
   /** Player position from the last update: the default knockback source. */
   private lastPlayer: Point = { x: 0, y: 0 }
   /** Raw coins picked up this round. */
@@ -120,6 +126,9 @@ export class BattleWorld {
     }
     this.sparks = this.scene.add
       .particles(0, 0, 'spark', { speed: { min: 50, max: 130 }, lifespan: 260, scale: { start: 1.5, end: 0 }, emitting: false, maxParticles: 500 })
+      .setDepth(DEPTH.weaponFx)
+    this.deaths = this.scene.add
+      .particles(0, 0, 'spark', { speed: { min: 25, max: 110 }, lifespan: 380, scale: { start: 2, end: 0 }, emitting: false, maxParticles: 600 })
       .setDepth(DEPTH.weaponFx)
   }
 
@@ -207,7 +216,29 @@ export class BattleWorld {
     const coins = coinDrop(enemy.stats, this.rand())
     if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
     if (enemy.stats.boss) this.bossDefeated = true
-    enemy.sprite.destroy()
+    this.deathEffect(enemy)
+  }
+
+  /** The body flashes white and pops (scale up, fade) while a burst in its colour flies out. */
+  private deathEffect(enemy: Enemy): void {
+    const s = enemy.sprite
+    const boss = enemy.stats.boss
+    this.scene.tweens.killTweensOf(s)
+    s.stop()
+    s.setScale(enemy.baseScale).setTintFill(0xffffff)
+    if (boss || this.deathsThisFrame < MAX_DEATH_BURSTS_PER_FRAME) {
+      this.deathsThisFrame += 1
+      this.deaths.particleTint = ENEMY_ART[enemy.stats.id].color
+      this.deaths.emitParticleAt(s.x, s.y, boss ? BOSS_DEATH_PARTICLES : DEATH_PARTICLES)
+    }
+    if (boss) this.scene.cameras.main.shake(350, 0.01)
+    this.scene.tweens.add({
+      targets: s,
+      scale: enemy.baseScale * (boss ? 1.6 : 1.35),
+      alpha: 0,
+      duration: boss ? 450 : 140,
+      onComplete: () => s.destroy(),
+    })
   }
 
   private spark(x: number, y: number, color: number, count: number): void {
@@ -314,6 +345,7 @@ export class BattleWorld {
   update(dt: number, now: number, player: Point, view: ViewRect, heading: Point): void {
     this.lastPlayer = { x: player.x, y: player.y }
     this.sparksThisFrame = 0
+    this.deathsThisFrame = 0
     this.relocateStragglers(view, heading)
     this.moveEnemies(dt, player)
     this.tickEnemyStatus(dt, now, player)
