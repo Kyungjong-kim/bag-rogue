@@ -98,7 +98,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
     unlock: 'crypt',
     enemies: {
       skeleton: enemy('skeleton', '해골', 18, 45, 7),
-      zombie: enemy('zombie', '꼬마 좀비', 10, 80, 5),
+      zombie: enemy('zombie', '꼬마 좀비', 10, 72, 5),
       necromancer: enemy('necromancer', '강령술사', 24, 30, 9, true),
       'big-zombie': elite('big-zombie', '거대 좀비', 160, 35, 14),
       'big-demon': boss('big-demon', '대악마', 1, 30, 18),
