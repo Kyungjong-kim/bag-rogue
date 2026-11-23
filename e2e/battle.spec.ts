@@ -82,7 +82,7 @@ async function measureFps(page: Page, build: string): Promise<void> {
     const battle = (window as DevWindow).__battle?.()
     if (!battle) return
     battle.debugInvincible()
-    battle.debugSpawn(220)
+    battle.debugSpawn(260)
   })
   await page.waitForTimeout(1000)
   const result = await page.evaluate(async () => {
@@ -95,7 +95,7 @@ async function measureFps(page: Page, build: string): Promise<void> {
       if (i % 3 === 2) samples.push(battle()?.game.loop.actualFps ?? 0)
       const count = battle()?.debugState().enemies ?? 0
       minEnemies = Math.min(minEnemies, count)
-      if (count < 220) battle()?.debugSpawn(220 - count)
+      if (count < 260) battle()?.debugSpawn(260 - count)
     }
     return { avgFps: samples.reduce((a, b) => a + b, 0) / samples.length, minFps: Math.min(...samples), minEnemies }
   })

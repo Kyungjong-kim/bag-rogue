@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { ARENA_H, ARENA_W, COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLLEY_EVERY, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
+import { ARENA_H, ARENA_W, COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, DEMON_VOLLEY_BULLETS, DEMON_VOLLEY_EVERY, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { chainTargets, clamp, dist2, inCone, inLine, nearestIndex, radialAngles, withinRadius, type Point } from '../../battle/geometry'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -92,7 +92,7 @@ export class BattleWorld {
 
   /** A point just outside the camera view, clamped inside the arena. */
   spawnPoint(view: Phaser.Geom.Rectangle): Point {
-    const m = 24
+    const m = SPAWN_MARGIN
     const valid: number[] = []
     if (view.x - m >= 8) valid.push(0)
     if (view.right + m <= ARENA_W - 8) valid.push(1)
