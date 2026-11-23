@@ -108,7 +108,7 @@ export class BattleUiScene extends Phaser.Scene {
     c.add(this.add.text(VIEW_W / 2, VIEW_H / 2 - 90, '일시정지', { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '12px' }).setOrigin(0.5))
     c.add(this.add.text(VIEW_W / 2, VIEW_H / 2 - 55, '이동: 화면을 누르고 끌기 · WASD\n공격: 가방 속 무기가 자동으로', { ...TEXT_STYLE, color: '#94b0c2', align: 'center' }).setOrigin(0.5))
     this.button(c, VIEW_H / 2, '재개', () => this.closeMenu())
-    this.button(c, VIEW_H / 2 + 40, '런 종료', () => this.confirmQuit(c))
+    this.button(c, VIEW_H / 2 + 40, '스테이지 포기', () => this.confirmQuit(c))
     this.menu = c
   }
 
@@ -117,7 +117,7 @@ export class BattleUiScene extends Phaser.Scene {
     const q = this.add.container(0, 0).setDepth(100)
     q.add(this.add.rectangle(0, 0, VIEW_W, VIEW_H, COLORS.ink, 0.75).setOrigin(0).setInteractive())
     q.add(this.add.rectangle(VIEW_W / 2, VIEW_H / 2, 260, 150, COLORS.panel).setStrokeStyle(1, COLORS.white))
-    q.add(this.add.text(VIEW_W / 2, VIEW_H / 2 - 45, '런을 종료할까요?\n이 라운드에서 패배로 끝나요', { ...TEXT_STYLE, align: 'center' }).setOrigin(0.5))
+    q.add(this.add.text(VIEW_W / 2, VIEW_H / 2 - 45, '스테이지를 포기할까요?\n이 라운드에서 패배로 끝나요', { ...TEXT_STYLE, align: 'center' }).setOrigin(0.5))
     this.button(q, VIEW_H / 2 + 5, '종료', () => {
       q.destroy()
       this.menu = null
@@ -146,7 +146,7 @@ export class BattleUiScene extends Phaser.Scene {
   }
 
   private banner(result: BattleResult, timedOut: boolean): void {
-    const text = timedOut ? '시간 초과…' : result.kind === 'cleared' ? '라운드 클리어!' : result.kind === 'died' ? '쓰러졌다…' : '런 종료'
+    const text = timedOut ? '시간 초과…' : result.kind === 'cleared' ? '라운드 클리어!' : result.kind === 'died' ? '쓰러졌다…' : '스테이지 포기'
     this.add
       .text(VIEW_W / 2, VIEW_H / 2, text, { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '16px', backgroundColor: '#1a1c2c', padding: { x: 10, y: 6 } })
       .setOrigin(0.5)

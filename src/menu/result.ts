@@ -18,7 +18,7 @@ export function resultView(outcome: RunOutcome): ResultView {
   const reached = summary.won ? '보스 처치' : summary.reached >= BOSS_REACHED ? '보스에서 패배' : `웨이브 ${summary.reached}에서 패배`
   return {
     won: summary.won,
-    title: summary.won ? '스테이지 클리어!' : '런 종료',
+    title: summary.won ? '스테이지 클리어!' : '스테이지 실패',
     reached: `${STAGES[summary.stageId].name} · ${reached}`,
     coins: summary.coinsEarned,
     starsGained,

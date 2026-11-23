@@ -5,7 +5,7 @@ describe('resultView', () => {
   it('describes a loss and a win', () => {
     expect(resultView({ summary: { stageId: 'forest', won: false, reached: 3, coinsEarned: 41, bestStar: 2 }, starsGained: 3, unlocked: [] })).toEqual({
       won: false,
-      title: '런 종료',
+      title: '스테이지 실패',
       reached: '숲길 · 웨이브 3에서 패배',
       coins: 41,
       starsGained: 3,

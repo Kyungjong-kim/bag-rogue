@@ -61,13 +61,13 @@ test('a wave runs, pauses, resumes and reports its coins', async ({ page }) => {
   expect(errors).toEqual([])
 })
 
-test('ending the run from the pause menu reports abandon', async ({ page }) => {
+test('giving up the stage from the pause menu reports abandon', async ({ page }) => {
   const errors = collectErrors(page)
   await open(page, 'stage=crypt&round=boss&build=strong')
   await page.waitForTimeout(500)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(200)
-  await tapGame(page, 180, 360) // 런 종료
+  await tapGame(page, 180, 360) // 스테이지 포기
   await page.waitForTimeout(200)
   await tapGame(page, 180, 325) // 종료
   await page.waitForFunction(() => (window as DevWindow).__lastBattle !== undefined, null, { timeout: 5000 })

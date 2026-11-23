@@ -35,10 +35,10 @@ export function SettingsScreen({ onReset, onBack }: SettingsScreenProps) {
         </CardBody>
       </Card>
       <AlertDialog
-        trigger={<Button variant="destructive">진행 초기화</Button>}
-        title="진행을 초기화할까요?"
-        description="별, 강화, 해금, 최고 기록과 진행 중인 런이 모두 지워지고 되돌릴 수 없습니다."
-        actionText="초기화"
+        trigger={<Button variant="destructive">모든 기록 삭제</Button>}
+        title="모든 기록을 삭제할까요?"
+        description="별, 강화, 해금, 최고 기록, 첫 판 안내 기록이 모두 지워지고 되돌릴 수 없습니다."
+        actionText="삭제"
         cancelText="취소"
         destructive
         onAction={onReset}

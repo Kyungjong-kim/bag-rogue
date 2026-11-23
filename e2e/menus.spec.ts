@@ -77,16 +77,16 @@ test('buying an upgrade spends stars and survives a reload', async ({ page }) =>
   expect(errors).toEqual([])
 })
 
-test('settings → 진행 초기화 asks first, then wipes progress', async ({ page }) => {
+test('settings → 모든 기록 삭제 asks first, then wipes progress', async ({ page }) => {
   await seedMeta(page, META)
   await page.goto('/')
   await page.getByRole('button', { name: '설정' }).click()
-  await page.getByRole('button', { name: '진행 초기화' }).click()
+  await page.getByRole('button', { name: '모든 기록 삭제' }).click()
   await page.getByRole('button', { name: '취소' }).click()
   expect(await page.evaluate(() => (window as MenuWindow).__session?.meta.getState().stars)).toBe(23)
 
-  await page.getByRole('button', { name: '진행 초기화' }).click()
-  await page.getByRole('button', { name: '초기화' }).click()
+  await page.getByRole('button', { name: '모든 기록 삭제' }).click()
+  await page.getByRole('button', { name: '삭제' }).click()
   expect(await screen(page)).toBe('title')
   await expect(page.getByLabel('별 0개')).toBeVisible()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('bagrogue.meta.v1') ?? '{}') as { stars?: number; unlocked?: string[] })
