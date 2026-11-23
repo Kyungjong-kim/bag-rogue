@@ -28,24 +28,27 @@ const PATTERN_TEXT: Readonly<Record<WeaponPattern, string>> = {
   chain: '적 4명까지 번개 연쇄',
 }
 
-function effectText(effect: AccessoryEffect): string {
+/** One decimal at most: 36, 9.6, 5.4. */
+const num = (v: number): number => Math.round(v * 10) / 10
+
+function effectText(effect: AccessoryEffect, power: number): string {
   switch (effect.kind) {
     case 'damagePct':
-      return `닿은 무기 피해 +${effect.value}%`
+      return `닿은 무기 피해 +${num(effect.value * power)}%`
     case 'attackSpeedPct':
-      return `닿은 무기 공격속도 +${effect.value}%`
+      return `닿은 무기 공격속도 +${num(effect.value * power)}%`
     case 'burn':
-      return `닿은 무기 적중 시 화상 ${effect.duration}초 (초당 ${effect.dps})`
+      return `닿은 무기 적중 시 화상 ${effect.duration}초 (초당 ${num(effect.dps * power)})`
     case 'armor':
-      return `방어 +${effect.value}`
+      return `방어 +${num(effect.value * power)}`
     case 'maxHp':
-      return `최대 체력 +${effect.value}`
+      return `최대 체력 +${num(effect.value * power)}`
     case 'regen':
-      return `체력 회복 +${effect.value}/초`
+      return `체력 회복 +${num(effect.value * power)}/초`
     case 'magnet':
-      return `코인 끌어오는 범위 +${effect.value}`
+      return `코인 끌어오는 범위 +${num(effect.value * power)}`
     case 'coinPct':
-      return `코인 획득 +${effect.value}%`
+      return `코인 획득 +${num(effect.value * power)}%`
   }
 }
 
@@ -66,6 +69,6 @@ export function itemLines(itemId: ItemId, star: Star = 1): string[] {
     const damage = Math.round(def.damage * STAR_DAMAGE[star] * 10) / 10
     return [`피해 ${damage} · ${def.cooldown}초`, `사거리 ${def.range}`, PATTERN_TEXT[def.pattern]]
   }
-  if (def.kind === 'accessory') return [effectText(def.effect)]
+  if (def.kind === 'accessory') return [effectText(def.effect, STAR_DAMAGE[star])]
   return ['가방 칸 2개 추가', '가방 바깥에 맞닿게 놓기']
 }

@@ -16,6 +16,9 @@ describe('item descriptions', () => {
   it('describes accessories and the bag piece', () => {
     expect(itemLines('whetstone')).toEqual(['닿은 무기 피해 +20%'])
     expect(itemLines('fire-charm')).toEqual(['닿은 무기 적중 시 화상 3초 (초당 3)'])
+    expect(itemLines('whetstone', 2)).toEqual(['닿은 무기 피해 +36%'])
+    expect(itemLines('leather-armor', 3)).toEqual(['방어 +9.6'])
+    expect(itemLines('fire-charm', 2)).toEqual(['닿은 무기 적중 시 화상 3초 (초당 5.4)'])
     expect(itemLines('bag-piece')).toEqual(['가방 칸 2개 추가', '가방 바깥에 맞닿게 놓기'])
     expect(shapeLabel('leather-armor')).toBe('2×2')
   })

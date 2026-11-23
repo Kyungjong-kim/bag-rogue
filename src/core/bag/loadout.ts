@@ -39,7 +39,7 @@ export function coinBonusOf(bag: BagState): number {
   let pct = 0
   for (const item of bag.items) {
     const def = ITEMS[item.itemId]
-    if (def.kind === 'accessory' && def.effect.scope === 'global' && def.effect.kind === 'coinPct') pct += def.effect.value
+    if (def.kind === 'accessory' && def.effect.scope === 'global' && def.effect.kind === 'coinPct') pct += def.effect.value * STAR_DAMAGE[item.star]
   }
   return pct / 100
 }
@@ -58,7 +58,8 @@ export function computeLoadout(bag: BagState, characterId: CharacterId, upgrades
   for (const item of bag.items) {
     const def = ITEMS[item.itemId]
     if (def.kind !== 'accessory' || def.effect.scope !== 'global') continue
-    const { kind, value } = def.effect
+    const { kind } = def.effect
+    const value = def.effect.value * STAR_DAMAGE[item.star]
     if (kind === 'armor') player.armor += value
     else if (kind === 'maxHp') player.maxHp += value
     else if (kind === 'regen') player.regen += value
@@ -77,9 +78,10 @@ export function computeLoadout(bag: BagState, characterId: CharacterId, upgrades
       const odef = ITEMS[other.itemId]
       if (odef.kind !== 'accessory' || odef.effect.scope !== 'adjacent' || !areAdjacent(item, other)) continue
       const effect = odef.effect
-      if (effect.kind === 'damagePct') damagePct += effect.value
-      else if (effect.kind === 'attackSpeedPct') speedPct += effect.value
-      else burn = { dps: effect.dps, duration: effect.duration }
+      const power = STAR_DAMAGE[other.star]
+      if (effect.kind === 'damagePct') damagePct += effect.value * power
+      else if (effect.kind === 'attackSpeedPct') speedPct += effect.value * power
+      else if (!burn || effect.dps * power > burn.dps) burn = { dps: effect.dps * power, duration: effect.duration }
     }
     weapons.push({
       uid: item.uid,

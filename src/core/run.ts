@@ -239,12 +239,13 @@ function place(state: RunState, uid: string, x: number, y: number, rot: Rotation
     target.itemId === src.itemId &&
     target.star === src.star &&
     target.star < 3 &&
-    ITEMS[src.itemId].kind === 'weapon'
+    ITEMS[src.itemId].kind !== 'bagPiece'
   ) {
     remove(state, found)
     target.star = (target.star + 1) as 2 | 3
     target.paid += src.paid
-    if (target.star > state.bestStar) state.bestStar = target.star
+    // bestStar feeds the "무기 ★3" unlock, so only weapons count.
+    if (ITEMS[target.itemId].kind === 'weapon' && target.star > state.bestStar) state.bestStar = target.star
     events.push({ type: 'merged', uid: target.uid, star: target.star })
     return null
   }

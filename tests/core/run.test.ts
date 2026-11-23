@@ -231,12 +231,17 @@ describe('placing', () => {
     expect(events).toContainEqual({ type: 'merged', uid: dagger?.uid, star: 2 })
   })
 
-  it('does not merge different stars or accessories', () => {
+  it('merges two equal accessories too, without counting them as a star-3 weapon', () => {
     let run = bought(['whetstone', 'whetstone', 'dagger', 'dagger'], [0, 1])
     run = play(run, { type: 'place', uid: stagedUid(run, 0), x: 1, y: 0, rot: 0 })
-    expect(applyRun(run, { type: 'place', uid: stagedUid(run, 1), x: 1, y: 0, rot: 0 }).events).toEqual([
-      { type: 'rejected', reason: 'blocked' },
-    ])
+    const target = run.bag.items.find((i) => i.itemId === 'whetstone')
+    const { state, events } = applyRun(run, { type: 'place', uid: stagedUid(run, 1), x: 1, y: 0, rot: 0 })
+    expect(events).toContainEqual({ type: 'merged', uid: target?.uid, star: 2 })
+    expect(state.bag.items.filter((i) => i.itemId === 'whetstone')).toHaveLength(1)
+    expect(state.bestStar).toBe(1)
+  })
+
+  it('does not merge different stars', () => {
     const starTwo = play(inPrep(), { type: 'unplace', uid: 'i1' })
     starTwo.staging[0] = { uid: 'i1', itemId: 'longsword', star: 2, paid: 20 }
     starTwo.bag.items.push({ uid: 'x', itemId: 'longsword', star: 1, paid: 10, x: 0, y: 0, rot: 0 })

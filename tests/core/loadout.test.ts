@@ -39,6 +39,15 @@ describe('computeLoadout', () => {
     expect(computeLoadout(bag, 'squire', NO_UPGRADES).weapons[0]?.burn).toEqual({ dps: 3, duration: 3 })
   })
 
+  it('scales accessory effects by their star like weapon damage', () => {
+    const near = computeLoadout(bagWith(placed('d', 'dagger', 0, 0), placed('w', 'whetstone', 1, 0, 2)), 'squire', NO_UPGRADES)
+    expect(near.weapons[0]?.damage).toBeCloseTo(WEAPONS.dagger.damage * (1 + (20 * 1.8) / 100))
+    const armor = computeLoadout(bagWith(placed('a', 'leather-armor', 0, 0, 3)), 'squire', NO_UPGRADES)
+    expect(armor.player.armor).toBeCloseTo(3 * 3.2)
+    const burns = computeLoadout(bagWith(placed('d', 'dagger', 1, 0), placed('c', 'fire-charm', 0, 0, 2), placed('e', 'fire-charm', 2, 0)), 'squire', NO_UPGRADES)
+    expect(burns.weapons[0]?.burn?.dps).toBeCloseTo(3 * 1.8) // the strongest burn wins
+  })
+
   it('scales damage by star', () => {
     const bag = bagWith(placed('a', 'dagger', 0, 0, 2), placed('b', 'dagger', 2, 0, 3))
     const [two, three] = computeLoadout(bag, 'squire', NO_UPGRADES).weapons
