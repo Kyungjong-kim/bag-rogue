@@ -51,7 +51,7 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
   bow: { kind: 'weapon', id: 'bow', name: '활', w: 1, h: 2, price: 8, damage: 12, cooldown: 0.8, range: 160, pattern: 'projectile', hits: 1.5 },
   spear: { kind: 'weapon', id: 'spear', name: '창', w: 1, h: 2, price: 8, damage: 12, cooldown: 1.1, range: 90, pattern: 'pierce', hits: 2 },
   'throwing-axe': { kind: 'weapon', id: 'throwing-axe', name: '던지는 도끼', w: 1, h: 1, price: 8, damage: 11, cooldown: 1.4, range: 120, pattern: 'boomerang', hits: 2 },
-  'great-hammer': { kind: 'weapon', id: 'great-hammer', name: '거대 망치', w: 1, h: 3, price: 12, damage: 15, cooldown: 2.0, range: 36, pattern: 'spin', hits: 6 },
+  'great-hammer': { kind: 'weapon', id: 'great-hammer', name: '거대 망치', w: 1, h: 3, price: 12, damage: 22, cooldown: 3.0, range: 36, pattern: 'spin', hits: 6 },
   'fire-staff': { kind: 'weapon', id: 'fire-staff', name: '화염 지팡이', w: 1, h: 2, price: 12, damage: 18, cooldown: 1.8, range: 140, pattern: 'explosion', hits: 3 },
   'lightning-orb': { kind: 'weapon', id: 'lightning-orb', name: '번개 오브', w: 1, h: 1, price: 7, damage: 6, cooldown: 1.2, range: 120, pattern: 'chain', hits: 3 },
 }
