@@ -5,7 +5,7 @@ import { createBag } from '../../core/bag/grid'
 import { computeLoadout } from '../../core/bag/loadout'
 import type { CharacterId, ItemId, PlacedItem, Star, StageId } from '../../core/types'
 import { CHARACTERS } from '../../core/data/characters'
-import { BATTLE_ENDED, type BattleConfig } from '../scenes/BattleScene'
+import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 
 type Build = 'start' | 'mid' | 'strong'
 const item = (uid: string, itemId: ItemId, x: number, y: number, star: Star = 1, rot: 0 | 1 = 0): PlacedItem => ({ uid, itemId, star, paid: 0, x, y, rot })

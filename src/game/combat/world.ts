@@ -92,9 +92,14 @@ export class BattleWorld {
 
   /** A point just outside the camera view, clamped inside the arena. */
   spawnPoint(view: Phaser.Geom.Rectangle): Point {
-    const side = Math.floor(this.rand() * 4)
-    const t = this.rand()
     const m = 24
+    const valid: number[] = []
+    if (view.x - m >= 8) valid.push(0)
+    if (view.right + m <= ARENA_W - 8) valid.push(1)
+    if (view.y - m >= 8) valid.push(2)
+    if (view.bottom + m <= ARENA_H - 8) valid.push(3)
+    const side = valid.length > 0 ? (valid[Math.floor(this.rand() * valid.length)] ?? 0) : Math.floor(this.rand() * 4)
+    const t = this.rand()
     const x = side === 0 ? view.x - m : side === 1 ? view.right + m : view.x + t * view.width
     const y = side === 2 ? view.y - m : side === 3 ? view.bottom + m : view.y + t * view.height
     return { x: clamp(x, 8, ARENA_W - 8), y: clamp(y, 8, ARENA_H - 8) }

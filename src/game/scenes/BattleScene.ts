@@ -1,29 +1,16 @@
 import Phaser from 'phaser'
 import { ARENA_H, ARENA_W, CAMERA_ZOOM } from '../../battle/constants'
-import type { Round } from '../../battle/enemies'
+import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { tickCooldown } from '../../battle/status'
-import type { Loadout } from '../../core/bag/loadout'
 import { BOSS_TIME_LIMIT, WAVE_COUNT } from '../../core/constants'
 import { STAGES } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
-import type { CharacterId, StageId } from '../../core/types'
 import { CHARACTER_ANIMS } from '../assets'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
-
-export interface BattleConfig {
-  stageId: StageId
-  round: Round
-  characterId: CharacterId
-  loadout: Loadout
-  seed: number
-}
-
-/** Emitted on `game.events` once the round is over (after the end banner). */
-export const BATTLE_ENDED = 'battle-ended'
 
 export interface HudState {
   hp: number
@@ -166,7 +153,13 @@ export class BattleScene extends Phaser.Scene {
     const ctx = { scene: this, world: this.world, player: this.player, now: this.elapsed }
     this.config.loadout.weapons.forEach((w, i) => {
       const timer = this.timers[i]
-      if (timer) for (let n = tickCooldown(timer, w.cooldown, dt); n > 0; n--) fireWeapon(ctx, w)
+      if (!timer) return
+      for (let n = tickCooldown(timer, w.cooldown, dt); n > 0; n--) {
+        if (!fireWeapon(ctx, w)) {
+          timer.left = 0
+          break
+        }
+      }
     })
     this.world.update(dt, this.elapsed, this.player)
     this.player.setAlpha(this.state.iframes > 0 ? 0.6 : 1)
@@ -201,7 +194,7 @@ export class BattleScene extends Phaser.Scene {
         this.world.collectAll()
         return this.finish({ kind: 'cleared', coins: this.world.collected })
       }
-      if (this.elapsed >= BOSS_TIME_LIMIT) return this.finish({ kind: 'died' })
+      if (this.elapsed >= BOSS_TIME_LIMIT) return this.finish({ kind: 'died' }, true)
       return
     }
     const duration = STAGES[this.config.stageId].waves[round.index - 1]?.duration ?? 0
@@ -211,11 +204,15 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private finish(result: BattleResult): void {
+  private finish(result: BattleResult, timedOut = false): void {
     if (this.over) return
     this.over = true
     this.world.clear()
-    this.events.emit('battle-finishing', result)
+    if (timedOut) {
+      this.cameras.main.shake(600, 0.01)
+      this.cameras.main.flash(300, 177, 62, 83)
+    }
+    this.events.emit('battle-finishing', result, { timedOut })
     this.time.delayedCall(1200, () => this.game.events.emit(BATTLE_ENDED, result))
   }
 

@@ -37,7 +37,6 @@ export class BattleUiScene extends Phaser.Scene {
     pause.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openMenu())
     this.stick = this.add.graphics().setDepth(10)
 
-    this.input.addPointer(1)
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       if (over.length > 0 || this.menu || this.stickOrigin) return
       this.stickOrigin = { x: p.x, y: p.y, id: p.id }
@@ -63,7 +62,7 @@ export class BattleUiScene extends Phaser.Scene {
     const onPausedChanged = (paused: boolean) => {
       if (paused && !this.menu) this.openMenu()
     }
-    const onFinishing = (result: BattleResult) => this.banner(result)
+    const onFinishing = (result: BattleResult, info: { timedOut: boolean }) => this.banner(result, info.timedOut)
     this.battle.events.on('paused-changed', onPausedChanged)
     this.battle.events.once('battle-finishing', onFinishing)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -134,8 +133,8 @@ export class BattleUiScene extends Phaser.Scene {
     this.battle.setPaused(false)
   }
 
-  private banner(result: BattleResult): void {
-    const text = result.kind === 'cleared' ? '라운드 클리어!' : result.kind === 'died' ? '쓰러졌다…' : '런 종료'
+  private banner(result: BattleResult, timedOut: boolean): void {
+    const text = timedOut ? '시간 초과…' : result.kind === 'cleared' ? '라운드 클리어!' : result.kind === 'died' ? '쓰러졌다…' : '런 종료'
     this.add
       .text(VIEW_W / 2, VIEW_H / 2, text, { ...TEXT_STYLE, fontFamily: 'Galmuri11', fontSize: '16px', backgroundColor: '#1a1c2c', padding: { x: 10, y: 6 } })
       .setOrigin(0.5)

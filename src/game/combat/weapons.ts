@@ -15,7 +15,8 @@ export interface WeaponContext {
   now: number
 }
 
-type Fire = (ctx: WeaponContext, w: WeaponLoadout) => void
+/** Returns false when there was no target (nothing was attacked). */
+type Fire = (ctx: WeaponContext, w: WeaponLoadout) => boolean
 
 const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to.x - from.x)
 
@@ -37,14 +38,15 @@ function swing(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: numbe
 
 const stab: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
-  if (!target) return
+  if (!target) return false
   swing(ctx, w, angleTo(ctx.player, target.sprite), w.range * 0.5)
   ctx.world.damage(target, w.damage, w.burn)
+  return true
 }
 
 const arc: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
-  if (!target) return
+  if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn)
   const g = ctx.scene.add.graphics().setDepth(4000)
@@ -53,50 +55,56 @@ const arc: Fire = (ctx, w) => {
   g.fillPath()
   ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() })
   swing(ctx, w, angle, w.range * 0.6)
+  return true
 }
 
 const projectile: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
-  if (!target) return
+  if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_arrow').setRotation(angle + Math.PI / 2).setDepth(3000)
   ctx.world.addProjectile({ sprite, kind: 'arrow', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: w.range })
+  return true
 }
 
 const pierce: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
-  if (!target) return
+  if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   for (const e of ctx.world.inLine(ctx.player, angle, w.range, SPEAR_HALF_WIDTH)) ctx.world.damage(e, w.damage, w.burn)
   swing(ctx, w, angle, w.range * 0.8)
+  return true
 }
 
 const boomerang: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
-  if (!target) return
+  if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   const sprite = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_throwing_axe').setDepth(3000)
   ctx.world.addProjectile({ sprite, kind: 'axe', vx: Math.cos(angle) * BOOMERANG_SPEED, vy: Math.sin(angle) * BOOMERANG_SPEED, damage: w.damage, burn: w.burn, range: w.range })
+  return true
 }
 
 const spin: Fire = (ctx, w) => {
-  if (!ctx.world.nearest(ctx.player, w.range * 2)) return
+  if (!ctx.world.nearest(ctx.player, w.range * 2)) return false
   const hammer = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_big_hammer').setDepth(4000)
   ctx.world.addSpin({ until: ctx.now + SPIN_DURATION, damage: w.damage, range: w.range, burn: w.burn, hammer })
+  return true
 }
 
 const explosion: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
-  if (!target) return
+  if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   const dist = Math.hypot(target.sprite.x - ctx.player.x, target.sprite.y - ctx.player.y)
   const sprite = ctx.scene.add.circle(ctx.player.x, ctx.player.y, 3, COLORS.fire).setDepth(3000)
   ctx.world.addProjectile({ sprite, kind: 'fireball', vx: Math.cos(angle) * PROJECTILE_SPEED, vy: Math.sin(angle) * PROJECTILE_SPEED, damage: w.damage, burn: w.burn, range: dist })
+  return true
 }
 
 const chain: Fire = (ctx, w) => {
   const hits = ctx.world.chain(ctx.player, w.range, CHAIN_HOP_RANGE, CHAIN_MAX_TARGETS)
-  if (hits.length === 0) return
+  if (hits.length === 0) return false
   const g = ctx.scene.add.graphics().setDepth(4000)
   g.lineStyle(1, COLORS.lightning, 1)
   g.beginPath()
@@ -105,10 +113,11 @@ const chain: Fire = (ctx, w) => {
   g.strokePath()
   ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 140, onComplete: () => g.destroy() })
   for (const e of hits) ctx.world.damage(e, w.damage, w.burn)
+  return true
 }
 
 const FIRE: Readonly<Record<WeaponPattern, Fire>> = { stab, arc, projectile, pierce, boomerang, spin, explosion, chain }
 
-export function fireWeapon(ctx: WeaponContext, weapon: WeaponLoadout): void {
-  FIRE[weapon.pattern](ctx, weapon)
+export function fireWeapon(ctx: WeaponContext, weapon: WeaponLoadout): boolean {
+  return FIRE[weapon.pattern](ctx, weapon)
 }
