@@ -1,5 +1,6 @@
 import { createBag } from '../core/bag/grid'
-import type { BagState, PlacedItem, Star, WeaponId } from '../core/types'
+import { STAGES, type EnemyId } from '../core/data/stages'
+import type { BagState, PlacedItem, StageId, Star, WeaponId } from '../core/types'
 
 /** Adjacent accessories the training panel can switch on for every weapon. */
 export type TrainingAccessory = 'whetstone' | 'feather' | 'fire-charm'
@@ -9,13 +10,25 @@ export interface TrainingSetup {
   weapons: Partial<Record<WeaponId, { count: number; star: Star }>>
   accessories: Record<TrainingAccessory, boolean>
   enemies: number
+  /** One enemy kind to keep on the field; null = the stage's first-wave mix. */
+  enemyId: EnemyId | null
+  /** `boss` runs the stage's boss round instead of a wave. */
+  mode: 'wave' | 'boss'
 }
 
 export const defaultTraining = (): TrainingSetup => ({
   weapons: { dagger: { count: 1, star: 1 }, spear: { count: 1, star: 1 } },
   accessories: { whetstone: false, feather: false, 'fire-charm': false },
   enemies: 5,
+  enemyId: null,
+  mode: 'wave',
 })
+
+/** The stage's non-boss enemies (elites included), in data order, for the training room's enemy select. */
+export function trainingEnemyOptions(stageId: StageId): { id: EnemyId; name: string }[] {
+  const stage = STAGES[stageId]
+  return (Object.keys(stage.enemies) as EnemyId[]).filter((id) => id !== stage.boss.enemyId).map((id) => ({ id, name: stage.enemies[id]?.name ?? id }))
+}
 
 /**
  * A bag that turns the setup into a real loadout: each weapon copy gets its own 3-wide column, with the

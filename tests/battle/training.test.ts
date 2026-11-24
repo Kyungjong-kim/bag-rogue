@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { computeLoadout } from '../../src/core/bag/loadout'
 import { NO_MODS } from '../../src/core/data/meta'
 import { WEAPONS } from '../../src/core/data/items'
-import { createDpsMeter, defaultTraining, meterDps, recordDamage, trainingBag, type TrainingSetup } from '../../src/battle/training'
+import { STAGES } from '../../src/core/data/stages'
+import type { StageId } from '../../src/core/types'
+import { createDpsMeter, defaultTraining, meterDps, recordDamage, trainingBag, trainingEnemyOptions, type TrainingSetup } from '../../src/battle/training'
 
 const loadoutOf = (setup: TrainingSetup) => computeLoadout(trainingBag(setup), 'squire', NO_MODS)
 
@@ -47,5 +49,24 @@ describe('dps meter', () => {
     recordDamage(m, 1, 20)
     expect(meterDps(m, 2)).toBeCloseTo(10)
     expect(meterDps(m, 0)).toBe(0)
+  })
+})
+
+describe('training room enemy options', () => {
+  it('lists the swamp non-boss enemies by Korean name, never the giant frog', () => {
+    const options = trainingEnemyOptions('swamp')
+    expect(options.map((o) => o.id)).toEqual(['frog', 'tiny-slug', 'slug', 'mushroom', 'muddy'])
+    expect(options.every((o) => /[가-힣]/.test(o.name))).toBe(true)
+    expect(options.some((o) => o.id === 'giant-frog')).toBe(false)
+  })
+
+  it('never offers a stage boss', () => {
+    for (const id of Object.keys(STAGES) as StageId[]) {
+      expect(trainingEnemyOptions(id).some((o) => o.id === STAGES[id].boss.enemyId)).toBe(false)
+    }
+  })
+
+  it('defaults to the wave-1 mix in wave mode', () => {
+    expect(defaultTraining()).toMatchObject({ enemyId: null, mode: 'wave' })
   })
 })

@@ -1,5 +1,6 @@
 import type { Loadout } from '../core/bag/loadout'
 import type { CharacterId, StageId } from '../core/types'
+import type { EnemyId } from '../core/data/stages'
 import type { Round } from './enemies'
 
 export interface BattleConfig {
@@ -9,7 +10,8 @@ export interface BattleConfig {
   loadout: Loadout
   seed: number
   /** Dev training room: no timer, no death, keeps this many enemies around. */
-  training?: { enemies: number }
+  /** `enemyId` null = the stage's first-wave spawn mix. */
+  training?: { enemies: number; enemyId: EnemyId | null }
 }
 
 /** Emitted on `game.events` once the round is over (after the end banner). */

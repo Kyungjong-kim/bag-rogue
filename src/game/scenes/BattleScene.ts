@@ -16,7 +16,7 @@ import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../bat
 import type { Loadout } from '../../core/bag/loadout'
 import { copySlots, createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
-import { STAGES } from '../../core/data/stages'
+import { STAGES, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
 import { VIEW_H, VIEW_W } from '../view'
@@ -275,12 +275,13 @@ export class BattleScene extends Phaser.Scene {
   /** Training room: tops the field back up to the chosen enemy count with the stage's first-wave enemies. */
   private refillTraining(): void {
     const target = this.config.training?.enemies ?? 0
+    const only = this.config.training?.enemyId ?? null
     const kinds = STAGES[this.config.stageId].waves[0]?.spawns ?? []
     for (let i = 0; i < TRAINING_SPAWNS_PER_STEP && this.world.enemies.length < target; i++) {
-      const rule = kinds[Math.floor(Math.random() * kinds.length)]
-      if (!rule) return
+      const enemyId = only ?? kinds[Math.floor(Math.random() * kinds.length)]?.enemyId
+      if (!enemyId) return
       const p = this.world.spawnPoint(this.cameras.main.worldView)
-      this.world.spawnEnemy(rule.enemyId, p.x, p.y)
+      this.world.spawnEnemy(enemyId, p.x, p.y)
     }
   }
 
@@ -291,8 +292,8 @@ export class BattleScene extends Phaser.Scene {
     this.dps = createDpsMeter(TRAINING_DPS_WINDOW)
   }
 
-  setTrainingEnemies(enemies: number): void {
-    if (this.config.training) this.config = { ...this.config, training: { enemies } }
+  setTrainingEnemies(enemies: number, enemyId: EnemyId | null): void {
+    if (this.config.training) this.config = { ...this.config, training: { enemies, enemyId } }
   }
 
   /** Player hit feedback: red damage number, red flash, short shake; the UI adds the edge flash and HP ghost. */

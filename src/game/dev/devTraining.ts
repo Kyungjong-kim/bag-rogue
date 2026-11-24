@@ -1,13 +1,15 @@
 import type Phaser from 'phaser'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
-import { defaultTraining, trainingBag, type TrainingAccessory } from '../../battle/training'
+import { defaultTraining, trainingBag, trainingEnemyOptions, type TrainingAccessory } from '../../battle/training'
 import { computeLoadout } from '../../core/bag/loadout'
 import { ACCESSORIES, WEAPONS } from '../../core/data/items'
 import { NO_MODS } from '../../core/data/meta'
+import { STAGES, type EnemyId } from '../../core/data/stages'
 import type { StageId, Star, WeaponId } from '../../core/types'
 import type { BattleScene } from '../scenes/BattleScene'
 
 const ENEMY_COUNTS = [1, 5, 15] as const
+const STAGE_IDS = Object.keys(STAGES) as StageId[]
 const TRAINING_ACCESSORIES: readonly TrainingAccessory[] = ['whetstone', 'feather', 'fire-charm']
 
 const STYLE = `
@@ -20,6 +22,9 @@ const STYLE = `
 #training button { width: 100%; margin-top: 8px; padding: 2px; cursor: pointer; }
 `
 
+const choices = (values: readonly { value: string; label: string }[], selected: string) =>
+  values.map((v) => `<option value="${v.value}"${v.value === selected ? ' selected' : ''}>${v.label}</option>`).join('')
+
 const options = (values: readonly number[], selected: number, label: (v: number) => string) =>
   values.map((v) => `<option value="${v}"${v === selected ? ' selected' : ''}>${label(v)}</option>`).join('')
 
@@ -27,11 +32,11 @@ const options = (values: readonly number[], selected: number, label: (v: number)
 export function startDevTraining(game: Phaser.Game): void {
   let setup = defaultTraining()
   const stageParam = new URLSearchParams(window.location.search).get('stage')
-  const stageId: StageId = (['forest', 'swamp', 'crypt'] as const).find((s) => s === stageParam) ?? 'forest'
+  let stageId: StageId = STAGE_IDS.find((s) => s === stageParam) ?? 'forest'
   const loadout = () => computeLoadout(trainingBag(setup), 'squire', NO_MODS)
   const scene = () => game.scene.getScene('battle') as BattleScene
   const start = () => {
-    const config: BattleConfig = { stageId, round: { kind: 'wave', index: 1 }, characterId: 'squire', loadout: loadout(), seed: 1, training: { enemies: setup.enemies } }
+    const config: BattleConfig = { stageId, round: setup.mode === 'boss' ? { kind: 'boss' } : { kind: 'wave', index: 1 }, characterId: 'squire', loadout: loadout(), seed: 1, training: { enemies: setup.enemies, enemyId: setup.enemyId } }
     game.scene.stop('battle-ui')
     game.scene.start('battle', config)
   }
@@ -57,8 +62,15 @@ export function startDevTraining(game: Phaser.Game): void {
     const accessories = TRAINING_ACCESSORIES.map(
       (id) => `<label class="row"><input type="checkbox" data-accessory="${id}"${setup.accessories[id] ? ' checked' : ''}><span>${ACCESSORIES[id].name}</span></label>`,
     ).join('')
-    panel.innerHTML = `<h3>무기</h3>${weapons}<h3>모든 무기에 붙이기</h3>${accessories}
+    const stages = choices(STAGE_IDS.map((id) => ({ value: id, label: STAGES[id].name })), stageId)
+    const kinds = choices([{ value: '', label: '무작위 (1웨이브)' }, ...trainingEnemyOptions(stageId).map((e) => ({ value: e.id, label: e.name }))], setup.enemyId ?? '')
+    const modes = choices([{ value: 'wave', label: '웨이브' }, { value: 'boss', label: '보스' }], setup.mode)
+    panel.innerHTML = `<h3>스테이지</h3><div class="row"><select data-stage>${stages}</select></div>
+      <h3>무기</h3>${weapons}<h3>모든 무기에 붙이기</h3>${accessories}
       <h3>적</h3><div class="row"><span>유지 수</span><select data-enemies>${options(ENEMY_COUNTS, setup.enemies, (v) => `${v}마리`)}</select></div>
+      <div class="row"><span>종류</span><select data-kind>${kinds}</select></div>
+      <div class="row"><span>모드</span><select data-mode>${modes}</select></div>
+      <button type="button" data-boss${setup.mode === 'boss' ? '' : ' disabled'}>보스 다시 소환</button>
       <button type="button" data-reset>초기화</button>`
   }
 
@@ -72,20 +84,39 @@ export function startDevTraining(game: Phaser.Game): void {
     } else if (el.dataset.accessory) {
       const id = el.dataset.accessory as TrainingAccessory
       setup = { ...setup, accessories: { ...setup.accessories, [id]: (el as HTMLInputElement).checked } }
+    } else if ('stage' in el.dataset) {
+      stageId = el.value as StageId
+      setup = { ...setup, enemyId: null }
+      render()
+      start()
+      return
+    } else if ('mode' in el.dataset) {
+      setup = { ...setup, mode: el.value as 'wave' | 'boss' }
+      render()
+      start()
+      return
+    } else if ('kind' in el.dataset) {
+      setup = { ...setup, enemyId: (el.value || null) as EnemyId | null }
+      render()
+      start()
+      return
     } else if ('enemies' in el.dataset) {
       setup = { ...setup, enemies: Number(el.value) }
-      scene().setTrainingEnemies(setup.enemies)
+      scene().setTrainingEnemies(setup.enemies, setup.enemyId)
     }
     scene().setTrainingLoadout(loadout())
     // Hand the keyboard back to the game so WASD moves the player again.
     el.blur()
   })
   panel.addEventListener('click', (event) => {
-    if (!(event.target as HTMLElement).closest('[data-reset]')) return
-    setup = defaultTraining()
-    render()
-    scene().setTrainingEnemies(setup.enemies)
-    scene().setTrainingLoadout(loadout())
+    const target = event.target as HTMLElement
+    if (target.closest('[data-boss]')) {
+      start()
+    } else if (target.closest('[data-reset]')) {
+      setup = defaultTraining()
+      render()
+      start()
+    }
   })
 
   render()
