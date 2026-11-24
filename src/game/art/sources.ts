@@ -17,7 +17,7 @@ export const IMAGES = [
 
 /**
  * Bag/shop icons from Alex's 16x16 RPG Item Pack 1 (`A1`, files `Item__NN.png`) and 2 (`A2`, `Item_NN.png`),
- * copied to `public/assets/items/<itemId>.png`. Weapons other than the lightning orb use their battle sprite.
+ * converted to `src/game/art/gen/items.ts` by `scripts/png-to-grid.ts`. Weapons other than the lightning orb use their battle sprite.
  */
 export const ITEM_ICON_SOURCES: Readonly<Record<AccessoryId | 'bag-piece' | 'lightning-orb', { pack: 'A1' | 'A2'; index: number }>> = {
   whetstone: { pack: 'A2', index: 60 },

@@ -4,9 +4,11 @@ import type { CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 
+import { SPRITES } from './art'
+import { gridToRgba, type Sprite } from './art/grid'
+
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
 
-const BASE = 'assets/0x72/'
 const FRAMES = [0, 1, 2, 3] as const
 
 export const CHARACTER_ANIMS: Readonly<Record<CharacterId, { idle: string; run: string }>> = {
@@ -54,15 +56,24 @@ export function itemTint(itemId: ItemId): number | null {
   return itemId === 'lightning-orb' ? 0x73eff7 : null
 }
 
-export function preloadAssets(load: Phaser.Loader.LoaderPlugin): void {
-  for (const name of ANIMATIONS) for (const f of FRAMES) load.image(`${name}_f${f}`, `${BASE}${name}_f${f}.png`)
-  for (const name of IMAGES) load.image(name, `${BASE}${name}.png`)
-  for (const id of Object.keys(ITEM_ICON_SOURCES)) load.image(`icon-${id}`, `assets/items/${id}.png`)
+/** Turns sprite grids into canvas textures under their keys (skips keys that already exist). */
+export function createTextures(textures: Phaser.Textures.TextureManager, sprites: Readonly<Record<string, Sprite>> = SPRITES): void {
+  for (const [key, sprite] of Object.entries(sprites)) {
+    if (textures.exists(key)) continue
+    const { width, height, data } = gridToRgba(sprite)
+    const canvas = textures.createCanvas(key, width, height)
+    const ctx = canvas?.getContext()
+    if (!canvas || !ctx) throw new Error(`Cannot create texture ${key}`)
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0)
+    canvas.refresh()
+  }
 }
 
+/** One looping animation per `${name}_f0..f3` texture set. */
 export function createAnimations(anims: Phaser.Animations.AnimationManager): void {
-  for (const name of ANIMATIONS) {
-    if (anims.exists(name)) continue
+  for (const key of Object.keys(SPRITES)) {
+    const name = key.endsWith('_f0') ? key.slice(0, -3) : null
+    if (!name || anims.exists(name)) continue
     anims.create({ key: name, frames: FRAMES.map((f) => ({ key: `${name}_f${f}` })), frameRate: 8, repeat: -1 })
   }
 }

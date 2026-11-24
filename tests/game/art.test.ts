@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { bobFrames, gridToRgba, type Sprite } from '../../src/game/art/grid'
 import { PALETTE_0X72, SPRITES_0X72 } from '../../src/game/art/gen/0x72'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
+import { SPRITES } from '../../src/game/art'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from '../../src/game/assets'
 
 const S: Sprite = { palette: { a: '#222222', w: '#fdf7ed' }, rows: ['.a', 'wa'] }
@@ -40,5 +41,9 @@ describe('generated grids', () => {
 
   it('keeps the 0x72 outline colour in its palette', () => {
     expect(Object.values(PALETTE_0X72)).toContain('#222222')
+  })
+
+  it('has no texture key in two sprite sets', () => {
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length)
   })
 })
