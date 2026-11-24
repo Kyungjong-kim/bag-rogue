@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
+import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN, ARROW_PIERCE } from '../../battle/constants'
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { spinLayout } from '../../battle/spin'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
@@ -687,7 +687,7 @@ export class BattleWorld {
         }
         p.hit.add(target)
         this.damage(target, p.damage, p.burn, true, { color: p.color, from: { x: p.sprite.x - p.vx, y: p.sprite.y - p.vy }, knock: 0.8 })
-        if (p.kind === 'arrow') {
+        if (p.kind === 'arrow' && p.hit.size > ARROW_PIERCE) {
           this.removeProjectile(p)
           continue
         }

@@ -13,6 +13,8 @@ export interface WeaponLoadout {
   range: number
   pattern: WeaponPattern
   hits: number
+  /** Times each struck enemy is hit per attack (balance model). */
+  strikes: number
   burn: { dps: number; duration: number } | null
 }
 
@@ -104,6 +106,7 @@ export function computeLoadout(bag: BagState, characterId: CharacterId, mods: Ru
       pattern: def.pattern,
       // a chain reaches one more enemy per star
       hits: def.pattern === 'chain' ? (def.hits * chainTargetsAt(item.star)) / chainTargetsAt(1) : def.hits,
+      strikes: def.strikes ?? 1,
       burn,
     })
   }

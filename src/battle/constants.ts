@@ -14,8 +14,10 @@ export const ENEMY_BULLET_SPEED = 110
 export const ENEMY_BULLET_DAMAGE_SCALE = 1
 export const NECROMANCER_FIRE_EVERY = 2.5
 export const NECROMANCER_KEEP_DISTANCE = 90
-/** Hit cooldown per enemy for continuous weapons (spin). */
-export const SPIN_HIT_COOLDOWN = 0.3
+/** Hit cooldown per enemy for each spinning hammer: about once per turn (it spins 10 rad/s), 2 hits per spin. */
+export const SPIN_HIT_COOLDOWN = 0.6
+/** Extra enemies an arrow flies through after its first hit. */
+export const ARROW_PIERCE = 1
 export const SPIN_DURATION = 1.2
 export const CHAIN_HOP_RANGE = 70
 export const EXPLOSION_RADIUS = 30

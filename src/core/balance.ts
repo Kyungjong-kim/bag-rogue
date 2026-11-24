@@ -17,11 +17,11 @@ export const MODEL = {
 } as const
 
 export function effectiveDps(loadout: Loadout): number {
-  return loadout.weapons.reduce((sum, w) => sum + (w.damage / w.cooldown) * w.hits + (w.burn ? w.burn.dps * w.hits : 0), 0)
+  return loadout.weapons.reduce((sum, w) => sum + (w.damage / w.cooldown) * w.hits * w.strikes + (w.burn ? w.burn.dps * w.hits : 0), 0)
 }
 
 export function singleTargetDps(loadout: Loadout): number {
-  return loadout.weapons.reduce((sum, w) => sum + w.damage / w.cooldown + (w.burn ? w.burn.dps : 0), 0)
+  return loadout.weapons.reduce((sum, w) => sum + (w.damage / w.cooldown) * w.strikes + (w.burn ? w.burn.dps : 0), 0)
 }
 
 export interface Estimate {

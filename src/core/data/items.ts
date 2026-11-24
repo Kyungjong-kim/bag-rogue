@@ -15,6 +15,8 @@ export interface WeaponDef {
   pattern: WeaponPattern
   /** Average enemies hit per attack. Used only by the balance model. */
   hits: number
+  /** Times each struck enemy is hit per attack (hammer spin, axe out and back); default 1. Balance model only. */
+  strikes?: number
 }
 
 export type AccessoryEffect =
@@ -53,10 +55,10 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = {
   longsword: { kind: 'weapon', id: 'longsword', name: '장검', w: 1, h: 2, price: 10, damage: 12, cooldown: 1.0, range: 40, pattern: 'arc', hits: 2.5 },
   bow: { kind: 'weapon', id: 'bow', name: '활', w: 1, h: 2, price: 8, damage: 12, cooldown: 0.8, range: 160, pattern: 'projectile', hits: 1.5 },
   spear: { kind: 'weapon', id: 'spear', name: '창', w: 1, h: 2, price: 8, damage: 12, cooldown: 1.1, range: 90, pattern: 'pierce', hits: 2 },
-  'throwing-axe': { kind: 'weapon', id: 'throwing-axe', name: '던지는 도끼', w: 1, h: 1, price: 8, damage: 11, cooldown: 1.4, range: 120, pattern: 'boomerang', hits: 2 },
-  'great-hammer': { kind: 'weapon', id: 'great-hammer', name: '거대 망치', w: 1, h: 3, price: 12, damage: 22, cooldown: 3.0, range: 36, pattern: 'spin', hits: 6 },
+  'throwing-axe': { kind: 'weapon', id: 'throwing-axe', name: '던지는 도끼', w: 1, h: 1, price: 8, damage: 8, cooldown: 1.4, range: 120, pattern: 'boomerang', hits: 2, strikes: 2 },
+  'great-hammer': { kind: 'weapon', id: 'great-hammer', name: '거대 망치', w: 1, h: 3, price: 12, damage: 11, cooldown: 3.0, range: 36, pattern: 'spin', hits: 6, strikes: 2 },
   'fire-staff': { kind: 'weapon', id: 'fire-staff', name: '화염 지팡이', w: 1, h: 2, price: 12, damage: 18, cooldown: 1.8, range: 140, pattern: 'explosion', hits: 3 },
-  'lightning-orb': { kind: 'weapon', id: 'lightning-orb', name: '번개 오브', w: 1, h: 1, price: 7, damage: 7, cooldown: 1.2, range: 120, pattern: 'chain', hits: 1.8 },
+  'lightning-orb': { kind: 'weapon', id: 'lightning-orb', name: '번개 오브', w: 1, h: 1, price: 7, damage: 9, cooldown: 1.2, range: 120, pattern: 'chain', hits: 1.8 },
 }
 
 export const ACCESSORIES: Readonly<Record<AccessoryId, AccessoryDef>> = {

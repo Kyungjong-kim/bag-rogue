@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SPIN_DURATION, SPIN_HIT_COOLDOWN } from '../../src/battle/constants'
 import { spinLayout } from '../../src/battle/spin'
+import { WEAPONS } from '../../src/core/data/items'
 
 describe('spin layout', () => {
   it('spreads hammers that start together evenly around the player', () => {
@@ -24,5 +25,12 @@ describe('spin layout', () => {
 
   it('treats spins that started at different times separately', () => {
     expect(spinLayout([1, 2])).toEqual([{ angle: 0, delay: 0 }, { angle: 0, delay: 0 }])
+  })
+})
+
+describe('hammer in the balance model', () => {
+  it('counts exactly the hits one spin lands on each enemy', () => {
+    const perSpin = Math.floor((SPIN_DURATION - 1e-9) / SPIN_HIT_COOLDOWN) + 1
+    expect(WEAPONS['great-hammer'].strikes).toBe(perSpin)
   })
 })
