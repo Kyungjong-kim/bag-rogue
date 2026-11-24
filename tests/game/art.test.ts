@@ -91,6 +91,19 @@ describe('swamp sprites', () => {
     }
   })
 
+  it('has the spit glob (outlined, 8x8) and the 60x30 mud pool', () => {
+    const glob = SPRITES_SWAMP['mud_glob']
+    const pool = SPRITES_SWAMP['mud_pool']
+    if (!glob || !pool) throw new Error('missing spit sprites')
+    expect([glob.rows.length, glob.rows[0]?.length]).toEqual([8, 8])
+    expect([pool.rows.length, pool.rows[0]?.length]).toEqual([30, 60])
+    const at = (x: number, y: number) => glob.rows[y]?.[x] ?? '.'
+    glob.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === '.') return
+      if ([at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('.')) expect(glob.palette[ch], `mud_glob ${x},${y}`).toBe(OUTLINE)
+    }))
+  })
+
   it('has an open-mouth frog frame, outlined, the same size as the run frames', () => {
     const open = SPRITES_SWAMP['frog_open']
     const run = SPRITES_SWAMP['frog_anim_f0']

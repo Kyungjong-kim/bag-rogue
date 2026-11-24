@@ -92,10 +92,12 @@ describe('giant frog tongue', () => {
   const from = { x: 0, y: 0 }
   const dir = { x: 1, y: 0 }
 
-  it('warns for 0.7 s (0.55 enraged) and cycles slam, tongue, charge, tongue', () => {
+  it('warns for 0.7 s (0.55 enraged) and cycles slam, tongue, spit, charge, tongue, spit', () => {
     expect(telegraphTime('tongue', false)).toBeCloseTo(0.7)
     expect(telegraphTime('tongue', true)).toBeCloseTo(0.55)
-    expect(BOSS_ATTACKS['giant-frog']).toEqual(['slam', 'tongue', 'charge', 'tongue'])
+    expect(BOSS_ATTACKS['giant-frog']).toEqual(['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'])
+    expect(telegraphTime('spit', false)).toBeCloseTo(0.7)
+    expect(telegraphTime('spit', true)).toBeCloseTo(0.55)
   })
 
   it('hits along its lane only', () => {

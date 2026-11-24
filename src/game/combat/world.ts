@@ -7,6 +7,7 @@ import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
 import { BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import { SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poolAlpha, spitArc, tickPools, type MudPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -44,6 +45,8 @@ export interface Enemy {
   slamLocked: boolean
   /** Where the warned tongue lane starts (the mouth), so drawing, hit test and pull share one lane. */
   tongueFrom: Point | null
+  /** Where the warned mud spit will land (locked when the warning starts). */
+  spitAt: Point | null
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -120,6 +123,11 @@ export class BattleWorld {
   private readonly projectiles: Projectile[] = []
   private readonly coins: Coin[] = []
   private readonly spins: Spin[] = []
+  /** Mud pools the giant frog spat, with one sprite each (same order). */
+  private pools: MudPool[] = []
+  private readonly poolSprites: Phaser.GameObjects.Image[] = []
+  /** Mud globs in flight. */
+  private readonly globs: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween }[] = []
   private damageTexts = 0
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter
   private sparksThisFrame = 0
@@ -194,7 +202,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -210,6 +218,11 @@ export class BattleWorld {
 
   coinPositions(): Point[] {
     return this.coins.map((c) => ({ x: c.sprite.x, y: c.sprite.y }))
+  }
+
+  /** Mud pools on the ground (the player is slowed inside them). */
+  mudPools(): readonly MudPool[] {
+    return this.pools
   }
 
   /** Active boss warning zones (the dev bot steps out of them). */
@@ -436,6 +449,14 @@ export class BattleWorld {
     this.projectiles.length = 0
     for (const s of this.spins) s.hammer.destroy()
     this.spins.length = 0
+    for (const gl of this.globs) {
+      gl.tween.stop()
+      gl.sprite.destroy()
+    }
+    this.globs.length = 0
+    for (const sp of this.poolSprites) sp.destroy()
+    this.poolSprites.length = 0
+    this.pools = []
   }
 
   // --- per-frame update -------------------------------------------------------
@@ -443,6 +464,7 @@ export class BattleWorld {
   /** `view` is the camera's world view; `heading` the player's move vector (enemies left behind reappear ahead). */
   update(dt: number, now: number, player: Point, view: ViewRect, heading: Point): void {
     this.lastPlayer = { x: player.x, y: player.y }
+    this.updatePools(dt)
     this.sparksThisFrame = 0
     this.deathsThisFrame = 0
     this.relocateStragglers(view, heading)
@@ -630,6 +652,13 @@ export class BattleWorld {
       g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xe43b44, 0.3).lineBetween(m.x, m.y, m.x + e.aim.x * TONGUE_LENGTH, m.y + e.aim.y * TONGUE_LENGTH)
       const steps = Math.ceil(TONGUE_LENGTH / 10)
       for (let i = 0; i <= steps; i++) e.zones.push({ x: m.x + (e.aim.x * TONGUE_LENGTH * i) / steps, y: m.y + (e.aim.y * TONGUE_LENGTH * i) / steps, r: TONGUE_HALF_WIDTH + PLAYER_RADIUS })
+    } else if (attack === 'spit') {
+      // The target is locked to where the player stands now; the mark is drawn around (0, 0) at that spot.
+      e.spitAt = { x: player.x, y: player.y }
+      e.aim = null
+      g.setPosition(player.x, player.y)
+      g.fillStyle(0x3e5442, 0.3).fillEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2).lineStyle(2, 0x97da3f, 0.9).strokeEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2)
+      e.zones.push({ x: player.x, y: player.y, r: SPIT_POOL.rx + PLAYER_RADIUS })
     } else {
       e.aim = null
       g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)
@@ -640,12 +669,12 @@ export class BattleWorld {
 
   /** The tongue shoots out along its lane at once and draws back over TONGUE_PULL_TIME. */
   /** Shows the boss's open-mouth frame for as long as the tongue is out, then resumes its run animation. */
-  private openMouth(e: Enemy): void {
+  private openMouth(e: Enemy, seconds = TONGUE_PULL_TIME): void {
     const frame = ENEMY_LASH_FRAME[e.stats.id]
     if (!frame || !this.scene.textures.exists(frame)) return
     e.sprite.anims.stop()
     e.sprite.setTexture(frame)
-    this.scene.time.delayedCall(TONGUE_PULL_TIME * 1000, () => {
+    this.scene.time.delayedCall(seconds * 1000, () => {
       if (e.sprite.active && e.hp > 0) e.sprite.play(ENEMY_ART[e.stats.id].anim)
     })
   }
@@ -703,6 +732,12 @@ export class BattleWorld {
       }
       return
     }
+    if (attack === 'spit' && e.spitAt) {
+      const target = e.spitAt
+      e.spitAt = null
+      this.spitMud(e, target)
+      return
+    }
     if (attack === 'ring') for (const a of bulletAngles('ring', 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
     else if (attack === 'fan') {
       const aim = Math.atan2(player.y - s.y, player.x - s.x)
@@ -711,6 +746,54 @@ export class BattleWorld {
       for (const a of bulletAngles('spiral', 0, 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
       e.spiral = startSpiral()
     }
+  }
+
+  /** The glob flies from the open mouth to `target` in SPIT_FLIGHT s, then lands as a pool (and hurts a player standing in it). */
+  private spitMud(e: Enemy, target: Point): void {
+    const s = e.sprite
+    const mouth = mouthPoint(s, Math.round(e.baseScale), s.flipX)
+    this.openMouth(e, SPIT_FLIGHT)
+    const sprite = this.scene.add.image(mouth.x, mouth.y, 'mud_glob').setScale(2).setDepth(DEPTH.projectile)
+    const glob = { sprite, tween: null as unknown as Phaser.Tweens.Tween }
+    glob.tween = this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: SPIT_FLIGHT * 1000,
+      onUpdate: (t) => {
+        const at = spitArc(mouth, target, t.getValue() ?? 0)
+        sprite.setPosition(at.x, at.y)
+      },
+      onComplete: () => {
+        sprite.destroy()
+        this.globs.splice(this.globs.indexOf(glob), 1)
+        this.landMud(e, target)
+      },
+    })
+    this.globs.push(glob)
+  }
+
+  private landMud(e: Enemy, target: Point): void {
+    this.pools = addPool(this.pools, target)
+    this.poolSprites.push(this.scene.add.image(target.x, target.y, 'mud_pool').setDepth(DEPTH.puddle))
+    this.trimPoolSprites()
+    this.spark(target.x, target.y, 0x775c55, 8)
+    const inside = ((this.lastPlayer.x - target.x) / SPIT_POOL.rx) ** 2 + ((this.lastPlayer.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
+    if (inside) {
+      const taken = hurt(this.player, e.stats.damage * SPIT_DAMAGE)
+      if (taken > 0) this.onPlayerHit(taken, target)
+    }
+  }
+
+  private trimPoolSprites(): void {
+    while (this.poolSprites.length > this.pools.length) this.poolSprites.shift()?.destroy()
+  }
+
+  /** Ages the pools: fade over the last second, remove when expired. */
+  private updatePools(dt: number): void {
+    if (this.pools.length === 0) return
+    this.pools = tickPools(this.pools, dt)
+    this.trimPoolSprites()
+    this.pools.forEach((p, i) => this.poolSprites[i]?.setAlpha(poolAlpha(p)))
   }
 
   private enemyBullet(from: Enemy, ux: number, uy: number): void {

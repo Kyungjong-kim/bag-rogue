@@ -7,11 +7,11 @@ import type { EnemyId } from '../core/data/stages'
 
 import type { Point } from './geometry'
 
-export type BossAttack = 'charge' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue'
+export type BossAttack = 'charge' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
-  'giant-frog': ['slam', 'tongue', 'charge', 'tongue'],
+  'giant-frog': ['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
 }
 
@@ -19,6 +19,9 @@ export const BOSS_TIMING = {
   /** Warning before the giant frog's tongue (its lane is locked from the start). */
   tongueTelegraph: 0.7,
   tongueTelegraphEnraged: 0.55,
+  /** Warning before the giant frog's mud spit (the target is locked at the start). */
+  spitTelegraph: 0.7,
+  spitTelegraphEnraged: 0.55,
   chase: 1.8,
   chaseEnraged: 1.1,
   /** Warning before a bullet attack. */
@@ -50,6 +53,7 @@ export const BOSS_SLAM_DAMAGE = 1.5
 export function telegraphTime(attack: BossAttack | null, enraged: boolean): number {
   if (attack === 'charge') return enraged ? BOSS_TIMING.chargeTelegraphEnraged : BOSS_TIMING.chargeTelegraph
   if (attack === 'tongue') return enraged ? BOSS_TIMING.tongueTelegraphEnraged : BOSS_TIMING.tongueTelegraph
+  if (attack === 'spit') return enraged ? BOSS_TIMING.spitTelegraphEnraged : BOSS_TIMING.spitTelegraph
   if (attack === 'slam') return BOSS_TIMING.slamTrack + slamLockTime(enraged)
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
 }

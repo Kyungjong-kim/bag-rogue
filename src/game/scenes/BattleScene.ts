@@ -246,7 +246,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.timeScale = 1
     this.elapsed += dt
     this.syncPuddles()
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), this.puddles.map((p) => ({ x: p.x, y: p.y, r: p.rx })))
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.world.mudPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })))
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 
@@ -342,7 +342,7 @@ export class BattleScene extends Phaser.Scene {
       x /= len
       y /= len
     }
-    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1)
+    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) || inPuddle(this.player, this.world.mudPools()) ? MUD_SLOW : 1)
     this.player.x += x * speed * dt
     this.player.y += y * speed * dt
     this.player.setDepth(entityDepth(this.player.y))

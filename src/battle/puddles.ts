@@ -53,6 +53,7 @@ export function puddlesIn(rect: { x: number; y: number; w: number; h: number }, 
   return out
 }
 
-export function inPuddle(p: Point, puddles: readonly Puddle[]): boolean {
+/** Is `p` inside any of the ellipses (puddles, mud pools)? */
+export function inPuddle(p: Point, puddles: readonly { x: number; y: number; rx: number; ry: number }[]): boolean {
   return puddles.some((q) => ((p.x - q.x) / q.rx) ** 2 + ((p.y - q.y) / q.ry) ** 2 <= 1)
 }
