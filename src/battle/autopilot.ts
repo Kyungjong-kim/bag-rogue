@@ -15,9 +15,9 @@ export interface DangerZone {
 
 /**
  * Dev bot for watching battles: a joystick vector (length ≤ 1) that backs away from nearby enemies, drifts
- * toward coins, plus a slow wander. It is deliberately imperfect, so it still gets hit.
+ * toward coins, drifts out of soft zones (mud), plus a slow wander. It is deliberately imperfect, so it still gets hit.
  */
-export function autopilotMove(player: Point, enemies: readonly Point[], coins: readonly Point[], t: number, zones: readonly DangerZone[] = []): Point {
+export function autopilotMove(player: Point, enemies: readonly Point[], coins: readonly Point[], t: number, zones: readonly DangerZone[] = [], soft: readonly DangerZone[] = []): Point {
   let x = Math.cos(t * 0.7) * 0.25
   let y = Math.sin(t * 0.9) * 0.25
   // Boss warnings come first: run straight out of any zone the bot stands in (coins wait).
@@ -43,6 +43,15 @@ export function autopilotMove(player: Point, enemies: readonly Point[], coins: r
     const push = ((AUTOPILOT_DANGER_RADIUS - d) / AUTOPILOT_DANGER_RADIUS) ** 2
     x += (dx / d) * push
     y += (dy / d) * push
+  }
+  // Mud and other soft zones: a gentle push outward, weaker than enemies or boss warnings.
+  for (const z of soft) {
+    const dx = player.x - z.x
+    const dy = player.y - z.y
+    const d = Math.hypot(dx, dy)
+    if (d >= z.r + AUTOPILOT_ZONE_MARGIN) continue
+    x += d === 0 ? 0.8 : (dx / d) * 0.8
+    y += d === 0 ? 0 : (dy / d) * 0.8
   }
   let best: Point | null = null
   let bestD = AUTOPILOT_COIN_RADIUS

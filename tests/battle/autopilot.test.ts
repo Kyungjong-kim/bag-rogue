@@ -31,4 +31,10 @@ describe('autopilotMove', () => {
     const clear = autopilotMove(center, [], [], 0, [{ x: 400, y: 320, r: 40 }])
     expect(len(clear)).toBeLessThanOrEqual(0.36)
   })
+
+  it('drifts out of a soft zone (mud) without dropping everything else', () => {
+    const p = { x: 100, y: 100 }
+    const m = autopilotMove(p, [], [], 0, [], [{ x: 90, y: 100, r: 20 }])
+    expect(m.x).toBeGreaterThan(0.3)
+  })
 })

@@ -3,6 +3,7 @@ import { autopilotMove } from '../../battle/autopilot'
 import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
+import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
 import { floorKey } from '../art'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
@@ -58,6 +59,8 @@ export class BattleScene extends Phaser.Scene {
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
   private hitStop: HitStopState = NO_HIT_STOP
+  private puddles: Puddle[] = []
+  private puddleImages = new Map<string, Phaser.GameObjects.Image>()
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
@@ -79,6 +82,8 @@ export class BattleScene extends Phaser.Scene {
     this.paused = false
     this.move = { x: 0, y: 0 }
     this.hitStop = NO_HIT_STOP
+    this.puddles = []
+    this.puddleImages = new Map()
     this.bossPending = false
     this.lastStandShown = false
     this.dps = createDpsMeter(TRAINING_DPS_WINDOW)
@@ -234,7 +239,8 @@ export class BattleScene extends Phaser.Scene {
     }
     this.tweens.timeScale = 1
     this.elapsed += dt
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones())
+    this.syncPuddles()
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), this.puddles.map((p) => ({ x: p.x, y: p.y, r: p.rx })))
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 
@@ -297,6 +303,22 @@ export class BattleScene extends Phaser.Scene {
     this.events.emit('player-hit', damage)
   }
 
+  /** Swamp only: keeps puddle sprites for the area around the view and the list used for mud slow. */
+  private syncPuddles(): void {
+    if (!STAGES[this.config.stageId].theme.puddles) return
+    const v = this.cameras.main.worldView
+    this.puddles = puddlesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
+    const live = new Set(this.puddles.map((p) => p.key))
+    for (const [key, img] of this.puddleImages) {
+      if (live.has(key)) continue
+      img.destroy()
+      this.puddleImages.delete(key)
+    }
+    for (const p of this.puddles) {
+      if (!this.puddleImages.has(p.key)) this.puddleImages.set(p.key, this.add.image(p.x, p.y, `puddle_${p.variant}`).setDepth(DEPTH.puddle))
+    }
+  }
+
   private movePlayer(dt: number): void {
     const k = this.keys
     let x = this.move.x + (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0)
@@ -306,7 +328,7 @@ export class BattleScene extends Phaser.Scene {
       x /= len
       y /= len
     }
-    const speed = this.config.loadout.player.moveSpeed
+    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1)
     this.player.x += x * speed * dt
     this.player.y += y * speed * dt
     this.player.setDepth(entityDepth(this.player.y))

@@ -8,7 +8,8 @@ describe('draw order on the endless field', () => {
       expect(d).toBeGreaterThan(DEPTH.coin)
       expect(d).toBeLessThan(DEPTH.projectile)
     }
-    expect(DEPTH.floor).toBeLessThan(DEPTH.coin)
+    expect(DEPTH.floor).toBeLessThan(DEPTH.puddle)
+    expect(DEPTH.puddle).toBeLessThan(DEPTH.coin)
     expect(DEPTH.projectile).toBeLessThan(DEPTH.weaponFx)
     expect(DEPTH.weaponFx).toBeLessThan(DEPTH.text)
   })

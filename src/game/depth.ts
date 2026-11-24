@@ -6,6 +6,7 @@ const BAND = 1_000_000
 
 export const DEPTH = {
   floor: -3 * BAND,
+  puddle: -2.5 * BAND,
   coin: -2 * BAND,
   projectile: 2 * BAND,
   weaponFx: 3 * BAND,
