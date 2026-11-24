@@ -11,6 +11,7 @@ export const ANIMATIONS = [
   'knight_m_idle_anim', 'knight_m_run_anim', 'elf_m_idle_anim', 'elf_m_run_anim',
   'swampy_anim', 'imp_run_anim', 'goblin_run_anim', 'orc_warrior_run_anim', 'skelet_run_anim',
   'tiny_zombie_run_anim', 'necromancer_anim', 'big_zombie_run_anim', 'big_demon_run_anim', 'coin_anim',
+  'slug_anim', 'tiny_slug_anim', 'muddy_anim',
 ] as const
 
 export const IMAGES = [
