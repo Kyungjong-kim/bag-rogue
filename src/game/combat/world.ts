@@ -5,7 +5,7 @@ import { spinLayout } from '../../battle/spin'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
-import { BOSS_ATTACKS, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import { BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -134,6 +134,7 @@ export class BattleWorld {
   private readonly magnetRadius: number
   /** Called with the damage actually taken (after armor; i-frame blocks are skipped) and where it came from. */
   private readonly onPlayerHit: (damage: number, from: Point) => void
+  private readonly onPlayerPull: (to: Point) => void
   private readonly onImpact: (seconds: number, force: boolean) => void
   private readonly bossDamagePct: number
   private readonly onDamage: (amount: number) => void
@@ -146,6 +147,8 @@ export class BattleWorld {
     player: PlayerState
     magnetRadius: number
     onPlayerHit?: (damage: number, from: Point) => void
+    /** The boss's tongue caught the player: pull them to `to` (the scene animates it). */
+    onPlayerPull?: (to: Point) => void
     /** Asks for a short freeze (hit-stop); `force` skips the cooldown. */
     onImpact?: (seconds: number, force: boolean) => void
     /** Extra damage against the boss (%), from the "보스 사냥꾼" perk. */
@@ -160,6 +163,7 @@ export class BattleWorld {
     this.player = options.player
     this.magnetRadius = options.magnetRadius
     this.onPlayerHit = options.onPlayerHit ?? (() => undefined)
+    this.onPlayerPull = options.onPlayerPull ?? (() => undefined)
     this.onImpact = options.onImpact ?? (() => undefined)
     this.bossDamagePct = options.bossDamagePct ?? 0
     this.onDamage = options.onDamage ?? (() => undefined)
@@ -612,12 +616,30 @@ export class BattleWorld {
       // Drawn around (0, 0) so the mark can follow the player until it locks (see trackSlam).
       g.setPosition(player.x, player.y)
       this.markSlam(e, g, player, false)
+    } else if (attack === 'tongue') {
+      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
+      e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
+      g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xe43b44, 0.3).lineBetween(s.x, s.y, s.x + e.aim.x * TONGUE_LENGTH, s.y + e.aim.y * TONGUE_LENGTH)
+      const steps = Math.ceil(TONGUE_LENGTH / 10)
+      for (let i = 0; i <= steps; i++) e.zones.push({ x: s.x + (e.aim.x * TONGUE_LENGTH * i) / steps, y: s.y + (e.aim.y * TONGUE_LENGTH * i) / steps, r: TONGUE_HALF_WIDTH + PLAYER_RADIUS })
     } else {
       e.aim = null
       g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)
     }
     this.scene.tweens.add({ targets: g, alpha: 0.5, duration: 160, yoyo: true, repeat: -1 })
     e.telegraph = g
+  }
+
+  /** The tongue shoots out along its lane at once and draws back over TONGUE_PULL_TIME. */
+  private lashTongue(from: Point, dir: Point): void {
+    const g = this.scene.add.graphics().setDepth(DEPTH.weaponFx)
+    const draw = (len: number) => {
+      g.clear()
+      g.lineStyle(TONGUE_HALF_WIDTH * 2 + 2, 0x222222, 1).lineBetween(from.x, from.y, from.x + dir.x * len, from.y + dir.y * len)
+      g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xf78697, 1).lineBetween(from.x, from.y, from.x + dir.x * len, from.y + dir.y * len)
+    }
+    draw(TONGUE_LENGTH)
+    this.scene.tweens.addCounter({ from: TONGUE_LENGTH, to: 0, duration: TONGUE_PULL_TIME * 1000, ease: 'Quad.easeIn', onUpdate: (t) => draw(t.getValue() ?? 0), onComplete: () => g.destroy() })
   }
 
   private fire(e: Enemy, attack: BossAttack, player: Point): void {
@@ -632,6 +654,15 @@ export class BattleWorld {
       if (slamHits(center, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * BOSS_SLAM_DAMAGE)
         if (taken > 0) this.onPlayerHit(taken, center)
+      }
+      return
+    }
+    if (attack === 'tongue' && e.aim) {
+      this.lashTongue(s, e.aim)
+      if (tongueHits(s, e.aim, player, PLAYER_RADIUS)) {
+        const taken = hurt(this.player, e.stats.damage * TONGUE_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
+        this.onPlayerPull(pullTarget(s, e.aim, e.radius))
       }
       return
     }

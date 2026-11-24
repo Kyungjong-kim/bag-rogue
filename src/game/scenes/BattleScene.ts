@@ -1,6 +1,8 @@
 import Phaser from 'phaser'
 import { autopilotMove } from '../../battle/autopilot'
 import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
+import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
+import type { Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
@@ -64,6 +66,8 @@ export class BattleScene extends Phaser.Scene {
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
+  /** Tongue pull in progress: the player slides to `to` and cannot steer. */
+  private pull: { from: Point; to: Point; t: number } | null = null
   private lastStandShown = false
   /** Dev training room: damage over the last few seconds. */
   private dps: DpsMeter = createDpsMeter(TRAINING_DPS_WINDOW)
@@ -79,6 +83,7 @@ export class BattleScene extends Phaser.Scene {
     this.config = config
     this.elapsed = 0
     this.over = false
+    this.pull = null
     this.paused = false
     this.move = { x: 0, y: 0 }
     this.hitStop = NO_HIT_STOP
@@ -107,6 +112,7 @@ export class BattleScene extends Phaser.Scene {
       player: this.state,
       magnetRadius: loadout.player.magnetRadius,
       onPlayerHit: (damage) => this.onPlayerHit(damage),
+      onPlayerPull: (to) => (this.pull = { from: { x: this.player.x, y: this.player.y }, to, t: 0 }),
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
@@ -320,6 +326,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private movePlayer(dt: number): void {
+    if (this.pull) {
+      this.pull.t = Math.min(1, this.pull.t + dt / TONGUE_PULL_TIME)
+      const p = pullPosition(this.pull.from, this.pull.to, this.pull.t)
+      this.player.setPosition(p.x, p.y).setDepth(entityDepth(p.y))
+      if (this.pull.t >= 1) this.pull = null
+      return
+    }
     const k = this.keys
     let x = this.move.x + (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0)
     let y = this.move.y + (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0)

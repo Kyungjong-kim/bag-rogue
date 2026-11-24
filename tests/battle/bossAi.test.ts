@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_CHARGE_SPEED, BOSS_TIMING, bulletAngles, createBossAi, slamHits, slamTracking, startSpiral, telegraphTime, stepBossAi, stepSpiral, type BossAttack } from '../../src/battle/bossAi'
+import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_CHARGE_SPEED, BOSS_TIMING, bulletAngles, createBossAi, slamHits, slamTracking, startSpiral, telegraphTime, stepBossAi, stepSpiral, type BossAttack, TONGUE_HALF_WIDTH, TONGUE_LENGTH, pullPosition, pullTarget, tongueHits } from '../../src/battle/bossAi'
 
 const LIST: BossAttack[] = ['slam', 'charge']
 
@@ -85,5 +85,32 @@ describe('boss AI', () => {
     }
     expect(fired).toEqual(Array.from({ length: BOSS_SPIRAL_WAVES - 1 }, (_, i) => i + 1))
     expect(t).toBeCloseTo(Math.ceil(((BOSS_SPIRAL_WAVES - 1) * BOSS_SPIRAL_GAP) / 0.05) * 0.05)
+  })
+})
+
+describe('giant frog tongue', () => {
+  const from = { x: 0, y: 0 }
+  const dir = { x: 1, y: 0 }
+
+  it('warns for 0.7 s (0.55 enraged) and cycles slam, tongue, charge, tongue', () => {
+    expect(telegraphTime('tongue', false)).toBeCloseTo(0.7)
+    expect(telegraphTime('tongue', true)).toBeCloseTo(0.55)
+    expect(BOSS_ATTACKS['giant-frog']).toEqual(['slam', 'tongue', 'charge', 'tongue'])
+  })
+
+  it('hits along its lane only', () => {
+    expect(tongueHits(from, dir, { x: 100, y: TONGUE_HALF_WIDTH + 6 }, 6)).toBe(true)
+    expect(tongueHits(from, dir, { x: 100, y: TONGUE_HALF_WIDTH + 7 }, 6)).toBe(false)
+    expect(tongueHits(from, dir, { x: TONGUE_LENGTH + 1, y: 0 }, 6)).toBe(false)
+    expect(tongueHits(from, dir, { x: -5, y: 0 }, 6)).toBe(false)
+  })
+
+  it('pulls the player to just in front of the boss, easing in', () => {
+    expect(pullTarget(from, dir, 18)).toEqual({ x: 38, y: 0 })
+    const a = { x: 120, y: 0 }
+    const b = { x: 38, y: 0 }
+    expect(pullPosition(a, b, 0)).toEqual(a)
+    expect(pullPosition(a, b, 1)).toEqual(b)
+    expect(pullPosition(a, b, 0.5).x).toBeLessThan(79)
   })
 })

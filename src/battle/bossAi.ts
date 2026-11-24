@@ -5,15 +5,20 @@ import type { EnemyId } from '../core/data/stages'
  * boss's attack list. Below half HP the boss enrages once: shorter chases and warnings, faster movement.
  */
 
-export type BossAttack = 'charge' | 'slam' | 'ring' | 'spiral' | 'fan'
+import type { Point } from './geometry'
+
+export type BossAttack = 'charge' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
-  'giant-frog': ['slam', 'charge'],
+  'giant-frog': ['slam', 'tongue', 'charge', 'tongue'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
 }
 
 export const BOSS_TIMING = {
+  /** Warning before the giant frog's tongue (its lane is locked from the start). */
+  tongueTelegraph: 0.7,
+  tongueTelegraphEnraged: 0.55,
   chase: 1.8,
   chaseEnraged: 1.1,
   /** Warning before a bullet attack. */
@@ -44,6 +49,7 @@ export const BOSS_SLAM_DAMAGE = 1.5
 /** How long the warning before `attack` lasts. */
 export function telegraphTime(attack: BossAttack | null, enraged: boolean): number {
   if (attack === 'charge') return enraged ? BOSS_TIMING.chargeTelegraphEnraged : BOSS_TIMING.chargeTelegraph
+  if (attack === 'tongue') return enraged ? BOSS_TIMING.tongueTelegraphEnraged : BOSS_TIMING.tongueTelegraph
   if (attack === 'slam') return BOSS_TIMING.slamTrack + slamLockTime(enraged)
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
 }
@@ -150,4 +156,30 @@ export function stepSpiral(state: SpiralState, dt: number): { state: SpiralState
   if (timer > 0) return { state: { ...state, timer }, fire: null }
   const next = state.wave + 1
   return { state: next < BOSS_SPIRAL_WAVES ? { wave: next, timer: timer + BOSS_SPIRAL_GAP } : null, fire: state.wave }
+}
+
+/** Tongue: a straight lane from the boss, locked when the warning starts. */
+export const TONGUE_LENGTH = 160
+export const TONGUE_HALF_WIDTH = 5
+/** Damage relative to the boss's contact damage. */
+export const TONGUE_DAMAGE = 0.8
+/** Seconds the pull takes; the player cannot steer meanwhile. */
+export const TONGUE_PULL_TIME = 0.25
+/** The pull stops this far in front of the boss's body. */
+export const TONGUE_PULL_GAP = 20
+
+export function tongueHits(from: Point, dir: Point, p: Point, playerRadius: number): boolean {
+  const along = (p.x - from.x) * dir.x + (p.y - from.y) * dir.y
+  if (along < 0 || along > TONGUE_LENGTH) return false
+  return Math.abs((p.x - from.x) * dir.y - (p.y - from.y) * dir.x) <= TONGUE_HALF_WIDTH + playerRadius
+}
+
+export function pullTarget(from: Point, dir: Point, bossRadius: number): Point {
+  return { x: from.x + dir.x * (bossRadius + TONGUE_PULL_GAP), y: from.y + dir.y * (bossRadius + TONGUE_PULL_GAP) }
+}
+
+/** Where the pulled player is at progress t (0..1), easing out. */
+export function pullPosition(from: Point, to: Point, t: number): Point {
+  const k = 1 - (1 - Math.min(1, Math.max(0, t))) ** 2
+  return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }
 }
