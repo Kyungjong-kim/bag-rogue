@@ -7,7 +7,8 @@ import { WEAPON_ART } from '../assets'
 import { COLORS } from '../view'
 import type { BattleWorld } from './world'
 import { DEPTH } from '../depth'
-import { sweepRotation, thrustMs, thrustPose } from './sweep'
+import { fanOffset, sweepRotation, thrustMs, thrustPose } from './sweep'
+import type { CopySlot } from '../../battle/volley'
 
 export interface WeaponContext {
   scene: Phaser.Scene
@@ -18,7 +19,7 @@ export interface WeaponContext {
 }
 
 /** Returns false when there was no target (nothing was attacked). */
-type Fire = (ctx: WeaponContext, w: WeaponLoadout) => boolean
+type Fire = (ctx: WeaponContext, w: WeaponLoadout, slot: CopySlot) => boolean
 
 const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to.x - from.x)
 
@@ -86,10 +87,11 @@ const stab: Fire = (ctx, w) => {
   return true
 }
 
-const arc: Fire = (ctx, w) => {
+const arc: Fire = (ctx, w, slot) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
-  const angle = angleTo(ctx.player, target.sprite)
+  // Sword copies fan out around the target, each cone still covering it.
+  const angle = angleTo(ctx.player, target.sprite) + fanOffset(slot, ARC_HALF_ANGLE)
   for (const e of ctx.world.inCone(ctx.player, angle, ARC_HALF_ANGLE, w.range)) ctx.world.damage(e, w.damage, w.burn, true, { sparks: 0 })
   const g = ctx.scene.add.graphics().setDepth(DEPTH.weaponFx)
   g.fillStyle(COLORS.white, 0.35)
@@ -165,6 +167,6 @@ const chain: Fire = (ctx, w) => {
 
 const FIRE: Readonly<Record<WeaponPattern, Fire>> = { stab, arc, projectile, pierce, boomerang, spin, explosion, chain }
 
-export function fireWeapon(ctx: WeaponContext, weapon: WeaponLoadout): boolean {
-  return FIRE[weapon.pattern](ctx, weapon)
+export function fireWeapon(ctx: WeaponContext, weapon: WeaponLoadout, slot: CopySlot = { index: 0, count: 1 }): boolean {
+  return FIRE[weapon.pattern](ctx, weapon, slot)
 }

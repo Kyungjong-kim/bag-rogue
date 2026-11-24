@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { THRUST_HOLD, sweepRotation, thrustMs, thrustPose } from '../../src/game/combat/sweep'
+import { THRUST_HOLD, fanOffset, sweepRotation, thrustMs, thrustPose } from '../../src/game/combat/sweep'
 
 const HALF = Math.PI / 3
 
@@ -35,5 +35,20 @@ describe('thrust', () => {
     expect(thrustMs(300, 2)).toBe(300)
     expect(thrustMs(300, 0.3)).toBeLessThanOrEqual(0.3 * 1000 * 0.8)
     expect(thrustMs(300, 0.3)).toBeGreaterThan(150)
+  })
+})
+
+describe('sword fan', () => {
+  it('leaves a single sword on the target', () => {
+    expect(fanOffset({ index: 0, count: 1 }, HALF)).toBe(0)
+  })
+
+  it('spreads copies symmetrically, each cone still covering the target', () => {
+    for (const count of [2, 3, 4]) {
+      const offsets = Array.from({ length: count }, (_, index) => fanOffset({ index, count }, HALF))
+      expect(offsets[0]).toBeCloseTo(-(offsets[count - 1] ?? 0))
+      for (const o of offsets) expect(Math.abs(o)).toBeLessThan(HALF)
+      expect(offsets[count - 1]).toBeGreaterThan(HALF * 0.8)
+    }
   })
 })

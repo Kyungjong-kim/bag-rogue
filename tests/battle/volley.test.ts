@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createWeaponTimers, tickWeapons, type VolleyWeapon } from '../../src/battle/volley'
+import { SWEEP_STAGGER, copySlots, createWeaponTimers, tickWeapons, type VolleyWeapon } from '../../src/battle/volley'
 
 const DT = 0.01
 
@@ -64,5 +64,32 @@ describe('spinning weapons', () => {
     const shots = run([w, { ...w }], 4)
     expect(shots).toHaveLength(2)
     expect(shots[0]?.[0]).toBeCloseTo(shots[1]?.[0] ?? -1, 5)
+  })
+})
+
+describe('sweeping weapons', () => {
+  it('swing their copies in a quick cascade instead of half a cooldown apart', () => {
+    const w = { weaponId: 'longsword', cooldown: 1, pattern: 'arc' as const }
+    const shots = run([w, { ...w }, { ...w }], 0.8)
+    expect(shots.map(([, i]) => i)).toEqual([0, 1, 2])
+    expect((shots[1]?.[0] ?? 0) - (shots[0]?.[0] ?? 0)).toBeCloseTo(SWEEP_STAGGER, 1)
+    expect((shots[2]?.[0] ?? 0) - (shots[1]?.[0] ?? 0)).toBeCloseTo(SWEEP_STAGGER, 1)
+  })
+
+  it('keeps each copy at one swing per cooldown', () => {
+    const w = { weaponId: 'longsword', cooldown: 1, pattern: 'arc' as const }
+    const shots = run([w, { ...w }], 10)
+    expect(Math.abs(shots.filter(([, i]) => i === 0).length - shots.filter(([, i]) => i === 1).length)).toBeLessThanOrEqual(1)
+    expect(shots.filter(([, i]) => i === 0).length).toBe(run([w], 10).length)
+  })
+})
+
+describe('copy slots', () => {
+  it('numbers each copy among copies of the same weapon', () => {
+    expect(copySlots([{ weaponId: 'a', cooldown: 1 }, { weaponId: 'b', cooldown: 1 }, { weaponId: 'a', cooldown: 1 }])).toEqual([
+      { index: 0, count: 2 },
+      { index: 0, count: 1 },
+      { index: 1, count: 2 },
+    ])
   })
 })

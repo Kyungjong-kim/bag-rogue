@@ -27,3 +27,12 @@ export function thrustPose(t: number): { out: number; alpha: number } {
 export function thrustMs(base: number, cooldownSec: number): number {
   return Math.min(base, cooldownSec * 1000 * 0.75)
 }
+
+/** Widest a fanned sword turns from the target, as a share of its cone's half-angle: every copy still hits it. */
+const FAN_REACH = 0.9
+
+/** Angle offset of sword copy `index` of `count`: copies spread evenly across ±90% of the half-angle. */
+export function fanOffset(slot: { index: number; count: number }, halfAngle: number): number {
+  if (slot.count < 2) return 0
+  return (slot.index / (slot.count - 1) - 0.5) * 2 * FAN_REACH * halfAngle
+}

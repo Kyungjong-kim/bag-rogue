@@ -10,7 +10,7 @@ import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../battle/training'
 import type { Loadout } from '../../core/bag/loadout'
-import { createWeaponTimers, tickWeapons } from '../../battle/volley'
+import { copySlots, createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
 import { STAGES } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
@@ -247,9 +247,10 @@ export class BattleScene extends Phaser.Scene {
     }
     const ctx = { scene: this, world: this.world, player: this.player, now: this.elapsed }
     const weapons = this.config.loadout.weapons
+    const slots = copySlots(weapons)
     tickWeapons(weapons, this.timers, dt, (i) => {
       const w = weapons[i]
-      return w ? fireWeapon(ctx, w) : false
+      return w ? fireWeapon(ctx, w, slots[i] ?? { index: 0, count: 1 }) : false
     })
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
