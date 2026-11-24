@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { bobFrames, gridToRgba, type Sprite } from '../../src/game/art/grid'
 import { PALETTE_0X72, SPRITES_0X72 } from '../../src/game/art/gen/0x72'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
+import { OUTLINE, recolorSprite } from '../../src/game/art/recolor'
+import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
 import { SPRITES } from '../../src/game/art'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from '../../src/game/assets'
 
@@ -44,6 +46,48 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_SWAMP).length)
+  })
+})
+
+describe('recolor', () => {
+  it('keeps the outline and changes the other colours toward the hue', () => {
+    const s = recolorSprite({ palette: { a: OUTLINE, b: '#775c55' }, rows: ['ab'] }, { hue: 0.28, sat: 0.9, val: 0.95 })
+    expect(s.palette.a).toBe(OUTLINE)
+    expect(s.palette.b).not.toBe('#775c55')
+    const g = parseInt(s.palette.b?.slice(3, 5) ?? '00', 16)
+    const r = parseInt(s.palette.b?.slice(1, 3) ?? '00', 16)
+    expect(g).toBeGreaterThan(r) // green-ish
+    expect(s.rows).toEqual(['ab'])
+  })
+})
+
+describe('swamp sprites', () => {
+  const colours = new Set(Object.values(PALETTE_0X72))
+  const enemies = ['frog_anim', 'mushroom_anim']
+
+  it('has four frames per enemy and three puddles, all decodable', () => {
+    for (const name of enemies) for (const f of [0, 1, 2, 3]) expect(SPRITES_SWAMP[`${name}_f${f}`], `${name}_f${f}`).toBeDefined()
+    for (const k of ['puddle_0', 'puddle_1', 'puddle_2']) expect(SPRITES_SWAMP[k], k).toBeDefined()
+    for (const s of Object.values(SPRITES_SWAMP)) expect(() => gridToRgba(s)).not.toThrow()
+  })
+
+  it('uses only 0x72 colours', () => {
+    for (const s of Object.values(SPRITES_SWAMP)) for (const hex of Object.values(s.palette)) expect(colours.has(hex), hex).toBe(true)
+  })
+
+  it('outlines enemy sprites: every opaque pixel next to transparency is the outline colour', () => {
+    for (const name of enemies) {
+      for (const f of [0, 1, 2, 3]) {
+        const s = SPRITES_SWAMP[`${name}_f${f}`]
+        if (!s) throw new Error(name)
+        const at = (x: number, y: number) => s.rows[y]?.[x] ?? '.'
+        s.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+          if (ch === '.') return
+          const edge = [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('.')
+          if (edge) expect(s.palette[ch], `${name}_f${f} ${x},${y}`).toBe(OUTLINE)
+        }))
+      }
+    }
   })
 })

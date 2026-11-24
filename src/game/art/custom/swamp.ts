@@ -1,0 +1,76 @@
+import type { Palette, Sprite } from '../grid'
+import { bobFrames } from '../grid'
+
+/**
+ * Hand-drawn swamp sprites in the 0x72 style: #222222 outline, 2–3 tone shading, colours from the 0x72 palette.
+ * a outline · d/m/l greens · w white · y belly · r/R cap reds · o/s stem · p/P mud
+ */
+const P: Palette = {
+  a: '#222222', d: '#3d734f', m: '#4ba747', l: '#97da3f', w: '#fdf7ed', y: '#facb3e',
+  r: '#da4e38', R: '#9f294e', o: '#d3bfa9', s: '#aa8d7a', p: '#3e5442', P: '#5c7a56',
+}
+
+const FROG = [
+  '................',
+  '................',
+  '................',
+  '................',
+  '.....aaa.aaa....',
+  '....awwwawwwa...',
+  '....awwaawwaa...',
+  '....admmamaama..',
+  '...admmmmmmmmma.',
+  '...admlmmmmlmma.',
+  '...admaaaaaaama.',
+  '...addmyyyyymda.',
+  '..aaddyyyyyydaa.',
+  '.amdaaaaaaaaadma',
+  '.aaaa......aaaa.',
+  '................',
+]
+
+const MUSHROOM = [
+  '................',
+  '................',
+  '.....aaaaaa.....',
+  '...aarrrrrraa...',
+  '..arrwrrrrwrra..',
+  '.aRrrrrrrwwrrra.',
+  '.aRwrrrrrrrrwra.',
+  '.aRRRrrrrrrrrRa.',
+  '.aaaaaaaaaaaaaa.',
+  '....aooooooa....',
+  '....asooaoaa....',
+  '....asoooooa....',
+  '....assaaasa....',
+  '....aoa..aoa....',
+  '....aaa..aaa....',
+  '................',
+]
+
+/** Mud puddles: soft-edged (no outline), lighter rim, darker middle. Sizes 24×12, 32×16, 48×24. */
+function puddle(w: number, h: number): string[] {
+  const rows: string[] = []
+  const cx = (w - 1) / 2
+  const cy = (h - 1) / 2
+  for (let y = 0; y < h; y++) {
+    let row = ''
+    for (let x = 0; x < w; x++) {
+      const e = ((x - cx) / (w / 2)) ** 2 + ((y - cy) / (h / 2)) ** 2
+      row += e > 1 ? '.' : e > 0.6 ? 'P' : 'p'
+    }
+    rows.push(row)
+  }
+  return rows
+}
+
+const frames = (name: string, rows: string[], top: number, bottom: number): [string, Sprite][] =>
+  bobFrames(rows, top, bottom).map((f, i): [string, Sprite] => [`${name}_f${i}`, { palette: P, rows: f }])
+
+export const SPRITES_SWAMP: Readonly<Record<string, Sprite>> = Object.fromEntries([
+  ...frames('frog_anim', FROG, 3, 16),
+  ...frames('mushroom_anim', MUSHROOM, 2, 16),
+  ['puddle_0', { palette: P, rows: puddle(24, 12) }],
+  ['puddle_1', { palette: P, rows: puddle(32, 16) }],
+  ['puddle_2', { palette: P, rows: puddle(48, 24) }],
+])
