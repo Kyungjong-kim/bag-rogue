@@ -116,7 +116,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
   swamp: {
     id: 'swamp',
     name: '늪지대',
-    hpScale: 1.5,
+    hpScale: 1.15,
     theme: { floor: { hue: 0.28, sat: 0.9, val: 0.95 }, puddles: true },
     enemies: {
       frog: enemy('frog', '개구리', 12, 60, 6),
@@ -133,7 +133,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
       { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'frog', every: 0.5 }, { enemyId: 'tiny-slug', every: 0.8 }, { enemyId: 'slug', every: 1.5 }, { enemyId: 'mushroom', every: 4 }, { enemyId: 'muddy', every: 10 }] },
       { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'frog', every: 0.4 }, { enemyId: 'tiny-slug', every: 0.6 }, { enemyId: 'slug', every: 1.2 }, { enemyId: 'mushroom', every: 3 }, { enemyId: 'muddy', every: 6 }] },
     ],
-    boss: { enemyId: 'giant-frog', hp: 5000, minionHpMult: hpMult(5), minions: [{ enemyId: 'frog', every: 1.0 }, { enemyId: 'tiny-slug', every: 1.5 }] },
+    boss: { enemyId: 'giant-frog', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'frog', every: 1.0 }, { enemyId: 'tiny-slug', every: 1.5 }] },
     unlock: 'swamp',
   },
   crypt: {
