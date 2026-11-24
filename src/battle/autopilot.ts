@@ -44,14 +44,15 @@ export function autopilotMove(player: Point, enemies: readonly Point[], coins: r
     x += (dx / d) * push
     y += (dy / d) * push
   }
-  // Mud and other soft zones: a gentle push outward, weaker than enemies or boss warnings.
+  // Mud and other soft zones: a gentle outward push (max 0.4, fading to 0 at the edge), weaker than boss warnings.
   for (const z of soft) {
     const dx = player.x - z.x
     const dy = player.y - z.y
     const d = Math.hypot(dx, dy)
     if (d >= z.r + AUTOPILOT_ZONE_MARGIN) continue
-    x += d === 0 ? 0.8 : (dx / d) * 0.8
-    y += d === 0 ? 0 : (dy / d) * 0.8
+    const push = 0.4 * (1 - d / (z.r + AUTOPILOT_ZONE_MARGIN))
+    x += d === 0 ? push : (dx / d) * push
+    y += d === 0 ? 0 : (dy / d) * push
   }
   let best: Point | null = null
   let bestD = AUTOPILOT_COIN_RADIUS

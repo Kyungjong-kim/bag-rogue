@@ -5,7 +5,7 @@ import { spinLayout } from '../../battle/spin'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
-import { BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import { BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -662,7 +662,7 @@ export class BattleWorld {
       if (tongueHits(s, e.aim, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * TONGUE_DAMAGE)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
-        this.onPlayerPull(pullTarget(s, e.aim, e.radius))
+        if (shouldPull(s, e.aim, player, e.radius)) this.onPlayerPull(pullTarget(s, e.aim, e.radius))
       }
       return
     }

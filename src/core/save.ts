@@ -5,7 +5,7 @@ import { GROWTH_CAPS, GROWTH_MAX, NO_MODS, PERKS, UNLOCKS, V1_UPGRADE_KEYS, V1_U
 import { STAGES } from './data/stages'
 import type { MetaState, PerkId, RunState, UnlockId } from './types'
 
-/** Current layout of both saves; v1 saves are converted on load. */
+/** Current layout of both saves; v1 and v2 saves are converted on load. */
 export const SAVE_VERSION = 3
 export type ParseError = 'invalidJson' | 'unsupportedVersion' | 'invalidShape'
 export type Parsed<T> = { ok: true; data: T } | { ok: false; error: ParseError }

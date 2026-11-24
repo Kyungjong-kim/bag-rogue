@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_CHARGE_SPEED, BOSS_TIMING, bulletAngles, createBossAi, slamHits, slamTracking, startSpiral, telegraphTime, stepBossAi, stepSpiral, type BossAttack, TONGUE_HALF_WIDTH, TONGUE_LENGTH, pullPosition, pullTarget, tongueHits } from '../../src/battle/bossAi'
+import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_CHARGE_SPEED, BOSS_TIMING, bulletAngles, createBossAi, slamHits, slamTracking, startSpiral, telegraphTime, stepBossAi, stepSpiral, type BossAttack, TONGUE_HALF_WIDTH, TONGUE_LENGTH, pullPosition, pullTarget, shouldPull, tongueHits } from '../../src/battle/bossAi'
 
 const LIST: BossAttack[] = ['slam', 'charge']
 
@@ -105,12 +105,18 @@ describe('giant frog tongue', () => {
     expect(tongueHits(from, dir, { x: -5, y: 0 }, 6)).toBe(false)
   })
 
-  it('pulls the player to just in front of the boss, easing in', () => {
+  it('pulls the player to just in front of the boss, easing out', () => {
     expect(pullTarget(from, dir, 18)).toEqual({ x: 38, y: 0 })
     const a = { x: 120, y: 0 }
     const b = { x: 38, y: 0 }
     expect(pullPosition(a, b, 0)).toEqual(a)
     expect(pullPosition(a, b, 1)).toEqual(b)
     expect(pullPosition(a, b, 0.5).x).toBeLessThan(79)
+  })
+
+  it('only pulls a player who is farther than radius + gap along the lane', () => {
+    expect(shouldPull(from, dir, { x: 30, y: 0 }, 18)).toBe(false)
+    expect(shouldPull(from, dir, { x: 38, y: 0 }, 18)).toBe(false)
+    expect(shouldPull(from, dir, { x: 120, y: 0 }, 18)).toBe(true)
   })
 })

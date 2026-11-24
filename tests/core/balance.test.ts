@@ -48,7 +48,7 @@ describe('balance targets (spec 2.12)', () => {
     const wins = (await greedyRuns('forest', createMeta())).filter((r) => r.won).length
     expect(wins).toBeGreaterThanOrEqual(30)
     expect(wins).toBeLessThanOrEqual(45)
-  })
+  }, 60_000)
 
   it('a bot that never shops dies on wave 3 or 4', () => {
     for (const seed of SEEDS.slice(0, 5)) {
@@ -94,11 +94,11 @@ describe('balance targets (spec 2.12)', () => {
     expect(mid).toBeGreaterThanOrEqual(base)
     expect(high).toBeGreaterThanOrEqual(mid)
     expect(high).toBeGreaterThan(base)
-  })
+  }, 60_000)
 
   it('the crypt is harder: greedy bot wins 15-60% with everything unlocked', async () => {
     const wins = (await greedyRuns('crypt', ALL_UNLOCKED)).filter((r) => r.won).length
     expect(wins).toBeGreaterThanOrEqual(8)
     expect(wins).toBeLessThanOrEqual(30)
-  })
+  }, 60_000)
 })

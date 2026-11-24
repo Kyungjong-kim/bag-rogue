@@ -178,6 +178,11 @@ export function pullTarget(from: Point, dir: Point, bossRadius: number): Point {
   return { x: from.x + dir.x * (bossRadius + TONGUE_PULL_GAP), y: from.y + dir.y * (bossRadius + TONGUE_PULL_GAP) }
 }
 
+/** Pull only from afar: a player already inside the stop point keeps control. */
+export function shouldPull(from: Point, dir: Point, p: Point, bossRadius: number): boolean {
+  return (p.x - from.x) * dir.x + (p.y - from.y) * dir.y > bossRadius + TONGUE_PULL_GAP
+}
+
 /** Where the pulled player is at progress t (0..1), easing out. */
 export function pullPosition(from: Point, to: Point, t: number): Point {
   const k = 1 - (1 - Math.min(1, Math.max(0, t))) ** 2

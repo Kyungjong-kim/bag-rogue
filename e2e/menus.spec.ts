@@ -69,6 +69,8 @@ test('the swamp is selectable once unlocked, the crypt stays locked, and the swa
   const run = await page.evaluate(() => (window as MenuWindow).__session?.run)
   expect(run).toMatchObject({ stageId: 'swamp', phase: { type: 'wave' } })
   await page.waitForFunction(() => ((window as MenuWindow).__battle?.()?.debugState().elapsed ?? 0) > 1)
+  const puddles = await page.evaluate(() => ((window as unknown as { __battle?: () => { puddles?: unknown[] } }).__battle?.()?.puddles ?? []).length)
+  expect(puddles).toBeGreaterThan(0)
   expect(errors).toEqual([])
 })
 
@@ -76,6 +78,7 @@ test('locked characters and stages cannot be chosen', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: '시작' }).click()
   await expect(page.getByRole('radio', { name: '사냥꾼 (잠김)' })).toBeDisabled()
+  await expect(page.getByRole('radio', { name: '늪지대 (잠김)' })).toBeDisabled()
   await expect(page.getByRole('radio', { name: '지하묘지 (잠김)' })).toBeDisabled()
   await expect(page.getByText('해금: 숲길 클리어').first()).toBeVisible()
 })

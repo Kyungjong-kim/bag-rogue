@@ -1,5 +1,9 @@
 import type { Sprite } from './grid'
 
+/**
+ * Recoloring moves every colour to one target hue, so it suits single-hue art such as floors,
+ * not multi-hue sprites.
+ */
 /** The 0x72 outline colour; recolors leave it alone so themed art keeps its crisp edges. */
 export const OUTLINE = '#222222'
 

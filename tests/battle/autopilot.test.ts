@@ -34,7 +34,14 @@ describe('autopilotMove', () => {
 
   it('drifts out of a soft zone (mud) without dropping everything else', () => {
     const p = { x: 100, y: 100 }
-    const m = autopilotMove(p, [], [], 0, [], [{ x: 90, y: 100, r: 20 }])
+    const m = autopilotMove(p, [], [], 0, [], [{ x: 98, y: 100, r: 20 }])
     expect(m.x).toBeGreaterThan(0.3)
+  })
+
+  it('never lets a soft zone override escaping a boss warning zone', () => {
+    const danger = [{ x: 190, y: 320, r: 40 }]
+    const pure = autopilotMove(center, [], [], 0, danger)
+    const both = autopilotMove(center, [], [], 0, danger, [{ x: 100, y: 320, r: 120 }])
+    expect(both).toEqual(pure)
   })
 })

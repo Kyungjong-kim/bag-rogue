@@ -6,7 +6,6 @@ import type { Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
-import { floorKey } from '../art'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
@@ -19,6 +18,7 @@ import { WAVE_COUNT } from '../../core/constants'
 import { STAGES, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
+import { floorKey } from '../art'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
@@ -156,7 +156,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Endless floor: a random 256 px tile pattern (made once per game from the 0x72 floor tiles, with its own
+   * Endless floor: a random 256 px tile pattern (made once per stage — from recolored tiles for themed stages, else the 0x72 floor tiles — with its own
    * fixed seed so battle randomness is untouched) repeated by a TileSprite that follows the camera; its tile
    * offset equals its world position, so tiles stay put.
    */
