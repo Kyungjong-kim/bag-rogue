@@ -70,7 +70,7 @@ export function startDevTraining(game: Phaser.Game): void {
       <h3>적</h3><div class="row"><span>유지 수</span><select data-enemies>${options(ENEMY_COUNTS, setup.enemies, (v) => `${v}마리`)}</select></div>
       <div class="row"><span>종류</span><select data-kind>${kinds}</select></div>
       <div class="row"><span>모드</span><select data-mode>${modes}</select></div>
-      <button type="button" data-boss${setup.mode === 'boss' ? '' : ' disabled'}>보스 다시 소환</button>
+      <button type="button" data-boss>보스 소환</button>
       <button type="button" data-reset>초기화</button>`
   }
 
@@ -111,6 +111,9 @@ export function startDevTraining(game: Phaser.Game): void {
   panel.addEventListener('click', (event) => {
     const target = event.target as HTMLElement
     if (target.closest('[data-boss]')) {
+      // Always available: switches to boss mode (if needed) and starts a fresh boss round.
+      setup = { ...setup, mode: 'boss' }
+      render()
       start()
     } else if (target.closest('[data-reset]')) {
       setup = defaultTraining()
