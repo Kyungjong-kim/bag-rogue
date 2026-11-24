@@ -6,7 +6,7 @@ import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongu
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
-import { BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
 import { SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poolAlpha, spitArc, tickPools, type MudPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
@@ -47,6 +47,10 @@ export interface Enemy {
   tongueFrom: Point | null
   /** Where the warned mud spit will land (locked when the warning starts). */
   spitAt: Point | null
+  /** A slam in the air: from/to are sprite centres; the shadow stays on the ground. */
+  jump: { from: Point; to: Point; shadow: Phaser.GameObjects.Ellipse } | null
+  /** The sprite's scale is being driven by a crouch or jump (restore it afterwards). */
+  posed: boolean
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -202,7 +206,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false,
     }
     this.enemies.push(enemy)
     return enemy
@@ -334,7 +338,7 @@ export class BattleWorld {
 
   /** A quick squash-and-stretch on hit (bosses only wobble). Skipped while one is already running. */
   private squash(enemy: Enemy): void {
-    if (enemy.squashing) return
+    if (enemy.squashing || enemy.posed || enemy.jump) return
     enemy.squashing = true
     const k = enemy.stats.boss ? 0.06 : 0.22
     this.scene.tweens.add({
@@ -540,8 +544,8 @@ export class BattleWorld {
       s.x += dx * dt + pushed.dx
       s.y += dy * dt + pushed.dy
       s.setFlipX(player.x < s.x)
-      s.setDepth(entityDepth(s.y))
-      if (dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
+      s.setDepth(entityDepth(e.jump ? e.jump.shadow.y - e.radius : s.y))
+      if (!e.jump && dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
         const taken = hurt(this.player, e.stats.damage)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
       }
@@ -586,7 +590,10 @@ export class BattleWorld {
       }
       if (step.enraged) this.enrage(e)
       if (step.warn) this.warn(e, step.warn, player)
-      else if (e.ai.mode === 'telegraph' && e.ai.attack === 'slam') this.trackSlam(e, player)
+      else if (e.ai.mode === 'telegraph' && e.ai.attack === 'slam') {
+        this.trackSlam(e, player)
+        this.poseSlam(e)
+      }
       if (step.fire) this.fire(e, step.fire, player)
     }
   }
@@ -604,6 +611,49 @@ export class BattleWorld {
     }
   }
 
+  /** Crouch while the mark tracks, then arc through the air to the marked spot until the slam fires. */
+  private poseSlam(e: Enemy): void {
+    const ai = e.ai
+    if (!ai || ai.attack !== 'slam') return
+    const s = e.sprite
+    if (slamTracking(ai)) {
+      const c = Math.min(1, Math.max(0, 1 - (ai.timer - slamLockTime(ai.enraged)) / BOSS_TIMING.slamTrack))
+      const k = c * c
+      e.posed = true
+      s.setScale(e.baseScale * (1 + (CROUCH_SCALE.x - 1) * k), e.baseScale * (1 + (CROUCH_SCALE.y - 1) * k))
+      return
+    }
+    if (!e.slamLocked || !e.aim) return
+    const to = { x: e.aim.x, y: e.aim.y - e.radius }
+    if (!e.jump) {
+      const shadow = this.scene.add.ellipse(s.x, s.y + e.radius, e.radius * 2, e.radius * 0.7, 0x000000, 0.35).setDepth(DEPTH.coin - 1)
+      e.jump = { from: { x: s.x, y: s.y }, to, shadow }
+    }
+    const lock = slamLockTime(ai.enraged)
+    const t = 1 - ai.timer / lock
+    const pose = jumpPose(e.jump.from, to, t, JUMP_HEIGHT)
+    s.setPosition(pose.x, pose.y - pose.lift)
+    // Starts from the crouch, stretches while rising and settles back by the landing.
+    const crouch = Math.max(0, 1 - t * 4)
+    const stretch = 0.12 * Math.sin(Math.PI * Math.min(1, Math.max(0, t))) * (t < 0.5 ? 1 : 0.5)
+    const sy = 1 + stretch + (CROUCH_SCALE.y - 1) * crouch
+    const sx = 1 - stretch * 0.7 + (CROUCH_SCALE.x - 1) * crouch
+    s.setScale(e.baseScale * sx, e.baseScale * sy)
+    e.jump.shadow.setPosition(pose.x, pose.y + e.radius).setScale(pose.shadowScale)
+    s.setDepth(entityDepth(pose.y))
+  }
+
+  private endPose(e: Enemy): void {
+    if (e.jump) {
+      e.jump.shadow.destroy()
+      e.jump = null
+    }
+    if (e.posed) {
+      e.posed = false
+      if (e.sprite.active && !e.squashing) e.sprite.setScale(e.baseScale)
+    }
+  }
+
   private markSlam(e: Enemy, g: Phaser.GameObjects.Graphics, at: Point, locked: boolean): void {
     e.aim = { x: at.x, y: at.y }
     e.zones = [{ x: at.x, y: at.y, r: BOSS_SLAM_RADIUS + PLAYER_RADIUS }]
@@ -615,6 +665,7 @@ export class BattleWorld {
 
   private dropTelegraph(e: Enemy): void {
     e.zones = []
+    this.endPose(e)
     if (!e.telegraph) return
     this.scene.tweens.killTweensOf(e.telegraph)
     e.telegraph.destroy()
@@ -710,7 +761,7 @@ export class BattleWorld {
     const s = e.sprite
     if (attack === 'slam' && e.aim) {
       const center = e.aim
-      s.setPosition(center.x, center.y - e.radius) // it lands on the marked spot
+      s.setPosition(center.x, center.y - e.radius) // already there after the jump; this only makes it exact
       const ring = this.scene.add.circle(center.x, center.y, BOSS_SLAM_RADIUS, 0xe43b44, 0.45).setDepth(DEPTH.weaponFx)
       this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.25, duration: 260, onComplete: () => ring.destroy() })
       this.scene.cameras.main.shake(180, 0.01)

@@ -58,7 +58,7 @@ export function telegraphTime(attack: BossAttack | null, enraged: boolean): numb
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
 }
 
-const slamLockTime = (enraged: boolean): number => (enraged ? BOSS_TIMING.slamLockEnraged : BOSS_TIMING.slamLock)
+export const slamLockTime = (enraged: boolean): number => (enraged ? BOSS_TIMING.slamLockEnraged : BOSS_TIMING.slamLock)
 
 /** True while a slam's warning mark still follows the player (before it locks). */
 export function slamTracking(state: BossAiState): boolean {
@@ -192,4 +192,26 @@ export function shouldPull(from: Point, dir: Point, p: Point, bossRadius: number
 export function pullPosition(from: Point, to: Point, t: number): Point {
   const k = 1 - (1 - Math.min(1, Math.max(0, t))) ** 2
   return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k }
+}
+
+/** Slam jump: peak height of the arc (world px) and the crouch that precedes it. */
+export const JUMP_HEIGHT = 40
+export const CROUCH_SCALE = { x: 1.1, y: 0.85 }
+
+export interface JumpPose {
+  /** Ground position (eased from `from` to `to`). */
+  x: number
+  y: number
+  /** How far the body is lifted above the ground position. */
+  lift: number
+  /** Shadow size relative to its resting size: 1 on the ground, smallest at the peak. */
+  shadowScale: number
+}
+
+/** Where a jumper is at progress t (clamped 0..1): ease-in-out along the ground, a parabola of height `height` for the lift. */
+export function jumpPose(from: Point, to: Point, t: number, height: number): JumpPose {
+  const k = Math.min(1, Math.max(0, t))
+  const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2
+  const lift = 4 * height * k * (1 - k)
+  return { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, lift, shadowScale: 1 - 0.4 * (4 * k * (1 - k)) }
 }

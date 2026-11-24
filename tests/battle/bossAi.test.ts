@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_CHARGE_SPEED, BOSS_TIMING, bulletAngles, createBossAi, slamHits, slamTracking, startSpiral, telegraphTime, stepBossAi, stepSpiral, type BossAttack, TONGUE_HALF_WIDTH, TONGUE_LENGTH, pullPosition, pullTarget, shouldPull, tongueHits } from '../../src/battle/bossAi'
+import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_CHARGE_SPEED, BOSS_TIMING, bulletAngles, createBossAi, jumpPose, slamHits, slamTracking, startSpiral, telegraphTime, stepBossAi, stepSpiral, type BossAttack, TONGUE_HALF_WIDTH, TONGUE_LENGTH, pullPosition, pullTarget, shouldPull, tongueHits } from '../../src/battle/bossAi'
 
 const LIST: BossAttack[] = ['slam', 'charge']
 
@@ -120,5 +120,32 @@ describe('giant frog tongue', () => {
     expect(shouldPull(from, dir, { x: 30, y: 0 }, 18)).toBe(false)
     expect(shouldPull(from, dir, { x: 38, y: 0 }, 18)).toBe(false)
     expect(shouldPull(from, dir, { x: 120, y: 0 }, 18)).toBe(true)
+  })
+})
+
+describe('jump pose', () => {
+  const a = { x: 10, y: 20 }
+  const b = { x: 110, y: -80 }
+  it('starts and ends exactly on the endpoints, on the ground', () => {
+    expect(jumpPose(a, b, 0, 40)).toEqual({ x: 10, y: 20, lift: 0, shadowScale: 1 })
+    expect(jumpPose(a, b, 1, 40)).toEqual({ x: 110, y: -80, lift: 0, shadowScale: 1 })
+  })
+  it('peaks at the middle with the full height and the smallest shadow', () => {
+    const p = jumpPose(a, b, 0.5, 40)
+    expect(p.lift).toBeCloseTo(40)
+    expect(p.x).toBeCloseTo(60)
+    expect(p.shadowScale).toBeCloseTo(0.6)
+  })
+  it('keeps the shadow within bounds and the lift non-negative', () => {
+    for (let t = 0; t <= 1; t += 0.05) {
+      const p = jumpPose(a, b, t, 40)
+      expect(p.shadowScale).toBeGreaterThanOrEqual(0.6 - 1e-9)
+      expect(p.shadowScale).toBeLessThanOrEqual(1)
+      expect(p.lift).toBeGreaterThanOrEqual(0)
+    }
+  })
+  it('clamps t outside 0..1', () => {
+    expect(jumpPose(a, b, -3, 40)).toEqual(jumpPose(a, b, 0, 40))
+    expect(jumpPose(a, b, 7, 40)).toEqual(jumpPose(a, b, 1, 40))
   })
 })
