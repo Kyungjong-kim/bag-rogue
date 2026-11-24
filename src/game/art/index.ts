@@ -2,12 +2,13 @@ import { STAGES } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { SPRITES_SWAMP } from './custom/swamp'
 import { SPRITES_0X72 } from './gen/0x72'
+import { SPRITES_FX } from './gen/fx'
 import { SPRITES_ITEMS } from './gen/items'
 import type { Sprite } from './grid'
 import { recolorSprite } from './recolor'
 
 /** Every sprite in the game by texture key. Keys must not collide across sets. */
-export const SPRITES: Readonly<Record<string, Sprite>> = { ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_SWAMP }
+export const SPRITES: Readonly<Record<string, Sprite>> = { ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP }
 
 /** Floor tile texture for a stage: the original tile, or its recolor for a themed stage. */
 export function floorKey(n: number, stageId: StageId): string {

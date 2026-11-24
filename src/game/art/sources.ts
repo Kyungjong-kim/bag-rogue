@@ -31,3 +31,14 @@ export const ITEM_ICON_SOURCES: Readonly<Record<AccessoryId | 'bag-piece' | 'lig
   'bag-piece': { pack: 'A2', index: 32 },
   'lightning-orb': { pack: 'A1', index: 26 },
 }
+
+/**
+ * Baked pixelfx effects (top-down, 0x72 palette), read from `<pixelfx>/records/bagrogue/<name>/<name>.png + .json`.
+ * Texture keys are `${key}_${i}`, animation key is `key` (see `gen/fx.ts`).
+ */
+export const FX_SOURCES = [
+  { name: 'slam-land', key: 'fx_slam_land' },
+  { name: 'death-poof', key: 'fx_death_poof' },
+  { name: 'fire-burst', key: 'fx_fire_burst' },
+  { name: 'mud-splash', key: 'fx_mud_splash' },
+] as const

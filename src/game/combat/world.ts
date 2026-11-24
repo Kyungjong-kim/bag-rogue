@@ -14,6 +14,7 @@ import { hurt, type PlayerState } from '../../battle/player'
 import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type BurnNumber } from '../../battle/status'
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
+import { FX_ANIMS } from '../art/gen/fx'
 import { ENEMY_ART, ENEMY_LASH_FRAME } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
@@ -113,10 +114,11 @@ const SPARKS_PER_HIT = 3
 /** Burn damage numbers: fire orange, lighter than the big-hit orange, so a burn reads apart from hits. */
 const BURN_NUMBER_STYLE = { size: 8, color: '#ffa94d' }
 const MAX_SPARKS_PER_FRAME = 18
-/** Death bursts: particles per kill (bosses get a big one), and at most this many bursts per frame. */
-const DEATH_PARTICLES = 8
+/** Death effects: bosses get a big particle burst, others the baked poof; at most this many per frame. */
 const BOSS_DEATH_PARTICLES = 48
 const MAX_DEATH_BURSTS_PER_FRAME = 5
+/** Baked pixel effects alive at once; new ones are skipped beyond this so mass deaths stay cheap. */
+const MAX_LIVE_FX = 40
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -133,6 +135,8 @@ export class BattleWorld {
   /** Mud globs in flight. */
   private readonly globs: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween }[] = []
   private damageTexts = 0
+  /** Baked pixel effects that are playing right now. */
+  private readonly fxSprites = new Set<Phaser.GameObjects.Sprite>()
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter
   private sparksThisFrame = 0
   private deaths: Phaser.GameObjects.Particles.ParticleEmitter
@@ -316,8 +320,12 @@ export class BattleWorld {
     s.setScale(enemy.baseScale).setTintFill(0xffffff)
     if (boss || this.deathsThisFrame < MAX_DEATH_BURSTS_PER_FRAME) {
       this.deathsThisFrame += 1
-      this.deaths.particleTint = ENEMY_ART[enemy.stats.id].color
-      this.deaths.emitParticleAt(s.x, s.y, boss ? BOSS_DEATH_PARTICLES : DEATH_PARTICLES)
+      if (boss) {
+        this.deaths.particleTint = ENEMY_ART[enemy.stats.id].color
+        this.deaths.emitParticleAt(s.x, s.y, BOSS_DEATH_PARTICLES)
+      } else {
+        this.playFx('fx_death_poof', s.x, s.y, DEPTH.weaponFx)
+      }
     }
     if (boss) this.scene.cameras.main.shake(350, 0.01)
     this.scene.tweens.add({
@@ -327,6 +335,19 @@ export class BattleWorld {
       duration: boss ? 450 : 140,
       onComplete: () => s.destroy(),
     })
+  }
+
+  /** Plays a baked pixel effect once at (x, y), its pivot on that point, then removes it. Skipped when too many are alive. */
+  private playFx(key: string, x: number, y: number, depth: number): void {
+    const fx = FX_ANIMS[key]
+    if (!fx || this.fxSprites.size >= MAX_LIVE_FX) return
+    const sprite = this.scene.add.sprite(x, y, `${key}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setDepth(depth)
+    this.fxSprites.add(sprite)
+    sprite.once('animationcomplete', () => {
+      this.fxSprites.delete(sprite)
+      sprite.destroy()
+    })
+    sprite.play(key)
   }
 
   private spark(x: number, y: number, color: number, count: number): void {
@@ -423,8 +444,7 @@ export class BattleWorld {
 
   explode(x: number, y: number, damage: number, burn: { dps: number; duration: number } | null): void {
     for (const e of this.within({ x, y }, EXPLOSION_RADIUS)) this.damage(e, damage, burn, true, { color: COLORS.fire, from: { x, y }, knock: 1.3, sparks: 0 })
-    const ring = this.scene.add.circle(x, y, EXPLOSION_RADIUS, COLORS.fire, 0.45).setDepth(DEPTH.weaponFx)
-    this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.2, duration: 220, onComplete: () => ring.destroy() })
+    this.playFx('fx_fire_burst', x, y, DEPTH.weaponFx)
   }
 
   private dropCoin(x: number, y: number, value: number): void {
@@ -461,6 +481,8 @@ export class BattleWorld {
     for (const sp of this.poolSprites) sp.destroy()
     this.poolSprites.length = 0
     this.pools = []
+    for (const fx of this.fxSprites) fx.destroy()
+    this.fxSprites.clear()
   }
 
   // --- per-frame update -------------------------------------------------------
@@ -762,8 +784,7 @@ export class BattleWorld {
     if (attack === 'slam' && e.aim) {
       const center = e.aim
       s.setPosition(center.x, center.y - e.radius) // already there after the jump; this only makes it exact
-      const ring = this.scene.add.circle(center.x, center.y, BOSS_SLAM_RADIUS, 0xe43b44, 0.45).setDepth(DEPTH.weaponFx)
-      this.scene.tweens.add({ targets: ring, alpha: 0, scale: 1.25, duration: 260, onComplete: () => ring.destroy() })
+      this.playFx('fx_slam_land', center.x, center.y, DEPTH.coin - 2)
       this.scene.cameras.main.shake(180, 0.01)
       if (slamHits(center, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * BOSS_SLAM_DAMAGE)
@@ -827,7 +848,7 @@ export class BattleWorld {
     this.pools = addPool(this.pools, target)
     this.poolSprites.push(this.scene.add.image(target.x, target.y, 'mud_pool').setDepth(DEPTH.puddle))
     this.trimPoolSprites()
-    this.spark(target.x, target.y, 0x775c55, 8)
+    this.playFx('fx_mud_splash', target.x, target.y, DEPTH.coin - 2)
     const inside = ((this.lastPlayer.x - target.x) / SPIT_POOL.rx) ** 2 + ((this.lastPlayer.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
     if (inside) {
       const taken = hurt(this.player, e.stats.damage * SPIT_DAMAGE)

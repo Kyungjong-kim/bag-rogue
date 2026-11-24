@@ -5,6 +5,7 @@ import type { EnemyId } from '../core/data/stages'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 
 import { SPRITES } from './art'
+import { FX_ANIMS } from './art/gen/fx'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -84,5 +85,10 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
     const name = key.endsWith('_f0') ? key.slice(0, -3) : null
     if (!name || anims.exists(name)) continue
     anims.create({ key: name, frames: FRAMES.map((f) => ({ key: `${name}_f${f}` })), frameRate: 8, repeat: -1 })
+  }
+  // Baked pixelfx effects play once (`${key}_${i}` never ends in `_f0`, so the loop above skips them).
+  for (const [key, fx] of Object.entries(FX_ANIMS)) {
+    if (anims.exists(key)) continue
+    anims.create({ key, frames: Array.from({ length: fx.frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fx.fps, repeat: 0 })
   }
 }

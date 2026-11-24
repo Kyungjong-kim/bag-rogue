@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { bobFrames, gridToRgba, type Sprite } from '../../src/game/art/grid'
 import { PALETTE_0X72, SPRITES_0X72 } from '../../src/game/art/gen/0x72'
+import { FX_ANIMS, SPRITES_FX } from '../../src/game/art/gen/fx'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
+import { FX_SOURCES } from '../../src/game/art/sources'
 import { OUTLINE, recolorSprite } from '../../src/game/art/recolor'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
 import { SPRITES, floorKey, themeSprites } from '../../src/game/art'
@@ -46,7 +48,28 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_SWAMP).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length)
+  })
+})
+
+describe('pixelfx effects', () => {
+  const colours = new Set(Object.values(PALETTE_0X72))
+
+  it('has an animation for every source, with all its frames decoding to the stated size in 0x72 colours', () => {
+    expect(Object.keys(FX_ANIMS).sort()).toEqual(FX_SOURCES.map((f) => f.key).sort())
+    let frames = 0
+    for (const [key, fx] of Object.entries(FX_ANIMS)) {
+      for (let i = 0; i < fx.frames; i++) {
+        const s = SPRITES_FX[`${key}_${i}`]
+        if (!s) throw new Error(`${key}_${i} missing`)
+        const { width, height } = gridToRgba(s)
+        expect([width, height], `${key}_${i}`).toEqual([...fx.size])
+        for (const hex of Object.values(s.palette)) expect(colours.has(hex), hex).toBe(true)
+        frames += 1
+      }
+      expect(key.endsWith('_f0')).toBe(false)
+    }
+    expect(Object.keys(SPRITES_FX)).toHaveLength(frames)
   })
 })
 
