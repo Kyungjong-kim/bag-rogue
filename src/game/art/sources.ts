@@ -1,0 +1,33 @@
+/** Source lists of the PNGs that `scripts/png-to-grid.ts` converts into the code grids in `./gen`. */
+import type { AccessoryId } from '../../core/types'
+
+/** 0x72 animations: texture keys are `${name}_f0..f3`, animation key is `name`. */
+export const ANIMATIONS = [
+  'knight_m_idle_anim', 'knight_m_run_anim', 'elf_m_idle_anim', 'elf_m_run_anim',
+  'swampy_anim', 'imp_run_anim', 'goblin_run_anim', 'orc_warrior_run_anim', 'skelet_run_anim',
+  'tiny_zombie_run_anim', 'necromancer_anim', 'big_zombie_run_anim', 'big_demon_run_anim', 'coin_anim',
+  'slug_anim', 'tiny_slug_anim', 'muddy_anim',
+] as const
+
+export const IMAGES = [
+  'weapon_knife', 'weapon_knight_sword', 'weapon_bow', 'weapon_arrow', 'weapon_spear', 'weapon_throwing_axe',
+  'weapon_big_hammer', 'weapon_red_magic_staff',
+  'floor_1', 'floor_2', 'floor_3', 'floor_4', 'floor_5', 'floor_6', 'floor_7', 'floor_8', 'wall_mid', 'wall_top_mid',
+] as const
+
+/**
+ * Bag/shop icons from Alex's 16x16 RPG Item Pack 1 (`A1`, files `Item__NN.png`) and 2 (`A2`, `Item_NN.png`),
+ * copied to `public/assets/items/<itemId>.png`. Weapons other than the lightning orb use their battle sprite.
+ */
+export const ITEM_ICON_SOURCES: Readonly<Record<AccessoryId | 'bag-piece' | 'lightning-orb', { pack: 'A1' | 'A2'; index: number }>> = {
+  whetstone: { pack: 'A2', index: 60 },
+  feather: { pack: 'A2', index: 70 },
+  'fire-charm': { pack: 'A2', index: 35 },
+  'leather-armor': { pack: 'A1', index: 56 },
+  'life-ring': { pack: 'A1', index: 42 },
+  herb: { pack: 'A2', index: 66 },
+  'pull-necklace': { pack: 'A1', index: 32 },
+  'lucky-pendant': { pack: 'A1', index: 33 },
+  'bag-piece': { pack: 'A2', index: 32 },
+  'lightning-orb': { pack: 'A1', index: 26 },
+}
