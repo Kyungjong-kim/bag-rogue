@@ -8,7 +8,7 @@ import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState }
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
-import { tickCooldown } from '../../battle/status'
+import { createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
 import { STAGES } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
@@ -106,7 +106,7 @@ export class BattleScene extends Phaser.Scene {
       if (!wave) throw new Error(`No wave ${round.index}`)
       this.spawner = createSpawner(wave.spawns, wave.maxAlive)
     }
-    this.timers = loadout.weapons.map((w) => ({ left: w.cooldown * 0.5 }))
+    this.timers = createWeaponTimers(loadout.weapons)
 
     const camera = this.cameras.main
     camera.setZoom(CAMERA_ZOOM).startFollow(this.player, true, 0.2, 0.2)
@@ -233,15 +233,10 @@ export class BattleScene extends Phaser.Scene {
       }
     }
     const ctx = { scene: this, world: this.world, player: this.player, now: this.elapsed }
-    this.config.loadout.weapons.forEach((w, i) => {
-      const timer = this.timers[i]
-      if (!timer) return
-      for (let n = tickCooldown(timer, w.cooldown, dt); n > 0; n--) {
-        if (!fireWeapon(ctx, w)) {
-          timer.left = 0
-          break
-        }
-      }
+    const weapons = this.config.loadout.weapons
+    tickWeapons(weapons, this.timers, dt, (i) => {
+      const w = weapons[i]
+      return w ? fireWeapon(ctx, w) : false
     })
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
