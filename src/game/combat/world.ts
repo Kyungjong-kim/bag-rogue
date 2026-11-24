@@ -9,7 +9,7 @@ import { BOSS_ATTACKS, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, 
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
-import { applyBurn, tickBurn, type Burn } from '../../battle/status'
+import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type BurnNumber } from '../../battle/status'
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { ENEMY_ART } from '../assets'
@@ -21,6 +21,10 @@ export interface Enemy {
   stats: EnemyStats
   hp: number
   burn: Burn | null
+  /** Burn damage gathered for the next fire-coloured number. */
+  burnNumber: BurnNumber
+  /** Red see-through copy of the sprite laid over it while burning (a tint only darkens green enemies). */
+  burnGlow: Phaser.GameObjects.Sprite | null
   radius: number
   fireTimer: number
   knock: Knock
@@ -84,6 +88,8 @@ interface Spin {
 const MAX_DAMAGE_TEXTS = 40
 /** Enraged bosses keep this tint. */
 const ENRAGED_TINT = 0xff9a7a
+/** Burning enemies wear a see-through red-orange film of their own shape until the burn runs out. */
+const BURN_GLOW = { color: 0xff4a2a, alpha: 0.35 }
 /** Enemy damage numbers by tier: bigger and warmer for big hits; the top tier pops in. */
 const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; pop: boolean }>> = {
   0: { size: 8, color: '#ffffff', pop: false },
@@ -92,6 +98,8 @@ const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; p
 }
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
+/** Burn damage numbers: fire orange, lighter than the big-hit orange, so a burn reads apart from hits. */
+const BURN_NUMBER_STYLE = { size: 8, color: '#ffa94d' }
 const MAX_SPARKS_PER_FRAME = 18
 /** Death bursts: particles per kill (bosses get a big one), and at most this many bursts per frame. */
 const DEATH_PARTICLES = 8
@@ -175,7 +183,7 @@ export class BattleWorld {
     const art = ENEMY_ART[enemyId]
     const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
     const enemy: Enemy = {
-      sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(),
+      sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
       ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false,
     }
@@ -260,6 +268,10 @@ export class BattleWorld {
   }
 
   private kill(enemy: Enemy): void {
+    // Burn gathered since the last number would otherwise vanish with a quickly killed enemy.
+    enemy.burnGlow?.destroy()
+    enemy.burnGlow = null
+    if (enemy.burnNumber.pending >= 0.5) this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale - 8, enemy.burnNumber.pending, BURN_NUMBER_STYLE)
     const index = this.enemies.indexOf(enemy)
     if (index >= 0) this.enemies.splice(index, 1)
     const coins = coinDrop(enemy.stats, this.rand())
@@ -320,9 +332,26 @@ export class BattleWorld {
     enemy.sprite.setTint(0xff6b6b)
     this.scene.time.delayedCall(60, () => {
       if (!enemy.sprite.active || enemy.hp <= 0) return
-      if (enemy.ai?.enraged) enemy.sprite.setTint(ENRAGED_TINT)
-      else enemy.sprite.clearTint()
+      this.restTint(enemy)
     })
+  }
+
+  /** The tint an enemy shows between hit flashes: enraged boss red, otherwise none. */
+  private restTint(enemy: Enemy): void {
+    if (enemy.ai?.enraged) enemy.sprite.setTint(ENRAGED_TINT)
+    else enemy.sprite.clearTint()
+  }
+
+  /** Shows the burn film while burning (following the sprite's frame, flip and squash) and drops it after. */
+  private syncBurnGlow(enemy: Enemy): void {
+    const s = enemy.sprite
+    if (!enemy.burn || enemy.hp <= 0 || !s.active) {
+      enemy.burnGlow?.destroy()
+      enemy.burnGlow = null
+      return
+    }
+    const glow = (enemy.burnGlow ??= this.scene.add.sprite(s.x, s.y, s.texture.key).setTintFill(BURN_GLOW.color).setAlpha(BURN_GLOW.alpha))
+    glow.setFrame(s.frame.name).setPosition(s.x, s.y).setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY).setFlipX(s.flipX).setDepth(s.depth + 0.001)
   }
 
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
@@ -390,6 +419,7 @@ export class BattleWorld {
   clear(): void {
     for (const e of this.enemies) {
       this.dropTelegraph(e)
+      e.burnGlow?.destroy()
       e.sprite.destroy()
     }
     this.enemies.length = 0
@@ -492,9 +522,16 @@ export class BattleWorld {
       if (e.burn) {
         const r = tickBurn(e.burn, dt)
         e.burn = r.burn
+        const n = tickBurnNumber(e.burnNumber, r.damage, dt, r.burn !== null)
+        e.burnNumber = n.ticker
+        if (n.show !== null && n.show >= 0.5) {
+          this.floatNumber(e.sprite.x, e.sprite.y - 10 * e.baseScale, n.show, BURN_NUMBER_STYLE)
+          this.spark(e.sprite.x, e.sprite.y, COLORS.fire, 2)
+        }
         if (r.damage > 0) this.damage(e, r.damage, null, false)
         if (e.hp <= 0) continue
       }
+      this.syncBurnGlow(e)
       if (!e.stats.ranged) continue
       e.fireTimer -= dt
       if (e.fireTimer > 0) continue

@@ -26,3 +26,23 @@ export function tickCooldown(timer: { left: number }, cooldown: number, dt: numb
   }
   return fired
 }
+
+/** Seconds of burn summed into each floating number (burn ticks every frame, too small to show alone). */
+export const BURN_NUMBER_EVERY = 1
+
+/** Burn damage not shown yet, and how long it has been gathering. */
+export interface BurnNumber {
+  pending: number
+  clock: number
+}
+
+export const NO_BURN_NUMBER: BurnNumber = { pending: 0, clock: 0 }
+
+/** Gathers a frame's burn damage; `show` is the sum to pop every BURN_NUMBER_EVERY seconds, and the rest when the burn ends. */
+export function tickBurnNumber(t: BurnNumber, damage: number, dt: number, burning: boolean): { ticker: BurnNumber; show: number | null } {
+  const pending = t.pending + damage
+  if (!burning) return { ticker: NO_BURN_NUMBER, show: pending > 0 ? pending : null }
+  const clock = t.clock + dt
+  if (clock >= BURN_NUMBER_EVERY - 1e-9) return { ticker: NO_BURN_NUMBER, show: pending }
+  return { ticker: { pending, clock }, show: null }
+}
