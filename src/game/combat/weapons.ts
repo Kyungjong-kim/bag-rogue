@@ -135,7 +135,7 @@ const boomerang: Fire = (ctx, w) => {
 const spin: Fire = (ctx, w) => {
   if (!ctx.world.nearest(ctx.player, w.range * 2)) return false
   const hammer = ctx.scene.add.image(ctx.player.x, ctx.player.y, 'weapon_big_hammer').setDepth(DEPTH.weaponFx)
-  ctx.world.addSpin({ until: ctx.now + SPIN_DURATION, damage: w.damage, range: w.range, burn: w.burn, hammer })
+  ctx.world.addSpin({ start: ctx.now, until: ctx.now + SPIN_DURATION, damage: w.damage, range: w.range, burn: w.burn, hammer })
   return true
 }
 

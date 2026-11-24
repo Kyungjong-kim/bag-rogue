@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN } from '../../battle/constants'
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
+import { spinLayout } from '../../battle/spin'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
@@ -22,7 +23,6 @@ export interface Enemy {
   burn: Burn | null
   radius: number
   fireTimer: number
-  lastSpinHit: number
   knock: Knock
   /** Art scale; the sprite's own scale changes while it squashes. */
   baseScale: number
@@ -71,11 +71,14 @@ interface Coin {
 }
 
 interface Spin {
+  start: number
   until: number
   damage: number
   range: number
   burn: { dps: number; duration: number } | null
   hammer: Phaser.GameObjects.Image
+  /** When each enemy was last hit by this hammer (copies hit independently). */
+  lastHit?: Map<Enemy, number>
 }
 
 const MAX_DAMAGE_TEXTS = 40
@@ -172,7 +175,7 @@ export class BattleWorld {
     const art = ENEMY_ART[enemyId]
     const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
     const enemy: Enemy = {
-      sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity,
+      sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
       ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false,
     }
@@ -672,19 +675,23 @@ export class BattleWorld {
 
   private updateSpins(now: number, player: Point): void {
     for (const spin of [...this.spins]) {
-      if (now >= spin.until) {
-        spin.hammer.destroy()
-        this.spins.splice(this.spins.indexOf(spin), 1)
-        continue
-      }
-      const a = now * 10
+      if (now < spin.until) continue
+      spin.hammer.destroy()
+      this.spins.splice(this.spins.indexOf(spin), 1)
+    }
+    const layout = spinLayout(this.spins.map((s) => s.start))
+    this.spins.forEach((spin, i) => {
+      const { angle, delay } = layout[i] ?? { angle: 0, delay: 0 }
+      const a = now * 10 + angle
       spin.hammer.setPosition(player.x + Math.cos(a) * spin.range * 0.7, player.y + Math.sin(a) * spin.range * 0.7).setRotation(a + Math.PI / 2)
+      if (now < spin.start + delay) return
+      const lastHit = (spin.lastHit ??= new Map())
       for (const e of this.within(player, spin.range)) {
-        if (now - e.lastSpinHit < SPIN_HIT_COOLDOWN) continue
-        e.lastSpinHit = now
+        if (now - (lastHit.get(e) ?? -Infinity) < SPIN_HIT_COOLDOWN) continue
+        lastHit.set(e, now)
         this.damage(e, spin.damage, spin.burn, true, { knock: 1.4, sparks: 0 })
       }
-    }
+    })
   }
 
   private updateCoins(dt: number, player: Point): void {

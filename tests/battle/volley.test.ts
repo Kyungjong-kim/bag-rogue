@@ -57,3 +57,12 @@ describe('weapon volley clock', () => {
     for (const g of gaps(shots)) expect(g).toBeCloseTo(0.5, 1)
   })
 })
+
+describe('spinning weapons', () => {
+  it('fire their copies together instead of taking turns', () => {
+    const w = { weaponId: 'great-hammer', cooldown: 3, pattern: 'spin' as const }
+    const shots = run([w, { ...w }], 4)
+    expect(shots).toHaveLength(2)
+    expect(shots[0]?.[0]).toBeCloseTo(shots[1]?.[0] ?? -1, 5)
+  })
+})

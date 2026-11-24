@@ -1,9 +1,12 @@
+import type { WeaponPattern } from '../core/data/items'
 import { tickCooldown } from './status'
 
 /** The parts of a weapon the firing clock needs. */
 export interface VolleyWeapon {
   weaponId: string
   cooldown: number
+  /** Spinning weapons (the hammer) keep their copies together: side by side they read as several hammers. */
+  pattern?: WeaponPattern
 }
 
 /** One countdown per weapon; the first attack comes half a cooldown into the round. */
@@ -13,7 +16,8 @@ export function createWeaponTimers(weapons: readonly VolleyWeapon[]): { left: nu
 
 /**
  * Advances cooldowns and calls `fire(i)` per due attack (false = nothing to hit, wait at ready).
- * Copies of one weapon take turns, each still once per cooldown, so two daggers alternate.
+ * Copies of one weapon take turns, each still once per cooldown, so two daggers alternate; spinning
+ * weapons are the exception and fire their copies together.
  */
 export function tickWeapons(
   weapons: readonly VolleyWeapon[],
@@ -33,7 +37,7 @@ export function tickWeapons(
         break
       }
       const count = copies.get(w.weaponId) ?? 1
-      if (count < 2) continue
+      if (count < 2 || w.pattern === 'spin') continue
       weapons.forEach((other, j) => {
         const t = timers[j]
         if (j === i || other.weaponId !== w.weaponId || !t) return
