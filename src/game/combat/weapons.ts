@@ -8,6 +8,7 @@ import { COLORS } from '../view'
 import type { BattleWorld } from './world'
 import { DEPTH } from '../depth'
 import { fanOffset, sweepRotation, thrustMs, thrustPose } from './sweep'
+import { boltPoints } from './bolt'
 import type { CopySlot } from '../../battle/volley'
 
 export interface WeaponContext {
@@ -23,8 +24,8 @@ type Fire = (ctx: WeaponContext, w: WeaponLoadout, slot: CopySlot) => boolean
 
 const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to.x - from.x)
 
-/** Spark colour for a weapon's hits: lightning blue, fire orange when it burns, otherwise white. */
-const hitColor = (w: WeaponLoadout): number => (w.weaponId === 'lightning-orb' ? COLORS.lightning : w.burn ? COLORS.fire : COLORS.white)
+/** Spark colour for a weapon's hits: fire orange when it burns, otherwise white. */
+const hitColor = (w: WeaponLoadout): number => (w.burn ? COLORS.fire : COLORS.white)
 
 /** Thrust lengths (ms) before the cooldown cap: the dagger jabs, the spear lunges. */
 const STAB_MS = 260
@@ -151,17 +152,56 @@ const explosion: Fire = (ctx, w) => {
   return true
 }
 
+/** Lightning look: the bolt holds, re-kinks once (a flicker), then fades; each struck enemy gets a white pop. */
+const BOLT_FLICKER_MS = 50
+const BOLT_FADE_MS = 170
+const ZAP_SPARKS = 6
+/** Deeper electric blue than the UI's lightning cyan, so the bolt reads blue around its white core. */
+const BOLT_GLOW = 0x41a6f6
+
+/** Short forks that crackle off each struck point. */
+const FORKS_PER_HIT = 2
+const FORK_LENGTH = 12
+
+/** Draws the jagged bolt through `stops` (plus small forks at each hit): an electric-blue glow under a thin white core. */
+function drawBolt(g: Phaser.GameObjects.Graphics, stops: readonly Point[]): void {
+  const paths = stops.slice(1).map((to, i) => boltPoints(stops[i] ?? to, to, Math.random))
+  for (const at of stops.slice(1)) {
+    for (let f = 0; f < FORKS_PER_HIT; f++) {
+      const a = Math.random() * Math.PI * 2
+      paths.push(boltPoints(at, { x: at.x + Math.cos(a) * FORK_LENGTH, y: at.y + Math.sin(a) * FORK_LENGTH }, Math.random))
+    }
+  }
+  g.clear()
+  for (const [width, color, alpha] of [[2, BOLT_GLOW, 0.9], [1, COLORS.white, 1]] as const) {
+    g.lineStyle(width, color, alpha)
+    g.beginPath()
+    for (const pts of paths) {
+      const [first, ...rest] = pts
+      if (!first) continue
+      g.moveTo(first.x, first.y)
+      for (const p of rest) g.lineTo(p.x, p.y)
+    }
+    g.strokePath()
+  }
+}
+
+/** A white flash that swells and fades where the bolt lands. */
+function zap(scene: Phaser.Scene, at: Point): void {
+  const flash = scene.add.circle(at.x, at.y, 4, COLORS.white, 0.9).setDepth(DEPTH.weaponFx)
+  scene.tweens.add({ targets: flash, scale: 2.4, alpha: 0, duration: 140, ease: 'Quad.easeOut', onComplete: () => flash.destroy() })
+}
+
 const chain: Fire = (ctx, w) => {
   const hits = ctx.world.chain(ctx.player, w.range, CHAIN_HOP_RANGE, chainTargetsAt(w.star))
   if (hits.length === 0) return false
+  const stops: Point[] = [{ x: ctx.player.x, y: ctx.player.y }, ...hits.map((e) => ({ x: e.sprite.x, y: e.sprite.y }))]
   const g = ctx.scene.add.graphics().setDepth(DEPTH.weaponFx)
-  g.lineStyle(1, COLORS.lightning, 1)
-  g.beginPath()
-  g.moveTo(ctx.player.x, ctx.player.y)
-  for (const e of hits) g.lineTo(e.sprite.x, e.sprite.y)
-  g.strokePath()
-  ctx.scene.tweens.add({ targets: g, alpha: 0, duration: 140, onComplete: () => g.destroy() })
-  for (const e of hits) ctx.world.damage(e, w.damage, w.burn, true, { knock: 0.3, sparks: 0 })
+  drawBolt(g, stops)
+  ctx.scene.time.delayedCall(BOLT_FLICKER_MS, () => g.active && drawBolt(g, stops))
+  ctx.scene.tweens.add({ targets: g, alpha: 0, delay: BOLT_FLICKER_MS * 2, duration: BOLT_FADE_MS, onComplete: () => g.destroy() })
+  for (const p of stops.slice(1)) zap(ctx.scene, p)
+  for (const e of hits) ctx.world.damage(e, w.damage, w.burn, true, { knock: 0.3, color: hitColor(w), sparks: ZAP_SPARKS })
   return true
 }
 
