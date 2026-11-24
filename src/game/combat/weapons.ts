@@ -28,6 +28,8 @@ const hitColor = (w: WeaponLoadout): number => (w.weaponId === 'lightning-orb' ?
 /** Thrust lengths (ms) before the cooldown cap: the dagger jabs, the spear lunges. */
 const STAB_MS = 260
 const PIERCE_MS = 380
+/** Drawn half-width of the spear's lane (px): a thin streak, narrower than the hit width. */
+const LANE_HALF_WIDTH = 2
 
 /** Weapon sprite that shoots toward `angle`, holds at full reach, then pulls back, following the player. */
 function thrust(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: number, baseMs: number): number {
@@ -115,8 +117,8 @@ const pierce: Fire = (ctx, w) => {
   const duration = thrust(ctx, w, angle, w.range * 0.8, PIERCE_MS)
   // Faint lane along the pierce line, so the reach (and every enemy it passed through) reads at a glance.
   const lane = ctx.scene.add.graphics({ x: ctx.player.x, y: ctx.player.y }).setRotation(angle).setDepth(DEPTH.weaponFx)
-  lane.fillStyle(COLORS.white, 0.22)
-  lane.fillRect(0, -SPEAR_HALF_WIDTH, w.range, SPEAR_HALF_WIDTH * 2)
+  lane.fillStyle(COLORS.white, 0.3)
+  lane.fillRect(0, -LANE_HALF_WIDTH, w.range, LANE_HALF_WIDTH * 2)
   ctx.scene.tweens.add({ targets: lane, alpha: 0, duration, ease: 'Quad.easeIn', onComplete: () => lane.destroy() })
   return true
 }
