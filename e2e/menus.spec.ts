@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 type MenuWindow = Window & {
   __session?: { run: { characterId: string; stageId: string; phase: { type: string } } | null; meta: { getState(): { stars: number; gold: number; level: number; perks: string[] } } }
   __screens?: { getState(): { kind: string } }
+  __battle?: () => { debugState(): { elapsed: number } }
 }
 
 function collectErrors(page: Page): string[] {
@@ -52,6 +53,22 @@ test('title → select → a run with the chosen character and stage', async ({ 
   const run = await page.evaluate(() => (window as MenuWindow).__session?.run)
   expect(run).toMatchObject({ characterId: 'hunter', stageId: 'crypt', phase: { type: 'wave' } })
   await expect(page.locator('#ui')).toBeEmpty()
+  expect(errors).toEqual([])
+})
+
+test('the swamp is selectable once unlocked, the crypt stays locked, and the swamp battle starts', async ({ page }) => {
+  const errors = collectErrors(page)
+  await seedMeta(page, { ...META, unlocked: ['hunter', 'swamp'] })
+  await page.goto('/')
+  await page.getByRole('button', { name: '시작' }).click()
+  await expect(page.getByRole('radio', { name: '지하묘지 (잠김)' })).toBeDisabled()
+  await page.getByRole('radio', { name: '늪지대' }).click()
+  await page.getByRole('button', { name: '출발' }).click()
+
+  await page.waitForFunction(() => (window as MenuWindow).__screens?.getState().kind === 'game')
+  const run = await page.evaluate(() => (window as MenuWindow).__session?.run)
+  expect(run).toMatchObject({ stageId: 'swamp', phase: { type: 'wave' } })
+  await page.waitForFunction(() => ((window as MenuWindow).__battle?.()?.debugState().elapsed ?? 0) > 1)
   expect(errors).toEqual([])
 })
 

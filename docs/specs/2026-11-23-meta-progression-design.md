@@ -65,9 +65,10 @@
 - 타이틀·성장 화면 머리에 골드와 별을 함께 표시.
 - 결과 화면: 얻은 별·골드, 새 해금.
 
-## 6. 저장 (메타 v2)
+## 6. 저장 (메타 v3)
 
 ```
+MetaState v3 = v2 + { best.swamp, UnlockId 'swamp' }
 MetaState v2 = v1 − upgrades + {
   gold: number
   level: number                 // 0..40
@@ -76,6 +77,7 @@ MetaState v2 = v1 − upgrades + {
 ```
 
 - v1 → v2 변환: `stars += 지금까지 강화에 쓴 별`(단계 n까지 5+10+…+5n), `gold = 0`, `level = 0`, `perks = []`. 해금·최고 기록·안내 기록은 그대로.
+- v2 → v3 변환: `best.swamp = 0`을 넣는다. 이미 `'crypt'`가 열린 저장이면 `'swamp'`도 연다(진행이 뒤로 가지 않음). 런 저장도 v3(`stageId`에 `'swamp'` 허용). 해금 순서 숲길 → 늪지대 → 지하묘지.
 - 명령: `levelUp`(골드 차감, 상한·잔액 검사 → `rejected: notEnoughGold | levelCapped`), `buyPerk(id)`(별 차감, 레벨 조건·중복 검사 → `notEnoughStars | levelTooLow | alreadyOwned`), `runFinished`(별·해금에 더해 골드 정산).
 
 ## 7. 규칙 적용 위치 (core)
