@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN, ARROW_PIERCE } from '../../battle/constants'
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { spinLayout } from '../../battle/spin'
-import { TONGUE_MOUTH_DY, TONGUE_TIP, tongueCells } from './tongue'
+import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongue'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
@@ -622,8 +622,8 @@ export class BattleWorld {
     } else if (attack === 'tongue') {
       const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
       e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
-      const my = s.y + TONGUE_MOUTH_DY * Math.round(e.baseScale)
-      g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xe43b44, 0.3).lineBetween(s.x, my, s.x + e.aim.x * TONGUE_LENGTH, my + e.aim.y * TONGUE_LENGTH)
+      const m = mouthPoint(s, Math.round(e.baseScale), s.flipX)
+      g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xe43b44, 0.3).lineBetween(m.x, m.y, m.x + e.aim.x * TONGUE_LENGTH, m.y + e.aim.y * TONGUE_LENGTH)
       const steps = Math.ceil(TONGUE_LENGTH / 10)
       for (let i = 0; i <= steps; i++) e.zones.push({ x: s.x + (e.aim.x * TONGUE_LENGTH * i) / steps, y: s.y + (e.aim.y * TONGUE_LENGTH * i) / steps, r: TONGUE_HALF_WIDTH + PLAYER_RADIUS })
     } else {
@@ -649,20 +649,23 @@ export class BattleWorld {
   private lashTongue(e: Enemy, dir: Point): void {
     // Drawn in the frog's own pixel size (its art is scaled up), from its mouth, so it matches the sprite.
     const cell = Math.max(1, Math.round(e.baseScale))
-    const mouth = { x: Math.round(e.sprite.x), y: Math.round(e.sprite.y + TONGUE_MOUTH_DY * cell) }
-    const g = this.scene.add.graphics().setDepth(DEPTH.weaponFx)
+    const mouth = mouthPoint(e.sprite, cell, e.sprite.flipX)
+    // Aimed upward it would cross the frog's own face: draw it just behind the frog then, in front otherwise.
+    const g = this.scene.add.graphics().setDepth(e.sprite.depth + (dir.y < 0 ? -0.5 : 0.5))
     const block = (x: number, y: number, w: number, h: number, color: number) => g.fillStyle(color, 1).fillRect(x, y, w * cell, h * cell)
     const draw = (len: number) => {
       g.clear()
       const cells = tongueCells(mouth, dir, len, cell)
       const tip = cells[cells.length - 1] ?? mouth
+      const half = (TONGUE_TIP.length - 1) / 2 + 0.5
       const tipAt = (ch: string, color: number) =>
-        TONGUE_TIP.forEach((row, ty) => [...row].forEach((c, tx) => c === ch && block(tip.x + (tx - 2.5) * cell, tip.y + (ty - 2.5) * cell, 1, 1, color)))
+        TONGUE_TIP.forEach((row, ty) => [...row].forEach((c, tx) => c === ch && block(tip.x + (tx - half) * cell, tip.y + (ty - half) * cell, 1, 1, color)))
       // Outline first, then the body and highlight on top, so neighbouring blocks never cover each other's colour.
-      for (const c of cells) block(c.x - 2 * cell, c.y - 2 * cell, 4, 4, TONGUE_COLORS.outline)
+      const b = TONGUE_BODY_BLOCKS / 2
+      for (const c of cells) block(c.x - (b + 1) * cell, c.y - (b + 1) * cell, TONGUE_BODY_BLOCKS + 2, TONGUE_BODY_BLOCKS + 2, TONGUE_COLORS.outline)
       tipAt('a', TONGUE_COLORS.outline)
-      for (const c of cells) block(c.x - cell, c.y - cell, 2, 2, TONGUE_COLORS.body)
-      for (const c of cells) block(c.x - cell, c.y - cell, 1, 1, TONGUE_COLORS.light)
+      for (const c of cells) block(c.x - b * cell, c.y - b * cell, TONGUE_BODY_BLOCKS, TONGUE_BODY_BLOCKS, TONGUE_COLORS.body)
+      for (const c of cells) block(c.x - b * cell, c.y - b * cell, 1, 1, TONGUE_COLORS.light)
       tipAt('r', TONGUE_COLORS.body)
       tipAt('l', TONGUE_COLORS.light)
     }

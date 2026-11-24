@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tongueCells } from '../../src/game/combat/tongue'
+import { TONGUE_MOUTH_DX, TONGUE_MOUTH_DY, mouthPoint, tongueCells } from '../../src/game/combat/tongue'
 
 describe('pixel tongue cells', () => {
   it('starts at the mouth and steps one block at a time, snapped to the mouth grid', () => {
@@ -22,5 +22,12 @@ describe('pixel tongue cells', () => {
 
   it('is just the mouth when retracted', () => {
     expect(tongueCells({ x: 0, y: 0 }, { x: 1, y: 0 }, 0, 3)).toEqual([{ x: 0, y: 0 }])
+  })
+})
+
+describe('mouth point', () => {
+  it('sits on the open mouth, mirrored with the sprite', () => {
+    expect(mouthPoint({ x: 100, y: 50 }, 3, false)).toEqual({ x: Math.round(100 + TONGUE_MOUTH_DX * 3), y: 50 + TONGUE_MOUTH_DY * 3 })
+    expect(mouthPoint({ x: 100, y: 50 }, 3, true)).toEqual({ x: Math.round(100 - TONGUE_MOUTH_DX * 3), y: 50 + TONGUE_MOUTH_DY * 3 })
   })
 })

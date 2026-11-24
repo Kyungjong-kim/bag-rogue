@@ -160,7 +160,8 @@ export function stepSpiral(state: SpiralState, dt: number): { state: SpiralState
 
 /** Tongue: a straight lane from the boss, locked when the warning starts. */
 export const TONGUE_LENGTH = 160
-export const TONGUE_HALF_WIDTH = 5
+/** Half the lane width. Wider than the drawn tongue (12 px) on purpose, so it is harder to slip past; the warning lane shows the full 18 px. */
+export const TONGUE_HALF_WIDTH = 9
 /** Damage relative to the boss's contact damage. */
 export const TONGUE_DAMAGE = 0.8
 /** Seconds the pull takes; the player cannot steer meanwhile. */

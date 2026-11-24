@@ -6,9 +6,17 @@ import type { Point } from '../../battle/geometry'
  * the same chunky pixels instead of a smooth vector bar.
  */
 
-/** Mouth position below the sprite's centre, in art pixels: the middle of the open mouth (frog_open rows 11–12). */
-export const TONGUE_MOUTH_DY = 3.5
+/** Centre of the open mouth (frog_open: columns 6–12, rows 11–12 of 16×16) relative to the sprite centre, in art pixels. */
+export const TONGUE_MOUTH_DX = 1.5
+export const TONGUE_MOUTH_DY = 4
 
+/** Where the tongue leaves the mouth: the mouth offset scaled to the boss, mirrored when the sprite is flipped. */
+export function mouthPoint(center: Point, scale: number, flipX: boolean): Point {
+  return { x: Math.round(center.x + (flipX ? -1 : 1) * TONGUE_MOUTH_DX * scale), y: Math.round(center.y + TONGUE_MOUTH_DY * scale) }
+}
+
+/** Tongue in blocks: 4 wide with the outline (2 body + 1 outline each side) and a slightly wider round tip. */
+export const TONGUE_BODY_BLOCKS = 2
 /** Tip blob in blocks: a outline, r body, l highlight. */
 export const TONGUE_TIP = ['.aaa.', 'arlra', 'arrra', 'arrra', '.aaa.'] as const
 
