@@ -8,6 +8,8 @@ export interface BattleConfig {
   characterId: CharacterId
   loadout: Loadout
   seed: number
+  /** Dev training room: no timer, no death, keeps this many enemies around. */
+  training?: { enemies: number }
 }
 
 /** Emitted on `game.events` once the round is over (after the end banner). */

@@ -7,6 +7,7 @@ import { randomSeed } from './core/rng'
 import { createScreenStore } from './flow/screen'
 import { GameSession } from './flow/session'
 import { startDevBattle } from './game/dev/devBattle'
+import { startDevTraining } from './game/dev/devTraining'
 import { startFlow } from './game/flow'
 import { BattleScene } from './game/scenes/BattleScene'
 import { BattleUiScene } from './game/scenes/BattleUiScene'
@@ -20,6 +21,8 @@ async function start(): Promise<void> {
   await Promise.all(['10px Galmuri9', '12px Galmuri11', 'bold 12px Galmuri11', '8px GalmuriMono7'].map((f) => document.fonts.load(f))).catch(() => undefined)
   const query = new URLSearchParams(window.location.search)
   const devBattle = import.meta.env.DEV && query.get('dev') === 'battle'
+  // ?dev=training (dev only): endless deathless battle with a weapon panel, for checking weapons.
+  const devTraining = import.meta.env.DEV && query.get('dev') === 'training'
   // ?bot=1 (dev only): a bot moves in battle and shops in prep, for watching the game.
   const autopilot = import.meta.env.DEV && query.get('bot') === '1'
   // ?speed=N (dev only): run battles N× faster, for measuring difficulty with the bot.
@@ -51,6 +54,7 @@ async function start(): Promise<void> {
         game.registry.set('onReady', (g: Phaser.Game) => {
           if (import.meta.env.DEV) Object.assign(window, { __battle: () => g.scene.getScene('battle') })
           if (devBattle) return startDevBattle(g)
+          if (devTraining) return startDevTraining(g)
           const goTo = startFlow(g, session, screens)
           const root = document.getElementById('ui')
           if (root) createRoot(root).render(<StrictMode><App session={session} screens={screens} goTo={goTo} /></StrictMode>)

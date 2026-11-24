@@ -8,6 +8,8 @@ import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState }
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
+import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../battle/training'
+import type { Loadout } from '../../core/bag/loadout'
 import { createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
 import { STAGES } from '../../core/data/stages'
@@ -27,7 +29,8 @@ export interface HudState {
   hp: number
   maxHp: number
   label: string
-  timeLeft: number
+  /** null = no clock (dev training room). */
+  timeLeft: number | null
   coins: number
   bossHp: number | null
   /** Seconds of boss warning left (boss rounds only; 0 otherwise). */
@@ -35,6 +38,10 @@ export interface HudState {
 }
 
 const MAX_DT = 0.05
+/** Seconds the training room's DPS readout averages over. */
+const TRAINING_DPS_WINDOW = 5
+/** Most enemies the training room adds per step, so a refill trickles in instead of popping all at once. */
+const TRAINING_SPAWNS_PER_STEP = 2
 
 export class BattleScene extends Phaser.Scene {
   private config!: BattleConfig
@@ -54,6 +61,8 @@ export class BattleScene extends Phaser.Scene {
   private devSpeed = 1
   private bossPending = false
   private lastStandShown = false
+  /** Dev training room: damage over the last few seconds. */
+  private dps: DpsMeter = createDpsMeter(TRAINING_DPS_WINDOW)
   /** Joystick vector in [-1, 1], written by the UI scene. */
   move = { x: 0, y: 0 }
   paused = false
@@ -71,6 +80,7 @@ export class BattleScene extends Phaser.Scene {
     this.hitStop = NO_HIT_STOP
     this.bossPending = false
     this.lastStandShown = false
+    this.dps = createDpsMeter(TRAINING_DPS_WINDOW)
   }
 
   create(): void {
@@ -93,7 +103,9 @@ export class BattleScene extends Phaser.Scene {
       onPlayerHit: (damage) => this.onPlayerHit(damage),
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
+      onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
     })
+    if (this.config.training) this.debugInvincible()
 
     const stage = STAGES[stageId]
     const lastWave = stage.waves[WAVE_COUNT - 1]
@@ -198,8 +210,8 @@ export class BattleScene extends Phaser.Scene {
     return {
       hp: Math.ceil(this.state.hp),
       maxHp: this.state.maxHp,
-      label: round.kind === 'boss' ? 'BOSS' : `W${round.index}`,
-      timeLeft: round.kind === 'boss' ? bossTimeLeft(this.elapsed) : Math.max(0, duration - this.elapsed),
+      label: this.config.training ? `연습  DPS ${meterDps(this.dps, this.elapsed).toFixed(1)}` : round.kind === 'boss' ? 'BOSS' : `W${round.index}`,
+      timeLeft: this.config.training ? null : round.kind === 'boss' ? bossTimeLeft(this.elapsed) : Math.max(0, duration - this.elapsed),
       coins: this.world.collected,
       bossHp: boss ? Math.max(0, boss.hp) / boss.stats.maxHp : null,
       bossIntro: round.kind === 'boss' && this.bossPending ? bossIntroLeft(this.elapsed) : 0,
@@ -226,7 +238,8 @@ export class BattleScene extends Phaser.Scene {
     tickPlayer(this.state, dt)
 
     if (this.bossPending && bossIntroLeft(this.elapsed) <= 0) this.spawnBoss()
-    if (!this.bossPending) {
+    if (this.config.training) this.refillTraining()
+    else if (!this.bossPending) {
       for (const id of this.spawner.tick(dt, this.world.enemies.length)) {
         const p = this.world.spawnPoint(this.cameras.main.worldView)
         this.world.spawnEnemy(id, p.x, p.y)
@@ -240,9 +253,32 @@ export class BattleScene extends Phaser.Scene {
     })
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
-    this.player.setAlpha(this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
+    this.player.setAlpha(!this.config.training && this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
     this.followFloor()
-    this.checkEnd()
+    if (!this.config.training) this.checkEnd()
+  }
+
+  /** Training room: tops the field back up to the chosen enemy count with the stage's first-wave enemies. */
+  private refillTraining(): void {
+    const target = this.config.training?.enemies ?? 0
+    const kinds = STAGES[this.config.stageId].waves[0]?.spawns ?? []
+    for (let i = 0; i < TRAINING_SPAWNS_PER_STEP && this.world.enemies.length < target; i++) {
+      const rule = kinds[Math.floor(Math.random() * kinds.length)]
+      if (!rule) return
+      const p = this.world.spawnPoint(this.cameras.main.worldView)
+      this.world.spawnEnemy(rule.enemyId, p.x, p.y)
+    }
+  }
+
+  /** Training room: swaps in a new loadout (weapon cooldowns restart) and resets the DPS meter. */
+  setTrainingLoadout(loadout: Loadout): void {
+    this.config = { ...this.config, loadout }
+    this.timers = createWeaponTimers(loadout.weapons)
+    this.dps = createDpsMeter(TRAINING_DPS_WINDOW)
+  }
+
+  setTrainingEnemies(enemies: number): void {
+    if (this.config.training) this.config = { ...this.config, training: { enemies } }
   }
 
   /** Player hit feedback: red damage number, red flash, short shake; the UI adds the edge flash and HP ghost. */

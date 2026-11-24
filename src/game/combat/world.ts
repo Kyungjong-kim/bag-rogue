@@ -125,6 +125,7 @@ export class BattleWorld {
   private readonly onPlayerHit: (damage: number, from: Point) => void
   private readonly onImpact: (seconds: number, force: boolean) => void
   private readonly bossDamagePct: number
+  private readonly onDamage: (amount: number) => void
 
   constructor(options: {
     scene: Phaser.Scene
@@ -138,6 +139,8 @@ export class BattleWorld {
     onImpact?: (seconds: number, force: boolean) => void
     /** Extra damage against the boss (%), from the "보스 사냥꾼" perk. */
     bossDamagePct?: number
+    /** Called with the HP each hit actually removed (dev training DPS meter). */
+    onDamage?: (amount: number) => void
   }) {
     this.scene = options.scene
     this.stageId = options.stageId
@@ -148,6 +151,7 @@ export class BattleWorld {
     this.onPlayerHit = options.onPlayerHit ?? (() => undefined)
     this.onImpact = options.onImpact ?? (() => undefined)
     this.bossDamagePct = options.bossDamagePct ?? 0
+    this.onDamage = options.onDamage ?? (() => undefined)
     if (!this.scene.textures.exists('spark')) {
       const g = this.scene.make.graphics({}, false)
       g.fillStyle(0xffffff).fillRect(0, 0, 2, 2).generateTexture('spark', 2, 2)
@@ -227,6 +231,7 @@ export class BattleWorld {
     if (enemy.hp <= 0) return
     if (enemy.stats.boss) amount *= 1 + this.bossDamagePct / 100
     const before = enemy.hp / enemy.stats.maxHp
+    this.onDamage(Math.min(amount, enemy.hp))
     enemy.hp -= amount
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
