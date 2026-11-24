@@ -4,7 +4,7 @@ import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } 
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
-import { BOSS_ATTACKS, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import { BOSS_ATTACKS, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -35,6 +35,8 @@ export interface Enemy {
   zones: DangerZone[]
   /** Spiral volleys still to fire. */
   spiral: SpiralState | null
+  /** The slam mark has stopped following the player. */
+  slamLocked: boolean
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -168,7 +170,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, radius: art.radius, fireTimer: 1 + this.rand(), lastSpinHit: -Infinity,
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false,
     }
     this.enemies.push(enemy)
     return enemy
@@ -438,7 +440,7 @@ export class BattleWorld {
         else if (e.ai.mode === 'act' && e.ai.attack === 'charge' && e.aim) {
           dx = e.aim.x
           dy = e.aim.y
-          speed = e.stats.speed * BOSS_CHARGE_SPEED
+          speed = BOSS_CHARGE_SPEED
         }
         if (e.ai.enraged) speed *= BOSS_ENRAGED_SPEED
       }
@@ -508,8 +510,31 @@ export class BattleWorld {
       }
       if (step.enraged) this.enrage(e)
       if (step.warn) this.warn(e, step.warn, player)
+      else if (e.ai.mode === 'telegraph' && e.ai.attack === 'slam') this.trackSlam(e, player)
       if (step.fire) this.fire(e, step.fire, player)
     }
+  }
+
+  /** Slam warning: the mark follows the player, then locks in place with a stronger look. */
+  private trackSlam(e: Enemy, player: Point): void {
+    const g = e.telegraph
+    if (!g || !e.ai) return
+    if (slamTracking(e.ai)) {
+      g.setPosition(player.x, player.y)
+      e.aim = { x: player.x, y: player.y }
+      e.zones = [{ x: player.x, y: player.y, r: BOSS_SLAM_RADIUS + PLAYER_RADIUS }]
+    } else if (!e.slamLocked) {
+      this.markSlam(e, g, { x: g.x, y: g.y }, true)
+    }
+  }
+
+  private markSlam(e: Enemy, g: Phaser.GameObjects.Graphics, at: Point, locked: boolean): void {
+    e.aim = { x: at.x, y: at.y }
+    e.zones = [{ x: at.x, y: at.y, r: BOSS_SLAM_RADIUS + PLAYER_RADIUS }]
+    e.slamLocked = locked
+    g.clear()
+    if (locked) g.fillStyle(0xe43b44, 0.4).fillCircle(0, 0, BOSS_SLAM_RADIUS).lineStyle(3, 0xff5b5b, 1).strokeCircle(0, 0, BOSS_SLAM_RADIUS)
+    else g.fillStyle(0xe43b44, 0.15).fillCircle(0, 0, BOSS_SLAM_RADIUS).lineStyle(1, 0xe43b44, 0.6).strokeCircle(0, 0, BOSS_SLAM_RADIUS)
   }
 
   private dropTelegraph(e: Enemy): void {
@@ -534,14 +559,14 @@ export class BattleWorld {
     if (attack === 'charge') {
       const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
       e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
-      const len = e.stats.speed * BOSS_CHARGE_SPEED * (e.ai?.enraged ? BOSS_ENRAGED_SPEED : 1) * BOSS_TIMING.charge + e.radius
+      const len = BOSS_CHARGE_SPEED * (e.ai?.enraged ? BOSS_ENRAGED_SPEED : 1) * BOSS_TIMING.charge + e.radius
       g.lineStyle(e.radius * 1.6, 0xe43b44, 0.3).lineBetween(s.x, s.y, s.x + e.aim.x * len, s.y + e.aim.y * len)
       const steps = Math.ceil(len / e.radius)
       for (let i = 0; i <= steps; i++) e.zones.push({ x: s.x + e.aim.x * (len * i) / steps, y: s.y + e.aim.y * (len * i) / steps, r: e.radius + PLAYER_RADIUS })
     } else if (attack === 'slam') {
-      e.aim = { x: player.x, y: player.y }
-      e.zones = [{ x: player.x, y: player.y, r: BOSS_SLAM_RADIUS + PLAYER_RADIUS }]
-      g.fillStyle(0xe43b44, 0.25).fillCircle(player.x, player.y, BOSS_SLAM_RADIUS).lineStyle(2, 0xe43b44, 0.8).strokeCircle(player.x, player.y, BOSS_SLAM_RADIUS)
+      // Drawn around (0, 0) so the mark can follow the player until it locks (see trackSlam).
+      g.setPosition(player.x, player.y)
+      this.markSlam(e, g, player, false)
     } else {
       e.aim = null
       g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)

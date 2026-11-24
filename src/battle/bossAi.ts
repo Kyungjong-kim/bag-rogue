@@ -13,12 +13,20 @@ export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[
 }
 
 export const BOSS_TIMING = {
-  chase: 2.5,
-  chaseEnraged: 1.6,
+  chase: 1.8,
+  chaseEnraged: 1.2,
+  /** Warning before a bullet attack. */
   telegraph: 0.8,
   telegraphEnraged: 0.6,
+  /** Warning before a charge (its lane is locked from the start). */
+  chargeTelegraph: 0.65,
+  chargeTelegraphEnraged: 0.5,
+  /** A slam's mark first follows the player, then locks; the lock is the time left to get out. */
+  slamTrack: 0.35,
+  slamLock: 0.65,
+  slamLockEnraged: 0.55,
   /** Charges last this long; other attacks happen at once. */
-  charge: 0.6,
+  charge: 0.5,
   recover: 0.4,
 } as const
 
@@ -26,11 +34,25 @@ export const BOSS_TIMING = {
 export const BOSS_ENRAGE_AT = 0.5
 /** Enraged bosses move this much faster. */
 export const BOSS_ENRAGED_SPEED = 1.3
-/** Charge speed relative to the boss's own speed. */
-export const BOSS_CHARGE_SPEED = 3.2
+/** Charge speed in world px/s, the same for every boss (the player walks at 80). */
+export const BOSS_CHARGE_SPEED = 230
 /** Slam: radius (world px) and damage relative to the boss's contact damage. */
 export const BOSS_SLAM_RADIUS = 36
 export const BOSS_SLAM_DAMAGE = 1.5
+
+/** How long the warning before `attack` lasts. */
+export function telegraphTime(attack: BossAttack | null, enraged: boolean): number {
+  if (attack === 'charge') return enraged ? BOSS_TIMING.chargeTelegraphEnraged : BOSS_TIMING.chargeTelegraph
+  if (attack === 'slam') return BOSS_TIMING.slamTrack + slamLockTime(enraged)
+  return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
+}
+
+const slamLockTime = (enraged: boolean): number => (enraged ? BOSS_TIMING.slamLockEnraged : BOSS_TIMING.slamLock)
+
+/** True while a slam's warning mark still follows the player (before it locks). */
+export function slamTracking(state: BossAiState): boolean {
+  return state.mode === 'telegraph' && state.attack === 'slam' && state.timer > slamLockTime(state.enraged)
+}
 
 export type BossMode = 'chase' | 'telegraph' | 'act' | 'recover'
 
@@ -70,7 +92,7 @@ export function stepBossAi(prev: BossAiState, dt: number, hpFraction: number, at
     case 'chase': {
       const attack = attacks[state.next % attacks.length] ?? null
       return {
-        state: { ...state, mode: 'telegraph', attack, timer: state.enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph },
+        state: { ...state, mode: 'telegraph', attack, timer: telegraphTime(attack, state.enraged) },
         warn: attack,
         fire: null,
         enraged,

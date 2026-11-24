@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_TIMING, bulletAngles, createBossAi, slamHits, startSpiral, stepBossAi, stepSpiral, type BossAttack } from '../../src/battle/bossAi'
+import { BOSS_ATTACKS, BOSS_SLAM_RADIUS, BOSS_SPIRAL_GAP, BOSS_SPIRAL_WAVES, BOSS_CHARGE_SPEED, BOSS_TIMING, bulletAngles, createBossAi, slamHits, slamTracking, startSpiral, telegraphTime, stepBossAi, stepSpiral, type BossAttack } from '../../src/battle/bossAi'
 
 const LIST: BossAttack[] = ['slam', 'charge']
 
@@ -9,7 +9,7 @@ describe('boss AI', () => {
     let r = stepBossAi(s, BOSS_TIMING.chase, 1, LIST)
     expect(r.warn).toBe('slam')
     expect(r.state.mode).toBe('telegraph')
-    r = stepBossAi(r.state, BOSS_TIMING.telegraph, 1, LIST)
+    r = stepBossAi(r.state, telegraphTime('slam', false), 1, LIST)
     expect(r.fire).toBe('slam')
     r = stepBossAi(r.state, 0.01, 1, LIST) // act ends at once for a slam
     expect(r.state.mode).toBe('recover')
@@ -18,7 +18,7 @@ describe('boss AI', () => {
     s = r.state
     r = stepBossAi(s, BOSS_TIMING.chase, 1, LIST)
     expect(r.warn).toBe('charge')
-    r = stepBossAi(r.state, BOSS_TIMING.telegraph, 1, LIST)
+    r = stepBossAi(r.state, telegraphTime('charge', false), 1, LIST)
     expect(r.fire).toBe('charge')
     expect(r.state).toMatchObject({ mode: 'act', timer: BOSS_TIMING.charge })
   })
@@ -30,7 +30,25 @@ describe('boss AI', () => {
     expect(r.state.timer).toBeLessThanOrEqual(BOSS_TIMING.chaseEnraged)
     expect(stepBossAi(r.state, 0.1, 0.3, LIST).enraged).toBe(false)
     const warned = stepBossAi(r.state, BOSS_TIMING.chaseEnraged, 0.3, LIST)
-    expect(warned.state.timer).toBe(BOSS_TIMING.telegraphEnraged)
+    expect(warned.state.timer).toBe(telegraphTime('slam', true))
+    expect(telegraphTime('slam', true)).toBeLessThan(telegraphTime('slam', false))
+    expect(telegraphTime('charge', true)).toBeLessThan(telegraphTime('charge', false))
+  })
+
+  it('lets the slam mark follow the player, then locks it with time left to walk out', () => {
+    let r = stepBossAi(createBossAi(), BOSS_TIMING.chase, 1, LIST)
+    expect(slamTracking(r.state)).toBe(true)
+    r = stepBossAi(r.state, BOSS_TIMING.slamTrack + 0.01, 1, LIST)
+    expect(slamTracking(r.state)).toBe(false)
+    expect(r.state.mode).toBe('telegraph')
+    // a player already walking (80 px/s) clears the slam (radius + body) within the lock, even enraged
+    const escape = (BOSS_SLAM_RADIUS + 6) / 80
+    expect(BOSS_TIMING.slamLockEnraged).toBeGreaterThan(escape)
+  })
+
+  it('charges clearly faster than the player walks, and further than before', () => {
+    expect(BOSS_CHARGE_SPEED).toBeGreaterThanOrEqual(80 * 2.5)
+    expect(BOSS_CHARGE_SPEED * BOSS_TIMING.charge).toBeGreaterThanOrEqual(100)
   })
 
   it('shapes bullet patterns and slam hits', () => {
