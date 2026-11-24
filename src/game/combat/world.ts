@@ -42,6 +42,8 @@ export interface Enemy {
   spiral: SpiralState | null
   /** The slam mark has stopped following the player. */
   slamLocked: boolean
+  /** Where the warned tongue lane starts (the mouth), so drawing, hit test and pull share one lane. */
+  tongueFrom: Point | null
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -192,7 +194,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -620,12 +622,14 @@ export class BattleWorld {
       g.setPosition(player.x, player.y)
       this.markSlam(e, g, player, false)
     } else if (attack === 'tongue') {
-      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
-      e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
+      // The lane starts at the mouth and aims from there; the boss stands still until it fires, so it stays valid.
       const m = mouthPoint(s, Math.round(e.baseScale), s.flipX)
+      const d = Math.hypot(player.x - m.x, player.y - m.y) || 1
+      e.aim = { x: (player.x - m.x) / d, y: (player.y - m.y) / d }
+      e.tongueFrom = m
       g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xe43b44, 0.3).lineBetween(m.x, m.y, m.x + e.aim.x * TONGUE_LENGTH, m.y + e.aim.y * TONGUE_LENGTH)
       const steps = Math.ceil(TONGUE_LENGTH / 10)
-      for (let i = 0; i <= steps; i++) e.zones.push({ x: s.x + (e.aim.x * TONGUE_LENGTH * i) / steps, y: s.y + (e.aim.y * TONGUE_LENGTH * i) / steps, r: TONGUE_HALF_WIDTH + PLAYER_RADIUS })
+      for (let i = 0; i <= steps; i++) e.zones.push({ x: m.x + (e.aim.x * TONGUE_LENGTH * i) / steps, y: m.y + (e.aim.y * TONGUE_LENGTH * i) / steps, r: TONGUE_HALF_WIDTH + PLAYER_RADIUS })
     } else {
       e.aim = null
       g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)
@@ -646,10 +650,9 @@ export class BattleWorld {
     })
   }
 
-  private lashTongue(e: Enemy, dir: Point): void {
-    // Drawn in the frog's own pixel size (its art is scaled up), from its mouth, so it matches the sprite.
+  private lashTongue(e: Enemy, mouth: Point, dir: Point): void {
+    // Drawn in the frog's own pixel size (its art is scaled up), from the lane's start at its mouth.
     const cell = Math.max(1, Math.round(e.baseScale))
-    const mouth = mouthPoint(e.sprite, cell, e.sprite.flipX)
     // Aimed upward it would cross the frog's own face: draw it just behind the frog then, in front otherwise.
     const g = this.scene.add.graphics().setDepth(e.sprite.depth + (dir.y < 0 ? -0.5 : 0.5))
     const block = (x: number, y: number, w: number, h: number, color: number) => g.fillStyle(color, 1).fillRect(x, y, w * cell, h * cell)
@@ -689,12 +692,14 @@ export class BattleWorld {
       return
     }
     if (attack === 'tongue' && e.aim) {
-      this.lashTongue(e, e.aim)
+      const from = e.tongueFrom ?? { x: s.x, y: s.y }
+      e.tongueFrom = null
+      this.lashTongue(e, from, e.aim)
       this.openMouth(e)
-      if (tongueHits(s, e.aim, player, PLAYER_RADIUS)) {
+      if (tongueHits(from, e.aim, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * TONGUE_DAMAGE)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
-        if (shouldPull(s, e.aim, player, e.radius)) this.onPlayerPull(pullTarget(s, e.aim, e.radius))
+        if (shouldPull(from, e.aim, player, e.radius)) this.onPlayerPull(pullTarget(from, e.aim, e.radius))
       }
       return
     }
