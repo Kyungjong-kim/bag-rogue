@@ -4,7 +4,7 @@ import { defaultTraining, trainingBag, type TrainingAccessory } from '../../batt
 import { computeLoadout } from '../../core/bag/loadout'
 import { ACCESSORIES, WEAPONS } from '../../core/data/items'
 import { NO_MODS } from '../../core/data/meta'
-import type { Star, WeaponId } from '../../core/types'
+import type { StageId, Star, WeaponId } from '../../core/types'
 import type { BattleScene } from '../scenes/BattleScene'
 
 const ENEMY_COUNTS = [1, 5, 15] as const
@@ -26,10 +26,12 @@ const options = (values: readonly number[], selected: number, label: (v: number)
 /** Dev training room (`?dev=training`): an endless, deathless battle with a panel to swap weapons live. */
 export function startDevTraining(game: Phaser.Game): void {
   let setup = defaultTraining()
+  const stageParam = new URLSearchParams(window.location.search).get('stage')
+  const stageId: StageId = (['forest', 'swamp', 'crypt'] as const).find((s) => s === stageParam) ?? 'forest'
   const loadout = () => computeLoadout(trainingBag(setup), 'squire', NO_MODS)
   const scene = () => game.scene.getScene('battle') as BattleScene
   const start = () => {
-    const config: BattleConfig = { stageId: 'forest', round: { kind: 'wave', index: 1 }, characterId: 'squire', loadout: loadout(), seed: 1, training: { enemies: setup.enemies } }
+    const config: BattleConfig = { stageId, round: { kind: 'wave', index: 1 }, characterId: 'squire', loadout: loadout(), seed: 1, training: { enemies: setup.enemies } }
     game.scene.stop('battle-ui')
     game.scene.start('battle', config)
   }

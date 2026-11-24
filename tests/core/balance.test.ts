@@ -10,7 +10,7 @@ import { newRun } from './helpers'
 const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1)
 const ALL_UNLOCKED: MetaState = {
   ...createMeta(),
-  unlocked: ['hunter', 'crypt', 'lightning-orb', 'throwing-axe', 'fire-charm', 'lucky-pendant'],
+  unlocked: ['hunter', 'swamp', 'crypt', 'lightning-orb', 'throwing-axe', 'fire-charm', 'lucky-pendant'],
 }
 
 function greedyRuns(stageId: StageId, meta: MetaState) {
@@ -49,9 +49,9 @@ describe('balance targets (spec 2.12)', () => {
   })
 
   it(
-    'no single weapon build is below 0.5x or above 1.5x of the greedy average (forest and crypt)',
+    'no single weapon build is below 0.5x or above 1.5x of the greedy average (forest, swamp and crypt)',
     () => {
-      for (const stageId of ['forest', 'crypt'] as const) {
+      for (const stageId of ['forest', 'swamp', 'crypt'] as const) {
         const greedy = greedyRuns(stageId, ALL_UNLOCKED)
         const average = greedy.reduce((sum, r) => sum + r.finalDps, 0) / greedy.length
         const weapons = availableItems(ALL_UNLOCKED.unlocked).filter((id): id is WeaponId => ITEMS[id].kind === 'weapon')
@@ -67,6 +67,16 @@ describe('balance targets (spec 2.12)', () => {
     },
     120_000,
   )
+
+  it('the swamp sits between: greedy wins fewer runs than the forest and more than the crypt', () => {
+    const wins = (stageId: StageId) => greedyRuns(stageId, ALL_UNLOCKED).filter((r) => r.won).length
+    const forest = wins('forest')
+    const swamp = wins('swamp')
+    const crypt = wins('crypt')
+    expect(swamp).toBeLessThan(forest)
+    expect(swamp).toBeGreaterThan(crypt)
+    expect(swamp).toBeGreaterThanOrEqual(25) // ~60–70% of 50 seeds is the target; 25 is the floor
+  }, 120_000)
 
   it('growth never hurts: crypt wins rise with the growth level and perks (design §8)', () => {
     const wins = (level: number, perks: MetaState['perks']) => greedyRuns('crypt', { ...ALL_UNLOCKED, level, perks }).filter((r) => r.won).length
