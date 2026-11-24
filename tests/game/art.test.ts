@@ -90,6 +90,18 @@ describe('swamp sprites', () => {
       }
     }
   })
+
+  it('has an open-mouth frog frame, outlined, the same size as the run frames', () => {
+    const open = SPRITES_SWAMP['frog_open']
+    const run = SPRITES_SWAMP['frog_anim_f0']
+    if (!open || !run) throw new Error('missing frog frames')
+    expect([open.rows.length, open.rows[0]?.length]).toEqual([run.rows.length, run.rows[0]?.length])
+    const at = (x: number, y: number) => open.rows[y]?.[x] ?? '.'
+    open.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+      if (ch === '.') return
+      if ([at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('.')) expect(open.palette[ch], `frog_open ${x},${y}`).toBe(OUTLINE)
+    }))
+  })
 })
 
 describe('stage floors', () => {

@@ -13,7 +13,7 @@ import { hurt, type PlayerState } from '../../battle/player'
 import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type BurnNumber } from '../../battle/status'
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
-import { ENEMY_ART } from '../assets'
+import { ENEMY_ART, ENEMY_LASH_FRAME } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -635,6 +635,17 @@ export class BattleWorld {
   }
 
   /** The tongue shoots out along its lane at once and draws back over TONGUE_PULL_TIME. */
+  /** Shows the boss's open-mouth frame for as long as the tongue is out, then resumes its run animation. */
+  private openMouth(e: Enemy): void {
+    const frame = ENEMY_LASH_FRAME[e.stats.id]
+    if (!frame || !this.scene.textures.exists(frame)) return
+    e.sprite.anims.stop()
+    e.sprite.setTexture(frame)
+    this.scene.time.delayedCall(TONGUE_PULL_TIME * 1000, () => {
+      if (e.sprite.active && e.hp > 0) e.sprite.play(ENEMY_ART[e.stats.id].anim)
+    })
+  }
+
   private lashTongue(e: Enemy, dir: Point): void {
     // Drawn in the frog's own pixel size (its art is scaled up), from its mouth, so it matches the sprite.
     const cell = Math.max(1, Math.round(e.baseScale))
@@ -676,6 +687,7 @@ export class BattleWorld {
     }
     if (attack === 'tongue' && e.aim) {
       this.lashTongue(e, e.aim)
+      this.openMouth(e)
       if (tongueHits(s, e.aim, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * TONGUE_DAMAGE)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })

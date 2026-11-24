@@ -37,6 +37,9 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'big-demon': { anim: 'big_demon_run_anim', scale: 2, radius: 22, color: 0xd04648 },
 }
 
+/** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
+export const ENEMY_LASH_FRAME: Readonly<Partial<Record<EnemyId, string>>> = { 'giant-frog': 'frog_open' }
+
 /** Battle sprite of each weapon (lightning orb has none: it draws chain lines). */
 export const WEAPON_ART: Readonly<Record<WeaponId, string | null>> = {
   dagger: 'weapon_knife',

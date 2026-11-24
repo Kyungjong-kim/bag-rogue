@@ -6,8 +6,8 @@ import type { Point } from '../../battle/geometry'
  * the same chunky pixels instead of a smooth vector bar.
  */
 
-/** Mouth position below the sprite's centre, in art pixels (the frog's mouth line). */
-export const TONGUE_MOUTH_DY = 2.5
+/** Mouth position below the sprite's centre, in art pixels: the middle of the open mouth (frog_open rows 11–12). */
+export const TONGUE_MOUTH_DY = 3.5
 
 /** Tip blob in blocks: a outline, r body, l highlight. */
 export const TONGUE_TIP = ['.aaa.', 'arlra', 'arrra', 'arrra', '.aaa.'] as const
