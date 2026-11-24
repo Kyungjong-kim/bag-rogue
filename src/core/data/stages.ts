@@ -116,7 +116,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
   swamp: {
     id: 'swamp',
     name: '늪지대',
-    hpScale: 1.15,
+    hpScale: 1.5,
     theme: { floor: { hue: 0.28, sat: 0.9, val: 0.95 }, puddles: true },
     enemies: {
       frog: enemy('frog', '개구리', 12, 60, 6),

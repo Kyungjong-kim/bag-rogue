@@ -48,21 +48,19 @@ describe('balance targets (spec 2.12)', () => {
     }
   })
 
-  it(
-    'no single weapon build is below 0.5x or above 1.5x of the greedy average (forest, swamp and crypt)',
-    () => {
-      for (const stageId of ['forest', 'swamp', 'crypt'] as const) {
-        const greedy = greedyRuns(stageId, ALL_UNLOCKED)
-        const average = greedy.reduce((sum, r) => sum + r.finalDps, 0) / greedy.length
-        const weapons = availableItems(ALL_UNLOCKED.unlocked).filter((id): id is WeaponId => ITEMS[id].kind === 'weapon')
-        for (const id of weapons) {
-          const mono = SEEDS.map((seed) =>
-            simulateRun({ seed, characterId: 'squire', stageId, meta: ALL_UNLOCKED, strategy: monoWeaponStrategy(id) }),
-          )
-          const ratio = mono.reduce((sum, r) => sum + r.finalDps, 0) / mono.length / average
-          expect(ratio, `${stageId}/${id}`).toBeGreaterThanOrEqual(0.5)
-          expect(ratio, `${stageId}/${id}`).toBeLessThanOrEqual(1.5)
-        }
+  it.each(['forest', 'swamp', 'crypt'] as const)(
+    'no single weapon build is below 0.5x or above 1.5x of the greedy average (%s)',
+    (stageId) => {
+      const greedy = greedyRuns(stageId, ALL_UNLOCKED)
+      const average = greedy.reduce((sum, r) => sum + r.finalDps, 0) / greedy.length
+      const weapons = availableItems(ALL_UNLOCKED.unlocked).filter((id): id is WeaponId => ITEMS[id].kind === 'weapon')
+      for (const id of weapons) {
+        const mono = SEEDS.map((seed) =>
+          simulateRun({ seed, characterId: 'squire', stageId, meta: ALL_UNLOCKED, strategy: monoWeaponStrategy(id) }),
+        )
+        const ratio = mono.reduce((sum, r) => sum + r.finalDps, 0) / mono.length / average
+        expect(ratio, `${stageId}/${id}`).toBeGreaterThanOrEqual(0.5)
+        expect(ratio, `${stageId}/${id}`).toBeLessThanOrEqual(1.5)
       }
     },
     120_000,
@@ -75,7 +73,9 @@ describe('balance targets (spec 2.12)', () => {
     const crypt = wins('crypt')
     expect(swamp).toBeLessThan(forest)
     expect(swamp).toBeGreaterThan(crypt)
-    expect(swamp).toBeGreaterThanOrEqual(25) // ~60–70% of 50 seeds is the target; 25 is the floor
+    // design §5: the swamp's model clear rate is ~60–70% of 50 seeds
+    expect(swamp).toBeGreaterThanOrEqual(30)
+    expect(swamp).toBeLessThanOrEqual(35)
   }, 120_000)
 
   it('growth never hurts: crypt wins rise with the growth level and perks (design §8)', () => {
