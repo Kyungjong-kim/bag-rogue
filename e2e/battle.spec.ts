@@ -82,20 +82,20 @@ async function measureFps(page: Page, build: string): Promise<void> {
     const battle = (window as DevWindow).__battle?.()
     if (!battle) return
     battle.debugInvincible()
-    battle.debugSpawn(260)
+    battle.debugSpawn(300)
   })
   await page.waitForTimeout(1000)
   const result = await page.evaluate(async () => {
     const battle = () => (window as DevWindow).__battle?.()
     const samples: number[] = []
     let minEnemies = Infinity
-    // Top up every 110 ms (a strong build kills faster than 330 ms of refills); sample fps every third tick.
+    // Top up to 300 every 110 ms (a strong build kills fast and a loaded parallel run delays refills); sample fps every third tick.
     for (let i = 0; i < 45; i++) {
       await new Promise((r) => setTimeout(r, 110))
       if (i % 3 === 2) samples.push(battle()?.game.loop.actualFps ?? 0)
       const count = battle()?.debugState().enemies ?? 0
       minEnemies = Math.min(minEnemies, count)
-      if (count < 260) battle()?.debugSpawn(260 - count)
+      if (count < 300) battle()?.debugSpawn(300 - count)
     }
     return { avgFps: samples.reduce((a, b) => a + b, 0) / samples.length, minFps: Math.min(...samples), minEnemies }
   })
