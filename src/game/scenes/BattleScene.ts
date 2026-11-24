@@ -3,6 +3,7 @@ import { autopilotMove } from '../../battle/autopilot'
 import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
+import { floorKey } from '../art'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
@@ -149,7 +150,7 @@ export class BattleScene extends Phaser.Scene {
    * offset equals its world position, so tiles stay put.
    */
   private drawFloor(): void {
-    const key = 'floor-pattern'
+    const key = `floor-pattern-${this.config.stageId}`
     if (!this.textures.exists(key)) {
       // A canvas texture (TileSprite cannot repeat a RenderTexture-backed one).
       const rand = createRandom(FLOOR_SEED)
@@ -159,7 +160,7 @@ export class BattleScene extends Phaser.Scene {
       ctx.imageSmoothingEnabled = false
       for (let y = 0; y < FLOOR_PATTERN; y += 16) {
         for (let x = 0; x < FLOOR_PATTERN; x += 16) {
-          const frame = this.textures.getFrame(`floor_${1 + Math.floor(rand() * 8)}`)
+          const frame = this.textures.getFrame(floorKey(1 + Math.floor(rand() * 8), this.config.stageId))
           ctx.drawImage(frame.source.image as CanvasImageSource, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, x, y, 16, 16)
         }
       }

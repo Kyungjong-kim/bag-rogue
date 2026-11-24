@@ -4,7 +4,7 @@ import { PALETTE_0X72, SPRITES_0X72 } from '../../src/game/art/gen/0x72'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
 import { OUTLINE, recolorSprite } from '../../src/game/art/recolor'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
-import { SPRITES } from '../../src/game/art'
+import { SPRITES, floorKey, themeSprites } from '../../src/game/art'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from '../../src/game/assets'
 
 const S: Sprite = { palette: { a: '#222222', w: '#fdf7ed' }, rows: ['.a', 'wa'] }
@@ -89,5 +89,15 @@ describe('swamp sprites', () => {
         }))
       }
     }
+  })
+})
+
+describe('stage floors', () => {
+  it('uses the original tiles without a theme and recolored ones with it', () => {
+    expect(floorKey(3, 'forest')).toBe('floor_3')
+    expect(floorKey(3, 'swamp')).toBe('floor_3@swamp')
+    const sprites = themeSprites()
+    for (let n = 1; n <= 8; n++) expect(sprites[`floor_${n}@swamp`]).toBeDefined()
+    expect(sprites['floor_1@forest']).toBeUndefined()
   })
 })

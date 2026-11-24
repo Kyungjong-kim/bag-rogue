@@ -20,10 +20,10 @@ const BUILDS: Readonly<Record<Exclude<Build, 'start'>, PlacedItem[]>> = {
   ],
 }
 
-/** Builds a battle from URL params: ?stage=forest|crypt&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N */
+/** Builds a battle from URL params: ?stage=forest|swamp|crypt&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N */
 export function configFromUrl(search: string): BattleConfig {
   const q = new URLSearchParams(search)
-  const stageId: StageId = q.get('stage') === 'crypt' ? 'crypt' : 'forest'
+  const stageId: StageId = (['forest', 'swamp', 'crypt'] as const).find((s) => s === q.get('stage')) ?? 'forest'
   const r = q.get('round') ?? '1'
   const round: Round = r === 'boss' ? { kind: 'boss' } : { kind: 'wave', index: Math.min(5, Math.max(1, Number(r) || 1)) }
   const characterId: CharacterId = q.get('char') === 'hunter' ? 'hunter' : 'squire'
