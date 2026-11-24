@@ -14,7 +14,7 @@ export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[
 
 export const BOSS_TIMING = {
   chase: 1.8,
-  chaseEnraged: 1.2,
+  chaseEnraged: 1.1,
   /** Warning before a bullet attack. */
   telegraph: 0.8,
   telegraphEnraged: 0.6,

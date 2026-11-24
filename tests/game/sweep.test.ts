@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sweepRotation } from '../../src/game/combat/sweep'
+import { THRUST_HOLD, sweepRotation, thrustMs, thrustPose } from '../../src/game/combat/sweep'
 
 const HALF = Math.PI / 3
 
@@ -12,5 +12,28 @@ describe('sword sweep', () => {
         expect(sweepRotation(angle, HALF, dir, 0.5)).toBeCloseTo(angle + Math.PI / 2)
       }
     }
+  })
+})
+
+describe('thrust', () => {
+  it('shoots out, holds fully visible at full reach, then pulls back and fades', () => {
+    expect(thrustPose(0).out).toBeLessThan(0.3)
+    expect(thrustPose(0).alpha).toBe(1)
+    for (const t of [THRUST_HOLD[0], 0.5, THRUST_HOLD[1]]) expect(thrustPose(t)).toEqual({ out: 1, alpha: 1 })
+    expect(thrustPose(1).alpha).toBe(0)
+    expect(thrustPose(1).out).toBeLessThan(1)
+    let prev = -1
+    for (let t = 0; t <= THRUST_HOLD[0]; t += 0.01) {
+      const { out } = thrustPose(t)
+      expect(out).toBeGreaterThanOrEqual(prev)
+      expect(out).toBeLessThanOrEqual(1)
+      prev = out
+    }
+  })
+
+  it('fits inside the cooldown so fast weapons never stack their own thrusts', () => {
+    expect(thrustMs(300, 2)).toBe(300)
+    expect(thrustMs(300, 0.3)).toBeLessThanOrEqual(0.3 * 1000 * 0.8)
+    expect(thrustMs(300, 0.3)).toBeGreaterThan(150)
   })
 })

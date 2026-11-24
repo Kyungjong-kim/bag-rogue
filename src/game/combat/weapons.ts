@@ -7,7 +7,7 @@ import { WEAPON_ART } from '../assets'
 import { COLORS } from '../view'
 import type { BattleWorld } from './world'
 import { DEPTH } from '../depth'
-import { sweepRotation } from './sweep'
+import { sweepRotation, thrustMs, thrustPose } from './sweep'
 
 export interface WeaponContext {
   scene: Phaser.Scene
@@ -25,20 +25,27 @@ const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to
 /** Spark colour for a weapon's hits: lightning blue, fire orange when it burns, otherwise white. */
 const hitColor = (w: WeaponLoadout): number => (w.weaponId === 'lightning-orb' ? COLORS.lightning : w.burn ? COLORS.fire : COLORS.white)
 
-/** Short-lived weapon sprite that tweens from the player toward `angle`. */
-function swing(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: number): void {
+/** Thrust lengths (ms) before the cooldown cap: the dagger jabs, the spear lunges. */
+const STAB_MS = 260
+const PIERCE_MS = 380
+
+/** Weapon sprite that shoots toward `angle`, holds at full reach, then pulls back, following the player. */
+function thrust(ctx: WeaponContext, w: WeaponLoadout, angle: number, reach: number, baseMs: number): number {
   const key = WEAPON_ART[w.weaponId]
-  if (!key) return
+  const duration = thrustMs(baseMs, w.cooldown)
+  if (!key) return duration
   const img = ctx.scene.add.image(ctx.player.x, ctx.player.y, key).setRotation(angle + Math.PI / 2).setDepth(DEPTH.weaponFx)
-  ctx.scene.tweens.add({
-    targets: img,
-    x: ctx.player.x + Math.cos(angle) * reach,
-    y: ctx.player.y + Math.sin(angle) * reach,
-    alpha: 0.2,
-    duration: 120,
-    yoyo: true,
+  ctx.scene.tweens.addCounter({
+    from: 0,
+    to: 1,
+    duration,
+    onUpdate: (tween) => {
+      const { out, alpha } = thrustPose(tween.getValue() ?? 1)
+      img.setPosition(ctx.player.x + Math.cos(angle) * reach * out, ctx.player.y + Math.sin(angle) * reach * out).setAlpha(alpha)
+    },
     onComplete: () => img.destroy(),
   })
+  return duration
 }
 
 /** Sword sweep length (ms): slow enough to read as a swing, well under the sword's cooldown. */
@@ -72,7 +79,7 @@ function sweep(ctx: WeaponContext, w: WeaponLoadout, angle: number): void {
 const stab: Fire = (ctx, w) => {
   const target = ctx.world.nearest(ctx.player, w.range)
   if (!target) return false
-  swing(ctx, w, angleTo(ctx.player, target.sprite), w.range * 0.5)
+  thrust(ctx, w, angleTo(ctx.player, target.sprite), w.range * 0.7, STAB_MS)
   ctx.world.damage(target, w.damage, w.burn, true, { color: hitColor(w), knock: 0.8 })
   return true
 }
@@ -105,7 +112,12 @@ const pierce: Fire = (ctx, w) => {
   if (!target) return false
   const angle = angleTo(ctx.player, target.sprite)
   for (const e of ctx.world.inLine(ctx.player, angle, w.range, SPEAR_HALF_WIDTH)) ctx.world.damage(e, w.damage, w.burn, true, { color: hitColor(w), sparks: 2 })
-  swing(ctx, w, angle, w.range * 0.8)
+  const duration = thrust(ctx, w, angle, w.range * 0.8, PIERCE_MS)
+  // Faint lane along the pierce line, so the reach (and every enemy it passed through) reads at a glance.
+  const lane = ctx.scene.add.graphics({ x: ctx.player.x, y: ctx.player.y }).setRotation(angle).setDepth(DEPTH.weaponFx)
+  lane.fillStyle(COLORS.white, 0.22)
+  lane.fillRect(0, -SPEAR_HALF_WIDTH, w.range, SPEAR_HALF_WIDTH * 2)
+  ctx.scene.tweens.add({ targets: lane, alpha: 0, duration, ease: 'Quad.easeIn', onComplete: () => lane.destroy() })
   return true
 }
 
