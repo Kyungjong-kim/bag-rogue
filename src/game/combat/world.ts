@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN, ARROW_PIERCE } from '../../battle/constants'
 import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
 import { spinLayout } from '../../battle/spin'
+import { TONGUE_MOUTH_DY, TONGUE_TIP, tongueCells } from './tongue'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
@@ -88,6 +89,8 @@ interface Spin {
 const MAX_DAMAGE_TEXTS = 40
 /** Enraged bosses keep this tint. */
 const ENRAGED_TINT = 0xff9a7a
+/** Giant frog tongue in 0x72 colours: #222222 outline, pink body, light-pink highlight. */
+const TONGUE_COLORS = { outline: 0x222222, body: 0xdc4a7b, light: 0xf78697 } as const
 /** Burning enemies wear a see-through red-orange film of their own shape until the burn runs out. */
 const BURN_GLOW = { color: 0xff4a2a, alpha: 0.35 }
 /** Enemy damage numbers by tier: bigger and warmer for big hits; the top tier pops in. */
@@ -619,7 +622,8 @@ export class BattleWorld {
     } else if (attack === 'tongue') {
       const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
       e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
-      g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xe43b44, 0.3).lineBetween(s.x, s.y, s.x + e.aim.x * TONGUE_LENGTH, s.y + e.aim.y * TONGUE_LENGTH)
+      const my = s.y + TONGUE_MOUTH_DY * Math.round(e.baseScale)
+      g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xe43b44, 0.3).lineBetween(s.x, my, s.x + e.aim.x * TONGUE_LENGTH, my + e.aim.y * TONGUE_LENGTH)
       const steps = Math.ceil(TONGUE_LENGTH / 10)
       for (let i = 0; i <= steps; i++) e.zones.push({ x: s.x + (e.aim.x * TONGUE_LENGTH * i) / steps, y: s.y + (e.aim.y * TONGUE_LENGTH * i) / steps, r: TONGUE_HALF_WIDTH + PLAYER_RADIUS })
     } else {
@@ -631,12 +635,25 @@ export class BattleWorld {
   }
 
   /** The tongue shoots out along its lane at once and draws back over TONGUE_PULL_TIME. */
-  private lashTongue(from: Point, dir: Point): void {
+  private lashTongue(e: Enemy, dir: Point): void {
+    // Drawn in the frog's own pixel size (its art is scaled up), from its mouth, so it matches the sprite.
+    const cell = Math.max(1, Math.round(e.baseScale))
+    const mouth = { x: Math.round(e.sprite.x), y: Math.round(e.sprite.y + TONGUE_MOUTH_DY * cell) }
     const g = this.scene.add.graphics().setDepth(DEPTH.weaponFx)
+    const block = (x: number, y: number, w: number, h: number, color: number) => g.fillStyle(color, 1).fillRect(x, y, w * cell, h * cell)
     const draw = (len: number) => {
       g.clear()
-      g.lineStyle(TONGUE_HALF_WIDTH * 2 + 2, 0x222222, 1).lineBetween(from.x, from.y, from.x + dir.x * len, from.y + dir.y * len)
-      g.lineStyle(TONGUE_HALF_WIDTH * 2, 0xf78697, 1).lineBetween(from.x, from.y, from.x + dir.x * len, from.y + dir.y * len)
+      const cells = tongueCells(mouth, dir, len, cell)
+      const tip = cells[cells.length - 1] ?? mouth
+      const tipAt = (ch: string, color: number) =>
+        TONGUE_TIP.forEach((row, ty) => [...row].forEach((c, tx) => c === ch && block(tip.x + (tx - 2.5) * cell, tip.y + (ty - 2.5) * cell, 1, 1, color)))
+      // Outline first, then the body and highlight on top, so neighbouring blocks never cover each other's colour.
+      for (const c of cells) block(c.x - 2 * cell, c.y - 2 * cell, 4, 4, TONGUE_COLORS.outline)
+      tipAt('a', TONGUE_COLORS.outline)
+      for (const c of cells) block(c.x - cell, c.y - cell, 2, 2, TONGUE_COLORS.body)
+      for (const c of cells) block(c.x - cell, c.y - cell, 1, 1, TONGUE_COLORS.light)
+      tipAt('r', TONGUE_COLORS.body)
+      tipAt('l', TONGUE_COLORS.light)
     }
     draw(TONGUE_LENGTH)
     this.scene.tweens.addCounter({ from: TONGUE_LENGTH, to: 0, duration: TONGUE_PULL_TIME * 1000, ease: 'Quad.easeIn', onUpdate: (t) => draw(t.getValue() ?? 0), onComplete: () => g.destroy() })
@@ -658,7 +675,7 @@ export class BattleWorld {
       return
     }
     if (attack === 'tongue' && e.aim) {
-      this.lashTongue(s, e.aim)
+      this.lashTongue(e, e.aim)
       if (tongueHits(s, e.aim, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * TONGUE_DAMAGE)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
