@@ -23,7 +23,7 @@ export type AccessoryId =
 export type BagPieceId = 'bag-piece' | 'bag-piece-1' | 'bag-piece-l' | 'bag-piece-4'
 export type ItemId = WeaponId | AccessoryId | BagPieceId
 export type CharacterId = 'squire' | 'hunter'
-export type StageId = 'forest' | 'crypt'
+export type StageId = 'forest' | 'swamp' | 'crypt'
 export type PerkId =
   | 'startWeapon'
   | 'stagingSlot'
@@ -51,7 +51,7 @@ export interface RunMods {
   /** "한 번 버티기" still available this run. */
   lastStand: boolean
 }
-export type UnlockId = 'hunter' | 'crypt' | 'lightning-orb' | 'throwing-axe' | 'fire-charm' | 'lucky-pendant'
+export type UnlockId = 'hunter' | 'swamp' | 'crypt' | 'lightning-orb' | 'throwing-axe' | 'fire-charm' | 'lucky-pendant'
 
 export interface Cell {
   x: number
@@ -93,7 +93,7 @@ export type Phase =
   | { type: 'lost'; reached: number }
 
 export interface RunState {
-  version: 2
+  version: 3
   seed: number
   characterId: CharacterId
   stageId: StageId
@@ -173,7 +173,7 @@ export type RunEvent =
   | { type: 'rejected'; reason: RejectReason }
 
 export interface MetaState {
-  version: 2
+  version: 3
   stars: number
   gold: number
   /** Growth level 0..GROWTH_MAX, bought with gold. */

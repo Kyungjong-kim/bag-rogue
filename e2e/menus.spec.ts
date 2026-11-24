@@ -15,13 +15,13 @@ function collectErrors(page: Page): string[] {
 }
 
 const META = {
-  version: 2,
+  version: 3,
   stars: 23,
   gold: 200,
   level: 9,
   perks: [] as string[],
-  unlocked: ['hunter', 'crypt'],
-  best: { forest: 7, crypt: 0 },
+  unlocked: ['hunter', 'swamp', 'crypt'],
+  best: { forest: 7, swamp: 0, crypt: 0 },
   tutorial: { firstPrep: true, firstAccessory: true },
 }
 
@@ -82,7 +82,7 @@ test('growth: gold raises the level to the cap, a breakthrough perk is bought wi
   const meta = await page.evaluate(() => (window as MenuWindow).__session?.meta.getState())
   expect(meta).toMatchObject({ stars: 8, gold: 67, level: 10, perks: ['stagingSlot'] })
   await page.getByRole('tab', { name: '해금' }).click()
-  await expect(page.getByText('해금됨')).toHaveCount(2)
+  await expect(page.getByText('해금됨')).toHaveCount(3)
   expect(errors).toEqual([])
 })
 

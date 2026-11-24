@@ -12,8 +12,8 @@ describe('resultView', () => {
       gold: 0,
       unlocks: [],
     })
-    const win = resultView({ summary: { stageId: 'forest', won: true, reached: 7, coinsEarned: 130, bestStar: 3, gold: 0 }, starsGained: 17, unlocked: ['hunter', 'crypt', 'throwing-axe'] })
-    expect(win).toMatchObject({ won: true, title: '스테이지 클리어!', reached: '숲길 · 보스 처치', unlocks: ['사냥꾼', '지하묘지', '던지는 도끼'] })
+    const win = resultView({ summary: { stageId: 'forest', won: true, reached: 7, coinsEarned: 130, bestStar: 3, gold: 0 }, starsGained: 17, unlocked: ['hunter', 'swamp', 'throwing-axe'] })
+    expect(win).toMatchObject({ won: true, title: '스테이지 클리어!', reached: '숲길 · 보스 처치', unlocks: ['사냥꾼', '늪지대', '던지는 도끼'] })
     expect(resultView({ summary: { stageId: 'crypt', won: false, reached: 6, coinsEarned: 80, bestStar: 2, gold: 0 }, starsGained: 6, unlocked: [] }).reached).toBe('지하묘지 · 보스에서 패배')
   })
 })

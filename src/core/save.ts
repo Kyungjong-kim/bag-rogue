@@ -6,7 +6,7 @@ import { STAGES } from './data/stages'
 import type { MetaState, PerkId, RunState, UnlockId } from './types'
 
 /** Current layout of both saves; v1 saves are converted on load. */
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 export type ParseError = 'invalidJson' | 'unsupportedVersion' | 'invalidShape'
 export type Parsed<T> = { ok: true; data: T } | { ok: false; error: ParseError }
 
@@ -18,26 +18,39 @@ export function serialize(data: MetaState | RunState): string {
 }
 
 /**
- * v1 meta → v2: the star upgrades are gone, so the stars spent on them come back; gold and growth start at 0.
- * Anything not shaped like v1 is returned unchanged for the shape check to judge.
+ * Older meta saves step up one version at a time: v1 → v2 (refund removed upgrades), v2 → v3 (swamp stage).
+ * Anything not shaped like its version is returned unchanged for the shape check to judge.
  */
 export function migrateMeta(raw: unknown): unknown | null {
   if (!isRecord(raw)) return null
   if (raw.version === SAVE_VERSION) return raw
-  if (raw.version !== 1) return null
+  if (raw.version !== 1 && raw.version !== 2) return null
+  const v2 = raw.version === 1 ? metaV1ToV2(raw) : raw
+  return isRecord(v2) && v2.version === 2 ? metaV2ToV3(v2) : v2
+}
+
+function metaV1ToV2(raw: Record<string, unknown>): unknown {
   const { upgrades, ...rest } = raw
-  // Only a well-formed v1 save is converted; anything else stays v1 and fails the v2 shape check as corrupt.
+  // Only a well-formed v1 save is converted; anything else stays v1 and fails the shape check as corrupt.
   if (!isInt(raw.stars) || raw.stars < 0 || !isRecord(upgrades) || !V1_UPGRADE_KEYS.every((k) => inRange(upgrades[k], 0, V1_UPGRADE_MAX))) return raw
   const refund = refundV1Upgrades(upgrades as Record<(typeof V1_UPGRADE_KEYS)[number], number>)
   return { ...rest, version: 2, stars: raw.stars + refund, gold: 0, level: 0, perks: [] }
 }
 
-/** v1 run → v2: runs saved before meta progress had no modifiers. */
+/** v2 → v3: the swamp sits before the crypt, so a save that already opened the crypt opens the swamp too. */
+function metaV2ToV3(raw: Record<string, unknown>): Record<string, unknown> {
+  const best = isRecord(raw.best) ? { ...raw.best, swamp: 0 } : raw.best
+  const unlocked = Array.isArray(raw.unlocked) && raw.unlocked.includes('crypt') && !raw.unlocked.includes('swamp') ? [...raw.unlocked, 'swamp'] : raw.unlocked
+  return { ...raw, version: 3, best, unlocked }
+}
+
+/** v1 run → v3 (no modifiers before meta progress); v2 run → v3 (nothing else changed). */
 export function migrateRun(raw: unknown): unknown | null {
   if (!isRecord(raw)) return null
   if (raw.version === SAVE_VERSION) return raw
-  if (raw.version !== 1) return null
-  return { ...raw, version: 2, mods: NO_MODS, startValue: 0 }
+  if (raw.version === 1) return { ...raw, version: SAVE_VERSION, mods: NO_MODS, startValue: 0 }
+  if (raw.version === 2) return { ...raw, version: SAVE_VERSION }
+  return null
 }
 
 export function parseMeta(text: string): Parsed<MetaState> {
@@ -93,7 +106,7 @@ export function isMetaState(v: unknown): v is MetaState {
   if (!isRecord(v)) return false
   const { perks, best, tutorial, unlocked } = v
   return (
-    v.version === 2 &&
+    v.version === SAVE_VERSION &&
     isInt(v.stars) &&
     v.stars >= 0 &&
     isInt(v.gold) &&
@@ -119,7 +132,7 @@ export function isRunState(v: unknown): v is RunState {
   if (!isRecord(v)) return false
   const { bag, staging, shop, pool } = v
   return (
-    v.version === 2 &&
+    v.version === SAVE_VERSION &&
     isInt(v.seed) &&
     typeof v.characterId === 'string' &&
     Object.hasOwn(CHARACTERS, v.characterId) &&

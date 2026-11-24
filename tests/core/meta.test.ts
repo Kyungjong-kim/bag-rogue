@@ -15,8 +15,9 @@ describe('run settlement', () => {
 
   it('unlocks by the documented conditions', () => {
     expect(unlocksFor(summary())).toEqual([])
-    expect(unlocksFor(summary({ won: true, reached: 6 }))).toEqual(['hunter', 'crypt', 'lightning-orb'])
+    expect(unlocksFor(summary({ won: true, reached: 6 }))).toEqual(['hunter', 'swamp', 'lightning-orb'])
     expect(unlocksFor(summary({ reached: 5, coinsEarned: 100, bestStar: 3 }))).toEqual(['lightning-orb', 'throwing-axe', 'fire-charm'])
+    expect(unlocksFor(summary({ stageId: 'swamp', won: true, reached: 6 }))).toEqual(['crypt', 'lightning-orb'])
     expect(unlocksFor(summary({ stageId: 'crypt', won: true, reached: 6 }))).toEqual(['lightning-orb', 'lucky-pendant'])
   })
 

@@ -4,13 +4,13 @@ import type { MetaCommand, MetaEvent, MetaState, PerkId, RejectReason, Result, R
 
 export function createMeta(): MetaState {
   return {
-    version: 2,
+    version: 3,
     stars: 0,
     gold: 0,
     level: 0,
     perks: [],
     unlocked: [],
-    best: { forest: 0, crypt: 0 },
+    best: { forest: 0, swamp: 0, crypt: 0 },
     tutorial: { firstPrep: false, firstAccessory: false },
   }
 }
@@ -22,7 +22,8 @@ export function starsFor(summary: RunSummary): number {
 /** Unlocks earned by this run, in display order. */
 export function unlocksFor(summary: RunSummary): UnlockId[] {
   const earned: UnlockId[] = []
-  if (summary.won && summary.stageId === 'forest') earned.push('hunter', 'crypt')
+  if (summary.won && summary.stageId === 'forest') earned.push('hunter', 'swamp')
+  if (summary.won && summary.stageId === 'swamp') earned.push('crypt')
   if (summary.reached >= 5) earned.push('lightning-orb')
   if (summary.coinsEarned >= 100) earned.push('throwing-axe')
   if (summary.bestStar >= 3) earned.push('fire-charm')

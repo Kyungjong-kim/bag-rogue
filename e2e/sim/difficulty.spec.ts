@@ -6,7 +6,7 @@ type W = Window & {
 }
 const RUNS = Number(process.env.RUNS ?? 4)
 const SPEED = Number(process.env.SPEED ?? 4)
-const ALL_UNLOCKED = { version: 2, stars: 0, gold: 0, level: 0, perks: [], unlocked: ['hunter', 'crypt', 'lightning-orb', 'throwing-axe', 'fire-charm', 'lucky-pendant'], best: { forest: 7, crypt: 0 }, tutorial: { firstPrep: true, firstAccessory: true } }
+const ALL_UNLOCKED = { version: 3, stars: 0, gold: 0, level: 0, perks: [], unlocked: ['hunter', 'swamp', 'crypt', 'lightning-orb', 'throwing-axe', 'fire-charm', 'lucky-pendant'], best: { forest: 7, swamp: 7, crypt: 0 }, tutorial: { firstPrep: true, firstAccessory: true } }
 
 async function playOnce(page: Page, stage: '숲길' | '지하묘지', meta: object | null): Promise<string> {
   if (meta) await page.addInitScript((t) => { if (!sessionStorage.getItem('m')) { sessionStorage.setItem('m', '1'); localStorage.setItem('bagrogue.meta.v1', t) } }, JSON.stringify(meta))

@@ -138,7 +138,7 @@ describe('GameSession', () => {
       s.nextWave()
     }
     const step = s.reportBattle({ kind: 'cleared', coins: 7 })
-    expect(step.kind === 'result' && step.outcome).toMatchObject({ summary: { won: true, reached: 6 }, starsGained: 16, unlocked: ['hunter', 'crypt', 'lightning-orb'] })
+    expect(step.kind === 'result' && step.outcome).toMatchObject({ summary: { won: true, reached: 6 }, starsGained: 16, unlocked: ['hunter', 'swamp', 'lightning-orb'] })
   })
 
   it('resumes a run saved in prep', () => {

@@ -71,7 +71,7 @@ export function createRun(options: RunOptions): RunState {
   const startItems = [...bag.items, ...staging.filter((x): x is OwnedItem => x !== null)]
   const startValue = coins + startItems.reduce((sum, item) => sum + item.paid, 0)
   return {
-    version: 2,
+    version: 3,
     seed: options.seed >>> 0,
     characterId: options.characterId,
     stageId: options.stageId,

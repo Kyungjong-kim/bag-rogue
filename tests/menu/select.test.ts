@@ -11,12 +11,14 @@ describe('select options', () => {
     ])
     expect(stageOptions(meta).map((s) => [s.id, s.locked, s.lockHint, s.best, s.cleared])).toEqual([
       ['forest', false, null, null, false],
-      ['crypt', true, '숲길 클리어', null, false],
+      ['swamp', true, '숲길 클리어', null, false],
+      ['crypt', true, '늪지대 클리어', null, false],
     ])
-    const open = { ...meta, unlocked: ['hunter' as const, 'crypt' as const], best: { forest: 7, crypt: 3 } }
+    const open = { ...meta, unlocked: ['hunter' as const, 'swamp' as const, 'crypt' as const], best: { forest: 7, swamp: 0, crypt: 3 } }
     expect(characterOptions(open).every((c) => !c.locked)).toBe(true)
     expect(stageOptions(open).map((s) => [s.locked, s.best, s.cleared])).toEqual([
       [false, '클리어', true],
+      [false, null, false],
       [false, '최고 웨이브 3', false],
     ])
   })

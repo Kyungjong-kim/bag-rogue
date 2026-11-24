@@ -9,6 +9,7 @@ export type BossAttack = 'charge' | 'slam' | 'ring' | 'spiral' | 'fan'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
+  'giant-frog': ['slam', 'charge'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
 }
 

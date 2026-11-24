@@ -6,6 +6,12 @@ export type EnemyId =
   | 'goblin'
   | 'orc'
   | 'giant-slime'
+  | 'frog'
+  | 'tiny-slug'
+  | 'slug'
+  | 'mushroom'
+  | 'muddy'
+  | 'giant-frog'
   | 'skeleton'
   | 'zombie'
   | 'necromancer'
@@ -46,6 +52,20 @@ export interface BossDef {
   minions: SpawnRule[]
 }
 
+/** A stage's floor recolor (see the game's art/recolor): target hue 0..1, saturation and brightness multipliers. */
+export interface FloorTint {
+  hue: number
+  sat: number
+  val: number
+}
+
+export interface StageTheme {
+  /** null = the original 0x72 floor. */
+  floor: FloorTint | null
+  /** Mud puddles on the field that slow the player (swamp). */
+  puddles: boolean
+}
+
 export interface StageDef {
   id: StageId
   name: string
@@ -55,6 +75,7 @@ export interface StageDef {
   waves: WaveDef[]
   boss: BossDef
   unlock: UnlockId | null
+  theme: StageTheme
 }
 
 const COIN_CHANCE = 0.3
@@ -75,6 +96,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
     name: '숲길',
     hpScale: 1,
     unlock: null,
+    theme: { floor: null, puddles: false },
     enemies: {
       slime: enemy('slime', '늪 슬라임', 22, 28, 8),
       imp: enemy('imp', '임프', 8, 75, 4),
@@ -91,11 +113,35 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
     ],
     boss: { enemyId: 'giant-slime', hp: 5000, minionHpMult: hpMult(5), minions: [{ enemyId: 'goblin', every: 1.0 }, { enemyId: 'imp', every: 1.5 }] },
   },
+  swamp: {
+    id: 'swamp',
+    name: '늪지대',
+    hpScale: 1.15,
+    theme: { floor: { hue: 0.28, sat: 0.9, val: 0.95 }, puddles: true },
+    enemies: {
+      frog: enemy('frog', '개구리', 12, 60, 6),
+      'tiny-slug': enemy('tiny-slug', '작은 민달팽이', 8, 70, 4),
+      slug: enemy('slug', '민달팽이', 24, 30, 8),
+      mushroom: enemy('mushroom', '버섯', 45, 22, 10),
+      muddy: elite('muddy', '진흙 덩어리', 130, 34, 13),
+      'giant-frog': boss('giant-frog', '거대 개구리', 1, 26, 16),
+    },
+    waves: [
+      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'frog', every: 1.0 }, { enemyId: 'tiny-slug', every: 2.5 }] },
+      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'frog', every: 0.8 }, { enemyId: 'tiny-slug', every: 1.5 }, { enemyId: 'slug', every: 3 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'frog', every: 0.6 }, { enemyId: 'tiny-slug', every: 1.0 }, { enemyId: 'slug', every: 2 }, { enemyId: 'mushroom', every: 6 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'frog', every: 0.5 }, { enemyId: 'tiny-slug', every: 0.8 }, { enemyId: 'slug', every: 1.5 }, { enemyId: 'mushroom', every: 4 }, { enemyId: 'muddy', every: 10 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'frog', every: 0.4 }, { enemyId: 'tiny-slug', every: 0.6 }, { enemyId: 'slug', every: 1.2 }, { enemyId: 'mushroom', every: 3 }, { enemyId: 'muddy', every: 6 }] },
+    ],
+    boss: { enemyId: 'giant-frog', hp: 5000, minionHpMult: hpMult(5), minions: [{ enemyId: 'frog', every: 1.0 }, { enemyId: 'tiny-slug', every: 1.5 }] },
+    unlock: 'swamp',
+  },
   crypt: {
     id: 'crypt',
     name: '지하묘지',
     hpScale: 1.5,
     unlock: 'crypt',
+    theme: { floor: null, puddles: false },
     enemies: {
       skeleton: enemy('skeleton', '해골', 18, 45, 7),
       zombie: enemy('zombie', '꼬마 좀비', 10, 72, 5),

@@ -35,7 +35,7 @@ describe('perk tiers', () => {
 describe('unlock rows', () => {
   it('lists every unlock with its condition', () => {
     const rows = unlockRows({ ...createMeta(), unlocked: ['lightning-orb'] })
-    expect(rows).toHaveLength(6)
+    expect(rows).toHaveLength(7)
     expect(rows.filter((r) => r.unlocked).map((r) => r.id)).toEqual(['lightning-orb'])
   })
 })
