@@ -241,3 +241,28 @@ test('prep: a staged item can be selected and rotated before it is dragged into 
   expect(errors).toEqual([])
 })
 
+
+test('prep: dropping an item on a same-shaped one swaps them, between staging and bag', async ({ page }) => {
+  const errors = collectErrors(page)
+  let seeded: RunState = createRun({ seed: 7, characterId: 'squire', stageId: 'forest', meta: createMeta() })
+  seeded = applyRun(seeded, { type: 'waveEnded', coins: 0, alive: true }).state
+  seeded = { ...seeded, coins: 60, shop: { offers: ['lightning-orb', 'throwing-axe', 'bow', 'dagger'], rerolls: 0 } }
+  for (const slot of [0, 1, 2]) seeded = applyRun(seeded, { type: 'buy', slot }).state
+  const axe = seeded.staging[1]?.uid ?? ''
+  seeded = applyRun(seeded, { type: 'place', uid: axe, x: 2, y: 1, rot: 0 }).state // staging: orb, -, bow
+  await page.addInitScript((text) => localStorage.setItem('bagrogue.run.v1', text), serialize(seeded))
+  await openPrep(page)
+
+  await dragGame(page, [116, 224], [36 + 2 * 48 + 24, 258 + 48 + 24]) // orb (slot 0) -> the axe at bag cell (2,1)
+  await page.waitForTimeout(100)
+  let state = await run(page)
+  expect(state?.bag.items.find((i) => i.x === 2 && i.y === 1)?.itemId).toBe('lightning-orb')
+  expect(state?.staging.map((s) => s?.itemId ?? null)).toEqual(['throwing-axe', null, 'bow'])
+
+  await dragGame(page, [36 + 48 + 24, 258 + 48 + 24], [116 + 2 * 64, 224]) // the longsword at (1,1) -> the bow in slot 2
+  await page.waitForTimeout(100)
+  state = await run(page)
+  expect(state?.bag.items.find((i) => i.x === 1 && i.y === 1)?.itemId).toBe('bow')
+  expect(state?.staging.map((s) => s?.itemId ?? null)).toEqual(['throwing-axe', null, 'longsword'])
+  expect(errors).toEqual([])
+})

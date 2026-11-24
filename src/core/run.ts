@@ -1,4 +1,4 @@
-import { bagOrigin, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, isInBag, itemAt, cellKey } from './bag/grid'
+import { bagOrigin, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, isInBag, itemAt, itemCells, cellKey } from './bag/grid'
 import { coinBonusOf } from './bag/loadout'
 import { BOSS_REACHED, STAGING_SLOTS, STAGING_SLOTS_MAX, WAVE_COUNT } from './constants'
 import { CHARACTERS } from './data/characters'
@@ -6,6 +6,7 @@ import { ITEMS, WEAPONS, isBagPiece } from './data/items'
 import { BASE_START_COINS, LOCKED_ITEMS, runModsFor } from './data/meta'
 import { priceOf, rerollCost, rollOffers, sellRefund } from './shop'
 import type {
+  Cell,
   CharacterId,
   ItemId,
   MetaState,
@@ -127,6 +128,8 @@ function runCommand(state: RunState, command: RunCommand, events: RunEvent[]): R
       return combine(state, command.uid, command.targetUid, events)
     case 'unplace':
       return unplace(state, command.uid, events)
+    case 'swap':
+      return swap(state, command.uid, command.targetUid, command.rot, events)
   }
 }
 
@@ -315,6 +318,8 @@ function place(state: RunState, uid: string, x: number, y: number, rot: Rotation
     mergeInto(state, found, target, events)
     return null
   }
+  // Dropped onto another item with the same footprint: trade places.
+  if (target && target.uid !== uid && swapInto(state, found, { where: 'bag', item: target }, rot, events)) return null
 
   const reason = checkItemPlacement(state.bag, src.itemId, x, y, rot, found.where === 'bag' ? uid : undefined)
   if (reason) return reason
@@ -328,6 +333,63 @@ function place(state: RunState, uid: string, x: number, y: number, rot: Rotation
   }
   events.push({ type: 'placed', uid })
   return null
+}
+
+function swap(state: RunState, uid: string, targetUid: string, rot: Rotation, events: RunEvent[]): RejectReason | null {
+  if (state.phase.type !== 'prep') return 'wrongPhase'
+  const found = locate(state, uid)
+  const target = locate(state, targetUid)
+  if (!found || !target) return 'unknownItem'
+  return swapInto(state, found, target, rot, events) ? null : 'cannotSwap'
+}
+
+const ROTATIONS: readonly Rotation[] = [0, 1, 2, 3]
+
+/** A rotation that lays `itemId` exactly over `cells` (anchored at their item's x, y), `prefer` first. */
+function rotationOnto(itemId: ItemId, onto: PlacedItem, prefer: Rotation): Rotation | null {
+  const key = (cells: Cell[]): string => cells.map((c) => cellKey(c.x, c.y)).join('|')
+  const want = key(itemCells(onto))
+  const order = [prefer, ...ROTATIONS.filter((r) => r !== prefer)]
+  return order.find((r) => key(footprint(itemId, onto.x, onto.y, r)) === want) ?? null
+}
+
+/**
+ * Trades the places of two items whose footprints match (not bag pieces, not identical copies,
+ * not two staged items). Returns false and changes nothing when the swap is not allowed.
+ */
+function swapInto(state: RunState, found: Located, target: Located, prefer: Rotation, events: RunEvent[]): boolean {
+  const src = found.item
+  const dst = target.item
+  if (src.uid === dst.uid || isBagPiece(src.itemId) || isBagPiece(dst.itemId)) return false
+  // Identical copies (e.g. two ★3 daggers) would trade places for nothing.
+  if (src.itemId === dst.itemId && src.star === dst.star) return false
+  if (found.where === 'staging' && target.where === 'staging') return false
+  const owned = ({ uid, itemId, star, paid }: OwnedItem): OwnedItem => ({ uid, itemId, star, paid })
+  const replace = (old: PlacedItem, next: PlacedItem): void => {
+    state.bag.items = state.bag.items.map((i) => (i.uid === old.uid ? next : i))
+  }
+
+  if (found.where === 'bag' && target.where === 'bag') {
+    const srcRot = rotationOnto(src.itemId, target.item, prefer)
+    const dstRot = rotationOnto(dst.itemId, found.item, target.item.rot)
+    if (srcRot === null || dstRot === null) return false
+    const a = found.item
+    const b = target.item
+    replace(a, { ...owned(a), x: b.x, y: b.y, rot: srcRot })
+    replace(b, { ...owned(b), x: a.x, y: a.y, rot: dstRot })
+  } else if (found.where === 'staging' && target.where === 'bag') {
+    const rot = rotationOnto(src.itemId, target.item, prefer)
+    if (rot === null) return false
+    replace(target.item, { ...owned(src), x: target.item.x, y: target.item.y, rot })
+    state.staging[found.index] = owned(dst)
+  } else if (found.where === 'bag' && target.where === 'staging') {
+    const rot = rotationOnto(dst.itemId, found.item, prefer)
+    if (rot === null) return false
+    replace(found.item, { ...owned(dst), x: found.item.x, y: found.item.y, rot })
+    state.staging[target.index] = owned(src)
+  }
+  events.push({ type: 'swapped', uid: src.uid, targetUid: dst.uid })
+  return true
 }
 
 function unplace(state: RunState, uid: string, events: RunEvent[]): RejectReason | null {

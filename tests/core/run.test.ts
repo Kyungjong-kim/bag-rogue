@@ -271,6 +271,52 @@ describe('placing', () => {
     expect(applyRun(inWave, { type: 'combine', uid: stagedUid(stars, 0), targetUid: stagedUid(stars, 1) }).events).toEqual([{ type: 'rejected', reason: 'wrongPhase' }])
   })
 
+  it('swaps a staged item onto a bag item with the same footprint, keeping star and price', () => {
+    let run = bought(['lightning-orb', 'throwing-axe', 'dagger', 'dagger'], [0, 1])
+    const [orb, axe] = [stagedUid(run, 0), stagedUid(run, 1)]
+    run = play(run, { type: 'place', uid: axe, x: 2, y: 0, rot: 0 })
+    run = { ...run, bag: { ...run.bag, items: run.bag.items.map((i) => (i.uid === axe ? { ...i, star: 2 as const, paid: 16 } : i)) } }
+    const { state, events } = applyRun(run, { type: 'place', uid: orb, x: 2, y: 0, rot: 0 })
+    expect(events).toEqual([{ type: 'swapped', uid: orb, targetUid: axe }])
+    expect(state.bag.items.find((i) => i.uid === orb)).toMatchObject({ itemId: 'lightning-orb', x: 2, y: 0 })
+    expect(state.bag.items.some((i) => i.uid === axe)).toBe(false)
+    expect(state.staging[0]).toEqual({ uid: axe, itemId: 'throwing-axe', star: 2, paid: 16 })
+  })
+
+  it('does not swap items with different footprints, and still merges equal items', () => {
+    const run = bought(['dagger', 'longsword', 'dagger', 'dagger'], [0, 1])
+    // a 1x1 dagger onto the 1x2 longsword at (0,0): just blocked
+    expect(applyRun(run, { type: 'place', uid: stagedUid(run, 0), x: 0, y: 0, rot: 0 }).events).toEqual([{ type: 'rejected', reason: 'blocked' }])
+    expect(applyRun(run, { type: 'place', uid: stagedUid(run, 1), x: 0, y: 0, rot: 0 }).events).toEqual([{ type: 'merged', uid: 'i1', star: 2 }])
+  })
+
+  it('swaps two bag items, turning each to fit the other spot', () => {
+    let run = bought(['bow', 'dagger', 'dagger', 'dagger'], [0])
+    const bow = stagedUid(run, 0)
+    run = play(run, { type: 'place', uid: bow, x: 1, y: 2, rot: 1 }) // lying at (1,2)-(2,2)
+    const state = play(run, { type: 'place', uid: 'i1', x: 1, y: 2, rot: 0 }) // the standing longsword dragged onto it
+    expect(state.bag.items.find((i) => i.uid === 'i1')).toMatchObject({ x: 1, y: 2, rot: 1 })
+    expect(state.bag.items.find((i) => i.uid === bow)).toMatchObject({ x: 0, y: 0, rot: 0 })
+  })
+
+  it('swaps a bag item with a staged item through the swap command', () => {
+    const run = bought(['bow', 'dagger', 'dagger', 'dagger'], [0, 1])
+    const [bow, dagger] = [stagedUid(run, 0), stagedUid(run, 1)]
+    const state = play(run, { type: 'swap', uid: 'i1', targetUid: bow, rot: 0 })
+    expect(state.staging[0]).toMatchObject({ uid: 'i1', itemId: 'longsword' })
+    expect(state.bag.items).toEqual([{ uid: bow, itemId: 'bow', star: 1, paid: WEAPONS.bow.price, x: 0, y: 0, rot: 0 }])
+    const cannot = [{ type: 'rejected', reason: 'cannotSwap' }]
+    expect(applyRun(run, { type: 'swap', uid: 'i1', targetUid: dagger, rot: 0 }).events).toEqual(cannot) // 1x2 vs 1x1
+    expect(applyRun(run, { type: 'swap', uid: bow, targetUid: dagger, rot: 0 }).events).toEqual(cannot) // both staged
+    const inWave = { ...run, phase: { type: 'wave' as const, index: 2 } }
+    expect(applyRun(inWave, { type: 'swap', uid: 'i1', targetUid: bow, rot: 0 }).events).toEqual([{ type: 'rejected', reason: 'wrongPhase' }])
+  })
+
+  it('never swaps bag pieces', () => {
+    const run = bought(['bag-piece', 'dagger', 'dagger', 'dagger'], [0])
+    expect(applyRun(run, { type: 'swap', uid: 'i1', targetUid: stagedUid(run, 0), rot: 0 }).events).toEqual([{ type: 'rejected', reason: 'cannotSwap' }])
+  })
+
   it('gives a parked accessory no effect on the weapon it touches', () => {
     let run = bought(['whetstone', 'dagger', 'dagger', 'dagger'], [0])
     const stone = stagedUid(run, 0)
@@ -316,11 +362,11 @@ describe('placing', () => {
     expect(state.bestStar).toBe(1)
   })
 
-  it('does not merge different stars', () => {
+  it('does not merge different stars; it swaps them instead', () => {
     const starTwo = play(inPrep(), { type: 'unplace', uid: 'i1' })
     starTwo.staging[0] = { uid: 'i1', itemId: 'longsword', star: 2, paid: 20 }
     starTwo.bag.items.push({ uid: 'x', itemId: 'longsword', star: 1, paid: 10, x: 0, y: 0, rot: 0 })
-    expect(applyRun(starTwo, { type: 'place', uid: 'i1', x: 0, y: 0, rot: 0 }).events).toEqual([{ type: 'rejected', reason: 'blocked' }])
+    expect(applyRun(starTwo, { type: 'place', uid: 'i1', x: 0, y: 0, rot: 0 }).events).toEqual([{ type: 'swapped', uid: 'i1', targetUid: 'x' }])
   })
 
   it('does not merge two star-3 weapons', () => {

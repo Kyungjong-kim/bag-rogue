@@ -9,7 +9,7 @@ import type { GameSession, PrepCommand, Step } from '../../flow/session'
 import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/describe'
 import { BOARD, CELL, GIVE_UP, GIVE_UP_HIT, NEXT, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
 import { ACCESSORY_HINT, FIRST_PREP_HINT, firstAccessoryBought, showFirstPrepHint } from '../../prep/hints'
-import { findOwned, previewDrop } from '../../prep/preview'
+import { canSwap, findOwned, previewDrop } from '../../prep/preview'
 import { nextRotation, rotateInBag } from '../../prep/rotate'
 import { loadoutSummary, summaryChanges, type LoadoutSummary } from '../../prep/summary'
 import { itemTexture, itemTint } from '../assets'
@@ -48,6 +48,9 @@ interface Press {
 }
 
 /** Shop, staging and the block-puzzle bag between rounds. All rules go through GameSession/core. */
+/** Highlight for a drop that trades places with a same-shaped item. */
+const SWAP_COLOR = 0x41a6f6
+
 /** Same item, same star below 3, not a bag piece: the core `combine` rule, for previews. */
 function canCombine(run: RunState | null, uid: string, targetUid: string): boolean {
   const a = run && findOwned(run, uid)
@@ -375,6 +378,10 @@ export class PrepScene extends Phaser.Scene {
     // Dropped on another staged item: combine when it is the same item and star.
     const target = run ? this.stagingTargetAt(run, press.uid, p.x, p.y) : null
     if (target && canCombine(run, press.uid, target.uid)) return this.dispatch({ type: 'combine', uid: press.uid, targetUid: target.uid })
+    // A bag item dropped on a same-shaped staged item trades places with it.
+    if (target && run && press.from === 'bag' && canSwap(run, press.uid, target.uid, press.rot)) {
+      return this.dispatch({ type: 'swap', uid: press.uid, targetUid: target.uid, rot: press.rot })
+    }
     if (target && press.from === 'staging') return this.render()
     if (contains(SELL, p.x, p.y)) {
       if (this.selected === press.uid) this.selected = null
@@ -466,18 +473,21 @@ export class PrepScene extends Phaser.Scene {
     }
     const target = this.stagingTargetAt(run, press.uid, p.x, p.y)
     const ok = !!target && canCombine(run, press.uid, target.uid)
-    // A bag item dropped on a staged item it cannot combine with just goes back to staging (no red mark).
-    if (target && (ok || press.from === 'staging')) {
+    const swap = !!target && !ok && press.from === 'bag' && canSwap(run, press.uid, target.uid, press.rot)
+    // A bag item dropped on a staged item it cannot combine or swap with just goes back to staging (no red mark).
+    if (target && (ok || swap || press.from === 'staging')) {
       const r = stagingRect(run.staging.findIndex((s) => s?.uid === target.uid))
-      this.overlay.fillStyle(ok ? 0xffcd75 : 0xb13e53, 0.45).fillRect(r.x, r.y, r.w, r.h)
+      this.overlay.fillStyle(ok ? 0xffcd75 : swap ? SWAP_COLOR : 0xb13e53, 0.45).fillRect(r.x, r.y, r.w, r.h)
       if (ok) this.overlayText.setPosition(r.x + r.w / 2, r.y - 10).setText(`★${target.star + 1}`)
+      if (swap) this.overlayText.setPosition(r.x + r.w / 2, r.y - 10).setText('교체')
       return
     }
     if (!boardCellAt(p.x, p.y)) return
     const a = anchorCell(p.x, p.y, press.grabX, press.grabY)
     const preview = previewDrop(run, press.uid, a.x, a.y, press.rot)
     // Amber: allowed in the workspace outside the bag, but it must move in before the next wave.
-    const color = preview.kind === 'reject' ? 0xb13e53 : preview.kind === 'merge' ? 0xffcd75 : preview.outside ? 0xef9f40 : 0x38b764
+    const color =
+      preview.kind === 'reject' ? 0xb13e53 : preview.kind === 'merge' ? 0xffcd75 : preview.kind === 'swap' ? SWAP_COLOR : preview.outside ? 0xef9f40 : 0x38b764
     this.overlay.fillStyle(color, 0.4)
     for (const c of preview.cells) {
       if (c.x < 0 || c.y < 0 || c.x >= BOARD_W || c.y >= BOARD_H) continue
@@ -487,6 +497,10 @@ export class PrepScene extends Phaser.Scene {
     if (preview.kind === 'merge' && preview.star) {
       const o = cellOrigin(preview.cells[0] ?? a)
       this.overlayText.setPosition(o.x + CELL / 2, o.y - 10).setText(`★${preview.star}`)
+    }
+    if (preview.kind === 'swap') {
+      const o = cellOrigin(preview.cells[0] ?? a)
+      this.overlayText.setPosition(o.x + CELL / 2, o.y - 10).setText('교체')
     }
     const centerX = p.x - press.grabX + CELL / 2
     const centerY = p.y - press.grabY + CELL / 2
@@ -537,10 +551,13 @@ export class PrepScene extends Phaser.Scene {
   private dispatch(command: PrepCommand): void {
     const before = this.summary()
     const fromStaging = command.type === 'place' && this.run?.staging.some((s) => s?.uid === command.uid) === true
+    const placedBefore = new Map((this.run?.bag.items ?? []).map((i) => [i.uid, i.rot] as const))
     const events: RunEvent[] = this.session.dispatchPrep(command)
     const meta = this.session.meta.getState()
     const bag = this.run?.bag
-    const landedInBag = events.some((e) => (e.type === 'placed' && !!bag && bag.items.some((i) => i.uid === e.uid && isInBag(bag, i))) || e.type === 'merged')
+    const landedInBag = events.some(
+      (e) => ((e.type === 'placed' || e.type === 'swapped') && !!bag && bag.items.some((i) => i.uid === e.uid && isInBag(bag, i))) || e.type === 'merged',
+    )
     if (fromStaging && !meta.tutorial.firstPrep && landedInBag) {
       this.session.meta.dispatch({ type: 'tutorialSeen', key: 'firstPrep' })
     }
@@ -551,6 +568,13 @@ export class PrepScene extends Phaser.Scene {
     for (const e of events) {
       if (e.type === 'rejected') this.toast(REJECT_MESSAGES[e.reason])
       if ((e.type === 'sold' || e.type === 'unplaced') && this.selected === e.uid) this.selected = null
+      if (e.type === 'swapped') {
+        // Whichever item left the bag keeps the orientation it had there.
+        for (const uid of [e.uid, e.targetUid]) {
+          const rot = placedBefore.get(uid)
+          if (rot !== undefined && this.run?.staging.some((st) => st?.uid === uid)) this.stagingRot.set(uid, rot)
+        }
+      }
     }
     if (this.selected !== null && !(this.run && findOwned(this.run, this.selected))) this.selected = null
     this.render()

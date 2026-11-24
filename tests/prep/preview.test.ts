@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMeta } from '../../src/core/meta'
 import { applyRun, createRun } from '../../src/core/run'
 import type { ItemId, RunState } from '../../src/core/types'
-import { linkedWeapons, previewDrop } from '../../src/prep/preview'
+import { canSwap, linkedWeapons, previewDrop } from '../../src/prep/preview'
 import { atOrigin } from '../core/helpers'
 
 /** Squire run in prep 1 (longsword i1 at 0,0 vertical) with the given items bought into staging. */
@@ -19,6 +19,13 @@ describe('previewDrop', () => {
   it('previews a normal placement with its footprint', () => {
     const run = prepWith('great-hammer')
     expect(previewDrop(run, staged(run, 0), 1, 0, 1)).toMatchObject({ kind: 'place', cells: [{ x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 0 }] })
+  })
+
+  it('previews a swap onto a same-shaped bag item, highlighting its cells', () => {
+    const run = prepWith('bow', 'dagger')
+    expect(previewDrop(run, staged(run, 0), 0, 0, 0)).toMatchObject({ kind: 'swap', cells: [{ x: 0, y: 0 }, { x: 0, y: 1 }] })
+    expect(canSwap(run, 'i1', staged(run, 0), 0)).toBe(true)
+    expect(canSwap(run, 'i1', staged(run, 1), 0)).toBe(false)
   })
 
   it('previews rejections with the reducer reason', () => {

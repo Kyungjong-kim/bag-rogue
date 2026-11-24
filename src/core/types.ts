@@ -132,6 +132,11 @@ export type RunCommand =
   | { type: 'unplace'; uid: string }
   /** Merges `uid` into `targetUid` (equal item and star) wherever either sits — staging or bag. */
   | { type: 'combine'; uid: string; targetUid: string }
+  /**
+   * Swaps two items with the same footprint, at least one of them on the board: each takes the
+   * other's spot (bag cells or staging slot). `rot` is the dragged item's preferred rotation.
+   */
+  | { type: 'swap'; uid: string; targetUid: string; rot: Rotation }
 
 export type RejectReason =
   | 'wrongPhase'
@@ -145,6 +150,7 @@ export type RejectReason =
   | 'outOfBoard'
   | 'bagPieceNotInStaging'
   | 'cannotCombine'
+  | 'cannotSwap'
   | 'maxLevel'
   | 'notEnoughStars'
   | 'invalidAmount'
@@ -161,6 +167,7 @@ export type RunEvent =
   | { type: 'rerolled'; cost: number }
   | { type: 'placed'; uid: string }
   | { type: 'merged'; uid: string; star: Star }
+  | { type: 'swapped'; uid: string; targetUid: string }
   | { type: 'bagExpanded'; cells: Cell[] }
   | { type: 'unplaced'; uid: string }
   | { type: 'rejected'; reason: RejectReason }

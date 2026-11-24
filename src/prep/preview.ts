@@ -4,9 +4,9 @@ import { applyRun } from '../core/run'
 import type { Cell, OwnedItem, RejectReason, Rotation, RunState, Star } from '../core/types'
 
 export interface DropPreview {
-  kind: 'place' | 'merge' | 'expand' | 'reject'
+  kind: 'place' | 'merge' | 'swap' | 'expand' | 'reject'
   reason: RejectReason | null
-  /** Cells to highlight: the footprint, or the merge target's cells. */
+  /** Cells to highlight: the footprint, or the merge / swap target's cells. */
   cells: Cell[]
   /** Star after a merge. */
   star: Star | null
@@ -33,6 +33,10 @@ export function previewDrop(run: RunState, uid: string, x: number, y: number, ro
       return { kind: 'merge', reason: null, cells: target ? itemCells(target) : cells, star: e.star, links: [], outside: false }
     }
     if (e.type === 'bagExpanded') return { kind: 'expand', reason: null, cells: e.cells, star: null, links: [], outside: false }
+    if (e.type === 'swapped') {
+      const target = run.bag.items.find((i) => i.uid === e.targetUid)
+      return { kind: 'swap', reason: null, cells: target ? itemCells(target) : cells, star: null, links: [], outside: false }
+    }
   }
   return { kind: 'place', reason: null, cells, star: null, links: linkedWeapons(state, uid), outside: !fitsInBag(run.bag, owned.itemId, x, y, rot) }
 }
@@ -45,4 +49,9 @@ export function linkedWeapons(run: RunState, uid: string): string[] {
   if (def.kind !== 'accessory' || def.effect.scope !== 'adjacent') return []
   if (!isInBag(run.bag, item)) return []
   return run.bag.items.filter((o) => ITEMS[o.itemId].kind === 'weapon' && isInBag(run.bag, o) && areAdjacent(item, o)).map((o) => o.uid)
+}
+
+/** True when the swap command would trade the places of `uid` and `targetUid`. */
+export function canSwap(run: RunState, uid: string, targetUid: string, rot: Rotation): boolean {
+  return applyRun(run, { type: 'swap', uid, targetUid, rot }).events.some((e) => e.type === 'swapped')
 }

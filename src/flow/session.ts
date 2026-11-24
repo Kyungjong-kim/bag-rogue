@@ -11,7 +11,7 @@ import { clearRun, createDebouncer, loadMeta, loadRun, writeMeta, writeRun, type
 import { Store } from '../store/store'
 
 /** The run commands the prep screen may send; leaving prep goes through nextWave(), ending a run through reportBattle(). */
-export type PrepCommand = Extract<RunCommand, { type: 'buy' | 'sell' | 'reroll' | 'place' | 'unplace' | 'combine' }>
+export type PrepCommand = Extract<RunCommand, { type: 'buy' | 'sell' | 'reroll' | 'place' | 'unplace' | 'combine' | 'swap' }>
 
 export interface RunChoice {
   characterId: CharacterId
