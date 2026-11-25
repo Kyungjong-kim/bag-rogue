@@ -5,6 +5,7 @@ import { spinLayout } from '../../battle/spin'
 import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongue'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
+import { blockedBy, pushOut, type Circle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
 import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
@@ -97,6 +98,9 @@ interface Spin {
 }
 
 const MAX_DAMAGE_TEXTS = 40
+/** Spawn retries when the point falls inside an obstacle, and the enemy radius assumed for it. */
+const SPAWN_RETRIES = 4
+const SPAWN_CLEARANCE = 8
 /** Enraged bosses keep this tint. */
 const ENRAGED_TINT = 0xff9a7a
 /** Giant frog tongue in 0x72 colours: #222222 outline, pink body, light-pink highlight. */
@@ -161,6 +165,8 @@ export class BattleWorld {
   private readonly onImpact: (seconds: number, force: boolean) => void
   private readonly bossDamagePct: number
   private readonly onDamage: (amount: number) => void
+  /** Prop colliders within a range of a point (layered floors); null on stages without obstacles. */
+  private readonly obstacles: ((x: number, y: number, range: number) => readonly Circle[]) | null
 
   constructor(options: {
     scene: Phaser.Scene
@@ -178,7 +184,10 @@ export class BattleWorld {
     bossDamagePct?: number
     /** Called with the HP each hit actually removed (dev training DPS meter). */
     onDamage?: (amount: number) => void
+    /** Where obstacles stand (layered floors). */
+    obstacles?: (x: number, y: number, range: number) => readonly Circle[]
   }) {
+    this.obstacles = options.obstacles ?? null
     this.scene = options.scene
     this.stageId = options.stageId
     this.round = options.round
@@ -220,8 +229,12 @@ export class BattleWorld {
 
   /** A point just outside the camera view, on the given side or a random one (the field has no edges). */
   spawnPoint(view: ViewRect, side: Side | null = null): Point {
-    const s = side ?? (Math.floor(this.rand() * 4) as Side)
-    return pointOutside(view, s, this.rand(), SPAWN_MARGIN)
+    let p = pointOutside(view, side ?? (Math.floor(this.rand() * 4) as Side), this.rand(), SPAWN_MARGIN)
+    // a few retries so nobody spawns inside a tree or rock
+    for (let i = 0; i < SPAWN_RETRIES && this.obstacles && blockedBy(p, SPAWN_CLEARANCE, this.obstacles(p.x, p.y, SPAWN_CLEARANCE)); i++) {
+      p = pointOutside(view, side ?? (Math.floor(this.rand() * 4) as Side), this.rand(), SPAWN_MARGIN)
+    }
+    return p
   }
 
   // --- queries used by weapons ----------------------------------------------
@@ -567,6 +580,10 @@ export class BattleWorld {
       e.knock = pushed.knock
       s.x += dx * dt + pushed.dx
       s.y += dy * dt + pushed.dy
+      if (this.obstacles && !e.stats.boss) {
+        const out = pushOut(s, e.radius, this.obstacles(s.x, s.y, e.radius))
+        s.setPosition(out.x, out.y)
+      }
       s.setFlipX(player.x < s.x)
       s.setDepth(entityDepth(e.jump ? e.jump.shadow.y - e.radius : s.y))
       if (!e.jump && dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {

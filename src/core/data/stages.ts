@@ -64,6 +64,8 @@ export interface StageTheme {
   floor: FloorTint | null
   /** Mud puddles on the field that slow the player (swamp). */
   puddles: boolean
+  /** Layered floor set (chunked ground with decals and obstacle props), or null for the tile-pattern floor. */
+  layers: 'meadow' | null
 }
 
 export interface StageDef {
@@ -96,7 +98,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
     name: '숲길',
     hpScale: 1,
     unlock: null,
-    theme: { floor: null, puddles: false },
+    theme: { floor: null, puddles: false, layers: 'meadow' },
     enemies: {
       slime: enemy('slime', '늪 슬라임', 22, 28, 8),
       imp: enemy('imp', '임프', 8, 75, 4),
@@ -117,7 +119,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
     id: 'swamp',
     name: '늪지대',
     hpScale: 1.15,
-    theme: { floor: { hue: 0.28, sat: 0.9, val: 0.95 }, puddles: true },
+    theme: { floor: { hue: 0.28, sat: 0.9, val: 0.95 }, puddles: true, layers: null },
     enemies: {
       frog: enemy('frog', '개구리', 12, 60, 6),
       'tiny-slug': enemy('tiny-slug', '작은 민달팽이', 8, 70, 4),
@@ -141,7 +143,7 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
     name: '지하묘지',
     hpScale: 1.5,
     unlock: 'crypt',
-    theme: { floor: null, puddles: false },
+    theme: { floor: null, puddles: false, layers: null },
     enemies: {
       skeleton: enemy('skeleton', '해골', 18, 45, 7),
       zombie: enemy('zombie', '꼬마 좀비', 10, 72, 5),

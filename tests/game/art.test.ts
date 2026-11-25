@@ -5,6 +5,7 @@ import { FX_ANIMS, SPRITES_FX } from '../../src/game/art/gen/fx'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
 import { FX_SOURCES } from '../../src/game/art/sources'
 import { OUTLINE, recolorSprite } from '../../src/game/art/recolor'
+import { SPRITES_FOREST } from '../../src/game/art/custom/forest'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
 import { SPRITES, floorKey, themeSprites } from '../../src/game/art'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from '../../src/game/assets'
@@ -48,7 +49,7 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length)
   })
 })
 

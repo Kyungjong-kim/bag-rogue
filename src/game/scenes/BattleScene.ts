@@ -3,8 +3,9 @@ import { autopilotMove } from '../../battle/autopilot'
 import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
 import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import type { Point } from '../../battle/geometry'
-import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM } from '../../battle/constants'
+import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
+import { pushOut } from '../../battle/obstacles'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
@@ -23,6 +24,7 @@ import { floorKey } from '../art'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
+import { ChunkFloor } from '../field/chunks'
 import { DEPTH, entityDepth } from '../depth'
 
 /** Side of the random floor pattern (world px) and how far the floor reaches past the view on each side. */
@@ -52,6 +54,8 @@ export interface HudState {
 }
 
 const MAX_DT = 0.05
+/** How far around the player the dev bot looks for props to steer around. */
+const AUTOPILOT_PROP_RANGE = 70
 /** Seconds the training room's DPS readout averages over. */
 const TRAINING_DPS_WINDOW = 5
 /** Most enemies the training room adds per step, so a refill trickles in instead of popping all at once. */
@@ -61,7 +65,9 @@ export class BattleScene extends Phaser.Scene {
   private config!: BattleConfig
   private world!: BattleWorld
   private player!: Phaser.GameObjects.Sprite
-  private floor!: Phaser.GameObjects.TileSprite
+  private floor: Phaser.GameObjects.TileSprite | null = null
+  /** Layered floor (chunks + obstacle props) on stages that have one. */
+  private field: ChunkFloor | null = null
   private state!: PlayerState
   private spawner!: Spawner
   private timers: { left: number }[] = []
@@ -99,6 +105,8 @@ export class BattleScene extends Phaser.Scene {
     this.hitStop = NO_HIT_STOP
     this.puddles = []
     this.puddleImages = new Map()
+    this.floor = null
+    this.field = null
     this.bossPending = false
     this.lastStandShown = false
     this.dps = createDpsMeter(TRAINING_DPS_WINDOW)
@@ -123,6 +131,7 @@ export class BattleScene extends Phaser.Scene {
       magnetRadius: loadout.player.magnetRadius,
       onPlayerHit: (damage) => this.onPlayerHit(damage),
       onPlayerPull: (to) => (this.pull = { from: { x: this.player.x, y: this.player.y }, to, t: 0 }),
+      obstacles: (x, y, range) => this.field?.near(x, y, range) ?? [],
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
@@ -171,6 +180,16 @@ export class BattleScene extends Phaser.Scene {
    * offset equals its world position, so tiles stay put.
    */
   private drawFloor(): void {
+    const layers = STAGES[this.config.stageId].theme.layers
+    if (layers) {
+      this.field = new ChunkFloor(this, layers, this.config.seed)
+      this.field.update({ x: -VIEW_W / CAMERA_ZOOM / 2, y: -VIEW_H / CAMERA_ZOOM / 2, width: VIEW_W / CAMERA_ZOOM, height: VIEW_H / CAMERA_ZOOM }, true)
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.field?.destroy()
+        this.field = null
+      })
+      return
+    }
     const key = `floor-pattern-${this.config.stageId}`
     if (!this.textures.exists(key)) {
       // A canvas texture (TileSprite cannot repeat a RenderTexture-backed one).
@@ -193,9 +212,19 @@ export class BattleScene extends Phaser.Scene {
     this.floor = this.add.tileSprite(-w / 2, -h / 2, w, h, key).setOrigin(0).setDepth(DEPTH.floor).setTilePosition(-w / 2, -h / 2)
   }
 
+  /** Obstacle props near the player as soft zones for the dev bot. */
+  private propZones(): { x: number; y: number; r: number }[] {
+    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: c.r + 8 })) : []
+  }
+
   /** Keeps the floor under the camera; called every frame after the player moved. */
   private followFloor(): void {
     const view = this.cameras.main.worldView
+    if (this.field) {
+      this.field.update(view)
+      return
+    }
+    if (!this.floor) return
     const x = Math.floor(view.x) - FLOOR_PAD
     const y = Math.floor(view.y) - FLOOR_PAD
     this.floor.setPosition(x, y).setTilePosition(x, y)
@@ -256,7 +285,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.timeScale = 1
     this.elapsed += dt
     this.syncPuddles()
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })))
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 
@@ -363,6 +392,10 @@ export class BattleScene extends Phaser.Scene {
     const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1)
     this.player.x += x * speed * dt
     this.player.y += y * speed * dt
+    if (this.field) {
+      const out = pushOut(this.player, PLAYER_RADIUS, this.field.near(this.player.x, this.player.y, PLAYER_RADIUS))
+      this.player.setPosition(out.x, out.y)
+    }
     this.player.setDepth(entityDepth(this.player.y))
     const anims = CHARACTER_ANIMS[this.config.characterId]
     if (len > 0.1) {
