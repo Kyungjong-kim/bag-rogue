@@ -223,7 +223,8 @@ function poolPatch(kind: PatchKind, seed: number): Sprite {
       }
       const d = depth[y * w + x] ?? 0
       const dt = y - (top[x] ?? y)
-      if (d === 1) g.set(x, y, near(x, y) ? 'h' : 'K')
+      // the lip is the bog ground catching the light: #3e5442, the 0x72 colour one step lighter than BOG_GROUND
+      if (d === 1) g.set(x, y, near(x, y) ? 'Z' : 'K')
       else if (d === 2 && near(x, y)) g.set(x, y, 'I')
       else g.set(x, y, dt <= band ? 'I' : d <= 3 ? 'w' : 'J')
     }
