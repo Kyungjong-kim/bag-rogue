@@ -122,6 +122,8 @@ const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; p
   1: { size: 10, color: '#ffcd75', pop: false },
   2: { size: 12, color: '#ef7d57', pop: true },
 }
+/** Separation push on a mob overlapping a charging boss (normal neighbours push with 8), so the lane clears. */
+const CHARGE_SHOVE = 40
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
 /** Burn damage numbers: fire orange, lighter than the big-hit orange, so a burn reads apart from hits. */
@@ -640,20 +642,22 @@ export class BattleWorld {
       dx = (dx / len) * speed * dir
       dy = (dy / len) * speed * dir
       const planted = !!e.ai && (e.ai.mode === 'telegraph' || e.ai.mode === 'recover')
-      // soft separation from neighbours in the 3x3 bucket block
+      // soft separation from neighbours in the 3x3 bucket block; a charging boss ploughs through
+      // (it is never pushed back) and mobs in its lane are shoved aside harder
       const cx = Math.floor(s.x / cell)
       const cy = Math.floor(s.y / cell)
       for (let ox = -1; ox <= 1; ox++) {
         for (let oy = -1; oy <= 1; oy++) {
           for (const o of buckets.get(`${cx + ox},${cy + oy}`) ?? []) {
-            if (o === e || planted) continue
+            if (o === e || planted || charging) continue
             const sx = s.x - o.sprite.x
             const sy = s.y - o.sprite.y
             const sd = Math.hypot(sx, sy)
             const min = ENEMY_SEPARATION * Math.max(1, (e.radius + o.radius) / (2 * ENEMY_RADIUS))
             if (sd > 0 && sd < min) {
-              dx += (sx / sd) * (min - sd) * 8
-              dy += (sy / sd) * (min - sd) * 8
+              const shove = o.ai && isCharging(o.ai) ? CHARGE_SHOVE : 8
+              dx += (sx / sd) * (min - sd) * shove
+              dy += (sy / sd) * (min - sd) * shove
             }
           }
         }
