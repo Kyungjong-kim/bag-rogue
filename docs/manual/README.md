@@ -34,9 +34,9 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | File | Contents |
 |---|---|
 | [01-architecture.md](01-architecture.md) | Directory map, purity rule, run data flow, battle wiring, depth, main loop |
-| [02-dev-process.md](02-dev-process.md) | Development process (maintained separately) |
+| [02-dev-process.md](02-dev-process.md) | Pipeline, subagents, verification policy, art review workflow, git rules |
 | [03-art-pipeline.md](03-art-pipeline.md) | Code-grid sprites, converter, boot, palette rule, pixelfx, licences |
-| [04-art-style-guide.md](04-art-style-guide.md) | Art style rules (maintained separately) |
+| [04-art-style-guide.md](04-art-style-guide.md) | Camera and pixel scale, shading, height classes, hazards vs decoration, stage colour, palette, effects |
 | [05-stages-and-floors.md](05-stages-and-floors.md) | Stage data, unlock chain, layered floors, chunks, obstacles, puddles |
 | [06-combat-content.md](06-combat-content.md) | Enemies, waves, bosses and attacks, weapons, statuses, feedback caps |
 | [07-meta-save-balance.md](07-meta-save-balance.md) | Meta progression, saves and migrations, balance tests and tuning |
