@@ -191,14 +191,14 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       ogre: boss('ogre', '오가', 1, 26, 18),
     },
     waves: [
-      // wave pressure kept between the camp and the dungeon (2026-11-25 tuning)
+      // wave pressure, shaman shields included, kept between the camp and the dungeon (2026-11-25 tuning)
       { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'goblin', every: 1.0 }, { enemyId: 'orc-soldier', every: 8 }] },
       { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'goblin', every: 0.8 }, { enemyId: 'orc-soldier', every: 3 }, { enemyId: 'orc-archer', every: 6 }] },
-      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'goblin', every: 0.6 }, { enemyId: 'orc-soldier', every: 2.5 }, { enemyId: 'orc-archer', every: 4 }, { enemyId: 'orc-shaman', every: 6 }] },
-      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'goblin', every: 0.5 }, { enemyId: 'orc-soldier', every: 2 }, { enemyId: 'orc-archer', every: 3 }, { enemyId: 'orc-shaman', every: 5 }, { enemyId: 'masked-orc', every: 10 }] },
-      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'goblin', every: 0.4 }, { enemyId: 'orc-soldier', every: 1.5 }, { enemyId: 'orc-archer', every: 2.5 }, { enemyId: 'orc-shaman', every: 4 }, { enemyId: 'masked-orc', every: 6 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'goblin', every: 0.6 }, { enemyId: 'orc-soldier', every: 3 }, { enemyId: 'orc-archer', every: 4 }, { enemyId: 'orc-shaman', every: 6 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'goblin', every: 0.5 }, { enemyId: 'orc-soldier', every: 2 }, { enemyId: 'orc-archer', every: 3 }, { enemyId: 'orc-shaman', every: 6 }, { enemyId: 'masked-orc', every: 10 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'goblin', every: 0.4 }, { enemyId: 'orc-soldier', every: 1.5 }, { enemyId: 'orc-archer', every: 2.5 }, { enemyId: 'orc-shaman', every: 5 }, { enemyId: 'masked-orc', every: 6 }] },
     ],
-    boss: { enemyId: 'ogre', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'orc-soldier', every: 1.5 }, { enemyId: 'orc-archer', every: 3 }] },
+    boss: { enemyId: 'ogre', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'orc-soldier', every: 2 }, { enemyId: 'orc-archer', every: 4 }] },
   },
   dungeon: {
     id: 'dungeon',

@@ -29,7 +29,7 @@ spark when it hits the player) and return to the run animation after `SHOOT_FRAM
 **Shaman shield** (`src/battle/shield.ts`, fortress spec §2.1). `support` enemies (fortress orc-shaman) back off like
 ranged ones but fire nothing: every `SHIELD_EVERY` 4 s they shield up to `SHIELD_TARGETS` 3 allies within
 `SHIELD_RADIUS` 60 (`pickShieldTargets`: nearest unshielded, never the caster or a boss; with nobody in reach it
-looks again every 0.25 s). Absorb = `SHIELD_ABSORB` 20 × `roundHpMult` (wave `hpMult` or boss-round `minionHpMult`,
+looks again every 0.25 s). Absorb = `SHIELD_ABSORB` 10 × `roundHpMult` (wave `hpMult` or boss-round `minionHpMult`,
 × stage `hpScale`). `BattleWorld.damage` takes hits off `Enemy.shield` first (`absorb`); the damage number shows the
 whole hit, `onDamage` (DPS meter) only the HP lost. A shielded enemy wears the looping shield film (`SHIELD_FILM`,
 `syncFilms` → `shieldFilm`): `shield_film_s` (20×20) for 16-px-tall bodies, `shield_film_m` (20×27) for taller ones
