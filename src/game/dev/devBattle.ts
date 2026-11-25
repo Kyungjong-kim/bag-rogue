@@ -3,9 +3,9 @@ import type { Round } from '../../battle/enemies'
 import { toRunCommand, type BattleResult } from '../../battle/result'
 import { createBag } from '../../core/bag/grid'
 import { computeLoadout } from '../../core/bag/loadout'
-import type { CharacterId, ItemId, PlacedItem, Star, StageId } from '../../core/types'
+import type { CharacterId, ItemId, PerkId, PlacedItem, Star, StageId } from '../../core/types'
 import { CHARACTERS } from '../../core/data/characters'
-import { NO_MODS } from '../../core/data/meta'
+import { GROWTH_MAX, PERKS, runModsFor } from '../../core/data/meta'
 import { availableOrder } from '../../core/unlocks'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 
@@ -21,7 +21,25 @@ const BUILDS: Readonly<Record<Exclude<Build, 'start'>, PlacedItem[]>> = {
   ],
 }
 
-/** Builds a battle from URL params: ?stage=<available stage id; crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N */
+/**
+ * Perks from `?perks=`: `none` (default), `all`, `tier1` / `tier2` / `tier3` (every perk of that tier and below, the way
+ * a real meta opens them), or a comma list of perk ids. Unknown ids are skipped.
+ */
+export function perksFromParam(param: string | null): PerkId[] {
+  const p = (param ?? 'none').trim()
+  if (p === '' || p === 'none') return []
+  if (p === 'all') return PERKS.map((d) => d.id)
+  const tier = /^tier([123])$/.exec(p)
+  if (tier) return PERKS.filter((d) => d.tier <= Number(tier[1])).map((d) => d.id)
+  const ids = new Set(p.split(',').map((s) => s.trim()))
+  return PERKS.filter((d) => ids.has(d.id)).map((d) => d.id)
+}
+
+/**
+ * Builds a battle from URL params: ?stage=<available stage id; crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N
+ * &level=0..GROWTH_MAX&perks=none|all|tier1|tier2|tier3|<id,id>. Level and perks go through `runModsFor` (the same run
+ * mods a menu run gets from that meta) into `computeLoadout`; both default to none (no growth, today's dev battle).
+ */
 export function configFromUrl(search: string): BattleConfig {
   const q = new URLSearchParams(search)
   const wanted = q.get('stage') === 'crypt' ? 'dungeon' : q.get('stage')
@@ -32,7 +50,9 @@ export function configFromUrl(search: string): BattleConfig {
   const build = (q.get('build') ?? 'start') as Build
   const bag = createBag(6, 5)
   bag.items = build === 'start' ? CHARACTERS[characterId].start.map((s, i) => item(`s${i}`, s.itemId, s.x, s.y, 1, s.rot === 1 ? 1 : 0)) : BUILDS[build] ?? []
-  const loadout = computeLoadout(bag, characterId, NO_MODS)
+  const level = Math.min(GROWTH_MAX, Math.max(0, Math.floor(Number(q.get('level') ?? 0) || 0)))
+  const mods = runModsFor({ level, perks: perksFromParam(q.get('perks')) })
+  const loadout = computeLoadout(bag, characterId, mods)
   return { stageId, round, characterId, loadout, seed: Number(q.get('seed') ?? 1) >>> 0 }
 }
 
