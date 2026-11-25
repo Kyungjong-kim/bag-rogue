@@ -8,7 +8,7 @@
 | Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
 | Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
 | Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
-| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_charge` / `orc_chief_roar`), see Bosses |
+| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_charge_f0` / `orc_chief_roar`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
 
 `enemyStats(stageId, round, enemyId)` (`src/battle/enemies.ts`): wave enemy HP = `hp × wave.hpMult × hpScale`;
 boss-round minion HP = `hp × boss.minionHpMult × hpScale`; boss HP = `boss.hp` (no scaling). `elite` =
@@ -66,8 +66,9 @@ animation while `bossPose(state)` (`src/battle/bossAi.ts`) names a pose: `slam` 
 lock, crouch and jump), `charge` through every charge telegraph/re-aim and charge leg, `roar` from the warcry
 telegraph through its release and recover. `BattleWorld.syncPose` (end of `tickBosses`) swaps the texture only when
 the pose changes (`Enemy.pose`) and plays the run animation again when it ends. Scale poses (crouch, jump, swell)
-stay on top; flip follows the player as usual, except a charging boss faces its lane. Orc chief art:
-`orc_chief_run` (22×24, scale 3, radius 18).
+stay on top; flip follows the player as usual, except a charging boss faces its lane. A boss in `ENEMY_RUSH_ANIM`
+holds its `charge` frame only while it aims (telegraph / re-aim) and plays that loop (orc chief: `orc_chief_charge`,
+2 frames at 12 fps) while it rushes along a lane (`isCharging`). Orc chief art: `orc_chief_run` (24×24, scale 3, radius 18).
 
 **Warcry and drum effects.** On warcry release `fx_warcry_shout` plays at the chief (ground layer `DEPTH.coin - 2`,
 under characters, like the slam ring); each war drum beat plays `fx_drum_beat` at the drum's ring centre on the same

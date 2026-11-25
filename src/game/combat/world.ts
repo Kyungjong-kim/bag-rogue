@@ -17,7 +17,7 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_FRAMES } from '../assets'
+import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -54,7 +54,7 @@ export interface Enemy {
   jump: { from: Point; to: Point; shadow: Phaser.GameObjects.Ellipse } | null
   /** The sprite's scale is being driven by a crouch or jump (restore it afterwards). */
   posed: boolean
-  /** Boss pose frame on show instead of the run animation (ENEMY_POSE_FRAMES), or null. */
+  /** Boss pose frame (ENEMY_POSE_FRAMES) or rush loop (ENEMY_RUSH_ANIM) on show instead of the run animation, or null. */
   pose: string | null
   /** Speed buffs (warcry, war drum) and when they run out. */
   haste: Haste
@@ -728,10 +728,13 @@ export class BattleWorld {
     const frames = ENEMY_POSE_FRAMES[e.stats.id]
     if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
     const pose = bossPose(e.ai)
-    const frame = pose ? frames[pose] : null
+    // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame
+    const rush = pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined
+    const frame = rush ?? (pose ? frames[pose] : null)
     if (frame === e.pose) return
     e.pose = frame
-    if (frame) e.sprite.stop().setTexture(frame)
+    if (rush) e.sprite.play(rush)
+    else if (frame) e.sprite.stop().setTexture(frame)
     else e.sprite.play(ENEMY_ART[e.stats.id].anim)
   }
 

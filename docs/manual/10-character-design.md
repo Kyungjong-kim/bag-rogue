@@ -123,7 +123,7 @@ characters (scale 1), props, floors and effects stay at native size.
 |---|---|---|---|---|---|
 | Giant slime | `swampy_anim` | 16×16 | 3 | 48×48 | 18 |
 | Giant frog | `frog_anim` (+ `frog_open`) | 16×16 | 3 | 48×48 | 18 |
-| Orc chief | `orc_chief_run` (+ `orc_chief_slam` / `_charge` / `_roar` poses), `custom/orcChief.ts`: orc frames + horned iron helm + 2-tone cleaver | 22×24 | 3 | 66×72 | 18 |
+| Orc chief | `orc_chief_run` (+ `orc_chief_slam` / `_roar` poses, `orc_chief_charge` 2-frame rush loop), `custom/orcChief.ts`: orc frames + horned iron helm + 2-tone cleaver | 24×24 | 3 | 72×72 | 18 |
 | Big demon | `big_demon_run_anim` | 32×36 | 2 | 64×72 | 22 |
 
 How to build one:

@@ -48,7 +48,12 @@ export const ENEMY_LASH_FRAME: Readonly<Partial<Record<EnemyId, string>>> = { 'g
 
 /** Still frames a boss holds during its attacks (`bossPose`); it returns to its run animation afterwards. */
 export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, Readonly<Record<BossPose, string>>>>> = {
-  'orc-chief': { slam: 'orc_chief_slam', charge: 'orc_chief_charge', roar: 'orc_chief_roar' },
+  'orc-chief': { slam: 'orc_chief_slam', charge: 'orc_chief_charge_f0', roar: 'orc_chief_roar' },
+}
+
+/** Loop a boss plays while it rushes along a charge lane (its `charge` pose frame is held while it aims). */
+export const ENEMY_RUSH_ANIM: Readonly<Partial<Record<EnemyId, { key: string; frames: number; fps: number }>>> = {
+  'orc-chief': { key: 'orc_chief_charge', frames: 2, fps: 12 },
 }
 
 /** Battle sprite of each weapon (lightning orb has none: it draws chain lines). */
@@ -91,6 +96,10 @@ export function createTextures(textures: Phaser.Textures.TextureManager, sprites
 
 /** One looping animation per `${name}_f0..f3` texture set. */
 export function createAnimations(anims: Phaser.Animations.AnimationManager): void {
+  // Short `_f0..` loops first, so the 4-frame rule below skips their names.
+  for (const { key, frames, fps } of Object.values(ENEMY_RUSH_ANIM)) {
+    if (!anims.exists(key)) anims.create({ key, frames: Array.from({ length: frames }, (_, i) => ({ key: `${key}_f${i}` })), frameRate: fps, repeat: -1 })
+  }
   for (const key of Object.keys(SPRITES)) {
     const name = key.endsWith('_f0') ? key.slice(0, -3) : null
     if (!name || anims.exists(name)) continue
