@@ -8,7 +8,7 @@
 | Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `support(...)` (an `enemy` with `support: true`), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
 | Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
 | Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
-| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
+| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`; ogre → `ogre_slam` / `ogre_run_f0` (jump) / `ogre_quake` / `ogre_swing_up` / `ogre_swing` / `ogre_swing_end` / `ogre_lift`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
 
 `enemyStats(stageId, round, enemyId)` (`src/battle/enemies.ts`): wave enemy HP = `hp × wave.hpMult × hpScale`;
 boss-round minion HP = `hp × boss.minionHpMult × hpScale`; boss HP = `boss.hp` (no scaling). `elite` =
@@ -20,8 +20,19 @@ Movement (`BattleWorld.moveEnemies`): straight at the player, soft separation in
 `NECROMANCER_KEEP_DISTANCE = 90` and fire a bullet every `NECROMANCER_FIRE_EVERY = 2.5` s
 (`ENEMY_BULLET_SPEED = 110`, range 400, damage = contact damage). The bullet is a plain red bolt unless
 `ENEMY_BULLET_FX` (world) gives the enemy a baked look: orc-shaman flies `fx_shaman_fireball` (looping, rotated to
-its heading) and bursts into `fx_shaman_fireball_hit` when it hits the player. `support` enemies (fortress orc-shaman)
-back off the same way but fire nothing (their shield comes with the fortress gimmick step). Enemies farther than one view diagonal are
+its heading) and bursts into `fx_shaman_fireball_hit` when it hits the player. Shooters in `ENEMY_AIMED_SHOT` (world;
+orc-archer) aim first: on each shot they hold their shooting frame (`orc_archer_shoot`) and show a thin red line
+(`AIM_LINE_LENGTH` 200 px) along a direction locked at the start for `ARCHER_AIM_TIME` 0.4 s, then fire an arrow along it
+(an enemy bullet, same speed/damage; texture from `ENEMY_ARROW` — for now the tinted player arrow) and return to the
+run animation after `SHOOT_FRAME_HOLD` 0.15 s.
+
+**Shaman shield** (`src/battle/shield.ts`, fortress spec §2.1). `support` enemies (fortress orc-shaman) back off like
+ranged ones but fire nothing: every `SHIELD_EVERY` 4 s they shield up to `SHIELD_TARGETS` 3 allies within
+`SHIELD_RADIUS` 60 (`pickShieldTargets`: nearest unshielded, never the caster or a boss; with nobody in reach it
+looks again every 0.25 s). Absorb = `SHIELD_ABSORB` 20 × `roundHpMult` (wave `hpMult` or boss-round `minionHpMult`,
+× stage `hpScale`). `BattleWorld.damage` takes hits off `Enemy.shield` first (`absorb`); the damage number shows the
+whole hit, `onDamage` (DPS meter) only the HP lost. A shielded enemy wears a cyan film (`#73eff7`, alpha 0.35, like the
+burn film: `syncFilms`); a short cyan line flashes from shaman to target on cast. Enemies farther than one view diagonal are
 moved ahead of the player (`isFarFromView`, `relocateStragglers`), except while telegraphing.
 
 Special case in code: the giant slime splits into `SLIME_SPLIT_COUNT = 4` slimes at each of
@@ -47,7 +58,8 @@ A `chargeChain` loops `act` → `telegraph` (re-aim, `warn` fires again) for `CH
 `warn(e, attack, player)` on `warn` and `fire(e, attack, player)` on `fire`. Bosses stand still in telegraph and recover.
 
 `BOSS_ATTACKS`: giant-slime `slam, charge, slam, charge` · giant-frog `slam, tongue, spit, charge, tongue, spit` ·
-big-demon `ring, charge, spiral, fan, slam` · orc-chief `chargeChain, cleave, slam, warcry, chargeChain, cleave`.
+big-demon `ring, charge, spiral, fan, slam` · orc-chief `chargeChain, cleave, slam, warcry, chargeChain, cleave` ·
+ogre `quake, hammerSwing, boulder, slam, hammerSwing, boulder`.
 
 **Enrage** once at `hpFraction <= BOSS_ENRAGE_AT` (0.5): speed × `BOSS_ENRAGED_SPEED` (1.3, charges too),
 chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label, shake.
@@ -62,12 +74,17 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | `ring` / `spiral` / `fan` | 0.8 / 0.6 s glow | `bulletAngles`: 12 bullets / 8 × `BOSS_SPIRAL_WAVES` 3 waves `BOSS_SPIRAL_GAP` 0.16 s apart / 5 over 50° at the player | `startSpiral`, `stepSpiral` |
 | `tongue` | 0.7 / 0.55 s, lane from `mouthPoint` | `tongueHits` → damage × `TONGUE_DAMAGE` 0.8; `shouldPull` → pull to `pullTarget` over `TONGUE_PULL_TIME` 0.25 s | `TONGUE_LENGTH = 160`, `TONGUE_HALF_WIDTH = 9`, `TONGUE_PULL_GAP = 20`, `pullPosition` |
 | `spit` | 0.7 / 0.55 s, target ellipse locked | glob flies `SPIT_FLIGHT` 0.35 s → pool + `fx_poison_splash`; inside → damage × `SPIT_DAMAGE` 0.6 | see below |
+| `quake` (ogre) | 0.8 / 0.6 s, stomping; three faint ground bands round his feet (`QUAKE_BANDS` 0–32, 32–64, 64–96, ellipse dy × `QUAKE_SQUASH` 0.5), bot zones along them | bands go off inside → out `QUAKE_GAP` 0.3 s apart (`quakeSchedule`, stepped in `stepQuake`): red burst, shake, `fx_slam_land` on the first; player in the detonating band (`quakeBandAt`) → damage × `QUAKE_DAMAGE` 1.0; zones shrink to the bands still pending | `src/battle/ogre.ts`, `quakeZones` |
+| `hammerSwing` (ogre) | 0.9 / 0.7 s, hammer drawn back; circle `HAMMER_SWING_RADIUS` 80 round his feet | red shockwave ring, shake; inside → damage × `HAMMER_SWING_DAMAGE` 1.3 + push outward (`knockFrom` × `HAMMER_SWING_KNOCK` 5, `onPlayerKnock`, decays in `BattleScene.movePlayer`) | `hammerSwingHits` |
+| `boulder` (ogre) | 1.0 s, lifting; landing circle `BOULDER_RADIUS` 36 locked on the player | rock arcs over `BOULDER_FLIGHT` 0.3 s (mark stays) → `fx_slam_land`, shake; inside → damage × `BOULDER_DAMAGE` 1.0; stays `BOULDER_LIFE` 6 s as a circle obstacle r `BOULDER_COLLIDER` 12 for the player and normal enemies (not bosses), then crumbles. Art: `BOULDER_ART` (rock prop `meadow_prop_rock` × 1.6 until the boulder sprite lands) | `landBoulder`, `tickBoulders`, `bouldersNear`; `BattleWorld.boulderObstacles` |
 
 **Pose frames.** A boss listed in `ENEMY_POSE_FRAMES` (`src/game/assets.ts`) holds a still frame instead of its run
 animation while `bossPose(state)` (`src/battle/bossAi.ts`) names a pose: `slam` (crouch) while the slam mark tracks, `jump`
 once it locks and the boss is in the air (no `jump` frame → the `slam` frame stays), `charge` through every charge telegraph/re-aim and charge leg, `roar` from the warcry
 telegraph through its release and recover, `cleave` (raised) through the cleave warning and `cleaveStrike` (chopped
-down) for the first `cleaveStrikeHold` s of its recover (optional frames: a boss without them plays its run animation). `BattleWorld.syncPose` (end of `tickBosses`) swaps the texture only when
+down) for the first `cleaveStrikeHold` s of its recover; ogre: `quake` (stomp) through the quake warning, `lift` through
+the boulder warning, `swingUp` through the swing warning, then `swing` and `swingEnd` for `HAMMER_SWING_HOLD` 0.2 s each
+of the recover (every pose frame is optional: a boss without one plays its run animation). `BattleWorld.syncPose` (end of `tickBosses`) swaps the texture only when
 the pose changes (`Enemy.pose`) and plays the run animation again when it ends. Scale poses (crouch, jump, swell)
 stay on top; flip follows the player as usual, except a charging boss faces its lane and a cleaving one faces its locked circle. A boss in `ENEMY_RUSH_ANIM`
 holds its `charge` frame only while it aims (telegraph / re-aim) and plays that loop (orc chief: `orc_chief_charge`,

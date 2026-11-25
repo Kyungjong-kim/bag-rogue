@@ -51,10 +51,10 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
 export const ENEMY_LASH_FRAME: Readonly<Partial<Record<EnemyId, string>>> = { 'giant-frog': 'frog_open' }
 
 /**
- * Still frames a boss holds during its attacks (`bossPose`). Optional poses: no `jump` frame → it keeps its `slam`
- * frame in the air; no `cleave` / `cleaveStrike` frame → its run animation plays.
+ * Still frames a boss holds during its attacks (`bossPose`). Every pose is optional: no `jump` frame → it keeps its
+ * `slam` frame in the air; any other missing pose → its run animation plays.
  */
-type PoseFrames = Readonly<Record<Exclude<BossPose, 'jump' | 'cleave' | 'cleaveStrike'>, string> & Partial<Record<'jump' | 'cleave' | 'cleaveStrike', string>>>
+type PoseFrames = Readonly<Partial<Record<BossPose, string>>>
 export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, PoseFrames>>> = {
   'orc-chief': {
     slam: 'orc_chief_slam',
@@ -63,6 +63,15 @@ export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, PoseFrames>>> =
     roar: 'orc_chief_roar',
     cleave: 'orc_chief_cleave_up',
     cleaveStrike: 'orc_chief_cleave_down',
+  },
+  ogre: {
+    slam: 'ogre_slam',
+    jump: 'ogre_run_f0',
+    quake: 'ogre_quake',
+    swingUp: 'ogre_swing_up',
+    swing: 'ogre_swing',
+    swingEnd: 'ogre_swing_end',
+    lift: 'ogre_lift',
   },
 }
 

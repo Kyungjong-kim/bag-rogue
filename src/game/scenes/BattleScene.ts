@@ -6,6 +6,7 @@ import type { Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
+import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
 import { FIRE_TICK_DAMAGE, firesIn, stepFireBurn, type Campfire } from '../../battle/camp'
 import { CAMP_FIRE } from '../art/custom/camp'
@@ -97,6 +98,8 @@ export class BattleScene extends Phaser.Scene {
   private bossPending = false
   /** Tongue pull in progress: the player slides to `to` and cannot steer. */
   private pull: { from: Point; to: Point; t: number } | null = null
+  /** Push on the player from a boss hit (ogre hammer swing), decaying like enemy knockback. */
+  private knock: Knock = NO_KNOCK
   private lastStandShown = false
   /** Dev training room: damage over the last few seconds. */
   private dps: DpsMeter = createDpsMeter(TRAINING_DPS_WINDOW)
@@ -113,6 +116,7 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed = 0
     this.over = false
     this.pull = null
+    this.knock = NO_KNOCK
     this.paused = false
     this.move = { x: 0, y: 0 }
     this.hitStop = NO_HIT_STOP
@@ -149,6 +153,7 @@ export class BattleScene extends Phaser.Scene {
       magnetRadius: loadout.player.magnetRadius,
       onPlayerHit: (damage) => this.onPlayerHit(damage),
       onPlayerPull: (to) => (this.pull = { from: { x: this.player.x, y: this.player.y }, to, t: 0 }),
+      onPlayerKnock: (knock) => (this.knock = knock),
       obstacles: (x, y, range) => this.field?.near(x, y, range) ?? [],
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
@@ -243,7 +248,14 @@ export class BattleScene extends Phaser.Scene {
       const { hx, hy } = obstacleExtent(c)
       return (c.kind === 'rect' ? Math.hypot(hx, hy) : Math.max(hx, hy)) + 8
     }
-    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) })) : []
+    return this.obstaclesNear(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) }))
+  }
+
+  /** Floor props and landed ogre boulders near a point (they block the player). */
+  private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
+    const props = this.field?.near(x, y, range) ?? []
+    const boulders = this.world.boulderObstacles(x, y, range)
+    return boulders.length > 0 ? [...props, ...boulders] : props
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -480,10 +492,13 @@ export class BattleScene extends Phaser.Scene {
       y /= len
     }
     const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1)
-    this.player.x += x * speed * dt
-    this.player.y += y * speed * dt
-    if (this.field) {
-      const out = pushOut(this.player, PLAYER_RADIUS, this.field.near(this.player.x, this.player.y, PLAYER_RADIUS))
+    const pushed = stepKnock(this.knock, dt)
+    this.knock = pushed.knock
+    this.player.x += x * speed * dt + pushed.dx
+    this.player.y += y * speed * dt + pushed.dy
+    const near = this.obstaclesNear(this.player.x, this.player.y, PLAYER_RADIUS)
+    if (near.length > 0) {
+      const out = pushOut(this.player, PLAYER_RADIUS, near)
       this.player.setPosition(out.x, out.y)
     }
     this.player.setDepth(entityDepth(this.player.y))

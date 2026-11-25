@@ -6,16 +6,16 @@ import type { EnemyId } from '../core/data/stages'
  */
 
 import type { Point } from './geometry'
+import { HAMMER_SWING_HOLD } from './ogre'
 
-export type BossAttack = 'charge' | 'chargeChain' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit' | 'warcry' | 'cleave'
+export type BossAttack = 'charge' | 'chargeChain' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit' | 'warcry' | 'cleave' | 'quake' | 'hammerSwing' | 'boulder'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
   'giant-frog': ['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
   'orc-chief': ['chargeChain', 'cleave', 'slam', 'warcry', 'chargeChain', 'cleave'],
-  // placeholder until the ogre's own skills (fortress spec §3)
-  ogre: ['slam', 'charge', 'slam', 'charge'],
+  ogre: ['quake', 'hammerSwing', 'boulder', 'slam', 'hammerSwing', 'boulder'],
 }
 
 export const BOSS_TIMING = {
@@ -46,6 +46,14 @@ export const BOSS_TIMING = {
   /** Cleave: the chief stands with the cleaver raised over a circle in front of him (locked toward the player). */
   cleaveTelegraph: 0.8,
   cleaveTelegraphEnraged: 0.6,
+  /** Ogre quake: stomping with the three bands faintly on the ground (they then go off inside → out, `QUAKE_GAP` apart). */
+  quakeTelegraph: 0.8,
+  quakeTelegraphEnraged: 0.6,
+  /** Ogre hammer swing: hammer drawn back over the circle around him. */
+  hammerSwingTelegraph: 0.9,
+  hammerSwingTelegraphEnraged: 0.7,
+  /** Ogre boulder: lifting it overhead; the landing circle is locked on the player when this starts. */
+  boulderTelegraph: 1.0,
   /** Cleave: the chopped-down frame is held this long at the start of the recovery. */
   cleaveStrikeHold: 0.25,
   /** Charges (each leg of a chained charge too) last this long; other attacks happen at once. */
@@ -90,8 +98,8 @@ export function cleaveHits(area: { x: number; y: number; r: number }, p: Point, 
 /** True while a boss is rushing along a charge lane (a plain charge or one leg of a chained charge). */
 export const isCharging = (state: Pick<BossAiState, 'mode' | 'attack'>): boolean => state.mode === 'act' && (state.attack === 'charge' || state.attack === 'chargeChain')
 
-/** A still pose a boss can hold during an attack: crouched for a slam, airborne in its jump, leaning into a charge, roaring a warcry, raising or chopping down the cleaver. */
-export type BossPose = 'slam' | 'jump' | 'charge' | 'roar' | 'cleave' | 'cleaveStrike'
+/** A still pose a boss can hold during an attack (slam crouch, jump, charge, roar, cleave up/down; ogre stomp, swing up/through/end, lift). */
+export type BossPose = 'slam' | 'jump' | 'charge' | 'roar' | 'cleave' | 'cleaveStrike' | 'quake' | 'swingUp' | 'swing' | 'swingEnd' | 'lift'
 
 /**
  * Pose for the current state: slam (crouch) while the slam mark tracks, jump once it locks (the boss is in the air
@@ -107,6 +115,14 @@ export function bossPose(state: Pick<BossAiState, 'mode' | 'attack' | 'timer' | 
     if (state.mode === 'telegraph') return 'cleave'
     return state.mode === 'recover' && state.timer > BOSS_TIMING.recover - BOSS_TIMING.cleaveStrikeHold ? 'cleaveStrike' : null
   }
+  if (state.attack === 'quake') return state.mode === 'telegraph' ? 'quake' : null
+  if (state.attack === 'boulder') return state.mode === 'telegraph' ? 'lift' : null
+  if (state.attack === 'hammerSwing') {
+    if (state.mode === 'telegraph') return 'swingUp'
+    if (state.mode !== 'recover') return 'swing'
+    const since = BOSS_TIMING.recover - state.timer
+    return since < HAMMER_SWING_HOLD ? 'swing' : since < 2 * HAMMER_SWING_HOLD ? 'swingEnd' : null
+  }
   return null
 }
 
@@ -118,6 +134,9 @@ export function telegraphTime(attack: BossAttack | null, enraged: boolean): numb
   if (attack === 'slam') return BOSS_TIMING.slamTrack + slamLockTime(enraged)
   if (attack === 'warcry') return enraged ? BOSS_TIMING.warcryTelegraphEnraged : BOSS_TIMING.warcryTelegraph
   if (attack === 'cleave') return enraged ? BOSS_TIMING.cleaveTelegraphEnraged : BOSS_TIMING.cleaveTelegraph
+  if (attack === 'quake') return enraged ? BOSS_TIMING.quakeTelegraphEnraged : BOSS_TIMING.quakeTelegraph
+  if (attack === 'hammerSwing') return enraged ? BOSS_TIMING.hammerSwingTelegraphEnraged : BOSS_TIMING.hammerSwingTelegraph
+  if (attack === 'boulder') return BOSS_TIMING.boulderTelegraph
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
 }
 
