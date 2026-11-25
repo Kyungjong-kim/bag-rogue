@@ -30,12 +30,13 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..3`, `bog_patch_*` moss/muck/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP` | hand-drawn + seeded generators |
 | `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators |
 | `src/game/art/custom/orcChief.ts` | `SPRITES_ORC_CHIEF`: `orc_chief_run_f0..3`, poses `orc_chief_slam` / `orc_chief_jump` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`, charge loop `orc_chief_charge_f0..1` (2 frames, made by `ENEMY_RUSH_ANIM`, not the 4-frame `_f0` rule), `ORC_CHIEF_SIZE` (24×24) | hand-drawn |
+| `src/game/art/custom/fortressFx.ts` | `SPRITES_FORTRESS_FX`: `fortress_arrow` (11×5, faces +x), `fortress_arrow_hit_0..2`, `shield_film_s_0..2` (20×20) / `shield_film_m_0..2` (20×27), `ogre_boulder` (25×14), `ogre_boulder_crumble_0..3` (33×20, same bottom-centre anchor), `fortress_oil_glob_0..3` (9×7); `FORTRESS_FX_FRAMES` (frame counts) | hand-drawn |
 | `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
 | `src/game/art/sources.ts` | `ANIMATIONS`, `IMAGES`, `ITEM_ICON_SOURCES`, `FX_SOURCES` | converter input lists |
 | `src/game/art/grid.ts` | `Sprite`, `gridToRgba`, `bobFrames`, `OUTLINE`, `packRow` / `unpackRow` | — |
 | `src/game/art/index.ts` | `SPRITES` (all sets merged) | — |
 
-`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST, ...SPRITES_BOG, ...SPRITES_CAMP, ...SPRITES_ORC_CHIEF }`.
+`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST, ...SPRITES_BOG, ...SPRITES_CAMP, ...SPRITES_ORC_CHIEF, ...SPRITES_FORTRESS, ...SPRITES_FORTRESS_UNITS, ...SPRITES_FORTRESS_FX }`.
 Keys must be unique across sets: `tests/game/art.test.ts` asserts the merged count equals the sum.
 A new set file must be added to `SPRITES` **and** to that count.
 
@@ -96,10 +97,16 @@ only the sprites you meant to add or change may differ. Before adding an effect,
      `fx.loop`, else plays once. fx frame keys never end in `_f0`, so the first loop skips them.
    - Camp loops with their own frame counts: `camp_fire_s` / `camp_fire_l` (`CAMP_FIRE`: 6 frames, 10 fps) and
      `camp_drum_beat` (`CAMP_DRUM.beat`: 3 frames, 12 fps), keys `${key}_${i}`.
+   - Fortress: `fortress_oil` (loop), `fortress_oil_pour` (once), `fortress_spikes_rattle` (loop), and the unit effects
+     (`FORTRESS_FX_ANIMS` in `assets.ts`, frame counts from `FORTRESS_FX_FRAMES`): `fortress_arrow_hit` 3 frames 18 fps
+     once, `shield_film_s` / `shield_film_m` 3 frames 6 fps loop, `ogre_boulder_crumble` 4 frames 10 fps once,
+     `fortress_oil_glob` 4 frames 12 fps loop.
 3. Calls the registry's `onReady(game)` (set in `src/main.tsx`).
 
 Effects are placed with their pivot: `setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1])`
-(`BattleWorld.playFx`, `BattleScene.syncPuddles`, `BattleWorld.landPoison`).
+(`BattleWorld.playFx`, `BattleScene.syncPuddles`, `BattleWorld.landPoison`). `playFx(key, x, y, depth, scale?)` also
+plays the hand-drawn one-shots listed in `GRID_FX_ORIGIN` (world: `fortress_arrow_hit` centred, `ogre_boulder_crumble`
+bottom-centre) and returns the sprite (or null when skipped).
 
 ## Palette rule
 

@@ -19,11 +19,11 @@ import { FORTRESS_OIL, FORTRESS_SPIKES, FORTRESS_TOWER } from '../art/custom/for
 import { DEPTH, entityDepth } from '../depth'
 import type { BattleWorld, Enemy } from './world'
 
-/**
- * Texture of a tower arrow in flight (drawn pointing right, turned to its heading). Placeholder: a red bolt like the
- * enemy bullet, generated here when no art under this key is loaded; the arrow sprite will take the key over.
- */
+/** Texture of a tower arrow in flight (`custom/fortressFx.ts`, faces +x, turned to its heading); it sparks where it stops. */
 export const TOWER_ARROW_TEXTURE = 'fortress_arrow'
+export const ARROW_HIT_FX = 'fortress_arrow_hit'
+/** The oil glob a tower throws (4-frame loop along the arc). */
+const OIL_GLOB = 'fortress_oil_glob'
 
 /** Towers and spike plates this far outside the view are live; farther ones are dropped (towers keep their state). */
 const SYNC_MARGIN = 192
@@ -75,7 +75,7 @@ interface OilWarning {
   /** Round time the oil lands. */
   lands: number
   ring: Phaser.GameObjects.Graphics
-  glob: Phaser.GameObjects.Graphics | null
+  glob: Phaser.GameObjects.Sprite | null
   from: Point | null
 }
 
@@ -115,11 +115,6 @@ export class FortressGimmicks {
   ) {
     this.rand = createRandom(hashSeed(seed, 0x0f17))
     this.hpScale = stageDef(stageId).hpScale
-    if (!scene.textures.exists(TOWER_ARROW_TEXTURE)) {
-      const g = scene.make.graphics({}, false)
-      g.fillStyle(0x1a1c2c).fillCircle(4, 4, 4).fillStyle(0xb13e53).fillCircle(4, 4, 3).generateTexture(TOWER_ARROW_TEXTURE, 8, 8)
-      g.destroy()
-    }
   }
 
   update(dt: number, now: number, player: Point, view: { x: number; y: number; width: number; height: number }): void {
@@ -259,22 +254,24 @@ export class FortressGimmicks {
     this.arrows.push({ sprite, vx: (dx / d) * TOWER_ARROW_SPEED, vy: (dy / d) * TOWER_ARROW_SPEED, traveled: 0, own: site.base })
   }
 
-  /** Arrows fly straight, hit the player or stop on an obstacle (not their own tower's stone) or after their range. */
+  /** Arrows fly straight, hit the player or stop on an obstacle (not their own tower's stone), sparking, or vanish after their range. */
   private moveArrows(dt: number, player: Point): void {
     for (const a of [...this.arrows]) {
       const s = a.sprite
       s.x += a.vx * dt
       s.y += a.vy * dt
       a.traveled += TOWER_ARROW_SPEED * dt
-      let gone = a.traveled >= TOWER_ARROW_RANGE
+      const gone = a.traveled >= TOWER_ARROW_RANGE
+      let hit = false
       if (Math.hypot(player.x - s.x, player.y - s.y) < PLAYER_RADIUS + 3) {
         this.hurtPlayer(TOWER_ARROW_DAMAGE * this.hpScale)
-        gone = true
+        hit = true
       } else if (!gone) {
         const near = this.obstacles(s.x, s.y, 2).filter((c) => Math.abs(c.x - a.own.x) > 0.5 || Math.abs(c.y - a.own.y) > 0.5)
-        if (blockedBy(s, 1, near)) gone = true
+        hit = blockedBy(s, 1, near)
       }
-      if (!gone) continue
+      if (hit) this.world.playFx(ARROW_HIT_FX, s.x, s.y, DEPTH.weaponFx)
+      if (!gone && !hit) continue
       s.destroy()
       this.arrows.splice(this.arrows.indexOf(a), 1)
     }
@@ -344,7 +341,7 @@ export class FortressGimmicks {
     for (let i = 0; i < step.ticks; i++) this.hurtPlayer(OIL_TICK_DAMAGE * this.hpScale)
   }
 
-  /** Warning circle at `at` for OIL_WARN s; the nearest standing tower in range throws the glob (placeholder Graphics). */
+  /** Warning circle at `at` for OIL_WARN s; the nearest standing tower in range throws the glob (looping sprite on the arc). */
   private warn(at: Point, now: number): void {
     const ring = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
     ring.fillStyle(WARN_COLOR, 0.15).fillCircle(at.x, at.y, OIL_RADIUS).lineStyle(1, WARN_COLOR, 0.8).strokeCircle(at.x, at.y, OIL_RADIUS)
@@ -357,11 +354,7 @@ export class FortressGimmicks {
       best = d
       from = site.muzzle
     }
-    let glob: Phaser.GameObjects.Graphics | null = null
-    if (from) {
-      glob = this.scene.add.graphics().setDepth(DEPTH.projectile).setPosition(from.x, from.y)
-      glob.fillStyle(0x222222).fillCircle(0, 0, 3.5).fillStyle(0x5d3a1a).fillCircle(0, 0, 2.5).fillStyle(0xf77622).fillCircle(-1, -1, 1)
-    }
+    const glob = from ? this.scene.add.sprite(from.x, from.y, `${OIL_GLOB}_0`).setDepth(DEPTH.projectile).play(OIL_GLOB) : null
     this.warnings.push({ at, lands: now + OIL_WARN, ring, glob, from })
   }
 
