@@ -46,9 +46,20 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
 export const ENEMY_LASH_FRAME: Readonly<Partial<Record<EnemyId, string>>> = { 'giant-frog': 'frog_open' }
 
-/** Still frames a boss holds during its attacks (`bossPose`); no `jump` frame → it keeps its `slam` frame in the air. */
-export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, Readonly<Record<Exclude<BossPose, 'jump'>, string> & { jump?: string }>>>> = {
-  'orc-chief': { slam: 'orc_chief_slam', jump: 'orc_chief_run_f0', charge: 'orc_chief_charge_f0', roar: 'orc_chief_roar' },
+/**
+ * Still frames a boss holds during its attacks (`bossPose`). Optional poses: no `jump` frame → it keeps its `slam`
+ * frame in the air; no `cleave` / `cleaveStrike` frame → its run animation plays.
+ */
+type PoseFrames = Readonly<Record<Exclude<BossPose, 'jump' | 'cleave' | 'cleaveStrike'>, string> & Partial<Record<'jump' | 'cleave' | 'cleaveStrike', string>>>
+export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, PoseFrames>>> = {
+  'orc-chief': {
+    slam: 'orc_chief_slam',
+    jump: 'orc_chief_run_f0',
+    charge: 'orc_chief_charge_f0',
+    roar: 'orc_chief_roar',
+    cleave: 'orc_chief_cleave_up',
+    cleaveStrike: 'orc_chief_cleave_down',
+  },
 }
 
 /** Loop a boss plays while it rushes along a charge lane (its `charge` pose frame is held while it aims). */

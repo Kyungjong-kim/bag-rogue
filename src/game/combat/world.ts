@@ -7,7 +7,7 @@ import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
-import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
+import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
@@ -670,8 +670,9 @@ export class BattleWorld {
         const out = pushOut(s, e.radius, this.obstacles(s.x, s.y, e.radius))
         s.setPosition(out.x, out.y)
       }
-      // a charging boss faces its lane (it may run past the player)
-      s.setFlipX(charging && e.aim ? e.aim.x < 0 : player.x < s.x)
+      // a charging boss faces its lane (it may run past the player); a cleaving one faces its locked circle
+      const cleaving = !!e.ai && e.ai.attack === 'cleave' && e.ai.mode !== 'chase' && !!e.aim
+      s.setFlipX(charging && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
       s.setDepth(entityDepth(e.jump ? e.jump.shadow.y - e.radius : s.y))
       if (!e.jump && dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
         const taken = hurt(this.player, e.stats.damage)
@@ -727,14 +728,14 @@ export class BattleWorld {
     }
   }
 
-  /** Holds the boss's pose frame for its attack state (slam, charge, roar), back to the run animation after. */
+  /** Holds the boss's pose frame for its attack state (slam, jump, charge, roar, cleave), back to the run animation after. */
   private syncPose(e: Enemy): void {
     const frames = ENEMY_POSE_FRAMES[e.stats.id]
     if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
     const pose = bossPose(e.ai)
     // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame
     const rush = pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined
-    const frame = rush ?? (pose === 'jump' ? (frames.jump ?? frames.slam) : pose ? frames[pose] : null)
+    const frame = rush ?? (pose ? (frames[pose] ?? (pose === 'jump' ? frames.slam : null)) : null)
     if (frame === e.pose) return
     e.pose = frame
     if (rush) e.sprite.play(rush)
@@ -864,6 +865,13 @@ export class BattleWorld {
       g.setPosition(player.x, player.y)
       g.fillStyle(0x3e5442, 0.3).fillEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2).lineStyle(2, 0x97da3f, 0.9).strokeEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2)
       e.zones.push({ x: player.x, y: player.y, r: SPIT_POOL.rx + PLAYER_RADIUS })
+    } else if (attack === 'cleave') {
+      // a circle in front of the chief, locked toward the player now; drawn like the locked slam mark
+      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
+      const area = cleaveArea(s, { x: (player.x - s.x) / d, y: (player.y - s.y) / d })
+      e.aim = { x: area.x, y: area.y }
+      g.fillStyle(0xe43b44, 0.4).fillCircle(area.x, area.y, area.r).lineStyle(3, 0xff5b5b, 1).strokeCircle(area.x, area.y, area.r)
+      e.zones.push({ x: area.x, y: area.y, r: area.r + PLAYER_RADIUS })
     } else if (attack === 'warcry') {
       // ring warning around the chief, drawn like the slam mark
       e.aim = null
@@ -949,6 +957,15 @@ export class BattleWorld {
     }
     if (attack === 'warcry') {
       this.warcry(e)
+      return
+    }
+    if (attack === 'cleave' && e.aim) {
+      const area = { x: e.aim.x, y: e.aim.y, r: CLEAVE_RADIUS }
+      this.scene.cameras.main.shake(160, 0.01)
+      if (cleaveHits(area, player, PLAYER_RADIUS)) {
+        const taken = hurt(this.player, e.stats.damage * CLEAVE_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
+      }
       return
     }
     if (attack === 'ring') for (const a of bulletAngles('ring', 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))

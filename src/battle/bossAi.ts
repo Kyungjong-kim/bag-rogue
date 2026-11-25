@@ -7,13 +7,13 @@ import type { EnemyId } from '../core/data/stages'
 
 import type { Point } from './geometry'
 
-export type BossAttack = 'charge' | 'chargeChain' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit' | 'warcry'
+export type BossAttack = 'charge' | 'chargeChain' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit' | 'warcry' | 'cleave'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
   'giant-frog': ['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
-  'orc-chief': ['chargeChain', 'slam', 'warcry', 'chargeChain', 'slam'],
+  'orc-chief': ['chargeChain', 'cleave', 'slam', 'warcry', 'chargeChain', 'cleave'],
 }
 
 export const BOSS_TIMING = {
@@ -41,6 +41,11 @@ export const BOSS_TIMING = {
   /** Warcry: the chief swells with a ring warning around him, then summons and hastes. */
   warcryTelegraph: 1.0,
   warcryTelegraphEnraged: 0.7,
+  /** Cleave: the chief stands with the cleaver raised over a circle in front of him (locked toward the player). */
+  cleaveTelegraph: 0.8,
+  cleaveTelegraphEnraged: 0.6,
+  /** Cleave: the chopped-down frame is held this long at the start of the recovery. */
+  cleaveStrikeHold: 0.25,
   /** Charges (each leg of a chained charge too) last this long; other attacks happen at once. */
   charge: 0.5,
   recover: 0.4,
@@ -64,21 +69,42 @@ export const WARCRY_SUMMONS = 5
 export const WARCRY_HASTE = 1.3
 export const WARCRY_HASTE_TIME = 4
 
+/** Cleave: the hit circle sits this far in front of the boss (along the locked direction), with this radius. */
+export const CLEAVE_OFFSET = 44
+export const CLEAVE_RADIUS = 48
+/** Cleave damage relative to the boss's contact damage. */
+export const CLEAVE_DAMAGE = 1.2
+
+/** The cleave's hit circle for a boss at `origin` facing unit direction `dir`. */
+export function cleaveArea(origin: Point, dir: Point): { x: number; y: number; r: number } {
+  return { x: origin.x + dir.x * CLEAVE_OFFSET, y: origin.y + dir.y * CLEAVE_OFFSET, r: CLEAVE_RADIUS }
+}
+
+/** Does a target circle (centre `p`, radius `targetRadius`) overlap the cleave area? */
+export function cleaveHits(area: { x: number; y: number; r: number }, p: Point, targetRadius: number): boolean {
+  return Math.hypot(p.x - area.x, p.y - area.y) <= area.r + targetRadius
+}
+
 /** True while a boss is rushing along a charge lane (a plain charge or one leg of a chained charge). */
 export const isCharging = (state: Pick<BossAiState, 'mode' | 'attack'>): boolean => state.mode === 'act' && (state.attack === 'charge' || state.attack === 'chargeChain')
 
-/** A still pose a boss can hold during an attack: crouched for a slam, airborne in its jump, leaning into a charge, roaring a warcry. */
-export type BossPose = 'slam' | 'jump' | 'charge' | 'roar'
+/** A still pose a boss can hold during an attack: crouched for a slam, airborne in its jump, leaning into a charge, roaring a warcry, raising or chopping down the cleaver. */
+export type BossPose = 'slam' | 'jump' | 'charge' | 'roar' | 'cleave' | 'cleaveStrike'
 
 /**
  * Pose for the current state: slam (crouch) while the slam mark tracks, jump once it locks (the boss is in the air
- * until the slam fires), charge through every chained leg, roar from the warcry warning to the end of its recovery.
+ * until the slam fires), charge through every chained leg, roar from the warcry warning to the end of its recovery,
+ * cleave (raised) through the cleave warning and cleaveStrike (chopped down) for the first `cleaveStrikeHold` s after it.
  */
 export function bossPose(state: Pick<BossAiState, 'mode' | 'attack' | 'timer' | 'enraged'>): BossPose | null {
   if (state.mode === 'chase') return null
   if (state.attack === 'slam') return state.mode === 'telegraph' ? (state.timer > slamLockTime(state.enraged) ? 'slam' : 'jump') : null
   if (state.attack === 'charge' || state.attack === 'chargeChain') return state.mode === 'recover' ? null : 'charge'
   if (state.attack === 'warcry') return 'roar'
+  if (state.attack === 'cleave') {
+    if (state.mode === 'telegraph') return 'cleave'
+    return state.mode === 'recover' && state.timer > BOSS_TIMING.recover - BOSS_TIMING.cleaveStrikeHold ? 'cleaveStrike' : null
+  }
   return null
 }
 
@@ -89,6 +115,7 @@ export function telegraphTime(attack: BossAttack | null, enraged: boolean): numb
   if (attack === 'spit') return enraged ? BOSS_TIMING.spitTelegraphEnraged : BOSS_TIMING.spitTelegraph
   if (attack === 'slam') return BOSS_TIMING.slamTrack + slamLockTime(enraged)
   if (attack === 'warcry') return enraged ? BOSS_TIMING.warcryTelegraphEnraged : BOSS_TIMING.warcryTelegraph
+  if (attack === 'cleave') return enraged ? BOSS_TIMING.cleaveTelegraphEnraged : BOSS_TIMING.cleaveTelegraph
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
 }
 

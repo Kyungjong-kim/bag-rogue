@@ -8,7 +8,7 @@
 | Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
 | Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
 | Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
-| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
+| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
 
 `enemyStats(stageId, round, enemyId)` (`src/battle/enemies.ts`): wave enemy HP = `hp × wave.hpMult × hpScale`;
 boss-round minion HP = `hp × boss.minionHpMult × hpScale`; boss HP = `boss.hp` (no scaling). `elite` =
@@ -46,7 +46,7 @@ A `chargeChain` loops `act` → `telegraph` (re-aim, `warn` fires again) for `CH
 `warn(e, attack, player)` on `warn` and `fire(e, attack, player)` on `fire`. Bosses stand still in telegraph and recover.
 
 `BOSS_ATTACKS`: giant-slime `slam, charge, slam, charge` · giant-frog `slam, tongue, spit, charge, tongue, spit` ·
-big-demon `ring, charge, spiral, fan, slam` · orc-chief `chargeChain, slam, warcry, chargeChain, slam`.
+big-demon `ring, charge, spiral, fan, slam` · orc-chief `chargeChain, cleave, slam, warcry, chargeChain, cleave`.
 
 **Enrage** once at `hpFraction <= BOSS_ENRAGE_AT` (0.5): speed × `BOSS_ENRAGED_SPEED` (1.3, charges too),
 chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label, shake.
@@ -56,6 +56,7 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | `charge` | 0.65 / 0.5 s, lane locked toward the player | moves at `BOSS_CHARGE_SPEED = 230` px/s for 0.5 s; contact damage | lane length = speed × time + radius |
 | `chargeChain` | first leg like `charge`; before legs 2 and 3 a re-aim `chainReaim` 0.45 / 0.35 s with a new lane | 3 charges, each like `charge` | `CHAIN_CHARGES`, `isCharging` |
 | `warcry` | 1.0 / 0.7 s, the boss swells, ring `WARCRY_RADIUS = 160` around it | `WARCRY_SUMMONS = 5` goblins around the boss (round's minion HP); enemies in the ring speed × `WARCRY_HASTE` 1.3 for `WARCRY_HASTE_TIME` 4 s; no player damage | haste: `Enemy.haste`, `hasteMult` (`src/battle/camp.ts`) |
+| `cleave` | 0.8 / 0.6 s, standing with the cleaver raised; a circle in front of the boss locked toward the player (drawn like the locked slam mark, a bot danger zone) | chop: shake, `cleaveHits` → damage × `CLEAVE_DAMAGE` 1.2; the chopped-down frame holds `cleaveStrikeHold` 0.25 s of the recover | `cleaveArea(origin, dir)`: centre `CLEAVE_OFFSET = 44` px along the direction, `CLEAVE_RADIUS = 48` |
 | `slam` | track 0.35 s (mark follows), then lock 0.65 / 0.55 s | lands on the mark: `fx_slam_land`, shake, `slamHits` → damage × `BOSS_SLAM_DAMAGE` 1.5 | `BOSS_SLAM_RADIUS = 36`, `slamTracking`, `slamLockTime` |
 | `ring` / `spiral` / `fan` | 0.8 / 0.6 s glow | `bulletAngles`: 12 bullets / 8 × `BOSS_SPIRAL_WAVES` 3 waves `BOSS_SPIRAL_GAP` 0.16 s apart / 5 over 50° at the player | `startSpiral`, `stepSpiral` |
 | `tongue` | 0.7 / 0.55 s, lane from `mouthPoint` | `tongueHits` → damage × `TONGUE_DAMAGE` 0.8; `shouldPull` → pull to `pullTarget` over `TONGUE_PULL_TIME` 0.25 s | `TONGUE_LENGTH = 160`, `TONGUE_HALF_WIDTH = 9`, `TONGUE_PULL_GAP = 20`, `pullPosition` |
@@ -64,9 +65,10 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 **Pose frames.** A boss listed in `ENEMY_POSE_FRAMES` (`src/game/assets.ts`) holds a still frame instead of its run
 animation while `bossPose(state)` (`src/battle/bossAi.ts`) names a pose: `slam` (crouch) while the slam mark tracks, `jump`
 once it locks and the boss is in the air (no `jump` frame → the `slam` frame stays), `charge` through every charge telegraph/re-aim and charge leg, `roar` from the warcry
-telegraph through its release and recover. `BattleWorld.syncPose` (end of `tickBosses`) swaps the texture only when
+telegraph through its release and recover, `cleave` (raised) through the cleave warning and `cleaveStrike` (chopped
+down) for the first `cleaveStrikeHold` s of its recover (optional frames: a boss without them plays its run animation). `BattleWorld.syncPose` (end of `tickBosses`) swaps the texture only when
 the pose changes (`Enemy.pose`) and plays the run animation again when it ends. Scale poses (crouch, jump, swell)
-stay on top; flip follows the player as usual, except a charging boss faces its lane. A boss in `ENEMY_RUSH_ANIM`
+stay on top; flip follows the player as usual, except a charging boss faces its lane and a cleaving one faces its locked circle. A boss in `ENEMY_RUSH_ANIM`
 holds its `charge` frame only while it aims (telegraph / re-aim) and plays that loop (orc chief: `orc_chief_charge`,
 2 frames at 12 fps) while it rushes along a lane (`isCharging`). Orc chief art: `orc_chief_run` (24×24, scale 3, radius 18).
 
