@@ -12,7 +12,8 @@ import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
  * skeletons' bone white, the zombies' green and the demon's red stay the brightest things on the floor.
  *
  * a outline · G ground · H lit slab edge · W seam · L/X shade and shadow · n/o/D/c pale stone and bone ·
- * T/d/q wood · P/t/s/r/p grey stone and iron · Y/Z moss and slime · w damp · y/k old blood · b/f/A candle flame
+ * T/d/q wood · P/t/s/r/p grey stone and iron · Y/Z moss and slime · w damp · y/k old blood · b/f/A candle flame ·
+ * living tombs only: E/F/e green glow · cursed candles only: C/I/j violet flame, x glyph
  */
 
 /**
@@ -30,7 +31,16 @@ const P: Palette = {
   Y: C.Y, Z: C.Z, w: C.w,
   y: C.y, k: C.k,
   b: C.b, f: C['5'], A: C.A,
+  // living tombs only: the green glow leaking from the cracks
+  E: C.Q, F: C['6'], e: C.m,
+  // cursed candle ring only: violet-pink flames, pale core, the faint purple floor glyph
+  C: C.C, I: C.T, j: C.d, x: C.x,
 }
+
+/** Palette chars only the living tombs may use (their green glow). */
+export const DUNGEON_TOMB_CHARS = 'EFe'
+/** Palette chars only the cursed candle ring may use (its violet flames and glyph). */
+export const DUNGEON_CURSE_CHARS = 'CIjx'
 
 const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...rows] })
 
@@ -417,7 +427,9 @@ const WOOD = ['T', 'd', 'q', 'L'] as const
  * wood tones (lit top edge and feet end, mid face with a board seam, shaded lower edge), a pale cross and iron nails;
  * the side planks under the lid's overhang in shade; a ground shadow.
  */
-function coffin(): Sprite {
+type TombState = 'plain' | 'glow0' | 'glow1' | 'broken'
+
+function coffin(state: TombState = 'plain'): Sprite {
   const W = 26
   const g = new Grid(W, 15)
   const half = (x: number): number => (x < 7 ? 2 + (x - 1) * 0.42 : 4.5 - (x - 7) * 0.09)
@@ -441,8 +453,32 @@ function coffin(): Sprite {
   line(g, 9, cy - 2, 9, cy + 2, 'o')
   g.set(6, cy, 'D')
   for (const x of [3, 17, 22]) g.set(x, cy - 2, 't')
+  if (state === 'glow0' || state === 'glow1') {
+    // the lid split along its length and pushed a pixel open: green light seeping out of the gap and the crack
+    const lit = state === 'glow1'
+    for (let x = 10; x <= 23; x++) {
+      const y = cy - 1 + (x % 5 === 0 ? 1 : 0)
+      g.set(x, y, lit && x % 3 === 0 ? 'F' : 'E')
+      if (g.get(x, y + 1) !== '.') g.set(x, y + 1, 'X')
+    }
+    for (const [x, y] of [[14, 2], [19, 3], [21, 2]] as const) g.set(x, y, lit ? 'F' : 'E')
+    if (lit) for (const [x, y] of [[16, 1], [12, 3]] as const) g.set(x, y, 'e')
+  }
+  if (state === 'broken') {
+    // the lid smashed in: the dark inside, snapped boards lying across it, splinters
+    for (let x = 4; x <= 22; x++) {
+      const hh = half(x) - 1.2
+      for (let y = Math.round(cy - hh); y <= Math.round(cy + hh); y++) g.set(x, y, y <= cy - hh + 1 ? 'X' : 'L')
+    }
+    line(g, 5, 3, 12, 6, 'T')
+    line(g, 5, 4, 12, 7, 'q')
+    line(g, 15, 7, 21, 4, 'd')
+    line(g, 15, 8, 21, 5, 'q')
+    for (const [x, y] of [[9, 1], [18, 2], [23, 3]] as const) g.set(x, y, 'T')
+  }
   outline(g)
   groundShadow(g, W / 2 + 1, 12.5, W / 2, 1.8)
+  if (state === 'glow1') for (const x of [8, 13, 19]) if (g.get(x, 14) !== '.') g.set(x, 14, 'E')
   return sprite(g.rows())
 }
 
@@ -477,7 +513,7 @@ function sarcophagus(): Sprite {
 }
 
 /** A grave stone: an upright slab with a round top (grey stone, lit left), an engraved cross, a low base, moss. */
-function tombstone(): Sprite {
+function tombstone(state: TombState = 'plain'): Sprite {
   const W = 14
   const H = 21
   const g = new Grid(W, H)
@@ -495,8 +531,28 @@ function tombstone(): Sprite {
   g.set(11, 5, '.')
   for (let x = 1; x <= 12; x++) g.set(x, 17, x === 1 ? 't' : x >= 11 ? 'r' : 's')
   for (const [x, ch] of [[3, 'Z'], [4, 'Y'], [5, 'Z'], [9, 'Z']] as const) g.set(x, 16, ch)
+  if (state === 'glow0' || state === 'glow1') {
+    // a crack down the slab from the top, green light leaking out of it and out of the ground at its foot
+    const lit = state === 'glow1'
+    const crack = [[8, 2], [8, 3], [9, 4], [9, 5], [8, 6], [8, 7], [9, 8], [9, 9], [8, 10], [7, 11], [7, 12], [8, 13], [8, 14], [9, 15]] as const
+    crack.forEach(([x, y], i) => g.set(x, y, lit && i % 3 === 1 ? 'F' : 'E'))
+    for (const [x, y] of [[10, 5], [10, 9], [6, 12]] as const) g.set(x, y, 'r')
+    if (lit) g.set(9, 1, 'e')
+  }
+  if (state === 'broken') {
+    // snapped off at mid height: a jagged lit break, the crack open and dark, chips at the foot
+    for (let y = 0; y < 10; y++) for (let x = 0; x < W; x++) g.set(x, y, '.')
+    for (const [x, y] of [[2, 10], [3, 9], [4, 10], [5, 9], [6, 9], [7, 10], [8, 11], [9, 10], [10, 10], [11, 11]] as const) {
+      for (let yy = y; yy < 12; yy++) if (g.get(x, yy) === '.' || yy === y) g.set(x, yy, yy === y ? 'S' : x >= 10 ? 's' : 't')
+    }
+    for (const [x, y] of [[8, 12], [8, 13], [9, 14], [9, 15]] as const) g.set(x, y, 'p')
+  }
   outline(g)
   groundShadow(g, W / 2 + 1, H - 2, W / 2, 1.6)
+  if (state === 'glow1') for (const x of [5, 8, 10]) if (g.get(x, H - 2) !== 'a') g.set(x, H - 2, 'E')
+  if (state === 'broken') {
+    for (const [x, y, ch] of [[1, 19, 'P'], [2, 19, 's'], [12, 19, 't'], [11, 20, 's']] as const) if (g.get(x, y) !== 'a') g.set(x, y, ch)
+  }
   return sprite(g.rows())
 }
 
@@ -637,6 +693,117 @@ function bonePile(): Sprite {
   return sprite(g.rows())
 }
 
+// ---------------------------------------------------------------- gimmicks (dungeon gimmicks spec §1–§3)
+
+/** Violet flame frames over a wick, 3 px wide, 4 rows (tip first): flicker by leaning the tip. */
+const CURSED_FLAME: readonly (readonly string[])[] = [
+  ['.I.', '.C.', 'CjC', '.C.'],
+  ['..I', '.CI', 'CjC', '.C.'],
+  ['I..', 'IC.', 'CjC', '.C.'],
+]
+/** A snuffed wick: a thin grey wisp of smoke rising from it. */
+const SMOKE = ['.s.', 's..', '.s.', '.p.']
+
+/**
+ * The cursed candelabrum (spec §3, a structure): black iron on three feet, a stem lit on the left, a curled arm holding
+ * three bone-white candles; lit frames `0..2` flicker violet flames, `out` is snuffed with smoke. Outlined (an obstacle).
+ */
+function candelabrum(frame: number | 'out'): Sprite {
+  const W = 17
+  const H = 30
+  const g = new Grid(W, H)
+  // feet and the stem
+  stamp(g, 3, 24, ['.pPpppppp.', 'pr..ps..rp', 'p...pr...p'])
+  for (let y = 11; y <= 24; y++) {
+    g.set(7, y, 'P')
+    g.set(8, y, 's')
+    g.set(9, y, 'p')
+  }
+  stamp(g, 6, 17, ['PsPp', 'pssp'])
+  // the arm: a bar with upturned ends, three cups
+  for (let x = 2; x <= 14; x++) g.set(x, 11, x < 8 ? 'P' : 's')
+  for (const x of [2, 14]) for (const y of [9, 10]) g.set(x, y, x < 8 ? 'P' : 's')
+  for (const [x, top] of [[2, 4], [8, 2], [14, 4]] as const) {
+    // the candle: two columns of wax over its cup, a drip
+    const bottom = x === 8 ? 9 : 7
+    for (let y = top + 1; y <= bottom; y++) {
+      g.set(x - 1, y, 'D')
+      g.set(x, y, 'o')
+    }
+    g.set(x + 1, top + 3, 'D')
+    stamp(g, x - 2, bottom + 1, ['pPPsp'])
+    const flame = frame === 'out' ? SMOKE : CURSED_FLAME[(frame + (x === 8 ? 1 : x === 2 ? 0 : 2)) % 3] ?? SMOKE
+    stamp(g, x - 1, top - 3, flame)
+  }
+  outline(g)
+  groundShadow(g, 8.5, 27.5, 6.5, 1.6)
+  return sprite(g.rows())
+}
+
+/** A floor candle of the ring: a short bone-white candle with drips, a violet flame (frames 0..2) or smoke (`out`). */
+function ringCandle(frame: number | 'out'): Sprite {
+  const g = new Grid(5, 12)
+  stamp(g, 1, 5, ['Do', 'Do', 'Do', 'Dn', 'Dn'])
+  g.set(3, 7, 'D')
+  g.set(0, 9, 'o')
+  stamp(g, 0, 10, ['DDon.'])
+  stamp(g, 1, 1, frame === 'out' ? SMOKE : CURSED_FLAME[frame % 3] ?? SMOKE)
+  contactShadow(g)
+  return sprite(g.rows())
+}
+
+/**
+ * The ring's floor glyph (spec §3): two thin concentric circles in faint purple (`x`) round the candelabrum, radius 48
+ * and 43 in world px, with a rune mark between them every 30°. Floor class: no outline, no shading. Pivot = centre.
+ */
+function glyphRing(): Sprite {
+  const R = DUNGEON_CANDLES.ringRadius
+  const S = R * 2 + 3
+  const c = S / 2
+  const g = new Grid(S, S)
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const d = Math.hypot(x + 0.5 - c, y + 0.5 - c)
+      if (Math.abs(d - R) < 0.55 || Math.abs(d - (R - 5)) < 0.5) g.set(x, y, 'x')
+    }
+  }
+  const RUNES = [['x.x', '.x.', 'x.x'], ['xxx', '.x.', '.x.'], ['x..', 'xxx', '..x'], ['.x.', 'x.x', '.x.']]
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12
+    const rx = Math.round(c + Math.cos(a) * (R - 2.5) - 1.5)
+    const ry = Math.round(c + Math.sin(a) * (R - 2.5) - 1.5)
+    stamp(g, rx, ry, RUNES[i % RUNES.length] ?? ['x'])
+  }
+  return sprite(g.rows())
+}
+
+/**
+ * Cursed candle ring geometry (spec §3), relative to the ring centre: the candelabrum stands on the centre (pivot = its
+ * bottom centre at the ring centre; circle footprint), `candles` floor candles on the circle of `ringRadius` (pivot =
+ * bottom centre), the glyph sprite centred. Animated keys: `dungeon_candelabrum_{0..2}` / `_out`,
+ * `dungeon_ring_candle_{0..2}` / `_out` at `fps`; `dungeon_glyph_ring`.
+ */
+export const DUNGEON_CANDLES = {
+  ringRadius: 48,
+  candles: [4, 5],
+  candelabrum: { size: [17, 30], collider: { dx: 0, dy: -3, r: 5 } },
+  candle: { size: [5, 12] },
+  frames: 3,
+  fps: 8,
+} as const
+
+/**
+ * Living tombs (spec §2): the same footprints as the plain tombstone and coffin props; keys
+ * `dungeon_tomb_{tombstone|coffin}_{0|1}` (glow loop at `fps`) and `_broken`.
+ */
+export const DUNGEON_TOMBS = { kinds: ['tombstone', 'coffin'], frames: 2, fps: 3 } as const
+
+/**
+ * Treasure chest footprint (spec §1): the 0x72 `chest_*_open_anim` frames are 16×16 with the box on the bottom rows;
+ * a rect over the box's base, relative to the bottom-centre pivot.
+ */
+export const DUNGEON_CHEST = { size: [16, 16], collider: rectC(16, 16, 0, 6, 15, 15) } as const
+
 /**
  * Footprint colliders, relative to the pivot (the sprite's bottom centre), flush with the base on the ground: boxy
  * things rects (coffin, sarcophagus, tombstone base, statue plinth), round things circles or ellipses (pillar and
@@ -661,7 +828,7 @@ export const DUNGEON_DECAL_SIZES = {
 // ---------------------------------------------------------------- set
 
 const PROP_ART: Record<keyof typeof DUNGEON_PROPS, () => Sprite> = {
-  coffin, sarcophagus, tombstone, pillar, pillar_stump: pillarStump, statue, bones: bonePile,
+  coffin: () => coffin(), sarcophagus, tombstone: () => tombstone(), pillar, pillar_stump: pillarStump, statue, bones: bonePile,
 }
 
 /**
@@ -678,4 +845,16 @@ export const SPRITES_DUNGEON: Readonly<Record<string, Sprite>> = {
   dungeon_decal_rubble_s: rubble(false),
   dungeon_decal_rubble_l: rubble(true),
   ...Object.fromEntries(Object.entries(PROP_ART).map(([k, art]) => [`dungeon_prop_${k}`, art()])),
+  // gimmicks: living tombs, the cursed candle ring (art for review; nothing places them yet)
+  ...Object.fromEntries(
+    DUNGEON_TOMBS.kinds.flatMap((k) => {
+      const art = k === 'coffin' ? coffin : tombstone
+      return [[`dungeon_tomb_${k}_0`, art('glow0')], [`dungeon_tomb_${k}_1`, art('glow1')], [`dungeon_tomb_${k}_broken`, art('broken')]]
+    }),
+  ),
+  ...Object.fromEntries([0, 1, 2].map((f) => [`dungeon_candelabrum_${f}`, candelabrum(f)])),
+  dungeon_candelabrum_out: candelabrum('out'),
+  ...Object.fromEntries([0, 1, 2].map((f) => [`dungeon_ring_candle_${f}`, ringCandle(f)])),
+  dungeon_ring_candle_out: ringCandle('out'),
+  dungeon_glyph_ring: glyphRing(),
 }
