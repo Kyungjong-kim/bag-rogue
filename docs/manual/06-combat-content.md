@@ -110,7 +110,9 @@ Pools are cleared with the round.
 (×1.3 × ×1.35), the same kind only refreshes. `BattleWorld.hasteAround(center, r, kind, until)` applies it. Charging
 bosses ignore it (the warned lane length stays true).
 
-## Structures (camp tents and war drums)
+## Structures (camp tents and war drums, fortress arrow towers)
+
+Arrow towers use the same mechanism (`StructureKind` `'tower'`, `STRUCTURE_HP.tower` 100, `STRUCTURE_COINS.tower` 3); their firing and the other fortress gimmicks live in `FortressGimmicks` (`src/game/combat/fortress.ts`, rules in `src/battle/fortressGimmicks.ts`), see manual 05.
 
 Static targets in `BattleWorld.enemies`, so every weapon picks them like enemies: `addStructure(kind, key, sprite, hp,
 maxHp, radius, coins)` sets `Enemy.structure`. They never move, are never relocated, take no knockback or squash, deal
