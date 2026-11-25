@@ -75,7 +75,7 @@ describe('bog floor assets', () => {
       expect(s.rows[s.rows.length - 1]?.replace(/\./g, '').length, kind).toBeGreaterThan(0)
       // the collider sits in the bottom part of the sprite and inside its width
       const [w, h] = wh
-      expect(Math.abs(collider.dx) + collider.r, kind).toBeLessThanOrEqual(w / 2)
+      expect(Math.abs(collider.dx) + ('hw' in collider ? collider.hw : collider.r), kind).toBeLessThanOrEqual(w / 2)
       expect(-collider.dy, kind).toBeLessThan(h / 2 + 2)
       const cy = h + collider.dy
       const cx = w / 2 + collider.dx

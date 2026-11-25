@@ -5,7 +5,7 @@ import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import type { Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
-import { pushOut } from '../../battle/obstacles'
+import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
 import { FIRE_TICK_DAMAGE, firesIn, stepFireBurn, type Campfire } from '../../battle/camp'
 import { CAMP_FIRE } from '../art/custom/camp'
@@ -232,9 +232,13 @@ export class BattleScene extends Phaser.Scene {
     return stageDef(this.config.stageId).theme.layers === 'camp' && !this.config.training
   }
 
-  /** Obstacle props near the player as soft zones for the dev bot. */
+  /** Obstacle props near the player as soft zones for the dev bot: a circle round each footprint (a rect's corners too), 8 px wider. */
   private propZones(): { x: number; y: number; r: number }[] {
-    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: Math.max(c.r, c.ry ?? c.r) + 8 })) : []
+    const zone = (c: Obstacle): number => {
+      const { hx, hy } = obstacleExtent(c)
+      return (c.kind === 'rect' ? Math.hypot(hx, hy) : Math.max(hx, hy)) + 8
+    }
+    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) })) : []
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */

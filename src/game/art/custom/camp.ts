@@ -576,15 +576,21 @@ function skullTotem(): Sprite {
   return sprite(g.rows())
 }
 
-/** Footprint colliders, relative to the pivot (the sprite's bottom centre): circles `r` or ellipses `rx`/`ry`. */
+/**
+ * Footprint colliders, relative to the pivot (the sprite's bottom centre), flush with the base on the ground: round
+ * things circles `r`, straight and boxy things rects (`hw`/`hh` either side; the outline included, the bottom edge on
+ * the bottom outline row).
+ */
 export const CAMP_PROPS = {
-  fence_h: { size: [34, 22], collider: { dx: 0, dy: -4, rx: 16, ry: 3 } },
+  fence_h: { size: [34, 22], collider: { kind: 'rect', dx: 0, dy: -4.5, hw: 17, hh: 2.5 } },
   /** Two horizontal pieces in one run (one collider, so the run has no gap). */
-  fence_h2: { size: [67, 22], collider: { dx: 0, dy: -4, rx: 32, ry: 3 } },
-  fence_v: { size: [14, 50], collider: { dx: 0, dy: -19, rx: 4, ry: 15 } },
-  logpile: { size: [26, 22], collider: { dx: 0, dy: -6, rx: 11, ry: 5 } },
+  fence_h2: { size: [67, 22], collider: { kind: 'rect', dx: 0, dy: -4.5, hw: 33, hh: 2.5 } },
+  /** The stake strip running away from the camera, from the hidden far base to the nearest stake's foot. */
+  fence_v: { size: [14, 50], collider: { kind: 'rect', dx: 0.5, dy: -18.5, hw: 4.5, hh: 16.5 } },
+  logpile: { size: [26, 22], collider: { kind: 'rect', dx: 0, dy: -6.5, hw: 12, hh: 4.5 } },
   boulder: { size: [16, 13], collider: { dx: 0, dy: -6, r: 7 } },
-  rack: { size: [36, 28], collider: { dx: 0, dy: -3, rx: 16, ry: 3 } },
+  /** The trestle and the shield leaning beside it. */
+  rack: { size: [36, 28], collider: { kind: 'rect', dx: 0, dy: -3, hw: 18, hh: 3 } },
   totem: { size: [20, 40], collider: { dx: 0, dy: -3, r: 4 } },
 } as const
 

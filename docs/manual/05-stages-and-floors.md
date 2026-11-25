@@ -81,7 +81,7 @@ Rules per set live in `FLOOR_SETS[set]: FloorSetDef`; `FloorSet = 'meadow' | 'bo
 | L2 water (bog) | Pools (`water.kinds`, `count`), kept apart and off the mud puddles; **obstacles**: each has a water-body ellipse `collider { dx, dy, rx, ry }` (relative to the pool box centre, `dx` mirrored with the patch) | appended to `patches[]` after the others | `${set}_patch_pool_*` |
 | L2 dirt (meadow) | Trails (world-space noise contour, gated) + per-chunk `clearings`; `trails: null` = none | `dirtMask(set, cx, cy, seed)` → `DIRT_SPAN²` cells (0 grass · 1 edge · 2 dirt · 3 trodden · 4 rut), 1 px apron | `GROUND_PAINTERS[set]` (`paintMeadowDirt`) → throwaway texture, stamped, removed |
 | L3 decals | Clusters (`clusters`), `clumpOnly` filter, `edgeTufts` along dirt; bog adds `water.rim` plants on pool edges, `water.floating` lily pads only inside pools, `propDecals` (mushrooms, moss, twigs by trees) at prop feet | `decals[]` by top-left, kept off props, sparse on dirt (`onDirt`), off water except floating ones | `${set}_decal_${kind}` (no `#222222` outline: walkable) |
-| L4 props | Grove (`grove`) + scatter (`scatter`), each with a footprint `Collider { dx, dy, r, ry? }` (with `ry` an ellipse, `r` horizontal) | `props[]` by pivot (bottom centre) | Separate `Image`s, origin (0.5, 1), depth `entityDepth(pivot y)` |
+| L4 props | Grove (`grove`) + scatter (`scatter`), each with a footprint `Collider`: `{ dx, dy, r, ry? }` (circle, with `ry` an ellipse, `r` horizontal) or `{ kind: 'rect', dx, dy, hw, hh }` | `props[]` by pivot (bottom centre) | Separate `Image`s, origin (0.5, 1), depth `entityDepth(pivot y)` |
 | L4 camp objects | Tents and war drums (`tents: true`), from `chunkTents` / `chunkDrums` (`src/battle/camp.ts`, own seed); obstacles placed before the props | `tents[]`, `drums[]` by pivot | `${set}_tent`, `${set}_drum` images like props |
 
 Trails are a world-space field, so they continue across chunk edges (tested via the apron).
@@ -89,25 +89,29 @@ Layout is deterministic: `createRandom(hashSeed(seed, cx, cy, 0xf1e1d))`; same s
 
 ### Spacing rules (enforced in `tryProp` and the pool placement, tested in `tests/battle/fieldDeco*.test.ts`)
 
-Two collider kinds: circles `{ x, y, r }` and axis-aligned ellipses `{ x, y, r, ry }` (`r` the horizontal radius:
-bog pools, camp fences, racks, woodpiles, tents, drums). The rules below hold between any two obstacles (an ellipse
-pair clashes when each centre lies inside the other grown by both radii plus the gap, per axis: `ellipsesClash` in
-`src/battle/fieldGrid.ts`, exact for circles).
+Three collider kinds (`Obstacle` in `src/battle/obstacles.ts`, world px): circles `{ x, y, r }`, axis-aligned ellipses
+`{ x, y, r, ry }` (`r` the horizontal radius) and axis-aligned rects `{ kind: 'rect', x, y, hw, hh }` (half-width and
+half-height). **Shape follows the footprint:** round → circle or ellipse (rocks, trunks, stumps, totem pole, boulders,
+bog pools, tents, drums); straight or boxy → rect (camp `fence_h`, `fence_h2`, `fence_v`, `rack`, `logpile`, bog
+`log_rot`). The footprint is the base on the ground, not the whole sprite: a rect spans the base's outline and its bottom
+edge sits on the bottom outline row. The rules below hold between any two obstacles (`shapesClash` in
+`src/battle/fieldGrid.ts`: box–box and box–circle exact, box–ellipse against the ellipse's bounding box, an ellipse
+pair when each centre lies inside the other grown by both radii plus the gap, per axis; exact for circles).
 
 | Rule | Constant |
 |---|---|
 | Free space between any two colliders (player is a 6 px circle) | `PROP_GAP = 20` |
 | Distance between two prop pivots | `PROP_SPACING = 40` |
-| No collider within this distance of the world origin | `PROP_SAFE_RADIUS = 96` |
-| Collider + `PROP_GAP / 2` stays inside its own chunk (so neighbours keep the gap) | — |
-| No prop on dirt (`dirt(fx, fy) < r + 3` is rejected) | — |
+| No collider within this distance of the world origin (`shapeDistance`: a rect's nearest point) | `PROP_SAFE_RADIUS = 96` |
+| Collider (its bounding box) + `PROP_GAP / 2` stays inside its own chunk (so neighbours keep the gap) | — |
+| No prop on dirt (`dirt(fx, fy) < reach + 3` is rejected; reach = `r`, the long radius, or a rect's half-diagonal) | — |
 | No prop on water: off the pool sprite (grown by `r + 4`) and a full `PROP_GAP` from its water body | bog |
 | Pools: water body inside the chunk with `PROP_GAP / 2` to spare, `PROP_GAP` from each other, edge ≥ `PROP_SAFE_RADIUS` from the origin | bog |
 | No prop on a mud puddle (puddle ellipse grown by `r + 6`; puddles from `puddlesIn(…, seed)`, the battle's seed) | `avoidPuddles` (bog) |
 | No prop or decal on a campfire (same margin; fires from `firesIn(…, seed)`) | `avoidFires` (camp) |
 | Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other | `src/battle/camp.ts` |
 
-`propColliders(set, cx, cy, seed)` returns every obstacle of the chunk in world px (prop circles, then pool
+`propColliders(set, cx, cy, seed)` returns every obstacle of the chunk in world px (props, tents, drums, then pool
 ellipses); `onDirt(...)` is the point query. `tests/battle/fieldDecoBog.test.ts` also flood-fills each chunk's
 walkable area (player radius) over 300 seeds to prove no floor is sealed off.
 
@@ -115,16 +119,20 @@ walkable area (player radius) over 300 seeds to prove no floor is sealed off.
 
 - One `RenderTexture` per chunk (L1–L3 baked), at depth `DEPTH.floor`; props as y-sorted images.
 - Keeps chunks within `MARGIN_CHUNKS = 1` around the view, destroys the rest.
-- `near(x, y, range)` returns colliders of live chunks; it widens the search by `MAX_COLLIDER_R = 36` (camp double
-  fence `rx` 32). **Raise it if a new collider reaches further from its centre.**
+- `near(x, y, range)` returns colliders of live chunks; it widens the search by `MAX_COLLIDER_R = 36` per axis (camp
+  double fence rect `hw` 33). **Raise it if a new collider reaches further from its centre on either axis.**
 - `paint` takes the dirt painter from `GROUND_PAINTERS[set]` (meadow: `paintMeadowDirt`); a set without one (bog)
   skips the dirt layer.
 
 ## Obstacles
 
-`src/battle/obstacles.ts`: `pushOut(p, r, colliders)` and `blockedBy(p, r, colliders)` over `Circle { x, y, r, ry? }`
-— a circle, or with `ry` an ellipse. The obstacle is grown by the mover's radius on both axes and an overlapping
-centre is pushed radially (in the grown shape's scale) onto its edge, 3 passes, so a step into it becomes a slide.
+`src/battle/obstacles.ts`: `pushOut(p, r, colliders)` and `blockedBy(p, r, colliders)` over `Obstacle` (3 passes).
+
+- Circle / ellipse: grown by the mover's radius on both axes; an overlapping centre is pushed radially (in the grown
+  shape's scale) onto its edge, so a step into it becomes a slide round the curve.
+- Rect: circle against the box's closest point. Off a face the push is straight out of that face, so pressing square
+  into a fence stops dead and only the step's part along the face slides; off a corner it is radial from the corner
+  point (a sharp corner); a centre already inside leaves through the nearest face (least penetration).
 
 | Who | Collides with props? | Where |
 |---|---|---|
@@ -132,7 +140,7 @@ centre is pushed radially (in the grown shape's scale) onto its edge, 3 passes, 
 | Normal enemies and elites | yes, own `radius` | `BattleWorld.moveEnemies` (`!e.stats.boss`) |
 | Bosses, projectiles, coins, tongue pull | no | — |
 | Spawns | retried `SPAWN_RETRIES = 4` times with clearance `SPAWN_CLEARANCE = 8` | `BattleWorld.spawnPoint` |
-| Dev bot | obstacles within 70 px become soft zones (`r + 8`; for pools `r` is the long radius) | `BattleScene.propZones` |
+| Dev bot | obstacles within 70 px become soft zones (circle of `r + 8`; ellipses the long radius, rects the half-diagonal) | `BattleScene.propZones` |
 
 ## Hazards
 
@@ -187,7 +195,7 @@ makes each one within `SYNC_MARGIN` 192 px of the view a structure target
 
 Calm murky ground (`BOG_GROUND`), moss carpets and pale wet-muck stains (`patches`), 1–3 pools per chunk with
 reeds and cattails on their rims and lily pads only inside, a few open-floor tufts, mushrooms and moss at the feet of
-props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`, `log_rot` (one centre circle),
+props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`, `log_rot` (a rect over the whole lying log),
 `stump_old`; fewer than the forest (small dead-tree clumps + scatter), never on water or a mud puddle. The pools
 (`BOG_POOLS` in `bog.ts`: size and water-body ellipse per size) block movement like props.
 
@@ -195,9 +203,10 @@ props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`,
 
 Packed warm-brown earth (`CAMP_GROUND`), cart ruts, boot prints, trampled straw, soot and damp-earth patches. Props:
 `fence_h`, `fence_h2` (two pieces as one run, one collider), `fence_v`, `logpile`, `boulder`, `rack`, `totem` (a small
-camp corner of racks/woodpiles/totem + scattered fences and boulders), plus the tents and drums. Litter clusters by
+camp corner of racks/woodpiles/totem + scattered fences and boulders), plus the tents and drums. Fences, rack and
+woodpile have rect colliders; boulder and totem circles; tents and drums ellipses. Litter clusters by
 kind (`propDecals.byProp`): bones and skulls by the totem and drums, broken weapons by racks and fences, straw and cloth
-by the tents; a little open-floor litter. Previews: `camp_layout_wide.png` / `camp_layout_zoom.png` (scratchpad).
+by the tents; a little open-floor litter. Previews: `camp_layout_wide.png` / `camp_layout_zoom.png`, collider outlines `camp_colliders.png` (scratchpad).
 
 ## Planned (not on main)
 

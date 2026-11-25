@@ -51,6 +51,7 @@ Near-edge order matters: the protruding ground lip is what catches light, so the
 - Cluster decals where they would grow: reeds and lily pads only at water, mushrooms and moss tufts by logs, stumps and trees, twigs near trees.
 - Leave open floor between clusters for fighting.
 - Obstacles get footprint colliders (trunk base, not the whole sprite; for water, the water body up to the dark bank line, not the lip) and must not block spawns or paths (rules in [05-stages-and-floors.md](05-stages-and-floors.md)).
+- Collider shape follows the footprint: round things (rocks, trunks, stumps, drums, pools, tents) get a circle or ellipse, straight and boxy things (fences, racks, woodpiles, lying logs) a rect flush with the base, so pressing into a flat side stops instead of sliding round a curve.
 - Small decals must still read at ×1 (most 8–14px tall, with a contact shadow).
 
 ## 8. Effects

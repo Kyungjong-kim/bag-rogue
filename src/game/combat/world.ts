@@ -5,7 +5,7 @@ import { spinLayout } from '../../battle/spin'
 import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongue'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
-import { blockedBy, pushOut, type Circle } from '../../battle/obstacles'
+import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
 import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
@@ -178,7 +178,7 @@ export class BattleWorld {
   /** Round clock from the last update (buff expiry). */
   private now = 0
   /** Prop colliders within a range of a point (layered floors); null on stages without obstacles. */
-  private readonly obstacles: ((x: number, y: number, range: number) => readonly Circle[]) | null
+  private readonly obstacles: ((x: number, y: number, range: number) => readonly Obstacle[]) | null
 
   constructor(options: {
     scene: Phaser.Scene
@@ -197,7 +197,7 @@ export class BattleWorld {
     /** Called with the HP each hit actually removed (dev training DPS meter). */
     onDamage?: (amount: number) => void
     /** Where obstacles stand (layered floors). */
-    obstacles?: (x: number, y: number, range: number) => readonly Circle[]
+    obstacles?: (x: number, y: number, range: number) => readonly Obstacle[]
     onStructureBroken?: (structure: Enemy) => void
   }) {
     this.onStructureBroken = options.onStructureBroken ?? (() => undefined)
