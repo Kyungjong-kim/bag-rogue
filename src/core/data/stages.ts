@@ -169,7 +169,7 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       orc: enemy('orc', '오크 전사', 30, 38, 9),
       'orc-shaman': enemy('orc-shaman', '오크 주술사', 26, 32, 7, true),
       'masked-orc': elite('masked-orc', '가면 오크', 120, 30, 13),
-      'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 17),
+      'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 15),
     },
     waves: [
       // wave 1 is goblins only (orcs from wave 2): about the swamp's opening pressure at 1.25× HP
