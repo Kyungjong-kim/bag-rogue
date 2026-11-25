@@ -1,7 +1,7 @@
 import { createRandom } from '../../../core/rng'
 import type { Palette, Sprite } from '../grid'
 import { PALETTE_0X72 as C } from '../gen/0x72'
-import { Grid, at, blobMask, ellipse, int, maskOf, n4, type Mask } from './draw'
+import { Grid, at, blobMask, int, maskOf, n4, type Mask } from './draw'
 
 /**
  * 늪지대 (bog) floor assets, by layer (spec §8), 0x72 palette only. Assets for review: nothing places them yet.
@@ -288,111 +288,210 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
 
 // ---------------------------------------------------------------- layer 4: obstacles
 
-/** A straight limb from (x0, y0) to (x1, y1), its thickness tapering from t0 to t1. */
-type Limb = readonly [x0: number, y0: number, x1: number, y1: number, t0: number, t1: number]
+/** A limb from (x0, y0) to (x1, y1), thickness tapering t0 → t1, in a depth layer: 0 behind the trunk, 1 trunk, 2 in front. */
+type Limb = readonly [x0: number, y0: number, x1: number, y1: number, t0: number, t1: number, layer: 0 | 1 | 2]
+
+interface DeadTreeSpec {
+  limbs: readonly Limb[]
+  /** Ground shadow ellipse under the roots. */
+  shadow: readonly [cx: number, cy: number, rx: number, ry: number]
+  /** Knot holes (centre, half sizes) on the trunk. */
+  holes: readonly (readonly [x: number, y: number, rx: number, ry: number])[]
+  /** Broken stub tips: pale cut wood. */
+  stubs: readonly (readonly [x: number, y: number])[]
+  /** Moss hangs only from limbs above this row. */
+  mossAbove: number
+  seed: number
+}
+
+/** Dead wood ramp, light → dark: pale grey-brown, mid, shade, deep shade. */
+const WOOD = ['o', 'n', 'q', 'L'] as const
 
 /**
- * Dead wood from limbs: lit on the left and top (pale grey-brown), dark on the right, bark streaks on thick parts,
- * selective outline (dark brown on the lit side, #222222 elsewhere), and moss hanging in strands under the branches.
+ * A dead tree drawn as lit cylinders. Every limb is shaded across its width from the top-left light (highlight
+ * column, mid, two shade steps), back limbs a step darker and hidden by the trunk, front limbs a step lighter and
+ * outlined where they cross it; cracks run along the trunk, knot holes and broken stubs break the silhouette, roots
+ * splay onto a dithered shadow, and two-tone moss hangs from the branches.
  */
-function deadWood(g: Grid, limbs: readonly Limb[], seed: number, mossAbove: number): void {
-  const r = createRandom(seed)
-  const wood = maskOf(g.w, g.h, () => false)
-  for (const [x0, y0, x1, y1, t0, t1] of limbs) {
-    const len = Math.hypot(x1 - x0, y1 - y0)
-    for (let s = 0; s <= len; s += 0.25) {
-      const t = len === 0 ? 0 : s / len
-      const cx = x0 + (x1 - x0) * t
-      const cy = y0 + (y1 - y0) * t
-      const rad = (t0 + (t1 - t0) * t) / 2
-      for (let y = Math.floor(cy - rad - 1); y <= cy + rad + 1; y++) {
-        for (let x = Math.floor(cx - rad - 1); x <= cx + rad + 1; x++) {
-          if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= rad && wood[y] && x >= 0 && x < g.w) wood[y][x] = true
+function deadTree(g: Grid, spec: DeadTreeSpec): void {
+  const r = createRandom(spec.seed)
+  const { w, h } = g
+  // soft ground shadow: a slightly darker wet ring, dithered at the edge, darker right under the roots
+  const [sx, sy, srx, sry] = spec.shadow
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const d = Math.hypot((x + 0.5 - sx) / srx, (y + 0.5 - sy) / sry)
+      if (d < 0.55) g.set(x, y, 'I')
+      else if (d < 0.85 || (d < 1.05 && (x + y) % 2 === 0)) g.set(x, y, 'w')
+    }
+  }
+  const layer = new Int8Array(w * h).fill(-1)
+  const tone = new Float32Array(w * h)
+  const along = new Float32Array(w * h)
+  const across = new Float32Array(w * h)
+  const owner = new Int16Array(w * h).fill(-1)
+  for (const pass of [0, 1, 2] as const) {
+    spec.limbs.forEach(([x0, y0, x1, y1, t0, t1, ly], k) => {
+      if (ly !== pass) return
+      const len = Math.hypot(x1 - x0, y1 - y0) || 1
+      const px = -(y1 - y0) / len
+      const py = (x1 - x0) / len
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const qx = x + 0.5 - x0
+          const qy = y + 0.5 - y0
+          const t = Math.min(1, Math.max(0, (qx * (x1 - x0) + qy * (y1 - y0)) / (len * len)))
+          const rad = Math.max(0.55, (t0 + (t1 - t0) * t) / 2)
+          const u = (qx * px + qy * py) / rad
+          const cx = x0 + (x1 - x0) * t
+          const cy = y0 + (y1 - y0) * t
+          if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > rad) continue
+          const i = y * w + x
+          // cylinder normal across the limb, lit from the top left; back limbs darker, front limbs lighter
+          const nx = px * u
+          const ny = py * u
+          tone[i] = -(nx * 0.75 + ny * 0.65) + (pass === 0 ? -0.45 : pass === 2 ? 0.12 : 0)
+          layer[i] = pass
+          owner[i] = k
+          along[i] = t
+          across[i] = u
+        }
+      }
+    })
+  }
+  const lay = (x: number, y: number): number => (x < 0 || y < 0 || x >= w || y >= h ? -1 : (layer[y * w + x] ?? -1))
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      if (lay(x, y) < 0) continue
+      const v = tone[i] ?? 0
+      g.set(x, y, WOOD[v > 0.42 ? 0 : v > -0.12 ? 1 : v > -0.5 ? 2 : 3] ?? 'L')
+    }
+  }
+  // cracks along thick trunk limbs: wavy lines following the limb, in the shade tones
+  spec.limbs.forEach(([, , , , t0], k) => {
+    if (t0 < 3.6) return
+    for (let c = 0; c < 2; c++) {
+      const uc = -0.25 + r() * 0.75
+      const ta = r() * 0.5
+      const tb = ta + 0.25 + r() * 0.3
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x
+          if (owner[i] !== k) continue
+          const t = along[i] ?? 0
+          const u = across[i] ?? 0
+          if (t < ta || t > tb || Math.abs(u - (uc + Math.sin(t * 14 + c * 2) * 0.12)) > 0.2) continue
+          g.set(x, y, (tone[i] ?? 0) > 0.42 ? 'q' : 'L')
         }
       }
     }
-  }
-  const isWood = (x: number, y: number): boolean => at(wood, x, y)
-  for (let y = 0; y < g.h; y++) {
-    for (let x = 0; x < g.w; x++) {
-      if (!isWood(x, y)) continue
-      const left = !isWood(x - 1, y)
-      const right = !isWood(x + 1, y)
-      const top = !isWood(x, y - 1)
-      const thick = isWood(x - 2, y) && isWood(x + 2, y)
-      g.set(x, y, right ? 'q' : left || (top && !right) ? 'o' : thick && (x * 3 + Math.floor(y / 2)) % 5 === 0 ? 'q' : 'n')
-    }
-  }
-  // moss on the upper side of limbs, in small clumps
-  for (let y = 1; y < mossAbove; y++) {
-    for (let x = 1; x < g.w - 1; x++) {
-      if (isWood(x, y) && !isWood(x, y - 1) && r() < 0.3) {
-        g.set(x, y, 'h')
-        if (isWood(x + 1, y) && !isWood(x + 1, y - 1)) g.set(x + 1, y, 'Z')
+  })
+  // knot holes: deep shadow, the far rim dark, the near lower rim catching light
+  for (const [hx, hy, hrx, hry] of spec.holes) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = Math.hypot((x + 0.5 - hx) / hrx, (y + 0.5 - hy) / hry)
+        if (lay(x, y) !== 1) continue
+        if (d < 1) g.set(x, y, 'R')
+        else if (d < 1.6) g.set(x, y, y + 0.5 > hy ? 'o' : 'L')
       }
     }
   }
-  // outline, then strands of hanging moss below branch undersides
-  for (let y = 0; y < g.h; y++) {
-    for (let x = 0; x < g.w; x++) {
-      if (isWood(x, y) || !(isWood(x - 1, y) || isWood(x + 1, y) || isWood(x, y - 1) || isWood(x, y + 1))) continue
-      const litSide = (isWood(x + 1, y) || isWood(x, y + 1)) && !isWood(x - 1, y) && !isWood(x, y - 1)
-      g.set(x, y, litSide ? 'L' : 'a')
+  for (const [x, y] of spec.stubs) {
+    g.set(x, y, 'D')
+    g.set(x, y + 1, 'o')
+  }
+  // moss clumps on the upper side of front limbs, catching the light
+  for (let y = 1; y < spec.mossAbove; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      if (lay(x, y) !== 2 || lay(x, y - 1) >= 0 || r() > 0.2) continue
+      g.set(x, y, 'h')
+      if (lay(x + 1, y) === 2 && lay(x + 1, y - 1) < 0) g.set(x + 1, y, 'Z')
     }
   }
-  for (let x = 1; x < g.w - 1; x++) {
-    for (let y = 2; y < mossAbove; y++) {
-      if (!(isWood(x, y - 1) && !isWood(x, y) && g.get(x, y) === 'a') || r() > 0.4) continue
+  // outline: dark brown on lit outer edges, #222222 elsewhere; a dark line where a nearer layer crosses a farther one
+  const wood = (x: number, y: number): boolean => lay(x, y) >= 0
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const here = lay(x, y)
+      if (here < 0) {
+        if (!(wood(x - 1, y) || wood(x + 1, y) || wood(x, y - 1) || wood(x, y + 1))) continue
+        const litSide = (wood(x + 1, y) || wood(x, y + 1)) && !wood(x - 1, y) && !wood(x, y - 1)
+        g.set(x, y, litSide ? 'L' : 'a')
+        continue
+      }
+      // a farther pixel just right of / below a nearer limb sits in its shadow line
+      const nearer = [lay(x - 1, y), lay(x, y - 1)].some((l) => l > here)
+      if (nearer && g.get(x, y) !== 'R') g.set(x, y, 'a')
+    }
+  }
+  // two-tone moss strands under the branches: lit on top, darker below
+  for (let x = 1; x < w - 1; x++) {
+    for (let y = 2; y < spec.mossAbove; y++) {
+      if (!(wood(x, y - 1) && !wood(x, y) && lay(x, y - 1) !== 1) || r() > 0.38) continue
       const len = int(r, 2, 5)
-      for (let k = 1; k <= len && !isWood(x, y + k); k++) g.set(x, y + k, k === len ? 'Z' : k === 1 ? 'h' : r() < 0.5 ? 'h' : 'Z')
+      for (let k = 0; k < len && !wood(x, y + k); k++) g.set(x, y + k, k === 0 || (k === 1 && len > 3) ? 'h' : 'Z')
       break
     }
   }
 }
 
-function deadTree(): Sprite {
+function deadTreeBig(): Sprite {
   const g = new Grid(28, 38)
-  ellipse(g, 14, 36.8, 9, 1.6, 'X')
-  deadWood(
-    g,
-    [
-      [14, 36, 13.5, 20, 6, 4.5],
-      [13.5, 20, 12.5, 11, 4.5, 3],
-      [13, 22, 5, 13, 3, 1.5],
-      [7, 15, 3, 9, 1.6, 1],
-      [13.5, 19, 22, 12, 3, 1.5],
-      [20, 13, 24, 7, 1.5, 1],
-      [21, 13, 25.5, 14.5, 1.3, 1],
-      [12.5, 11, 9.5, 3, 2.5, 1],
-      [12.8, 12, 16.5, 4, 2, 1],
-      [15.5, 6, 18.5, 2, 1.3, 1],
-      [14, 35, 8.5, 37, 2.2, 1.2],
-      [15, 35, 20.5, 37, 2.2, 1.2],
+  deadTree(g, {
+    limbs: [
+      // behind the trunk: thinner, darker
+      [13, 18, 20.5, 10, 2.6, 1.1, 0],
+      [19.2, 11.5, 21.5, 6, 1.2, 0.9, 0],
+      [12.8, 9, 7, 4.5, 1.8, 0.9, 0],
+      // trunk with a slight S-lean
+      [14, 36.5, 13, 27, 6.6, 5.2, 1],
+      [13, 27.5, 12.4, 19, 5.2, 4.2, 1],
+      [12.4, 19.5, 13.4, 12, 4.2, 3.2, 1],
+      [13.4, 12.5, 12, 6, 3.2, 2, 1],
+      [12, 6.5, 10.6, 2, 2, 1.1, 1],
+      // in front: a long branch up-left, a lower one to the right, a broken stub, roots
+      [11, 21.2, 4.5, 14, 3, 1.3, 2],
+      [6.6, 15.6, 3.6, 10, 1.4, 1, 2],
+      [15.6, 24, 22.5, 19.5, 2.8, 1.3, 2],
+      [21, 20.3, 25, 17.6, 1.3, 1, 2],
+      [14.6, 15, 16.8, 13.4, 2.4, 2.2, 2],
+      [13, 35, 7.4, 37.2, 3, 1.2, 2],
+      [15.6, 35.2, 21.2, 37, 2.8, 1.1, 2],
+      [14.4, 35.6, 15.2, 37.6, 2.2, 1.6, 2],
     ],
-    0xdead,
-    26,
-  )
+    shadow: [14.5, 36.8, 11, 1.8],
+    holes: [[13.4, 25.5, 1.2, 1.7]],
+    stubs: [[16, 12]],
+    mossAbove: 26,
+    seed: 0xdead,
+  })
   return sprite(g.rows())
 }
 
 function deadTreeSmall(): Sprite {
   const g = new Grid(20, 28)
-  ellipse(g, 10, 26.8, 7, 1.4, 'X')
-  deadWood(
-    g,
-    [
-      [10, 26, 10, 14, 4.2, 3],
-      [10, 15, 4, 8, 2.4, 1],
-      [5.5, 9.5, 2.5, 6.5, 1.3, 1],
-      [10, 14, 16, 6, 2.4, 1],
-      [14.8, 7.5, 18, 8.5, 1.2, 1],
-      [10, 14, 9, 3, 2, 1],
-      [10, 25, 6, 27, 1.8, 1.1],
-      [10.5, 25, 14.5, 27, 1.8, 1.1],
+  deadTree(g, {
+    limbs: [
+      [10, 14, 15, 8, 1.8, 1, 0],
+      [9.7, 9, 6.5, 4.5, 1.4, 0.9, 0],
+      [10, 26.6, 10.6, 19, 4.6, 3.6, 1],
+      [10.6, 19.5, 9.5, 12, 3.6, 2.5, 1],
+      [9.5, 12.5, 10.5, 5, 2.5, 1.4, 1],
+      [10.5, 5.5, 11.6, 2, 1.4, 1, 1],
+      [8.9, 16.6, 4, 11, 2, 1, 2],
+      [5.5, 12.5, 3, 9.5, 1, 0.9, 2],
+      [11.8, 20, 13.8, 18.4, 1.9, 1.8, 2],
+      [9.2, 25.5, 5.2, 27.2, 2.2, 1, 2],
+      [11, 25.6, 15, 27, 2, 1, 2],
     ],
-    0xb06,
-    18,
-  )
+    shadow: [10.3, 26.9, 7.5, 1.5],
+    holes: [[10.2, 22.6, 0.9, 1.3]],
+    stubs: [[13, 17]],
+    mossAbove: 19,
+    seed: 0xb06,
+  })
   return sprite(g.rows())
 }
 
@@ -461,7 +560,7 @@ export const SPRITES_BOG: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`bog_base_${n}`, baseTile(n)])),
   ...Object.fromEntries((Object.keys(BOG_PATCH_SIZES) as PatchKind[]).map((k, i) => [`bog_patch_${k}`, PATCH_ART[k](k, 0xb09 + i * 7177)])),
   ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`bog_decal_${k}`, sprite(rows)])),
-  bog_prop_deadtree: deadTree(),
+  bog_prop_deadtree: deadTreeBig(),
   bog_prop_deadtree_s: deadTreeSmall(),
   bog_prop_rock_moss: sprite(ROCK_MOSS),
   bog_prop_log_rot: sprite(LOG_ROT),
