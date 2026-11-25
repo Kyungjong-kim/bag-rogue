@@ -375,26 +375,30 @@ const LEAVES = ['m', 'l', 'g', 'd', 'J'] as const
  * top left; back masses sit a step darker, a dark seam shows the inner leaves where a front mass overlaps, lone pixels
  * are merged into their clusters, and the outline is selective (dark green on the lit top/left, #222222 elsewhere).
  */
-function crown(g: Grid, masses: readonly Mass[], seed: number, clip: (x: number, y: number) => boolean): void {
+function crown(g: Grid, masses: readonly Mass[], seed: number, gaps: number, clip: (x: number, y: number) => boolean): void {
   const r = createRandom(seed)
   const { w, h } = g
   const owner = new Int16Array(w * h).fill(-1)
   const tone = new Float32Array(w * h)
   const front = Math.max(...masses.map((m) => m.depth))
   masses.forEach((m, k) => {
-    const clumps: [number, number, number][] = []
-    const steps = Math.max(6, Math.round(m.r * 1.5))
+    // clumps of mixed sizes (rim and inner), some squashed, a few on front masses catching more light
+    const clumps: [cx: number, cy: number, rx: number, ry: number, boost: number][] = []
+    const boost = (): number => (m.depth === front && r() < 0.22 ? 0.3 : 0)
+    const steps = Math.max(5, Math.round(m.r * 1.3 + r() * 2))
     for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2 + r() * 0.5
-      const cr = 2.3 + r() * 0.9
-      clumps.push([m.x + Math.cos(a) * (m.r - cr * 0.7), m.y + Math.sin(a) * (m.r - cr * 0.7) * 0.9, cr])
+      const a = (i / steps) * Math.PI * 2 + r() * 0.7
+      const cr = 1.7 + r() * 1.9
+      const squash = 0.75 + r() * 0.35
+      clumps.push([m.x + Math.cos(a) * (m.r - cr * 0.7), m.y + Math.sin(a) * (m.r - cr * 0.7) * 0.9, cr, cr * squash, boost()])
     }
     for (let i = 0; i < Math.round(m.r * 0.7); i++) {
       const a = r() * Math.PI * 2
       const d = r() * Math.max(0, m.r - 3.5)
-      clumps.push([m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.9, 2.4 + r() * 0.8])
+      const cr = 1.9 + r() * 1.7
+      clumps.push([m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.9, cr, cr * (0.75 + r() * 0.35), boost()])
     }
-    const shift = (front - m.depth) * 0.16
+    const shift = (front - m.depth) * 0.12
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         if (!clip(x, y)) continue
@@ -403,18 +407,18 @@ function crown(g: Grid, masses: readonly Mass[], seed: number, clip: (x: number,
         const mx = (px - m.x) / m.r
         const my = (py - m.y) / (m.r * 0.9)
         const core = Math.hypot(mx, my) < 1 - 2.4 / m.r
-        let clump: [number, number] | undefined
+        let clump: [number, number, number] | undefined
         let best = 1
-        for (const [cx, cy, cr] of clumps) {
-          const d = Math.hypot(px - cx, py - cy) / cr
+        for (const [cx, cy, rx, ry, lift] of clumps) {
+          const d = Math.hypot((px - cx) / rx, (py - cy) / ry)
           if (d < best) {
             best = d
-            clump = [(px - cx) / cr, (py - cy) / cr]
+            clump = [(px - cx) / rx, (py - cy) / ry, lift]
           }
         }
         if (!core && !clump) continue
         const vm = -(mx * 0.6 + my * 0.8)
-        const v = clump ? vm * 0.55 - (clump[0] * 0.6 + clump[1] * 0.8) * 0.45 : vm
+        const v = clump ? vm * 0.55 - (clump[0] * 0.6 + clump[1] * 0.8) * 0.45 + clump[2] : vm
         owner[y * w + x] = k
         tone[y * w + x] = v - shift
       }
@@ -434,6 +438,18 @@ function crown(g: Grid, masses: readonly Mass[], seed: number, clip: (x: number,
       if (j >= 0 && (masses[j]?.depth ?? 0) > depth) i = Math.max(i, 3)
       leaf.set(x, y, LEAVES[Math.min(i, 4)] ?? 'J')
     }
+  }
+  // a few deeper gaps into the shaded leaves: 2–3 px holes of the darkest colour, away from the silhouette
+  const inside = (x: number, y: number): boolean =>
+    leaf.get(x, y) !== '.' && leaf.get(x - 1, y) !== '.' && leaf.get(x + 1, y) !== '.' && leaf.get(x, y - 1) !== '.' && leaf.get(x, y + 1) !== '.'
+  for (let n = 0, tries = 0; n < gaps && tries < 200; tries++) {
+    const x = int(r, 2, w - 3)
+    const y = int(r, 2, h - 3)
+    if (!inside(x, y) || !inside(x + 1, y) || !['g', 'd'].includes(leaf.get(x, y))) continue
+    leaf.set(x, y, 'J')
+    leaf.set(x + 1, y, 'J')
+    if (r() < 0.5 && inside(x, y + 1)) leaf.set(x, y + 1, 'J')
+    n++
   }
   // lone pixels join the cluster around them (the darker colour on a tie)
   for (let pass = 0; pass < 2; pass++) {
@@ -510,15 +526,19 @@ function tree(): Sprite {
   crown(
     g,
     [
-      { x: 16, y: 8.5, r: 7.5, depth: 0 },
-      { x: 9.5, y: 11.5, r: 6, depth: 0 },
-      { x: 23, y: 11, r: 6.2, depth: 0 },
+      { x: 16, y: 11.5, r: 5.8, depth: 0 },
+      { x: 10.5, y: 8, r: 4, depth: 1 },
+      { x: 17, y: 5.3, r: 4.3, depth: 1 },
+      { x: 24, y: 9, r: 3.6, depth: 1 },
+      { x: 9.5, y: 12, r: 5.5, depth: 0 },
+      { x: 23, y: 12, r: 5.8, depth: 0 },
       { x: 7.5, y: 18, r: 5.8, depth: 1 },
       { x: 24.5, y: 18, r: 5.5, depth: 1 },
       { x: 13, y: 21, r: 6.5, depth: 2 },
       { x: 20.5, y: 20.5, r: 6, depth: 2 },
     ],
     0x7ee,
+    3,
     (x, y) => x >= 1 && x <= 30 && y >= 1 && y <= 27,
   )
   return { palette: P, rows: g.rows() }
@@ -532,12 +552,15 @@ function treeSmall(): Sprite {
   crown(
     g,
     [
-      { x: 12, y: 4.8, r: 4.2, depth: 0 },
+      { x: 12, y: 7.5, r: 4, depth: 0 },
+      { x: 10, y: 5.6, r: 3.2, depth: 1 },
+      { x: 14.4, y: 4.4, r: 3, depth: 1 },
       { x: 8.8, y: 9.5, r: 4.4, depth: 1 },
       { x: 15.2, y: 9.8, r: 4.2, depth: 1 },
       { x: 12, y: 14.5, r: 5.2, depth: 2 },
     ],
     0x5a1,
+    2,
     (x, y) => x >= 1 && x <= 22 && y >= 1 && y <= 20,
   )
   return { palette: P, rows: g.rows() }
