@@ -51,6 +51,8 @@ export interface FloorSetDef {
     twigNear: readonly string[]
     /** Decals for particular prop kinds instead of `kinds` (bones by the totem, straw by the tents; `tent` for tents). */
     byProp?: Readonly<Record<string, readonly string[]>>
+    /** How far (px) beyond the footprint the decals land, min and max; default [6, 16]. */
+    reach?: readonly [number, number]
   }
   /** Keep props and pools off the stage's mud puddles (same seed as the battle's `puddlesIn`). */
   avoidPuddles?: boolean
@@ -256,12 +258,14 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       { kinds: ['pebbles', 'rubble_s', 'pebbles'], count: [1, 2], weight: 3, onDirt: 1, spread: 8 },
       { kinds: ['arrows', 'arrow_stuck'], count: [1, 2], weight: 1, onDirt: 1, spread: 8 },
     ],
-    decalCount: [2, 4],
+    decalCount: [1, 3],
     clumpOnly: { kinds: [], group: [], radius: 0 },
     edgeTufts: { kinds: [], count: [0, 0] },
     propDecals: {
       kinds: ['pebbles'],
       perProp: [2, 4],
+      // tight piles at the foot of each prop, so the floor between them stays clear
+      reach: [6, 12],
       twigs: [],
       twigNear: [],
       byProp: {
@@ -706,7 +710,8 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
         const kind = pick(r, kinds)
         const [w, h] = def.decals[kind] ?? [0, 0]
         const a = r() * Math.PI * 2
-        const d = 6 + r() * 10
+        const [near, far] = pd.reach ?? [6, 16]
+        const d = near + r() * (far - near)
         const x = foot.x + Math.cos(a) * (foot.rx + d) - w / 2
         const y = foot.y + Math.sin(a) * (foot.ry + d) * 0.6 - h / 2
         if (pools.some((e) => inEllipse(e, x + w / 2, y + h / 2, 2))) continue
