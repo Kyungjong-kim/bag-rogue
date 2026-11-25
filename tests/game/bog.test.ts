@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOG_PATCH_SIZES, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
+import { BOG_GROUND, BOG_PATCH_SIZES, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
 import { PALETTE_0X72 } from '../../src/game/art/gen/0x72'
 import { gridToRgba, type Sprite } from '../../src/game/art/grid'
 
@@ -15,11 +15,17 @@ const size = (s: Sprite): [number, number] => {
 const keys = (prefix: string): string[] => Object.keys(SPRITES_BOG).filter((k) => k.startsWith(prefix))
 
 describe('bog floor assets', () => {
-  it('decodes every sprite, in 0x72 colours only', () => {
+  it('decodes every sprite, in 0x72 colours only (the ground tiles may also use BOG_GROUND, the one exception)', () => {
     const colours = new Set(Object.values(PALETTE_0X72))
+    expect(colours.has(BOG_GROUND)).toBe(false)
     for (const [key, s] of Object.entries(SPRITES_BOG)) {
       expect(() => gridToRgba(s), key).not.toThrow()
-      for (const hex of Object.values(s.palette)) expect(colours.has(hex), `${key} ${hex}`).toBe(true)
+      const used = new Set(s.rows.join('').replace(/\./g, ''))
+      for (const ch of used) {
+        const hex = s.palette[ch] ?? ''
+        const ok = colours.has(hex) || (key.startsWith('bog_base_') && hex === BOG_GROUND)
+        expect(ok, `${key} ${ch} ${hex}`).toBe(true)
+      }
     }
   })
 
@@ -29,10 +35,10 @@ describe('bog floor assets', () => {
       const s = sprite(key)
       expect(size(s)).toEqual([16, 16])
       expect(s.rows.join('')).not.toContain('.')
-      // mostly the ground checker, which continues across tile edges (16 is even)
-      for (const ch of s.rows.join('')) if (ch !== 'Z' && ch !== 'w') expect(['h', 'I']).toContain(ch)
-      expect(s.rows.join('').split('').filter((c) => c === 'Z' || c === 'w').length).toBeGreaterThan(16 * 16 * 0.9)
-      expect(s.rows[0]?.[0]).toBe('Z')
+      // mostly the plain ground colour, with a few olive and dark specks
+      for (const ch of s.rows.join('')) if (ch !== 'B') expect(['h', 'I']).toContain(ch)
+      expect(s.rows.join('').split('').filter((c) => c === 'B').length).toBeGreaterThan(16 * 16 * 0.9)
+      expect(s.palette['B']).toBe(BOG_GROUND)
     }
   })
 
