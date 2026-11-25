@@ -11,7 +11,7 @@ import { PALETTE_0X72 as P } from '../gen/0x72'
  *   armoured the same way (face stays green) with a knight tabard over it (#8f4029 / #62232f, bone skull, #483b3a belt),
  *   with an iron war hammer (#545454 / #3f3f3f head, darker than the armour; wood handle) and pose frames for its 4 skills.
  *   Legs below the tabard hem use the darker steel step (#414859 / #323e4f) so they read apart from the body.
- *   In the hammer swing the hammer lies flat (horizontal sweep); the boulder lift drops the hammer and shows green elbow-bent arms.
+ *   In the hammer swing the hammer lies flat (horizontal sweep); the boulder lift drops the hammer and shows only floating fists (no arms).
  */
 export const ORC_SOLDIER_SIZE = [16, 23] as const
 export const ORC_ARCHER_SIZE = [16, 23] as const
@@ -564,7 +564,7 @@ export const SPRITES_FORTRESS_UNITS: Readonly<Record<string, Sprite>> = {
     '.........aaaaaa#PPaa#PPaaaaaa...........',
     '..............a#PPaaaaaa................',
   ] },
-  /** Boulder throw: run f0 without the hammer, a big angular brown rock (#775c55 / #483b3a) held overhead, helm in front of its base; 2-tone green arms bent at the elbow, fists under its lower sides. */
+  /** Boulder throw: run f0 without the hammer, a big angular brown rock (#775c55 / #483b3a) held overhead, helm in front of its base; no arms, only the two fists floating at its lower sides. */
   ogre_lift: { palette: P, rows: [
     '................aaaaaa..................',
     '..............aannnnnnaaaaa.............',
@@ -578,12 +578,12 @@ export const SPRITES_FORTRESS_UNITS: Readonly<Record<string, Sprite>> = {
     '.......aJQQaqqqqqnnnnnnnnnqqqaJQQa......',
     '.......aJJJaaaqqaaaaaaaaaaqqaaJJJa......',
     '.......aaaaa..aa#PPPPPPPPSaa.aaaaa......',
-    '.......aJQa....a#PPPPPPPPSa...aJQa......',
-    '.......aJQa....a#PPPPPPPPSa...aJQa......',
-    '.......aJQaaaaaa##########aaaaaJQa......',
-    '.......aJQQQQQaaJQQaaQQQQaaJQQQQQa......',
-    '.......aJJJJJJaaJQQaaQQQQaaJJJJJJa......',
-    '.......aaaaaaaaaJQcJJQQQQJaaaaaaaa......',
+    '...............a#PPPPPPPPSa.............',
+    '...............a#PPPPPPPPSa.............',
+    '...........a.aaa##########a.............',
+    '............aa#aJQQaaQQQQaa.............',
+    '.........a.a#a#aJQQaaQQQQaaa............',
+    '..........a#aa#aJQcJJQQQQJca............',
     '.........aa#Pa#aJaccQQQQQcca............',
     '..........a#Pa#aJJccaaaaacca............',
     '.........aa##a#aaJJQQQQQQQQa............',
