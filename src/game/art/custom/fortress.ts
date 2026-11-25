@@ -225,8 +225,8 @@ export const FORTRESS_PATCH_SIZES = {
 type PatchKind = keyof typeof FORTRESS_PATCH_SIZES
 
 /**
- * Plank floor laid into the flagstones: boards running left-right, 3 px wood + 1 px dark gap, one dull grey-brown wood
- * (no orange, so it sits on the grey stone), stone dust worn into the boards, butt joints and nail heads, ragged board
+ * Plank floor laid into the flagstones: boards running left-right, 3 px wood + 1 px dark gap, dark old wood a little
+ * below the ground's value (no orange, so it sits on the grey stone) with worn lighter top edges, stone dust in the boards, butt joints and nail heads, ragged board
  * ends that stop at different lengths.
  */
 function planksPatch(kind: PatchKind, seed: number): Sprite {
@@ -238,20 +238,20 @@ function planksPatch(kind: PatchKind, seed: number): Sprite {
     const y0 = 1 + i * 4
     const x0 = int(r, 0, 4)
     const x1 = w - 1 - int(r, 0, 4)
-    const tone = 'n'
     const butt = int(r, x0 + 6, x1 - 6)
     for (let x = x0; x <= x1; x++) {
-      g.set(x, y0 - 1, 'q')
-      for (let k = 0; k < 3; k++) g.set(x, y0 + k, x === butt ? 'q' : tone)
-      g.set(x, y0 + 3, 'q')
+      g.set(x, y0 - 1, 'X')
+      // dark old wood, its top edge worn lighter in places
+      for (let k = 0; k < 3; k++) g.set(x, y0 + k, x === butt ? 'X' : k === 0 && r() < 0.55 ? 'n' : 'q')
+      g.set(x, y0 + 3, 'X')
     }
     // grain: short dark dashes along the board, a worn lighter spot
     for (let k = 0; k < (x1 - x0) / 14; k++) {
       const gx = int(r, x0 + 1, x1 - 4)
       const gy = y0 + int(r, 0, 2)
       if (Math.abs(gx - butt) < 3) continue
-      g.set(gx, gy, 'q')
-      g.set(gx + 1, gy, 'q')
+      g.set(gx, gy, 'W')
+      g.set(gx + 1, gy, 'W')
     }
     // grey stone dust trodden into the boards
     for (let k = 0; k < (x1 - x0) / 9; k++) {
