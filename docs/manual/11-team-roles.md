@@ -1,6 +1,6 @@
 # 11 — Team roles (sessions)
 
-Work is split across Claude sessions by role. The user talks to each role session directly about its domain; the coordinator keeps the whole product consistent. Every session reads `CLAUDE.md`, this file and the manual pages listed for its role before working.
+Work is split across Claude sessions by role. The coordinator is the director: it decides open questions for the role sessions (what to fix first, whether art passes, which way numbers move) and sends directions; the user is the final approver and is asked only for ambiguous or product-level calls and for milestone sign-off (e.g. a theme's art set). The user may also talk to a role session directly; the user's word always wins. Every session reads `CLAUDE.md`, this file and the manual pages listed for its role before working.
 
 ## Roles
 
@@ -51,4 +51,4 @@ Never use 3001 (another project). Stop your server when the user is done.
 
 ## Reporting
 
-End every task with a short Korean report to the user: what changed, commits, where previews are, open weak spots, and any request for another role or the coordinator. The coordinator receives the session's report automatically.
+End every task with a short Korean report (read by the coordinator and the user): what changed, commits, where previews are, open weak spots, and any request for another role or the coordinator. The coordinator receives the session's report automatically.

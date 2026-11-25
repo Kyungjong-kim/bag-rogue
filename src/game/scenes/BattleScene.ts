@@ -6,6 +6,7 @@ import type { Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
+import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
 import { FIRE_TICK_DAMAGE, firesIn, stepFireBurn, type Campfire } from '../../battle/camp'
 import { CAMP_FIRE } from '../art/custom/camp'
@@ -28,6 +29,7 @@ import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
 import { CampGimmicks } from '../combat/camp'
+import { FortressGimmicks } from '../combat/fortress'
 import { ChunkFloor } from '../field/chunks'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -92,11 +94,15 @@ export class BattleScene extends Phaser.Scene {
   private spikeImages = new Map<string, Phaser.GameObjects.Image>()
   /** Camp: tents and war drums (not in the training room). */
   private camp: CampGimmicks | null = null
+  /** Fortress: arrow towers, spike cycle, boiling oil (not in the training room). */
+  private fortress: FortressGimmicks | null = null
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
   /** Tongue pull in progress: the player slides to `to` and cannot steer. */
   private pull: { from: Point; to: Point; t: number } | null = null
+  /** Push on the player from a boss hit (ogre hammer swing), decaying like enemy knockback. */
+  private knock: Knock = NO_KNOCK
   private lastStandShown = false
   /** Dev training room: damage over the last few seconds. */
   private dps: DpsMeter = createDpsMeter(TRAINING_DPS_WINDOW)
@@ -113,6 +119,7 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed = 0
     this.over = false
     this.pull = null
+    this.knock = NO_KNOCK
     this.paused = false
     this.move = { x: 0, y: 0 }
     this.hitStop = NO_HIT_STOP
@@ -123,6 +130,7 @@ export class BattleScene extends Phaser.Scene {
     this.fireTimer = 0
     this.spikeImages = new Map()
     this.camp = null
+    this.fortress = null
     this.floor = null
     this.field = null
     this.bossPending = false
@@ -149,13 +157,15 @@ export class BattleScene extends Phaser.Scene {
       magnetRadius: loadout.player.magnetRadius,
       onPlayerHit: (damage) => this.onPlayerHit(damage),
       onPlayerPull: (to) => (this.pull = { from: { x: this.player.x, y: this.player.y }, to, t: 0 }),
+      onPlayerKnock: (knock) => (this.knock = knock),
       obstacles: (x, y, range) => this.field?.near(x, y, range) ?? [],
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
-      onStructureBroken: (e) => this.camp?.broken(e),
+      onStructureBroken: (e) => (e.structure?.kind === 'tower' ? this.fortress?.broken(e) : this.camp?.broken(e)),
     })
     if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))
+    if (this.fortressGimmicks()) this.fortress = new FortressGimmicks(this, this.world, seed, stageId, round, (x, y, range) => this.field?.near(x, y, range) ?? [], (raw) => this.hitPlayer(raw))
     if (this.config.training) this.debugInvincible()
 
     const stage = stageDef(stageId)
@@ -202,7 +212,7 @@ export class BattleScene extends Phaser.Scene {
   private drawFloor(): void {
     const layers = stageDef(this.config.stageId).theme.layers
     if (layers) {
-      this.field = new ChunkFloor(this, layers, this.config.seed, !this.campGimmicks())
+      this.field = new ChunkFloor(this, layers, this.config.seed, !this.campGimmicks() && !this.fortressGimmicks())
       this.field.update({ x: -VIEW_W / CAMERA_ZOOM / 2, y: -VIEW_H / CAMERA_ZOOM / 2, width: VIEW_W / CAMERA_ZOOM, height: VIEW_H / CAMERA_ZOOM }, true)
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.field?.destroy()
@@ -237,13 +247,25 @@ export class BattleScene extends Phaser.Scene {
     return stageDef(this.config.stageId).theme.layers === 'camp' && !this.config.training
   }
 
+  /** Arrow towers, spike cycles and boiling oil on the fortress floor (the training room keeps towers and plates as plain art). */
+  private fortressGimmicks(): boolean {
+    return stageDef(this.config.stageId).theme.layers === 'fortress' && !this.config.training
+  }
+
   /** Obstacle props near the player as soft zones for the dev bot: a circle round each footprint (a rect's corners too), 8 px wider. */
   private propZones(): { x: number; y: number; r: number }[] {
     const zone = (c: Obstacle): number => {
       const { hx, hy } = obstacleExtent(c)
       return (c.kind === 'rect' ? Math.hypot(hx, hy) : Math.max(hx, hy)) + 8
     }
-    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) })) : []
+    return this.obstaclesNear(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) }))
+  }
+
+  /** Floor props and landed ogre boulders near a point (they block the player). */
+  private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
+    const props = this.field?.near(x, y, range) ?? []
+    const boulders = this.world.boulderObstacles(x, y, range)
+    return boulders.length > 0 ? [...props, ...boulders] : props
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -316,7 +338,11 @@ export class BattleScene extends Phaser.Scene {
     this.syncPuddles()
     this.syncFires()
     this.syncSpikes()
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
+    if (this.autopilot) {
+      const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [])
+      const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [])
+      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft)
+    }
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
     this.burnInFire(dt)
@@ -337,6 +363,7 @@ export class BattleScene extends Phaser.Scene {
       return w ? fireWeapon(ctx, w, slots[i] ?? { index: 0, count: 1 }) : false
     })
     this.camp?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
+    this.fortress?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
     this.player.setAlpha(!this.config.training && this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
@@ -430,9 +457,9 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Fortress only: keeps the spike plates around the view, drawn in their retracted frame on the ground layer. */
+  /** Fortress training room: keeps the spike plates around the view, drawn retracted (in battle the fortress gimmicks own them). */
   private syncSpikes(): void {
-    if (!stageDef(this.config.stageId).theme.spikes) return
+    if (!stageDef(this.config.stageId).theme.spikes || this.fortress) return
     const v = this.cameras.main.worldView
     const plates = spikesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
     const live = new Set(plates.map((p) => p.key))
@@ -457,10 +484,13 @@ export class BattleScene extends Phaser.Scene {
     }
     const step = stepFireBurn(this.fireTimer, dt, inPuddle(this.player, this.fires))
     this.fireTimer = step.timer
-    for (let i = 0; i < step.ticks; i++) {
-      const taken = hurt(this.state, FIRE_TICK_DAMAGE * stageDef(this.config.stageId).hpScale)
-      if (taken > 0) this.onPlayerHit(taken)
-    }
+    for (let i = 0; i < step.ticks; i++) this.hitPlayer(FIRE_TICK_DAMAGE * stageDef(this.config.stageId).hpScale)
+  }
+
+  /** A hazard hit on the player through `hurt` (armor, i-frames) with the usual feedback. */
+  private hitPlayer(raw: number): void {
+    const taken = hurt(this.state, raw)
+    if (taken > 0) this.onPlayerHit(taken)
   }
 
   private movePlayer(dt: number): void {
@@ -479,11 +509,14 @@ export class BattleScene extends Phaser.Scene {
       x /= len
       y /= len
     }
-    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1)
-    this.player.x += x * speed * dt
-    this.player.y += y * speed * dt
-    if (this.field) {
-      const out = pushOut(this.player, PLAYER_RADIUS, this.field.near(this.player.x, this.player.y, PLAYER_RADIUS))
+    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1) * (this.fortress?.speedMult(this.player) ?? 1)
+    const pushed = stepKnock(this.knock, dt)
+    this.knock = pushed.knock
+    this.player.x += x * speed * dt + pushed.dx
+    this.player.y += y * speed * dt + pushed.dy
+    const near = this.obstaclesNear(this.player.x, this.player.y, PLAYER_RADIUS)
+    if (near.length > 0) {
+      const out = pushOut(this.player, PLAYER_RADIUS, near)
       this.player.setPosition(out.x, out.y)
     }
     this.player.setDepth(entityDepth(this.player.y))
@@ -525,6 +558,7 @@ export class BattleScene extends Phaser.Scene {
     this.over = true
     this.tweens.timeScale = 1
     this.world.clear()
+    this.fortress?.clear()
     if (timedOut) {
       this.cameras.main.shake(600, 0.01)
       this.cameras.main.flash(300, 177, 62, 83)
