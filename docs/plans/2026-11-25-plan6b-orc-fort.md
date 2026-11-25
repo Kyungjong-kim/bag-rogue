@@ -1,5 +1,7 @@
 # Plan 6B: Stage floor tiles + Orc fortress
 
+> **대체됨 (2026-11-25):** `docs/specs/2026-11-25-stage-structure-design.md`(7테마 × 6난이도)로 대체. 이 계획은 실행하지 않는다.
+
 > Executed task by task with subagents. Process (user, 2026-11-24/25): no per-task reviewer; after each task run only the tests for what changed (+ typecheck, lint); the full suite, e2e and build run once at the end. No bot sims, no Playwright/training-room screenshots unless the user asks. Art gets a PIL preview shown to the user before it is applied.
 
 **Spec:** `docs/specs/2026-11-24-theme-stages-design.md` §7 (orc fortress) and §8 (floor tiles).
