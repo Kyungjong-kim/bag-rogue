@@ -159,7 +159,8 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 17),
     },
     waves: [
-      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'goblin', every: 1.0 }, { enemyId: 'orc', every: 3 }] },
+      // wave 1 is goblins only (orcs from wave 2): about the swamp's opening pressure at 1.25× HP
+      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'goblin', every: 1.0 }] },
       { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'goblin', every: 0.8 }, { enemyId: 'orc', every: 2 }] },
       { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'goblin', every: 0.6 }, { enemyId: 'orc', every: 1.5 }, { enemyId: 'orc-shaman', every: 4 }] },
       { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'goblin', every: 0.5 }, { enemyId: 'orc', every: 1.2 }, { enemyId: 'orc-shaman', every: 3 }, { enemyId: 'masked-orc', every: 10 }] },
