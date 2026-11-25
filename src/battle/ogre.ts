@@ -1,6 +1,5 @@
 import type { DangerZone } from './autopilot'
 import type { Point } from './geometry'
-import type { RoundObstacle } from './obstacles'
 
 /** Ogre boss skills (fortress spec §3), engine-free geometry and schedules; timings live in `BOSS_TIMING`. */
 
@@ -75,33 +74,28 @@ export function hammerSwingHits(center: Point, p: Point, targetRadius: number): 
 export const BOULDER_RADIUS = 36
 /** Damage on landing relative to the boss's contact damage. */
 export const BOULDER_DAMAGE = 1.0
-/** The boulder stays this long as an obstacle, with this collider radius. */
-export const BOULDER_LIFE = 6
-export const BOULDER_COLLIDER = 12
 /** Seconds the boulder flies from the ogre's hands to its landing circle after the warning (the circle stays drawn). */
 export const BOULDER_FLIGHT = 0.3
+/**
+ * After landing the boulder is only a picture, never an obstacle: stuck in its crater for BOULDER_EMBED_HOLD s, then it
+ * shatters (BOULDER_CRUMBLE_FRAME s per frame) and its last frame fades out over BOULDER_FADE s.
+ */
+export const BOULDER_EMBED_HOLD = 0.45
+export const BOULDER_CRUMBLE_FRAME = 0.08
+export const BOULDER_FADE = 0.3
+/** Tilted flight frames: frame i is the rock turned clockwise by i × BOULDER_TILT_STEP degrees. */
+export const BOULDER_TILT_FRAMES = 5
+export const BOULDER_TILT_STEP = 15
 
 export function boulderHits(at: Point, p: Point, targetRadius: number): boolean {
   return Math.hypot(p.x - at.x, p.y - at.y) <= BOULDER_RADIUS + targetRadius
 }
 
-/** A landed boulder: a round obstacle that runs out after BOULDER_LIFE s. */
-export interface Boulder {
-  x: number
-  y: number
-  left: number
-}
-
-export const landBoulder = (at: Point): Boulder => ({ x: at.x, y: at.y, left: BOULDER_LIFE })
-
-/** Ages the boulders and drops the expired ones. */
-export function tickBoulders(boulders: readonly Boulder[], dt: number): Boulder[] {
-  return boulders.map((b) => ({ ...b, left: b.left - dt })).filter((b) => b.left > 0)
-}
-
-/** Boulders within `range` of a point, as obstacles. */
-export function bouldersNear(boulders: readonly Boulder[], x: number, y: number, range: number): RoundObstacle[] {
-  return boulders
-    .filter((b) => Math.hypot(b.x - x, b.y - y) <= range + BOULDER_COLLIDER)
-    .map((b) => ({ x: b.x, y: b.y, r: BOULDER_COLLIDER }))
+/**
+ * Flight frame for a throw along (dx, dy) (screen y down): the frame nearest the flight's angle below the horizontal
+ * (thrown upward → 0, straight down → the steepest), mirrored when thrown to the left.
+ */
+export function boulderTilt(dx: number, dy: number): { frame: number; flipX: boolean } {
+  const below = (Math.atan2(Math.max(0, dy), Math.abs(dx)) * 180) / Math.PI
+  return { frame: Math.min(BOULDER_TILT_FRAMES - 1, Math.round(below / BOULDER_TILT_STEP)), flipX: dx < 0 }
 }

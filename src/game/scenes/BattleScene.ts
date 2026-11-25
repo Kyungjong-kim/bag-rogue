@@ -261,11 +261,9 @@ export class BattleScene extends Phaser.Scene {
     return this.obstaclesNear(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) }))
   }
 
-  /** Floor props and landed ogre boulders near a point (they block the player). */
+  /** Floor props near a point (they block the player). */
   private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
-    const props = this.field?.near(x, y, range) ?? []
-    const boulders = this.world.boulderObstacles(x, y, range)
-    return boulders.length > 0 ? [...props, ...boulders] : props
+    return this.field?.near(x, y, range) ?? []
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */

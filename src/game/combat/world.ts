@@ -9,7 +9,7 @@ import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
-import { BOULDER_DAMAGE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, bouldersNear, hammerSwingHits, landBoulder, quakeBand, quakeBandAt, quakeSchedule, quakeZones, tickBoulders, type Boulder } from '../../battle/ogre'
+import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
 import { SHIELD_ABSORB, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
@@ -19,7 +19,7 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM } from '../assets'
+import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -168,7 +168,6 @@ const ENEMY_ARROW = { texture: 'fortress_arrow', hitFx: 'fortress_arrow_hit' } a
 /** Hand-drawn one-shot effects (`${key}_${i}` frames, not in FX_ANIMS): their origin in the frame. */
 const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
   fortress_arrow_hit: [0.5, 0.5],
-  ogre_boulder_crumble: [0.5, 1],
 }
 /** Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it), with their shooting frame. */
 const ENEMY_AIMED_SHOT: Readonly<Partial<Record<EnemyId, { frame: string }>>> = {
@@ -184,12 +183,14 @@ const SHIELD_LINE = 0x73eff7
 /** A shaman with nobody to shield looks again after this many seconds. */
 const SHIELD_RETRY = 0.25
 /**
- * Ogre boulder (`custom/fortressFx.ts`) at the ogre's scale 2, bottom-centre origin `foot` px below the rock's centre (its
- * bottom edge on the collider's); the crumble shares the anchor. `liftY`: rock centre row in the `ogre_lift` pose, where
- * the throw starts. The flight's ground shadow grows from `shadow.from` to full size at the landing point.
+ * Ogre boulder (`custom/fortressFx.ts`) at the ogre's scale 2. `liftY`: rock centre row in the `ogre_lift` pose (about 70
+ * world px above the feet), where the throw starts. In flight `tilt_0..4` (centred on the rock), turned toward the throw;
+ * landed, `embedded` (then the crumble frames on the same canvas) with its crater centre `pivot` on the landing point.
+ * The flight's ground shadow grows from `shadow.from` to full size at the landing point.
  */
 const BOULDER_ART = {
-  texture: 'ogre_boulder', crumble: 'ogre_boulder_crumble', crumbleDust: 'ogre_boulder_crumble_1', scale: 2, foot: 14, liftY: 6,
+  tilt: 'ogre_boulder_tilt', embedded: 'ogre_boulder_embedded', crumble: 'ogre_boulder_crumble', scale: 2, liftY: 9,
+  pivot: [19, 26], size: [36, 32],
   shadow: { w: 40, h: 14, dy: 10, color: 0x222222, alpha: 0.4, from: 0.25 },
 } as const
 /** Ogre quake: the baked burst of each band (inside → out), played at the quake centre when that band detonates. */
@@ -211,9 +212,8 @@ export class BattleWorld {
   private readonly poolSprites: Phaser.GameObjects.Sprite[] = []
   /** Poison globs in flight. */
   private readonly globs: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween }[] = []
-  /** Ogre boulders on the ground (obstacles for the player and normal enemies), with one sprite each (same order). */
-  private boulders: Boulder[] = []
-  private readonly boulderSprites: Phaser.GameObjects.Image[] = []
+  /** Landed ogre boulders (pictures only: stuck in the crater, shattering, fading), destroyed when done or on clear. */
+  private readonly rubble = new Set<Phaser.GameObjects.Sprite>()
   /** Boulders in the air: sprite, flight tween, the landing mark kept drawn, its growing shadow, and its bot zone. */
   private readonly flights: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween; mark: Phaser.GameObjects.Graphics; shadow: Phaser.GameObjects.Graphics; zone: DangerZone }[] = []
   /** Short-lived drawings (shield cast lines, swing shockwaves, quake bursts), destroyed by their tweens or on clear. */
@@ -367,7 +367,7 @@ export class BattleWorld {
   spawnPoint(view: ViewRect, side: Side | null = null): Point {
     let p = pointOutside(view, side ?? (Math.floor(this.rand() * 4) as Side), this.rand(), SPAWN_MARGIN)
     // a few retries so nobody spawns inside a tree or rock
-    for (let i = 0; i < SPAWN_RETRIES && blockedBy(p, SPAWN_CLEARANCE, this.obstaclesNear(p.x, p.y, SPAWN_CLEARANCE, false)); i++) {
+    for (let i = 0; i < SPAWN_RETRIES && blockedBy(p, SPAWN_CLEARANCE, this.obstaclesNear(p.x, p.y, SPAWN_CLEARANCE)); i++) {
       p = pointOutside(view, side ?? (Math.floor(this.rand() * 4) as Side), this.rand(), SPAWN_MARGIN)
     }
     return p
@@ -389,16 +389,9 @@ export class BattleWorld {
     return this.enemies.flatMap((e) => e.zones).concat(this.flights.map((f) => f.zone))
   }
 
-  /** Landed ogre boulders near a point, as obstacles (the scene blocks the player with them). */
-  boulderObstacles(x: number, y: number, range: number): readonly Obstacle[] {
-    return this.boulders.length > 0 ? bouldersNear(this.boulders, x, y, range) : []
-  }
-
-  /** Floor props plus landed boulders near a point; bosses ignore the boulders (the ogre stomps over its own). */
-  private obstaclesNear(x: number, y: number, range: number, boss: boolean): readonly Obstacle[] {
-    const props = this.obstacles?.(x, y, range) ?? []
-    if (boss || this.boulders.length === 0) return props
-    return [...props, ...bouldersNear(this.boulders, x, y, range)]
+  /** Floor props near a point. */
+  private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
+    return this.obstacles?.(x, y, range) ?? []
   }
 
   positions(): Point[] {
@@ -703,9 +696,11 @@ export class BattleWorld {
       f.shadow.destroy()
     }
     this.flights.length = 0
-    for (const b of this.boulderSprites) b.destroy()
-    this.boulderSprites.length = 0
-    this.boulders = []
+    for (const r of this.rubble) {
+      this.scene.tweens.killTweensOf(r)
+      r.destroy()
+    }
+    this.rubble.clear()
     for (const g of this.flashes) g.destroy()
     this.flashes.clear()
     for (const fx of this.fxSprites) fx.destroy()
@@ -719,7 +714,6 @@ export class BattleWorld {
     this.lastPlayer = { x: player.x, y: player.y }
     this.now = now
     this.updatePools(dt)
-    this.updateBoulders(dt)
     this.sparksThisFrame = 0
     this.deathsThisFrame = 0
     this.relocateStragglers(view, heading)
@@ -801,7 +795,7 @@ export class BattleWorld {
       s.y += dy * dt + pushed.dy
       // props block everyone, bosses too (a charge slides along the edge instead of passing through); not mid-jump
       if (!e.jump) {
-        const near = this.obstaclesNear(s.x, s.y, e.radius, e.stats.boss)
+        const near = this.obstaclesNear(s.x, s.y, e.radius)
         if (near.length > 0) {
           const out = pushOut(s, e.radius, near)
           s.setPosition(out.x, out.y)
@@ -971,9 +965,12 @@ export class BattleWorld {
     const frame = rush ?? (pose ? (frames[pose] ?? (pose === 'jump' ? frames.slam : null) ?? null) : null)
     if (frame === e.pose) return
     e.pose = frame
+    // pose frames on a bigger canvas keep the body's centre and feet in place; everything else uses the default origin
+    const origin = (frame && !rush && POSE_FRAME_ORIGIN[frame]) || [0.5, 0.5]
     if (rush) e.sprite.play(rush)
     else if (frame) e.sprite.stop().setTexture(frame)
     else e.sprite.play(ENEMY_ART[e.stats.id].anim)
+    e.sprite.setOrigin(origin[0], origin[1])
   }
 
   /** Slam warning: the mark follows the player, then locks in place with a stronger look. */
@@ -1321,7 +1318,8 @@ export class BattleWorld {
 
   /**
    * The boulder flies in a straight line from where the `ogre_lift` pose holds it above the head to its locked circle (kept
-   * drawn) in BOULDER_FLIGHT s, its shadow growing on the landing point, then lands.
+   * drawn) in BOULDER_FLIGHT s, on the tilt frame nearest its flight angle (mirrored when thrown left), its shadow growing on
+   * the landing point, then lands.
    */
   private throwBoulder(e: Enemy, at: Point): void {
     const s = e.sprite
@@ -1331,7 +1329,9 @@ export class BattleWorld {
     const { shadow: sh } = BOULDER_ART
     const shadow = this.scene.add.graphics().setDepth(DEPTH.coin - 1).setPosition(at.x, at.y + sh.dy).setScale(sh.from)
     shadow.fillStyle(sh.color, sh.alpha).fillEllipse(0, 0, sh.w, sh.h)
-    const sprite = this.boulderImage(from).setDepth(DEPTH.projectile)
+    const tilt = boulderTilt(at.x - from.x, at.y - from.y)
+    const sprite = this.scene.add.image(from.x, from.y, `${BOULDER_ART.tilt}_${tilt.frame}`)
+      .setScale(BOULDER_ART.scale).setFlipX(tilt.flipX).setDepth(DEPTH.projectile)
     // the tween is assigned right below; its onComplete needs the record (same pattern as the spit glob)
     const flight = { sprite, mark, shadow, zone: { x: at.x, y: at.y, r: BOULDER_RADIUS + PLAYER_RADIUS }, tween: null as unknown as Phaser.Tweens.Tween }
     flight.tween = this.scene.tweens.addCounter({
@@ -1340,7 +1340,7 @@ export class BattleWorld {
       duration: BOULDER_FLIGHT * 1000,
       onUpdate: (t) => {
         const k = t.getValue() ?? 0
-        sprite.setPosition(from.x + (at.x - from.x) * k, from.y + (at.y - from.y) * k + BOULDER_ART.foot)
+        sprite.setPosition(from.x + (at.x - from.x) * k, from.y + (at.y - from.y) * k)
         shadow.setScale(sh.from + (1 - sh.from) * k)
       },
       onComplete: () => {
@@ -1354,39 +1354,30 @@ export class BattleWorld {
     this.flights.push(flight)
   }
 
-  /** `ogre_boulder` at scale 2 with its rock centred on `c` (bottom-centre origin BOULDER_ART.foot px below). */
-  private boulderImage(c: Point): Phaser.GameObjects.Image {
-    return this.scene.add.image(c.x, c.y + BOULDER_ART.foot, BOULDER_ART.texture).setScale(BOULDER_ART.scale).setOrigin(0.5, 1)
-  }
-
-  /** Landing: impact, a hit on a player inside the circle, and the boulder stays as an obstacle for a while. */
+  /**
+   * Landing: impact, a hit on a player inside the circle, and the boulder sticks in its crater for BOULDER_EMBED_HOLD s,
+   * shatters (`ogre_boulder_crumble` once) and fades out. It never blocks anything.
+   */
   private landBoulder(e: Enemy, at: Point): void {
-    this.boulders = [...this.boulders, landBoulder(at)]
-    this.boulderSprites.push(this.boulderImage(at).setDepth(entityDepth(at.y + 4)))
+    const { pivot, size } = BOULDER_ART
+    const rock = this.scene.add.sprite(at.x, at.y, BOULDER_ART.embedded)
+      .setOrigin(pivot[0] / size[0], pivot[1] / size[1]).setScale(BOULDER_ART.scale).setDepth(entityDepth(at.y))
+    this.rubble.add(rock)
+    const done = (): void => {
+      this.rubble.delete(rock)
+      rock.destroy()
+    }
+    rock.once('animationcomplete', () => {
+      this.scene.tweens.add({ targets: rock, alpha: 0, duration: BOULDER_FADE * 1000, onComplete: done })
+    })
+    this.scene.time.delayedCall(BOULDER_EMBED_HOLD * 1000, () => {
+      if (rock.active) rock.play(BOULDER_ART.crumble)
+    })
     this.playFx('fx_boulder_impact', at.x, at.y, DEPTH.coin - 2)
     this.scene.cameras.main.shake(150, 0.01)
     if (boulderHits(at, this.lastPlayer, PLAYER_RADIUS)) {
       const taken = hurt(this.player, e.stats.damage * BOULDER_DAMAGE)
       if (taken > 0) this.onPlayerHit(taken, at)
-    }
-  }
-
-  /**
-   * Ages the landed boulders; expired ones shatter (`ogre_boulder_crumble` on the same anchor, `fx_death_poof` dust on its
-   * burst frame). Same life for all, so the oldest go first.
-   */
-  private updateBoulders(dt: number): void {
-    if (this.boulders.length === 0) return
-    this.boulders = tickBoulders(this.boulders, dt)
-    while (this.boulderSprites.length > this.boulders.length) {
-      const sprite = this.boulderSprites.shift()
-      if (!sprite) break
-      const { x, y, depth } = sprite
-      sprite.destroy()
-      const crumble = this.playFx(BOULDER_ART.crumble, x, y, depth, BOULDER_ART.scale)
-      crumble?.on('animationupdate', (_a: Phaser.Animations.Animation, frame: Phaser.Animations.AnimationFrame) => {
-        if (frame.textureKey === BOULDER_ART.crumbleDust) this.playFx('fx_death_poof', x, y - BOULDER_ART.foot, DEPTH.weaponFx)
-      })
     }
   }
 
