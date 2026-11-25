@@ -655,7 +655,8 @@ export const BOG_PROPS = {
   deadtree: { size: [28, 38], collider: { dx: 0, dy: -4, r: 5 } },
   deadtree_s: { size: [20, 28], collider: { dx: 0, dy: -3, r: 4 } },
   rock_moss: { size: [16, 12], collider: { dx: 0, dy: -6, r: 7 } },
-  log_rot: { size: [24, 10], collider: { dx: 0, dy: -4, r: 6 } },
+  /** A log lying across: a box, so its ends block like its middle. */
+  log_rot: { size: [24, 10], collider: { kind: 'rect', dx: 0, dy: -4, hw: 12, hh: 3 } },
   stump_old: { size: [14, 11], collider: { dx: 0, dy: -5, r: 6 } },
 } as const
 

@@ -10,10 +10,12 @@ Details: [06 Enemies](06-combat-content.md#enemies).
 
 1. `src/core/data/stages.ts`: add the id to `EnemyId`; add `enemy(...)` / `elite(...)` to the stage's `enemies`;
    add `SpawnRule`s to the waves (and `boss.minions` if it should escort the boss).
-2. Art: 0x72 animation → `ANIMATIONS` in `src/game/art/sources.ts` + converter; or hand-drawn `${name}_f0..f3` in
+2. Art: follow [10 Recipes](10-character-design.md#9-recipes) (size class, nearest 0x72 base, family ramp, run offsets).
+   0x72 animation → `ANIMATIONS` in `src/game/art/sources.ts` + converter; or hand-drawn `${name}_f0..f3` in
    `src/game/art/custom/<theme>.ts` ([7](#7-add-a-sprite-from-a-code-grid)). A loop with another frame count or
    rate uses `${key}_${i}` keys and an explicit entry in `createAnimations` (like the camp fires).
-3. `src/game/assets.ts`: `ENEMY_ART[id] = { anim, scale, radius, color }` (the `Record<EnemyId, …>` type forces it).
+3. `src/game/assets.ts`: `ENEMY_ART[id] = { anim, scale, radius, color }` (the `Record<EnemyId, …>` type forces it):
+   scale 1, radius ≈ 0.4–0.5 × body width, `color` = body base tone.
 4. Special movement: reuse `ranged` or add a flag on `EnemyDef` + a pure helper in `src/battle/` + a branch in
    `BattleWorld.moveEnemies` / `tickEnemyStatus`.
 5. Tests: `tests/battle/enemies.test.ts` (stats), `tests/core/data.test.ts`, `tests/game/art.test.ts`, the stage's
@@ -28,9 +30,11 @@ Details: [06 Bosses](06-combat-content.md#bosses).
 1. Enemy entry with `boss(id, name, 1, speed, damage)` in the stage's `enemies`; set `StageDef.boss`
    (`enemyId`, `hp`, `minionHpMult`, `minions`).
 2. `BOSS_ATTACKS[id]` in `src/battle/bossAi.ts` (existing attacks, or recipe 3 first).
-3. `ENEMY_ART[id]`: scaled-up art (giant slime/frog use scale 3, radius 18; big demon scale 2, radius 22);
+3. Art per [10 §7](10-character-design.md#7-bosses): a small base (≈16–32 px) from the nearest 0x72 enemy's frames and
+   2-tone ramp, ≤ 3 accents, pose frames derived from a run frame; catalog review before wiring.
+4. `ENEMY_ART[id]`: integer scale 2–3 (giant slime/frog/orc chief scale 3, radius 18; big demon scale 2, radius 22);
    `ENEMY_LASH_FRAME` if it opens its mouth.
-4. Tests: `tests/battle/bossAi.test.ts` (attack cycle), `tests/battle/enemies.test.ts`, balance cases; tune boss HP
+5. Tests: `tests/battle/bossAi.test.ts` (attack cycle), `tests/battle/enemies.test.ts`, balance cases; tune boss HP
    ([07 Tuning](07-meta-save-balance.md#tuning-method)).
 
 Done: cycle test passes; stage balance targets hold.
@@ -133,4 +137,4 @@ Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
 ## Related
 
 [README](README.md) · [03](03-art-pipeline.md) · [05](05-stages-and-floors.md) · [06](06-combat-content.md) ·
-[07](07-meta-save-balance.md) · [08](08-testing-and-tools.md)
+[07](07-meta-save-balance.md) · [08](08-testing-and-tools.md) · [10](10-character-design.md)

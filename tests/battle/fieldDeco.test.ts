@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   DIRT_SPAN, FIELD_CHUNK, FIELD_TILES, FLOOR_SETS, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, chunkLayout, dirtMask, onDirt, propColliders,
 } from '../../src/battle/fieldDeco'
+import { obstacleExtent } from '../../src/battle/obstacles'
 
 const CHUNKS: [number, number][] = []
 for (let cy = -4; cy <= 4; cy++) for (let cx = -4; cx <= 4; cx++) CHUNKS.push([cx, cy])
 const def = FLOOR_SETS.meadow
+/** Meadow props are all circles: the radius. */
+const radius = (c: Parameters<typeof obstacleExtent>[0]): number => obstacleExtent(c).hx
 const cell = (m: Uint8Array, x: number, y: number): number => m[(y + 1) * DIRT_SPAN + x + 1] ?? -1
 
 describe('field decoration layout', () => {
@@ -163,14 +166,14 @@ describe('prop colliders', () => {
       for (const c of all) {
         const lx = c.x - c.cx * FIELD_CHUNK
         const ly = c.y - c.cy * FIELD_CHUNK
-        const m = c.r + PROP_GAP / 2
+        const m = radius(c) + PROP_GAP / 2
         expect(lx >= m && ly >= m && lx <= FIELD_CHUNK - m && ly <= FIELD_CHUNK - m, `${lx},${ly}`).toBe(true)
       }
       for (let i = 0; i < all.length; i++) {
         for (let j = i + 1; j < all.length; j++) {
           const a = all[i]
           const b = all[j]
-          if (a && b) expect(Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r).toBeGreaterThanOrEqual(PROP_GAP)
+          if (a && b) expect(Math.hypot(a.x - b.x, a.y - b.y) - radius(a) - radius(b)).toBeGreaterThanOrEqual(PROP_GAP)
         }
       }
     }
@@ -193,7 +196,7 @@ describe('prop colliders', () => {
   it('never come near the start', () => {
     for (let seed = 0; seed < 40; seed++) {
       for (const [cx, cy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]] as const) {
-        for (const c of propColliders('meadow', cx, cy, seed)) expect(Math.hypot(c.x, c.y) - c.r).toBeGreaterThanOrEqual(PROP_SAFE_RADIUS)
+        for (const c of propColliders('meadow', cx, cy, seed)) expect(Math.hypot(c.x, c.y) - radius(c)).toBeGreaterThanOrEqual(PROP_SAFE_RADIUS)
       }
     }
   })

@@ -23,6 +23,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | How work is planned, branched, verified and committed | [02-dev-process.md](02-dev-process.md) |
 | Add or regenerate a sprite, animation or baked effect | [03-art-pipeline.md](03-art-pipeline.md) |
 | Decide how new art should look (palette, outline, shading) | [04-art-style-guide.md](04-art-style-guide.md) |
+| Draw a new character, enemy, elite or boss (sizes, ramps, faces, frames) | [10-character-design.md](10-character-design.md) |
 | Add a stage, a floor layer set, obstacles, hazards | [05-stages-and-floors.md](05-stages-and-floors.md) |
 | Add an enemy, boss, boss attack, weapon, accessory | [06-combat-content.md](06-combat-content.md) |
 | Unlocks, perks, save format and migrations, balance tuning | [07-meta-save-balance.md](07-meta-save-balance.md) |
@@ -42,6 +43,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | [07-meta-save-balance.md](07-meta-save-balance.md) | Meta progression, saves and migrations, balance tests and tuning |
 | [08-testing-and-tools.md](08-testing-and-tools.md) | Commands, test layout, e2e notes, dev server and dev URLs |
 | [09-recipes.md](09-recipes.md) | Copy-able step lists for common jobs |
+| [10-character-design.md](10-character-design.md) | Measured character/monster patterns: size classes, 2-tone ramps, faces, run cycles, boss scale, checklist |
 
 Specs: [bag-rogue-design](../specs/2026-11-23-bag-rogue-design.md) ·
 [meta-progression-design](../specs/2026-11-23-meta-progression-design.md) ·

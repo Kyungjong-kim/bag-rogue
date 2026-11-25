@@ -31,3 +31,34 @@ export interface Ellipse {
 export function ellipsesClash(a: Ellipse, b: Ellipse, gap: number): boolean {
   return ((a.x - b.x) / (a.rx + b.rx + gap)) ** 2 + ((a.y - b.y) / (a.ry + b.ry + gap)) ** 2 < 1
 }
+
+/** A footprint for the layout rules: an `Ellipse`, or with `rect` an axis-aligned box `rx` × `ry` either side of its centre. */
+export interface Shape extends Ellipse {
+  rect?: boolean
+}
+
+/**
+ * Do two footprints come closer than `gap` px? Box to box and box to circle are exact; a box against an ellipse
+ * measures to the ellipse's bounding box (never closer than the real gap); two round shapes use `ellipsesClash`.
+ */
+export function shapesClash(a: Shape, b: Shape, gap: number): boolean {
+  if (!a.rect && !b.rect) return ellipsesClash(a, b, gap)
+  const round = a.rect ? (b.rect ? null : b) : a
+  const box = a.rect ? a : b
+  if (round && round.rx === round.ry) {
+    return Math.hypot(Math.max(0, Math.abs(round.x - box.x) - box.rx), Math.max(0, Math.abs(round.y - box.y) - box.ry)) < round.rx + gap
+  }
+  return Math.hypot(Math.max(0, Math.abs(a.x - b.x) - a.rx - b.rx), Math.max(0, Math.abs(a.y - b.y) - a.ry - b.ry)) < gap
+}
+
+/** Distance from (x, y) to a footprint's edge: exact for boxes and circles, a lower bound for ellipses (0 or less inside). */
+export function shapeDistance(s: Shape, x: number, y: number): number {
+  if (s.rect) return Math.hypot(Math.max(0, Math.abs(x - s.x) - s.rx), Math.max(0, Math.abs(y - s.y) - s.ry))
+  return Math.hypot(x - s.x, y - s.y) - Math.max(s.rx, s.ry)
+}
+
+/** Is (x, y) inside a footprint grown by `grow` px on each axis? */
+export function inShape(s: Shape, x: number, y: number, grow = 0): boolean {
+  if (s.rect) return Math.abs(x - s.x) < s.rx + grow && Math.abs(y - s.y) < s.ry + grow
+  return ((x - s.x) / (s.rx + grow)) ** 2 + ((y - s.y) / (s.ry + grow)) ** 2 < 1
+}

@@ -1,0 +1,191 @@
+# 10 — Character and monster design patterns
+
+How every player character, enemy and boss must look so it sits in the 0x72 DungeonTileset II cast.
+The numbers below were **measured from the grids** (`src/game/art/gen/0x72.ts`, `src/game/art/custom/swamp.ts`)
+and the extra characters of the 0x72 v1.7 pack, not chosen by taste. General style rules (camera, height classes,
+palette) are in [04-art-style-guide.md](04-art-style-guide.md); how to build and register grids is in
+[03-art-pipeline.md](03-art-pipeline.md).
+
+Lesson behind this page (2026-11-25): a boss redrawn with 3+ shading steps and many small details looked foreign
+next to the 0x72 cast, and so did a native 1-px redraw of the camp chief next to the upscaled bosses. What works:
+the base enemy's silhouette, 2 tones per material, a few accents, and the same display scale as the other bosses.
+
+## 1. The base cast
+
+In the game (`ANIMATIONS` in `sources.ts`, plus hand-drawn `custom/swamp.ts`). "Body" = opaque bounding box of f0.
+
+| Class | Canvas | Sprites (body w×h) | `ENEMY_ART` scale / radius |
+|---|---|---|---|
+| Small | 16×16 | goblin 10×10, imp 10×12, tiny zombie 9×10, skeleton 10×14, swampy 16×13, muddy 16×13, tiny slug 12×13, frog* 15×11, mushroom* 14×13 | 1 / 5–6 (muddy 1.5 / 9) |
+| Medium | 16×23 | orc warrior 11×16, masked orc 12×16, orc shaman 11×15, necromancer 13×15, slug 13×17 | 1 / 6 (orc, masked orc 1.25 / 8) |
+| Player | 16×28 | knight 15×20, elf 15×19 | — |
+| Large | 32×36 | big zombie 18×26, big demon 22×28 | big zombie 1 / 12 |
+| Boss | small base × scale | see §7 | 2–3 / 18–22 |
+
+`*` = hand-drawn. Unused in the pack but good bases (same rules measured): ogre 32×36 (20×26), chort and wogol
+16×23, ice zombie 16×16, pumpkin dude 16×23, lizard / dwarf / wizard / female knight 16×28.
+
+Rules from it:
+
+- Canvas sizes are only 16×16, 16×23, 16×28 or 32×36. A new character picks one; a boss picks its base's canvas
+  (or a slightly larger one for accents, §7).
+- Body width ≈ 10–13 px for small/medium, 18–23 px for large. Small bodies are about square; medium and large
+  are ~0.7–0.8 as wide as tall.
+- Collision `radius` ≈ 0.4–0.5 × displayed body width (small 5–6, medium 6, large 12, boss 18–22).
+
+## 2. Outline and ink
+
+| Measured | Value |
+|---|---|
+| Outline colour | `#222222` (`OUTLINE`) on 100% of edge pixels in every sprite except big zombie (dark pants `#333333` on 10 of 71 edge px) |
+| Outline thickness | 1 px everywhere, also on 32×36 sprites. Never thicker |
+| Share of `#222222` | 30–58% of opaque pixels: it is also the interior **ink** — pupils, mouths, seams between head/belt/legs, limb gaps |
+| Interior lines | 1 px `#222222`, only where two parts meet (jaw, belt, arm over body). No lines inside one material |
+
+## 3. Shading: 2 tones per material
+
+- Every material has a **base tone** (≈ 60–70% of its area) and **one dark tone** (≈ 30–40%). Flat fills, no
+  gradients, no dithering, no highlight dots. Measured: every in-game animation except the slime, slug and frog
+  bodies uses exactly 2 tones per material (big sprites included: big zombie skin `#aa8d7a/#775c55`, ogre `#3d734f/#314152`).
+- The dark tone is **hue-shifted**, not just darker: green → slate blue, red → purple/crimson, cyan → steel blue.
+- Where the dark tone goes: characters face right, so the **back (left) 1-px column** inside the outline, the
+  underside of the head, the back leg and the lower band. Large sprites widen that back band to 2–3 px.
+  (This is relative to facing; sprites flip, so the world top-left light of 04 §2 applies to props only.)
+- Front rim light is rare and only on hard materials: the knight's armour has a `#fdf7ed` 1-px rim on its front
+  (right) edge. Skin and cloth get none.
+- Allowed third step: slime and slug bodies (swampy `#97da3f/#49a790/#417089`, slug `#4ba747/#3d734f/#323e4f`)
+  use the darkest only as the 1-px back rim. Nothing else gets a third step.
+- White `#fdf7ed` is reserved for eyes, teeth/tusks, bone and that armour rim (≤ 10% of pixels; bone creatures more).
+
+## 4. Palette ramps by creature type
+
+All from `PALETTE_0X72`. Pick the ramp of the family the creature belongs to; accents (cloth, weapons) use
+another listed ramp, max 2 accent ramps per sprite. Measured sprites use 3–9 colours including outline (median 5).
+
+| Family | Base / dark | Used by | Extras |
+|---|---|---|---|
+| Orc / goblin / ogre skin | `#3d734f` / `#314152` | goblin, orc warrior, masked orc, shaman, ogre | cloth `#8f4029` / `#62232f`, tusks `#fdf7ed`, shaman mark `#d44e52` |
+| Demon / imp red | `#da4e38` / `#9f294e` (big) or `#5f2d56` (small) | imp, big demon, chort, wogol | horns `#5f2d56`, inner dark `#62232f`, teeth `#fdf7ed` |
+| Bone | `#fdf7ed` / `#d3bfa9` | skeleton | sockets `#222222` |
+| Undead pale | `#d3bfa9` / `#aa8d7a` (small), `#aa8d7a` / `#775c55` (large) | tiny zombie, big zombie | rot `#3d734f`, pants `#333333` / `#483b3a`, sprout `#4ba747` / `#97da3f` |
+| Robed caster | `#5f2d56` / `#9f294e` trim | necromancer | face void `#2a2a3a`, eyes `#fdf7ed` |
+| Slime | `#97da3f` / `#49a790` / `#417089` | swampy (giant slime) | — |
+| Slug / frog green | `#4ba747` / `#3d734f` (+ `#323e4f` slug rim) | slug, tiny slug, frog* | frog belly `#facb3e`, shell `#62232f` / `#483b3a` |
+| Mud | `#775c55` / `#483b3a` | muddy | back rim `#5f2d56` |
+| Armour / ice | `#72d6ce` / `#417089` | knight, ice zombie | rim `#fdf7ed`, plume `#da4e38` / `#ee8e2e` |
+| Human skin / hair | `#fccba3` / `#e2b694`, hair `#facb3e` / `#ee8e2e` | elf | tunic `#4ba747` / `#3d734f`, eyes `#5698cc` |
+| Mushroom* | cap `#da4e38` / `#9f294e`, stem `#d3bfa9` / `#aa8d7a` | mushroom | spots `#fdf7ed` |
+
+A new creature reuses the ramp of its family (a new orc is `#3d734f` / `#314152`, not a new green). Recolouring a
+known silhouette into another family's ramp is the standard elite/variant move (§8).
+
+## 5. Faces and proportions
+
+| Feature | Rule (measured) |
+|---|---|
+| Head size | Big chibi heads. Small 16×16 creatures are a head-body blob: the face fills 70–80% of the height, then 2 rows of feet. Medium: head ≈ 60% (orc: 10 of 16 rows). Large: head ≈ 45–50% (big zombie 12/26, ogre 13/26) |
+| Pupils | 2×2 `#222222` blocks (3×2 on the 32×36 big zombie), on the **front (right) half** of the face, 2–3 px apart. The far eye touches the front outline and pushes it out by 1 px — the typical 3/4-view notch |
+| White eyes | Alternative type: 2×2 `#fdf7ed` eyes with a dark pixel under them (imp, necromancer in a dark face void). No 1-px "glint" dot on a dark pupil anywhere in the cast |
+| Mouth / tusks | 1-px `#222222` mouth line or 1–2 white tusks/teeth under the eyes (orcs, goblin, demons) |
+| Feet | Two feet, 2 px wide, 1–2 rows: the back foot filled with the dark tone, the front often outline only. 3–4 px gap |
+| Silhouette breaks | Horns, ears, plumes, spikes, sprouts stick out **1–3 px** (≤ 15% of body height): imp horns 2 px, orc eye notch 1 px, masked orc mask 1 px, knight plume 2 px back, ogre/demon spikes 1–3 px. Tips taper to 1 px |
+| Facing | Every sprite faces right. Enemies `setFlipX(player.x < x)`, the player flips on leftward input. Keep the body centred in the canvas within ±1 px so a flip does not jump |
+
+## 6. Animation
+
+All looping anims are 4 frames `${name}_f0..f3` at 8 fps (`createAnimations`). Enemies only have a run loop;
+players also idle. Hit feedback (white flash, red tint, squash tween) is code — never draw hit frames.
+
+| Type | Head top vs f0 (f0..f3) | Feet gap above canvas bottom | Shape change |
+|---|---|---|---|
+| Walker run (goblin, imp, zombie, orcs, chort, wogol) | 0, −1, 0, +1 | 1, 2, 0, 0 | f1 back leg kicks out (+1–2 px width), f2 1 px taller (stretch), f3 back to normal height |
+| Player run (knight, elf) | 0, −1/−2, 0/−1, −1/+1 | 1/0, 2, 1, 0 | as walker, plume/hair trails 1 px |
+| Large run (big zombie, big demon) | 0, −3…−7, −4…−7, −3…+2 | 0/2, 4, 0, 0 | same pattern ×3–4; ogre only −1/−2 |
+| Crawler (swampy, muddy, slug) | slime 0, −1, −3, −1; slug 0, +2, +1, 0 | always 0 | the body stretches up / flattens; the base never leaves the ground |
+| Idle (players, pack idles) | 0, +1, +2, +1 | always 0 | body sinks (breath), feet fixed |
+
+- **Baseline:** the feet sit on the **last canvas row** in at least two frames (bottom margin 0). Only a walker's
+  airborne frames lift them, by 1–2 px.
+- Side margins ≥ 1 px for hand-drawn sprites, and anything that moves between frames must stay inside the canvas.
+  (0x72 slimes touch the sides; do not copy that.)
+- `bobFrames(rows, top, bottom)` is only for crawlers and things without legs: pick a band that **excludes the
+  bottom 1–2 rows**, so the base stays on the ground. A walker needs hand-drawn stride frames.
+- Pose frames (attack, open mouth, wind-up) are a run frame with the smallest change that reads: open the mouth
+  (`frog_open` changes 2 rows), raise the weapon, lean 1 px. Same canvas, same baseline, same anchor points.
+
+## 7. Bosses
+
+A boss is **drawn small and shown big**, like the rest of the boss cast: a base sprite of ≈ 16–32 px drawn in the
+0x72 style, displayed at `ENEMY_ART` scale 2–3. It is the one exception to "1 art px = 1 world px" (04 §1);
+characters (scale 1), props, floors and effects stay at native size.
+
+| Boss | Base art | Base canvas | Scale | Shown at | radius |
+|---|---|---|---|---|---|
+| Giant slime | `swampy_anim` | 16×16 | 3 | 48×48 | 18 |
+| Giant frog | `frog_anim` (+ `frog_open`) | 16×16 | 3 | 48×48 | 18 |
+| Orc chief | `orc_warrior_run_anim`, being redrawn as a 20×24 chief (orc frames + small horns + 2-tone cleaver) | 16×23 → 20×24 | 3 | 48×69 → 60×72 | 18 |
+| Big demon | `big_demon_run_anim` | 32×36 | 2 | 64×72 | 22 |
+
+How to build one:
+
+1. Start from the **nearest 0x72 enemy's frames** (its 4 run frames, silhouette, ramp). Copy them into a
+   `custom/<theme>.ts` grid; widen the canvas only as much as the accents need (≤ +4 px per side).
+2. Keep its 2-tone ramp, outline, eye and foot rules (§2–§5) exactly — at this size they are what make it match.
+3. Add **at most 3 accents** that read at ×1 of the base: horns, a weapon, shoulder pads, a crown. Each accent
+   is itself 2-tone + outline and breaks the silhouette by ≤ 3 base px.
+4. Scale: 3 for a 16–24 px base, 2 for a 32–36 px base, so every boss shows 48–72 px tall. Integer scales only.
+5. Attack poses: one run frame with a minimal change (§6). Anchors (mouth, hand) are in base px and multiplied
+   by the scale (`mouthPoint(center, scale, flipX)`).
+
+## 8. Do / don't
+
+| Don't | Instead |
+|---|---|
+| 3+ shading steps, gradients, dithering, highlight dots on a character | base + dark per material (§3) |
+| Many small details (stitches, scales, studs) that blur at ×1 | ≤ 3 accents, each ≥ 2 px |
+| A boss redrawn at native 1-px resolution (looks like another tileset next to the upscaled bosses) | small base × scale 2–3 (§7) |
+| Non-integer `scale` (1.25, 1.5): art pixels come out 1 and 2 px wide | scale 1 for non-bosses, integer 2–3 for bosses |
+| Side-view poses, front-on symmetric faces | 3/4 view facing right, eyes on the front half (§5) |
+| A new green/red that is "close" to a ramp | the family ramp from §4 |
+| Outline thicker than 1 px, or coloured outlines | `#222222` 1 px |
+| Feet floating in every frame | feet on the last row in ≥ 2 frames (§6) |
+| Pure white for anything but eyes, teeth, bone, armour rim | base tone |
+
+## 9. Recipes
+
+**New enemy** — pick the size class (§1) and the nearest 0x72 sprite. Use the 0x72 animation directly if one
+fits (add it to `ANIMATIONS`), else hand-draw 4 run frames on that sprite's canvas with its family ramp (§4).
+Check the walker/crawler offsets (§6). `ENEMY_ART`: scale 1, radius per §1, `color` = the body's base tone.
+
+**New boss** — §7 steps 1–5; `ENEMY_ART` with the integer scale and radius 18–22; `ENEMY_LASH_FRAME` or other pose
+frames derived from a run frame.
+
+**Elite / variant** — same silhouette and frames, swap to another family's ramp (e.g. orc → masked orc adds one
+accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale it up.
+
+## 10. Review checklist
+
+- [ ] Canvas is a class size (§1) or a boss base ≤ 32 px; body centred ±1 px; side margins ≥ 1 px.
+- [ ] `#222222` 1-px outline on every edge pixel; interior ink only between parts.
+- [ ] 2 tones per material, dark tone hue-shifted and on the back/bottom; no gradients or highlight dots.
+- [ ] Colours from one family ramp + ≤ 2 accent ramps (§4); white only for eyes/teeth/bone.
+- [ ] Faces right; 2×2 pupils (or white eyes) on the front half; feet 2 px wide.
+- [ ] Silhouette breaks 1–3 px; boss accents ≤ 3.
+- [ ] 4 frames at 8 fps with the measured offsets; feet on the last row in ≥ 2 frames.
+- [ ] Integer scale: 1 for characters, 2–3 for bosses; radius per §1.
+- [ ] Compared side by side with its base sprite and one other enemy of the stage at game scale.
+
+## Known inconsistencies in the current art
+
+1. `orc` and `masked-orc` use scale 1.25, `muddy` 1.5: uneven pixel sizes. Should be 1 (or a redraw on a larger canvas).
+2. `frog_anim` and `mushroom_anim` run `bobFrames` over the whole height: the feet float 1–2 px in 3 of 4 frames
+   (feet gap 1, 0, 1, 2) and the cycle goes down first, unlike the cast's up-first walker cycle. `frog_anim` also
+   touches the right canvas edge and has a 3rd green (`#97da3f` highlight, 2 px); `swamp.ts` says "2–3 tone".
+3. 13 of 19 `ENEMY_ART.color` values are not 0x72 colours and not the sprite's base tone (e.g. goblin `0x6daa2c`
+   vs body `#3d734f`). It is a code tint (allowed), but the base tone reads better.
+4. 04 §2 says light comes from the top-left; 0x72 characters shade their back (left) column relative to facing (§3).
+
+## Related
+
+[04 art style guide](04-art-style-guide.md) · [03 art pipeline](03-art-pipeline.md) ·
+[06 combat content](06-combat-content.md#enemies) · [09 recipes](09-recipes.md#1-add-an-enemy)

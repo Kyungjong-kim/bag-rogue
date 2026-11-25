@@ -1,6 +1,7 @@
 import { createRandom, hashSeed } from '../core/rng'
 import { chunkDrums, chunkTents, firesIn } from './camp'
-import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, ellipsesClash, latticeHash } from './fieldGrid'
+import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
+import type { Obstacle } from './obstacles'
 import { puddlesIn } from './puddles'
 
 export { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING }
@@ -11,13 +12,11 @@ export type FloorSet = 'meadow' | 'bog' | 'camp'
 
 type Size = readonly [w: number, h: number]
 
-/** A footprint relative to a prop's pivot (bottom centre): a circle of radius `r`, or with `ry` an ellipse (`r` horizontal). */
-export interface Collider {
-  dx: number
-  dy: number
-  r: number
-  ry?: number
-}
+/**
+ * A footprint relative to a prop's pivot (bottom centre), following the base on the ground: round things a circle of
+ * radius `r` (with `ry` an ellipse, `r` horizontal), straight and boxy things a rectangle `hw` × `hh` either side.
+ */
+export type Collider = { kind?: undefined; dx: number; dy: number; r: number; ry?: number } | { kind: 'rect'; dx: number; dy: number; hw: number; hh: number }
 
 export interface FloorSetDef {
   /** Relative weights of the base tiles `${set}_base_{i}`. */
@@ -153,7 +152,7 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       deadtree: { size: [28, 38], collider: { dx: 0, dy: -4, r: 5 } },
       deadtree_s: { size: [20, 28], collider: { dx: 0, dy: -3, r: 4 } },
       rock_moss: { size: [16, 12], collider: { dx: 0, dy: -6, r: 7 } },
-      log_rot: { size: [24, 10], collider: { dx: 0, dy: -4, r: 6 } },
+      log_rot: { size: [24, 10], collider: { kind: 'rect', dx: 0, dy: -4, hw: 12, hh: 3 } },
       stump_old: { size: [14, 11], collider: { dx: 0, dy: -5, r: 6 } },
     },
     grove: { kinds: { deadtree: 2, deadtree_s: 2, stump_old: 1 }, chance: 0.35, trees: [2, 3] },
@@ -204,12 +203,12 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       },
     },
     props: {
-      fence_h: { size: [34, 22], collider: { dx: 0, dy: -4, r: 16, ry: 3 } },
-      fence_h2: { size: [67, 22], collider: { dx: 0, dy: -4, r: 32, ry: 3 } },
-      fence_v: { size: [14, 50], collider: { dx: 0, dy: -19, r: 4, ry: 15 } },
-      logpile: { size: [26, 22], collider: { dx: 0, dy: -6, r: 11, ry: 5 } },
+      fence_h: { size: [34, 22], collider: { kind: 'rect', dx: 0, dy: -4.5, hw: 17, hh: 2.5 } },
+      fence_h2: { size: [67, 22], collider: { kind: 'rect', dx: 0, dy: -4.5, hw: 33, hh: 2.5 } },
+      fence_v: { size: [14, 50], collider: { kind: 'rect', dx: 0.5, dy: -18.5, hw: 4.5, hh: 16.5 } },
+      logpile: { size: [26, 22], collider: { kind: 'rect', dx: 0, dy: -6.5, hw: 12, hh: 4.5 } },
       boulder: { size: [16, 13], collider: { dx: 0, dy: -6, r: 7 } },
-      rack: { size: [36, 28], collider: { dx: 0, dy: -3, r: 16, ry: 3 } },
+      rack: { size: [36, 28], collider: { kind: 'rect', dx: 0, dy: -3, hw: 18, hh: 3 } },
       totem: { size: [20, 40], collider: { dx: 0, dy: -3, r: 4 } },
     },
     // a small camp corner (racks, woodpiles, a totem) and single pieces: short fence runs, boulders
@@ -254,21 +253,17 @@ export interface ChunkLayout {
   drums: PlacedProp[]
 }
 
-/** An obstacle collider in world px: a circle (props), or an ellipse with horizontal radius `r` and vertical `ry` (pools). */
-export interface WorldCollider {
-  x: number
-  y: number
-  r: number
-  ry?: number
-}
+/** An obstacle collider in world px: circle, ellipse (pools, tents) or rectangle (fences, racks, logs). */
+export type WorldCollider = Obstacle
 
 type Rand = () => number
 type Ellipse = { x: number; y: number; rx: number; ry: number }
 /** Inside the ellipse, grown by `grow` px and scaled by `scale`? */
 const inEllipse = (e: Ellipse, x: number, y: number, grow = 0, scale = 1): boolean =>
   ((x - e.x) / (e.rx * scale + grow)) ** 2 + ((y - e.y) / (e.ry * scale + grow)) ** 2 < 1
-/** A prop's footprint as a chunk-local ellipse. */
-const footOf = (p: PlacedProp): Ellipse => ({ x: p.x + p.collider.dx, y: p.y + p.collider.dy, rx: p.collider.r, ry: p.collider.ry ?? p.collider.r })
+/** A prop's footprint, chunk-local (`rx`/`ry` the half-width and half-height of a rect). */
+const footOf = ({ x, y, collider: c }: PlacedProp): Shape =>
+  c.kind === 'rect' ? { x: x + c.dx, y: y + c.dy, rx: c.hw, ry: c.hh, rect: true } : { x: x + c.dx, y: y + c.dy, rx: c.r, ry: c.ry ?? c.r }
 const int = (r: Rand, lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1))
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi)
 
@@ -483,17 +478,18 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     const py = Math.round(y)
     const foot = footOf({ kind, x: px, y: py, collider })
     const { x: fx, y: fy } = foot
-    const reach = Math.max(foot.rx, foot.ry)
+    // furthest the footprint reaches from its centre (a rect's corner)
+    const reach = foot.rect ? Math.hypot(foot.rx, foot.ry) : Math.max(foot.rx, foot.ry)
     // the collider plus half the gap stays inside this chunk, so colliders of neighbouring chunks keep the gap too
     const m = PROP_GAP / 2
     if (fx - foot.rx < m || fy - foot.ry < m || fx + foot.rx > FIELD_CHUNK - m || fy + foot.ry > FIELD_CHUNK - m) return false
-    if (Math.hypot(cx * FIELD_CHUNK + fx, cy * FIELD_CHUNK + fy) - reach < PROP_SAFE_RADIUS) return false
+    if (shapeDistance(foot, -cx * FIELD_CHUNK, -cy * FIELD_CHUNK) < PROP_SAFE_RADIUS) return false
     if (dirt(fx, fy) < reach + 3) return false
     // off the water with the full gap to its body, and the collider plus a margin off every ground hazard
-    if (pools.some((e) => ellipsesClash(e, foot, 4))) return false
-    if (poolBodies.some((e) => ellipsesClash(e, foot, PROP_GAP + 2))) return false
-    if (puddles.some((q) => ellipsesClash(q, foot, 6))) return false
-    const clear = [...tents, ...props].every((p) => Math.hypot(p.x - px, p.y - py) >= PROP_SPACING && !ellipsesClash(footOf(p), foot, PROP_GAP))
+    if (pools.some((e) => shapesClash(e, foot, 4))) return false
+    if (poolBodies.some((e) => shapesClash(e, foot, PROP_GAP + 2))) return false
+    if (puddles.some((q) => shapesClash(q, foot, 6))) return false
+    const clear = [...tents, ...props].every((p) => Math.hypot(p.x - px, p.y - py) >= PROP_SPACING && !shapesClash(footOf(p), foot, PROP_GAP))
     if (clear) props.push({ kind, x: px, y: py, collider })
     return clear
   }
@@ -526,7 +522,7 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const boxes: [number, number, number, number][] = []
   const free = (x: number, y: number, w: number, h: number): boolean =>
     boxes.every(([bx, by, bw, bh]) => x > bx + bw || bx > x + w || y > by + bh || by > y + h) &&
-    [...tents, ...props].every((p) => !inEllipse(footOf(p), x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2)) &&
+    [...tents, ...props].every((p) => !inShape(footOf(p), x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2)) &&
     !fires.some((q) => inEllipse(q, x + w / 2, y + h / 2, Math.max(w, h) / 2))
   for (let attempts = 0; decals.length < target && attempts < 160; attempts++) {
     const cluster = def.clusters[weighted(r, def.clusters.map((c) => c.weight))]
@@ -629,7 +625,7 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   return { base, patches, clearings, decals, props, tents: tents.filter((t) => t.kind === 'tent'), drums: tents.filter((t) => t.kind === 'drum') }
 }
 
-/** Obstacle colliders of chunk (cx, cy) in world px: props (circles or ellipses), tents, then pool water ellipses. */
+/** Obstacle colliders of chunk (cx, cy) in world px: props (circles, ellipses or rects), tents, drums, then pool water ellipses. */
 export function propColliders(set: FloorSet, cx: number, cy: number, seed: number): WorldCollider[] {
   const layout = chunkLayout(set, cx, cy, seed)
   const ox = cx * FIELD_CHUNK
@@ -642,7 +638,10 @@ export function propColliders(set: FloorSet, cx: number, cy: number, seed: numbe
     const [w, h] = spec.size
     pools.push({ x: ox + p.x + w / 2 + (p.flip ? -1 : 1) * spec.collider.dx, y: oy + p.y + h / 2 + spec.collider.dy, r: spec.collider.rx, ry: spec.collider.ry })
   }
-  const solid = (p: PlacedProp): WorldCollider => ({ x: ox + p.x + p.collider.dx, y: oy + p.y + p.collider.dy, r: p.collider.r, ...(p.collider.ry === undefined ? {} : { ry: p.collider.ry }) })
+  const solid = ({ x, y, collider: c }: PlacedProp): WorldCollider =>
+    c.kind === 'rect'
+      ? { kind: 'rect', x: ox + x + c.dx, y: oy + y + c.dy, hw: c.hw, hh: c.hh }
+      : { x: ox + x + c.dx, y: oy + y + c.dy, r: c.r, ...(c.ry === undefined ? {} : { ry: c.ry }) }
   return [...layout.props.map(solid), ...layout.tents.map(solid), ...layout.drums.map(solid), ...pools]
 }
 
