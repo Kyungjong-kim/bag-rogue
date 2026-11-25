@@ -8,7 +8,7 @@ import { PALETTE_0X72 as P } from '../gen/0x72'
  */
 export const SKELETON_SOLDIER_SIZE = [16, 23] as const
 export const SKELETON_ARCHER_SIZE = [16, 16] as const
-/** Skeleton king base (run, spikes, summon); spin frames are 42x28 (same centre). Shown at scale 3. */
+/** Skeleton king base (run, spikes, summon); spin frames are 50x28 (same centre). Shown at scale 2. */
 export const SKELETON_KING_SIZE = [28, 28] as const
 export const SKELETON_KING_SPIN_SIZE = [50, 28] as const
 export const DUNGEON_FX_FRAMES = { boneArrowHit: 3, kingSpin: 8, boneSpikes: 4, boneHand: 4 } as const
@@ -243,7 +243,7 @@ export const SPRITES_DUNGEON_UNITS: Readonly<Record<string, Sprite>> = {
     '.......',
     'c.....D',
   ] },
-  /** 해골 왕 (boss) run f0..f3: base 28x28 shown at ENEMY_ART scale 3. A menacing skull in 3/4 view facing right (big cranium behind, big sockets (near one 5 px wide, far one at the front outline) under a slanted brow, red ember pupils, nose hole at the front, a slim jaw with three teeth; the spin's front frames use a frontal version) on a ribcage with spine and bony legs, bone ramp; a crafted gold crown (#facb3e / #ee8e2e / #c56025: tall centre point with a red gem, ball-tipped side points, velvet cap #5f2d56 between, studded band); a crimson cape (#9f294e / #5f2d56) with an ermine collar, fold lines and a gold-trimmed tattered hem that flutters; a heavy slab greatsword (lit rim #b6cbcf, iron #545454 / #3f3f3f, gold guard), bony arm on the grip. */
+  /** 해골 왕 (boss) run f0..f3: base 28x28 shown at ENEMY_ART scale 2 (56 px; x3 = 84 px was too big next to the 72 px orc chief / ogre). A menacing skull in 3/4 view facing right (big cranium behind, big sockets (near one 5 px wide, far one at the front outline) under a slanted brow, red ember pupils, nose hole at the front, a slim jaw with three teeth; the spin's front frames use a frontal version) on a ribcage with spine and bony legs, bone ramp; a crafted gold crown (#facb3e / #ee8e2e / #c56025: tall centre point with a red gem, ball-tipped side points, velvet cap #5f2d56 between, studded band); a crimson cape (#9f294e / #5f2d56) with an ermine collar, fold lines and a gold-trimmed tattered hem that flutters; a heavy slab greatsword (lit rim #b6cbcf, iron #545454 / #3f3f3f, gold guard), bony arm on the grip. */
   skeleton_king_run_f0: { palette: P, rows: [
     '............a...............',
     '...........aba.........a....',
@@ -395,7 +395,7 @@ export const SPRITES_DUNGEON_UNITS: Readonly<Record<string, Sprite>> = {
     '..a...a..aDa..aca....aaaaa..',
     '.........aaaa.aaaaa.........',
   ] },
-  /** legion pose (28x28): both bony arms raised, hands open, the ember eyes burn green, the greatsword stuck in the floor in front. */
+  /** legion pose (28x28): the back arm raised with the hand open, the other hand on the planted sword, the ember eyes burn green, the greatsword stuck in the floor in front. */
   skeleton_king_summon: { palette: P, rows: [
     '............a...............',
     '...........aba..............',
@@ -407,15 +407,15 @@ export const SPRITES_DUNGEON_UNITS: Readonly<Record<string, Sprite>> = {
     '.......aaaaaaaaaaa..........',
     '......aDcccccccccca.........',
     '......aDccaaacccaaa.........',
-    '..a.a.aDccaaaaacaaa.a.a.....',
-    '...cacaDccaamaacmaacac......',
-    '...acaaDcccaaacaccaaca.a....',
-    '....c.aDDcccccaacca.c.aba...',
-    '.....caaaDccccccca..c.a$a...',
-    '....acaccaacacacaa..c.a$a...',
-    '....aDcacDaaaaaaa..c..a$a...',
-    '....aacaaaaaca.....caaaaaaa.',
-    '...axkxckaaacaaa..c.abbbbea.',
+    '..a.a.aDccaaaaacaaa.........',
+    '...cacaDccaamaacmaa.........',
+    '...acaaDcccaaacacca....a....',
+    '....c.aDDcccccaacca...aba...',
+    '.....caaaDccccccca....a$a...',
+    '....acaccaacacacaa....cca...',
+    '....aDcacDaaaaaaa.....a$c...',
+    '....aacaaaaaca......aaaaaaa.',
+    '...axkxckaaacaaaaacccbbbbea.',
     '...axkxkkaDcccca....aaaaaaa.',
     '..axkkxkkaaacaaa.....aStra..',
     '..axkkxkkaDcccca.....aStra..',
