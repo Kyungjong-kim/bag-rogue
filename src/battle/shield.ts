@@ -6,7 +6,7 @@ import type { Point } from './geometry'
 export const SHIELD_EVERY = 4
 export const SHIELD_RADIUS = 60
 export const SHIELD_TARGETS = 3
-export const SHIELD_ABSORB = 20
+export const SHIELD_ABSORB = 10
 
 export interface ShieldCandidate extends Point {
   shielded: boolean
