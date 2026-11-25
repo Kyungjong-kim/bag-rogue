@@ -9,7 +9,7 @@ Stage ids are the seven **theme ids** (`StageId` in `src/core/types.ts`), in unl
 |---|---|---|
 | `forest` | 숲 | yes (boss 거대 슬라임) |
 | `swamp` | 늪지대 | yes (boss 거대 개구리) |
-| `camp` | 캠프 | yes (boss 오크 족장; its own pattern comes later, now charge/slam) |
+| `camp` | 캠프 | yes (boss 오크 족장: chargeChain → slam → warcry → chargeChain → slam; tents, war drums, campfires) |
 | `fortress` | 요새 | not yet |
 | `dungeon` | 던전 | yes (boss 대악마; the old `crypt` 지하묘지, same numbers) |
 | `hell` | 지옥 | not yet |
