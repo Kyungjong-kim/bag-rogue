@@ -35,7 +35,7 @@ describe('field decoration layout', () => {
         expect(l.clearings.length).toBeLessThan(def.clearings.count.length)
         for (const c of l.clearings) for (const o of c.lobes) expect(o.x - o.rx >= 0 && o.y - o.ry >= 0 && o.x + o.rx <= FIELD_CHUNK && o.y + o.ry <= FIELD_CHUNK).toBe(true)
         expect(l.decals.length).toBeGreaterThanOrEqual(50)
-        expect(l.decals.length).toBeLessThanOrEqual(def.decalCount[1])
+        expect(l.decals.length).toBeLessThanOrEqual(def.decalCount[1] + def.edgeTufts.count[1])
         for (const d of l.decals) {
           const [w, h] = def.decals[d.kind] ?? [Infinity, Infinity]
           expect(d.x >= 0 && d.y >= 0 && d.x + w <= FIELD_CHUNK && d.y + h <= FIELD_CHUNK).toBe(true)
@@ -52,7 +52,7 @@ describe('field decoration layout', () => {
   it('grows trees in groves', () => {
     let groves = 0
     for (const [cx, cy] of CHUNKS) {
-      const trees = chunkLayout('meadow', cx, cy, 5).props.filter((p) => p.kind === 'tree')
+      const trees = chunkLayout('meadow', cx, cy, 5).props.filter((p) => p.kind in def.grove.kinds)
       if (trees.some((a) => trees.filter((b) => b !== a && Math.hypot(a.x - b.x, a.y - b.y) < 60).length >= 1)) groves++
     }
     expect(groves).toBeGreaterThan(CHUNKS.length * 0.25)
@@ -79,6 +79,34 @@ describe('field decoration layout', () => {
 })
 
 describe('dirt trails', () => {
+  it('get faint ruts along wide stretches, and soft tufts along their edges', () => {
+    let ruts = 0
+    let edgeTufts = 0
+    for (const [cx, cy] of CHUNKS.slice(0, 30)) {
+      const m = dirtMask('meadow', cx, cy, 2)
+      for (let y = 0; y < FIELD_CHUNK; y++) for (let x = 0; x < FIELD_CHUNK; x++) if (cell(m, x, y) === 4) ruts++
+      for (const d of chunkLayout('meadow', cx, cy, 2).decals) {
+        const [w, h] = def.decals[d.kind] ?? [0, 0]
+        if (def.edgeTufts.kinds.includes(d.kind) && cell(m, d.x + Math.floor(w / 2), d.y + h + 1) >= 1) edgeTufts++
+      }
+    }
+    expect(ruts).toBeGreaterThan(0)
+    expect(edgeTufts).toBeGreaterThan(30)
+  })
+
+  it('keep single flowers in clumps: none stands alone', () => {
+    const { kinds, group, radius } = def.clumpOnly
+    let singles = 0
+    for (const [cx, cy] of CHUNKS) {
+      const ds = chunkLayout('meadow', cx, cy, 3).decals
+      for (const a of ds.filter((d) => kinds.includes(d.kind))) {
+        singles++
+        expect(ds.some((b) => b !== a && group.includes(b.kind) && Math.hypot(a.x - b.x, a.y - b.y) < radius)).toBe(true)
+      }
+    }
+    expect(singles).toBeGreaterThan(0)
+  })
+
   it('cover a modest share of the field, as trails and clearings', () => {
     let dirt = 0
     for (const [cx, cy] of CHUNKS.slice(0, 30)) {

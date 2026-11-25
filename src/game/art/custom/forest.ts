@@ -7,10 +7,10 @@ import { PALETTE_0X72 as C } from '../gen/0x72'
  * 1. base: near-plain 16×16 grass tiles laid at random (seamless: every mark stays 1 px inside its tile)
  * 2. lush-grass patches with crisp rims, then the chunk's dirt (trails and clearings) painted from a world-space mask
  * 3. decals: tufts, bushes, sprouts, flower clusters, mushrooms, pebbles, twigs, a log (no #222222 outline: walkable)
- * 4. props (obstacles): tree, stump and rock with the #222222 outline, lit from the top left; pivot = bottom centre
+ * 4. props (obstacles): two trees, stump and rock, lit from the top left, selective outline; pivot = bottom centre
  *
  * a outline · d grass (base) · b grass dark · h grass muted light · g/l/m grass greens · q/n/o/e earth ·
- * y/w/r/k/f flower colours · z/A/t/u/v wood · j/s/c/x stone
+ * y/w/r/k/f/p/R flower colours · z/A/t/u/v/M/L wood · j/s/c/x stone · J cool deep shadow
  */
 const P: Palette = {
   a: C.a, d: C.Z, b: C.W, h: C.Y, g: C.Q, l: C.l, m: C.m,
@@ -18,6 +18,7 @@ const P: Palette = {
   y: C.b, w: C.c, r: C.j, k: C.C, f: C.B,
   z: C.z, A: C.A, t: C['%'], u: C.N, v: C['$'],
   j: C['#'], s: C.P, c: C.S, x: C.d,
+  J: C.J, L: C.L, M: C.M, p: C['5'], R: C.O,
 }
 
 type Rand = () => number
@@ -106,10 +107,6 @@ function baseTile(n: number): Sprite {
 /** Lush patch sizes (must match `FLOOR_SETS.meadow.patches` in battle/fieldDeco). */
 export const MEADOW_LUSH_SIZES = { lush_m: [56, 32], lush_l: [80, 44], lush_xl: [104, 56] } as const
 
-/** 4×4 ordered-dither thresholds in [0, 1). */
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
-const bayer = (x: number, y: number): number => BAYER[(((y % 4) + 4) % 4) * 4 + (((x % 4) + 4) % 4)] ?? 0.5
-
 /** Distance field of a lumpy flattened blob: 1 at its outer edge, which stays inside the box (minus margin). */
 function patchField(r: Rand, w: number, h: number, margin: number): (x: number, y: number) => number {
   const W = w / 2 - margin
@@ -128,25 +125,28 @@ function patchField(r: Rand, w: number, h: number, margin: number): (x: number, 
   }
 }
 
-/** Lush grass: a lighter sward with a crisp darker rim, clumps of blades standing up along its far edge. */
+/**
+ * Lush grass: the base colour thick with blades (lit tips toward the top left, darker blades low and right), a crisp
+ * darker rim, clumps of blades standing over the far edge and a clustered shadow under the near edge.
+ */
 function lushPatch(kind: keyof typeof MEADOW_LUSH_SIZES, seed: number): Sprite {
   const [w, h] = MEADOW_LUSH_SIZES[kind]
   const r = createRandom(seed)
   const f = patchField(r, w, h, 4)
   const m = tidy(maskOf(w, h, (x, y) => f(x, y) < 0.95), 3)
   const g = new Grid(w, h)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (at(m, x, y)) g.set(x, y, n4(m, x, y) < 4 ? 'g' : r() < 0.012 ? 'g' : 'h')
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(m, x, y)) g.set(x, y, 'd')
+  // blades on a jittered 2×3 lattice: 2 px, tip over root; the light side gets muted-light tips, the far side dark ones
+  for (let by = 1; by < h - 1; by += 3) {
+    for (let bx = by % 2; bx < w - 1; bx += 2) {
+      const x = bx
+      const y = by + int(r, 0, 1)
+      if (!at(m, x, y) || !at(m, x, y - 1) || r() < 0.12) continue
+      const lit = -((x / w - 0.5) * 0.8 + (y / h - 0.5) * 1.2) + (r() - 0.5) * 0.5
+      const [tip, root] = lit > 0.35 ? [r() < 0.12 ? 'l' : 'h', 'g'] : lit > -0.3 ? ['g', 'd'] : ['g', 'b']
+      g.set(x, y - 1, tip)
+      g.set(x, y, root)
     }
-  }
-  // blades inside: a light tip over a darker root
-  for (let i = 0; i < (w * h) / 70; i++) {
-    const x = int(r, 1, w - 2)
-    const y = int(r, 2, h - 2)
-    if (n4(m, x, y) < 4 || n4(m, x, y - 1) < 4) continue
-    g.set(x, y - 1, r() < 0.15 ? 'm' : 'l')
-    g.set(x, y, 'g')
   }
   // clumps of 2–4 blades standing over the far edge, a clustered shadow under the near edge
   let clump = 0
@@ -155,7 +155,7 @@ function lushPatch(kind: keyof typeof MEADOW_LUSH_SIZES, seed: number): Sprite {
     const top = Array.from({ length: h }, (_, y) => y).find((y) => at(m, x, y))
     if (top !== undefined && clump > 0) {
       const tall = clump === 1 ? 1 : int(r, 1, 3)
-      for (let k = 1; k <= tall; k++) g.set(x, top - k, k === tall ? 'l' : 'g')
+      for (let k = 1; k <= tall; k++) g.set(x, top - k, k === tall ? 'h' : 'g')
       clump--
     }
   }
@@ -184,7 +184,7 @@ function pixelHash(x: number, y: number, salt: number): number {
 
 /**
  * Paints a chunk's dirt mask (battle/fieldDeco `dirtMask`: span × span cells with a 1 px apron; 0 grass · 1 edge ·
- * 2 dirt · 3 trodden middle) as a chunk-sized sprite: shaded far lip, darker crumbly edge, specks and small stones.
+ * 2 dirt · 3 trodden middle · 4 rut) as a chunk-sized sprite: shaded far lip, darker crumbly edge, broken ruts, stones.
  */
 export function paintMeadowDirt(mask: Uint8Array, span: number, ox: number, oy: number): Sprite {
   const size = span - 2
@@ -196,10 +196,11 @@ export function paintMeadowDirt(mask: Uint8Array, span: number, ox: number, oy: 
     for (let x = 0; x < size; x++) {
       const here = v(x, y)
       const h = pixelHash(ox + x, oy + y, 1)
-      let ch = '.'
+      let ch: string
       if (here === 0) ch = '.'
       else if (v(x, y - 1) === 0) ch = 'q'
       else if (here === 1) ch = h < 0.45 ? 'q' : 'n'
+      else if (here === 4) ch = pixelHash(Math.floor((ox + x) / 3), Math.floor((oy + y) / 3), 4) < 0.45 ? 'q' : 'n'
       else if (stone(x, y)) ch = h < 0.5 ? 'e' : 'o'
       else if (stone(x, y - 1)) ch = 'q'
       else if (here === 3) ch = h < 0.035 ? 'o' : h < 0.045 ? 'q' : 'n'
@@ -216,15 +217,15 @@ export function paintMeadowDirt(mask: Uint8Array, span: number, ox: number, oy: 
 /** Small walkable scatter, deliberately without the #222222 outline that marks obstacles. */
 const DECALS: Readonly<Record<string, readonly string[]>> = {
   tuft_a: [
-    '.m..m.',
-    '.l.ml.',
-    'gl.lg.',
-    'glglgg',
+    '....m.',
+    '.m..l.',
+    '.lm.lg',
+    'glglg.',
     '.bbbb.',
   ],
   tuft_c: [
-    'm..m',
-    'l.l.',
+    '.m..',
+    'ml.m',
     'glgl',
     'bbb.',
   ],
@@ -237,13 +238,13 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
     '.bbbbbbb.',
   ],
   bush_a: [
-    '....gglg....',
+    '....gllg....',
     '..gglmlgg...',
     '.gllmllglgg.',
     'gglllgllgggd',
-    'ggglgggggggd',
-    'dgggggdgggdd',
-    '.ddgddddddd.',
+    'ggglggggggdd',
+    'dgggggdggddd',
+    '.ddgdddddJd.',
     '..bbbbbbbb..',
   ],
   bush_b: [
@@ -251,8 +252,8 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
     '.gglmlgg..',
     'gllmllglg.',
     'glllgllggd',
-    'dggglgggdd',
-    '.dgdddddd.',
+    'dggglggddd',
+    '.dgddddJd.',
     '..bbbbbb..',
   ],
   sprout_a: [
@@ -268,28 +269,28 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
     '.bbbbbb.',
   ],
   flower_y: [
-    '.y...',
-    'yfy.y',
-    '.yg.l',
-    '.lgb.',
+    '.p...',
+    'yfy..',
+    '.yl.p',
+    '.lgyf',
   ],
   flower_w: [
     '.w..',
     'wyw.',
-    '.w.w',
-    '.l.g',
+    '.cl.',
+    '.lg.',
     '.bb.',
   ],
   flower_r: [
-    '...r.',
-    '.r.l.',
-    'ryr.l',
-    '.l.lb',
+    '.R...',
+    'ryr..',
+    '.rlR.',
+    '.lryr',
     '.bb..',
   ],
   flowers_y: [
-    '.y.....y.',
-    'yfy.y.yfy',
+    '.p.....p.',
+    'yfy.p.yfy',
     '.y.yfy.y.',
     '.l..y..l.',
     '.g.lg.lg.',
@@ -298,21 +299,21 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
   flowers_w: [
     '.w....w.',
     'wyw..wyw',
-    '.wl.w.w.',
+    '.cl.w.c.',
     '.l.wyw..',
-    '.g..wl..',
+    '.g..cl..',
     '.b..bb..',
   ],
   flowers_r: [
-    '.r...r.',
+    '.R...R.',
     'ryr.ryr',
     '.rl.lr.',
     '..lgl..',
     '..bbb..',
   ],
   mushroom_r: [
-    '.rrrr.',
-    'rwrrwr',
+    '.RRrr.',
+    'Rwrrwr',
     'qrrrrq',
     '..ee..',
     '..eo..',
@@ -358,82 +359,222 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
 
 // ---------------------------------------------------------------- layer 4: props
 
-type Lobe = readonly [cx: number, cy: number, rx: number, ry: number]
-
-/** The lobe a pixel sits deepest in, and its normalised offset from that lobe's centre. */
-function deepest(lobes: readonly Lobe[], x: number, y: number): { d: number; nx: number; ny: number } {
-  let best = { d: Infinity, nx: 0, ny: 0 }
-  for (const [cx, cy, rx, ry] of lobes) {
-    const nx = (x + 0.5 - cx) / rx
-    const ny = (y + 0.5 - cy) / ry
-    const d = nx * nx + ny * ny
-    if (d < best.d) best = { d, nx, ny }
-  }
-  return best
+/** A leaf mass of a crown; masses are drawn back (depth 0) to front. */
+interface Mass {
+  x: number
+  y: number
+  r: number
+  depth: number
 }
 
-/** Paints a shaded, outlined blob: `ramp` light → dark by how much each pixel faces the top-left light. */
-function shadedBlob(g: Grid, lobes: readonly Lobe[], ramp: readonly string[], cuts: readonly number[], tilt: number, clip: (x: number, y: number) => boolean): void {
-  const m = tidy(maskOf(g.w, g.h, (x, y) => clip(x, y) && deepest(lobes, x, y).d < 1), 1)
-  for (let y = 0; y < g.h; y++) {
-    for (let x = 0; x < g.w; x++) {
-      if (!at(m, x, y)) continue
-      const { nx, ny } = deepest(lobes, x, y)
-      const v = -(nx * 0.55 + ny * 0.85) - tilt * (y / g.h - 0.5) + (bayer(x, y) - 0.5) * 0.3
-      const i = cuts.findIndex((c) => v > c)
-      g.set(x, y, ramp[i === -1 ? ramp.length - 1 : i] ?? 'a')
+/** Foliage ramp, light → dark, hue-shifted: warm yellow-green glints down to a cool blue-grey core. */
+const LEAVES = ['m', 'l', 'g', 'd', 'J'] as const
+
+/**
+ * A leafy crown in the 0x72 manner: each mass is a ring of small leaf clumps, every clump a little dome lit from the
+ * top left; back masses sit a step darker, a dark seam shows the inner leaves where a front mass overlaps, lone pixels
+ * are merged into their clusters, and the outline is selective (dark green on the lit top/left, #222222 elsewhere).
+ */
+function crown(g: Grid, masses: readonly Mass[], seed: number, clip: (x: number, y: number) => boolean): void {
+  const r = createRandom(seed)
+  const { w, h } = g
+  const owner = new Int16Array(w * h).fill(-1)
+  const tone = new Float32Array(w * h)
+  const front = Math.max(...masses.map((m) => m.depth))
+  masses.forEach((m, k) => {
+    const clumps: [number, number, number][] = []
+    const steps = Math.max(6, Math.round(m.r * 1.5))
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2 + r() * 0.5
+      const cr = 2.3 + r() * 0.9
+      clumps.push([m.x + Math.cos(a) * (m.r - cr * 0.7), m.y + Math.sin(a) * (m.r - cr * 0.7) * 0.9, cr])
+    }
+    for (let i = 0; i < Math.round(m.r * 0.7); i++) {
+      const a = r() * Math.PI * 2
+      const d = r() * Math.max(0, m.r - 3.5)
+      clumps.push([m.x + Math.cos(a) * d, m.y + Math.sin(a) * d * 0.9, 2.4 + r() * 0.8])
+    }
+    const shift = (front - m.depth) * 0.16
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!clip(x, y)) continue
+        const px = x + 0.5
+        const py = y + 0.5
+        const mx = (px - m.x) / m.r
+        const my = (py - m.y) / (m.r * 0.9)
+        const core = Math.hypot(mx, my) < 1 - 2.4 / m.r
+        let clump: [number, number] | undefined
+        let best = 1
+        for (const [cx, cy, cr] of clumps) {
+          const d = Math.hypot(px - cx, py - cy) / cr
+          if (d < best) {
+            best = d
+            clump = [(px - cx) / cr, (py - cy) / cr]
+          }
+        }
+        if (!core && !clump) continue
+        const vm = -(mx * 0.6 + my * 0.8)
+        const v = clump ? vm * 0.55 - (clump[0] * 0.6 + clump[1] * 0.8) * 0.45 : vm
+        owner[y * w + x] = k
+        tone[y * w + x] = v - shift
+      }
+    }
+  })
+  const own = (x: number, y: number): number => (x < 0 || y < 0 || x >= w || y >= h ? -1 : (owner[y * w + x] ?? -1))
+  const leaf = new Grid(w, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const k = own(x, y)
+      if (k < 0) continue
+      const v = tone[y * w + x] ?? 0
+      let i = v > 0.8 ? 0 : v > 0.28 ? 1 : v > -0.22 ? 2 : v > -0.6 ? 3 : 4
+      // seam: the leaves just above a mass that sits in front are in its shade
+      const depth = masses[k]?.depth ?? 0
+      const j = own(x, y + 1)
+      if (j >= 0 && (masses[j]?.depth ?? 0) > depth) i = Math.max(i, 3)
+      leaf.set(x, y, LEAVES[Math.min(i, 4)] ?? 'J')
     }
   }
-  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (!at(m, x, y) && n4(m, x, y) > 0) g.set(x, y, 'a')
+  // lone pixels join the cluster around them (the darker colour on a tie)
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const ch = leaf.get(x, y)
+        if (ch === '.') continue
+        const ns = [leaf.get(x - 1, y), leaf.get(x + 1, y), leaf.get(x, y - 1), leaf.get(x, y + 1)].filter((c) => c !== '.')
+        if (ns.includes(ch) || ns.length === 0) continue
+        const counts = new Map<string, number>()
+        for (const c of ns) counts.set(c, (counts.get(c) ?? 0) + 1)
+        const pick = [...counts.entries()].sort((a, b) => b[1] - a[1] || LEAVES.indexOf(b[0] as never) - LEAVES.indexOf(a[0] as never))[0]
+        if (pick) leaf.set(x, y, pick[0])
+      }
+    }
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (leaf.get(x, y) !== '.') g.set(x, y, leaf.get(x, y))
+  // selective outline
+  const isLeaf = (x: number, y: number): boolean => leaf.get(x, y) !== '.'
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (isLeaf(x, y) || !(isLeaf(x - 1, y) || isLeaf(x + 1, y) || isLeaf(x, y - 1) || isLeaf(x, y + 1))) continue
+      const litSide = (isLeaf(x + 1, y) || isLeaf(x, y + 1)) && !isLeaf(x - 1, y) && !isLeaf(x, y - 1)
+      const inner = isLeaf(x, y + 1) ? leaf.get(x, y + 1) : leaf.get(x + 1, y)
+      g.set(x, y, litSide && (inner === 'm' || inner === 'l') ? 'g' : litSide && inner === 'g' ? 'd' : 'a')
+    }
+  }
+}
+
+/** Stamps hand-drawn rows at (ox, oy); '.' leaves what is there. */
+function stamp(g: Grid, rows: readonly string[], ox: number, oy: number): void {
+  rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && g.set(ox + x, oy + y, ch)))
+}
+
+/** Bark: warm lit left edge, cool dark right, streaks; roots flare onto a contact shadow. Columns 9–22, rows 24–39. */
+const TRUNK = [
+  '.....qtvLa....',
+  '.....qtvLa....',
+  '.....qtLLa....',
+  '.....qtvLa....',
+  '....qtvvLa....',
+  '....qtvLLa....',
+  '....qtvvLa....',
+  '....qtLvLa....',
+  '...qtvvvLLa...',
+  '...qtvvLvLa...',
+  '..qttvvvvLLa..',
+  '.qtvvLvvvvLLa.',
+  'qtvLaqtvvLaqLa',
+  'baaaabbaaabbaa',
+  '.bbbbbbbbbbbb.',
+]
+
+/** The young tree's thinner trunk. Columns 7–16, rows 19–29. */
+const TRUNK_S = [
+  '....qtLa..',
+  '....qvLa..',
+  '....qtLa..',
+  '....qvLa..',
+  '...qtvLa..',
+  '...qtLLa..',
+  '...qtvLa..',
+  '..qtvvLLa.',
+  '.qtLaqvLLa',
+  'baaabbaaab',
+  '.bbbbbbbb.',
+]
+
+/** A broad old tree: five masses, the lower ones in front. */
+function tree(): Sprite {
+  const g = new Grid(32, 40)
+  ellipse(g, 16, 38, 12, 2.2, 'b')
+  stamp(g, TRUNK, 9, 25)
+  crown(
+    g,
+    [
+      { x: 16, y: 8.5, r: 7.5, depth: 0 },
+      { x: 9.5, y: 11.5, r: 6, depth: 0 },
+      { x: 23, y: 11, r: 6.2, depth: 0 },
+      { x: 7.5, y: 18, r: 5.8, depth: 1 },
+      { x: 24.5, y: 18, r: 5.5, depth: 1 },
+      { x: 13, y: 21, r: 6.5, depth: 2 },
+      { x: 20.5, y: 20.5, r: 6, depth: 2 },
+    ],
+    0x7ee,
+    (x, y) => x >= 1 && x <= 30 && y >= 1 && y <= 27,
+  )
+  return { palette: P, rows: g.rows() }
+}
+
+/** A young tree: taller than wide, a stacked pear-shaped crown. */
+function treeSmall(): Sprite {
+  const g = new Grid(24, 30)
+  ellipse(g, 12, 28.2, 8, 1.8, 'b')
+  stamp(g, TRUNK_S, 7, 19)
+  crown(
+    g,
+    [
+      { x: 12, y: 4.8, r: 4.2, depth: 0 },
+      { x: 8.8, y: 9.5, r: 4.4, depth: 1 },
+      { x: 15.2, y: 9.8, r: 4.2, depth: 1 },
+      { x: 12, y: 14.5, r: 5.2, depth: 2 },
+    ],
+    0x5a1,
+    (x, y) => x >= 1 && x <= 22 && y >= 1 && y <= 20,
+  )
+  return { palette: P, rows: g.rows() }
 }
 
 function ellipse(g: Grid, cx: number, cy: number, rx: number, ry: number, ch: string): void {
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) if (((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 < 1) g.set(x, y, ch)
 }
 
-function tree(): Sprite {
-  const g = new Grid(32, 40)
-  ellipse(g, 16, 37.5, 11, 2.6, 'b')
-  // trunk with a root flare, lit on the left
-  const trunk = maskOf(32, 40, (x, y) => (y >= 24 && y <= 37 && x >= 14 && x <= 18) || (y >= 35 && y <= 37 && x >= 13 && x <= 19) || (y === 37 && (x === 12 || x === 20)))
-  for (let y = 0; y < 40; y++) {
-    for (let x = 0; x < 32; x++) {
-      if (at(trunk, x, y)) g.set(x, y, x <= 14 ? 'z' : x >= 18 ? 'q' : (x + y * 3) % 7 === 0 ? 'q' : 'v')
-      else if (n4(trunk, x, y) > 0) g.set(x, y, 'a')
-    }
-  }
-  // canopy one step darker than the lit grass: #4ba747 lit side, #97da3f only as small glints
-  const lobes: Lobe[] = [[16, 14, 11, 9.5], [8.5, 18, 6.5, 6], [23.5, 18, 6.5, 6], [11.5, 8.5, 7, 6.5], [20.5, 8, 7, 6.5], [16, 21.5, 8, 5]]
-  shadedBlob(g, lobes, ['m', 'l', 'g', 'd'], [1.05, 0.5, -0.2], 1.1, (x, y) => x >= 1 && x <= 30 && y >= 1 && y <= 28)
-  return { palette: P, rows: g.rows() }
-}
-
+/** Faceted boulder: lit top plane, mid front plane, dark right side and base; dark-grey outline on the lit edge. */
 const ROCK = [
   '................',
-  '.....aaaaa......',
-  '....acccxsaa....',
-  '...acxccsssaa...',
-  '..acccssssssja..',
-  '.acssssssjsssja.',
-  '.acsssssjjssjja.',
-  '.asssssjjjsjjja.',
-  '.ajsssjjjjjjjja.',
-  '..ajjjjjjjjjja..',
-  '.bbaaaaaaaaaabb.',
-  '..bbbbbbbbbbbb..',
+  '......jjjjj.....',
+  '....jjcccxxja...',
+  '...jcccccccsja..',
+  '..jcxccccccssja.',
+  '.jccccccsssssja.',
+  '.assssssssssjja.',
+  'asssssssssjjjJa.',
+  'asssssssjjjjJJa.',
+  'aJssssjjjjjJJa..',
+  '.baaaaaaaaaaab..',
+  '..bbbbbbbbbbb...',
 ]
 
+/** Stump: pale cut face with rings, bark sides lit on the left, roots gripping the ground. */
 const STUMP = [
-  '...aaaaaaaa...',
-  '..auuuuuuuua..',
-  '.auttttttttua.',
-  '.autuuuuuutua.',
-  '.avuuuuuuuuqa.',
-  '.avvzzzzzzqqa.',
-  '.avzzzqzzzzqa.',
-  'avvzzzzzqzzqqa',
-  'avzaazzzzaazqa',
-  '.aa..aaaa..aa.',
+  '....LLLLLL....',
+  '..LLuuuuuuLL..',
+  '.LuuMttttMuuL.',
+  '.LuuuMMMMuuuL.',
+  '.atLuuuuuuLva.',
+  '.attvvvLvvLLa.',
+  '.atvvLvvvvLLa.',
+  'atttvvvvLvvLLa',
+  'atvaatvvaavLLa',
+  '.aabbaaaabbaa.',
 ]
 
 // ---------------------------------------------------------------- set
@@ -448,6 +589,7 @@ export const SPRITES_FOREST: Readonly<Record<string, Sprite>> = {
   ...LUSH,
   ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`meadow_decal_${k}`, { palette: P, rows: [...rows] }])),
   meadow_prop_tree: tree(),
+  meadow_prop_tree_s: treeSmall(),
   meadow_prop_stump: { palette: P, rows: STUMP },
   meadow_prop_rock: { palette: P, rows: ROCK },
 }
