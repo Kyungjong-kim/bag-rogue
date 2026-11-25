@@ -4,28 +4,25 @@ import { PALETTE_0X72 as C } from '../gen/0x72'
 import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
 
 /**
- * 요새 (fortress) floor and gimmick assets, by layer (fortress spec §5), 0x72 palette plus two stone colours
- * (FORTRESS_GROUND, FORTRESS_STONE). Laid out by `FLOOR_SETS.fortress` and `src/battle/fortress.ts`. The ground is cold grey flagstone, away
+ * 요새 (fortress) floor and gimmick assets, by layer (fortress spec §5), 0x72 palette plus one stone colour
+ * (FORTRESS_STONE). Laid out by `FLOOR_SETS.fortress` and `src/battle/fortress.ts`. The ground is cold grey flagstone, away
  * from the forest greens, the bog's green-grey and the camp's brown; props are stone, wood, iron and crimson cloth; the
  * spike plate owns the blue-grey iron and the boiling oil owns the hot colours.
  *
- * a outline · G ground · H lighter stone · S/P/t/u/s/r/p/V neutral stone and iron greys · h/N/M/T/d/n/q/W/X/L wood and
+ * a outline · G ground (= t) · H lighter stone · S/P/t/u/s/r/p/V neutral stone and iron greys · h/N/M/T/d/n/q/W/X/L wood and
  * earth · c/D/o bone · k/y/x crimson cloth · Y/Z dull moss · spike plate only: I/J blue iron · oil only: E/K/R/F dark
  * oil and heat, z/A/O/e/B orange glints, w/v sheen
  */
 /**
- * The fortress ground: a cold mid grey with a little blue. 0x72's neutral greys stop at #545454 and jump to the
- * blue #7b8994, and a two-colour checker shimmers. Base tiles, floor patches and the stone shards of broken flagstones.
+ * The one exception to the 0x72 palette: flagstone one step lighter than the ground (0x72's neutral #545454), for the
+ * lit edges of the base-tile stones, scuffs and dust in the patches, and the lit ground lip on the near edge of the
+ * sunken spike plate and the oil pools. 0x72's neutral greys stop at #545454 and jump to the blue #7b8994. The ground
+ * itself is 0x72 #545454: darker than the units' steel (#7b8994 / #414859) and without its blue, so armour pops.
  */
-export const FORTRESS_GROUND = '#5d6367'
-/**
- * The second and last exception: flagstone one step lighter than the ground, for worn stones in the base tiles and the
- * patches, and for the lit ground lip on the near edge of the sunken spike plate and the oil pools.
- */
-export const FORTRESS_STONE = '#686e72'
+export const FORTRESS_STONE = '#5f6061'
 
 const P: Palette = {
-  a: C.a, G: FORTRESS_GROUND, H: FORTRESS_STONE,
+  a: C.a, G: C.t, H: FORTRESS_STONE,
   S: C.S, P: C.P, t: C.t, u: C.u, s: C.s, r: C.r, p: C.p, V: C.V,
   I: C['#'], J: C.J,
   h: C.h, N: C.N, M: C.M, T: C['%'], d: C['$'], n: C.n, q: C.q, W: C.W, X: C.X, L: C.L,
@@ -118,8 +115,8 @@ function block(g: Grid, x0: number, y0: number, w: number, top: number, front: n
 // ---------------------------------------------------------------- layer 1: ground
 
 /**
- * Dressed flagstones, bevelled like the 0x72 floor stones: a soft mortar joint (`u`), a lit top and left edge (`H`,
- * broken now and then), a shaded bottom and right edge (`t`), so the floor has depth but stays within four close greys.
+ * Dressed flagstones, bevelled like the 0x72 floor stones: a soft mortar joint (`s`), a lit top and left edge (`H`,
+ * broken now and then), a shaded bottom and right edge (`u`), so the floor has depth but stays within four close greys.
  *
  * Courses: a tile's top row is the course joint, except where the edge is "open" — there a tall stone (columns
  * `OPEN_SPAN`, between joints on columns 3 and 12) crosses from the tile above into this one, so the course lines are
@@ -175,18 +172,18 @@ function baseTile(n: number): Sprite {
   const g = new Grid(16, 16, 'G')
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      if (joint(x, y)) g.set(x, y, 'u')
-      else if (joint(x, y + 1) || joint(x + 1, y)) g.set(x, y, 't')
+      if (joint(x, y)) g.set(x, y, 's')
+      else if (joint(x, y + 1) || joint(x + 1, y)) g.set(x, y, 'u')
       // the lit edge is broken in places, like a worn arris
       else if ((joint(x, y - 1) || joint(x - 1, y)) && r() < 0.85) g.set(x, y, 'H')
     }
   }
-  for (const [x, y] of c.chips) g.set(x, y, 'u')
+  for (const [x, y] of c.chips) g.set(x, y, 's')
   // hairline cracks: dark line with its lit lower lip
   for (const [x0, y0, steps] of c.cracks) {
     let [x, y] = [x0, y0]
     for (const st of steps) {
-      if (g.get(x, y) === 'G') g.set(x, y, 't')
+      if (g.get(x, y) === 'G') g.set(x, y, 'u')
       if (g.get(x, y + 1) === 'G' && st !== 'd') g.set(x, y + 1, 'H')
       x += st === 'r' ? 1 : 0
       y += st === 'd' ? 1 : st === 'u' ? -1 : 0
@@ -197,8 +194,8 @@ function baseTile(n: number): Sprite {
     const x = int(r, 2, 12)
     const y = int(r, 3, 12)
     if ([[x, y], [x + 1, y], [x + 1, y + 1]].some(([px, py]) => g.get(px ?? 0, py ?? 0) !== 'G')) continue
-    g.set(x, y, 't')
-    if (r() < 0.5) g.set(x + 1, y, 't')
+    g.set(x, y, 'u')
+    if (r() < 0.5) g.set(x + 1, y, 'u')
     g.set(x + 1, y + 1, 'H')
     i++
   }
@@ -309,7 +306,7 @@ function brokenPatch(kind: PatchKind, seed: number): Sprite {
     })
     return best
   }
-  const tones: string[] = seeds.map(() => (r() < 0.4 ? 'H' : r() < 0.7 ? 'G' : 't'))
+  const tones: string[] = seeds.map(() => (r() < 0.4 ? 'H' : r() < 0.7 ? 'G' : 'u'))
   const cx = Math.floor(w / 2)
   const cy = Math.floor(h / 2)
   const missing = owner(cx, cy)

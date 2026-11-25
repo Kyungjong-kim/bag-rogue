@@ -231,7 +231,10 @@ by the tents; a little open-floor litter. Previews: `camp_layout_wide.png` / `ca
 
 ### Fortress set
 
-Cold grey flagstones (`FORTRESS_GROUND`), patches of plank floor, mossy cracks, broken flagstones and drifted dust.
+Bevelled grey flagstones on 0x72 `#545454` (lit edges `FORTRESS_STONE`), patches of plank floor, mossy cracks,
+broken flagstones and drifted dust. Course lines are broken by tall stones crossing some tile edges: `baseEdges`
+(`FloorSetDef`) gives each base tile its top/bottom edge (`FORTRESS_BASE_EDGES`), every horizontal tile edge is open
+with chance `open` by a world-space `latticeHash`, and each tile is drawn from the tiles whose edges match.
 Props (footprints = `FORTRESS_PROPS` in `custom/fortress.ts`): `crate`, `rack`, `wall_h`, `wall_v` rects; `barrel`,
 `pillar`, `banner` circles. A supply pile of crates and barrels (`grove` with `around`), a broken low wall line
 (`runs`: 2–3 `wall_h` side by side or `wall_v` one below the other, a gap of `PROP_GAP` + 1–4 px between pieces), and
