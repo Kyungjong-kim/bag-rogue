@@ -744,18 +744,31 @@ function wallH(): Sprite {
 const WALL_V_LEN = 32
 
 /**
- * The same wall turned to run away from the camera: a long capstone strip seen from above, joints across it, the near
- * end's front face (as tall as the horizontal piece's), the ground shadow down its right side.
+ * The same wall turned to run away from the camera, drawn like the camp's vertical fence: a narrow capstone strip
+ * seen from above (8 px, capstones staggered across it), the east side face as a shaded 3 px band down its whole
+ * length (block joints across it, a darker foot), the near end's front face as tall as the horizontal piece's, and the
+ * ground shadow down the right side. The long shaded side is what makes it read as a wall lying along the ground,
+ * not a standing column.
  */
 function wallV(): Sprite {
   const W = 14
   const H = WALL_V_LEN + WALL_FRONT + 4
   const g = new Grid(W, H)
-  wallTop(g, 1, 10, 1, WALL_V_LEN, (x, y) => y % 7 === 0 || (x === (Math.floor(y / 7) % 2 === 0 ? 5 : 7) && y % 7 !== 0))
-  wallFront(g, 1, 10, WALL_V_LEN + 1, 0x3a17)
+  const bottom = WALL_V_LEN + WALL_FRONT // last row of the near front face
+  // east side face: from the top strip's far end down to the ground at the near end
+  for (let y = 1; y <= bottom; y++) {
+    const joint = (y + 3) % 7 === 0 && y > 2
+    const foot = y >= bottom - 1
+    g.set(9, y, joint ? 'r' : foot ? 'r' : y <= 2 ? 't' : 's')
+    g.set(10, y, joint || foot ? 'r' : 'u')
+    g.set(11, y, joint || foot ? 'p' : 'r')
+  }
+  // capstones: joints across the strip every 7 rows, a joint along the middle staggered between them
+  wallTop(g, 1, 8, 1, WALL_V_LEN, (x, y) => y % 7 === 0 || (x === (Math.floor(y / 7) % 2 === 0 ? 4 : 5) && y % 7 !== 0))
+  wallFront(g, 1, 8, WALL_V_LEN + 1, 0x3a17)
   outline(g)
-  for (let y = WALL_FRONT + 2; y < H - 1; y++) for (const x of [12, 13]) if (g.get(x, y) === '.') g.set(x, y, x === 12 ? 'r' : (y % 2 === 0 ? 'u' : '.'))
-  groundShadow(g, 6.5, H - 1.5, 7, 1.6)
+  for (let y = WALL_FRONT; y < H - 1; y++) if (g.get(13, y) === '.') g.set(13, y, y % 2 === 0 ? 'u' : '.')
+  groundShadow(g, 7, H - 1.5, 7, 1.6)
   return sprite(g.rows())
 }
 
