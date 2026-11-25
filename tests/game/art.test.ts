@@ -72,13 +72,13 @@ describe('pixelfx effects', () => {
     expect(Object.keys(SPRITES_FX)).toHaveLength(frames)
   })
 
-  it('loops the puddles and the mud pool, plays the one-shot effects once', () => {
+  it('loops the mud puddles and the poison pool, plays the one-shot effects once', () => {
     const looping = Object.entries(FX_ANIMS).filter(([, fx]) => fx.loop).map(([k]) => k).sort()
-    expect(looping).toEqual(['fx_mud_pool', 'fx_puddle_l', 'fx_puddle_m', 'fx_puddle_s'])
-    expect(FX_ANIMS['fx_puddle_s']?.size).toEqual([24, 12])
-    expect(FX_ANIMS['fx_puddle_m']?.size).toEqual([32, 16])
-    expect(FX_ANIMS['fx_puddle_l']?.size).toEqual([48, 24])
-    expect(FX_ANIMS['fx_mud_pool']?.size).toEqual([60, 30])
+    expect(looping).toEqual(['fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool'])
+    expect(FX_ANIMS['fx_mud_s']?.size).toEqual([24, 12])
+    expect(FX_ANIMS['fx_mud_m']?.size).toEqual([32, 16])
+    expect(FX_ANIMS['fx_mud_l']?.size).toEqual([48, 24])
+    expect(FX_ANIMS['fx_poison_pool']?.size).toEqual([60, 30])
   })
 })
 
@@ -123,13 +123,13 @@ describe('swamp sprites', () => {
   })
 
   it('has the spit glob (outlined, 8x8)', () => {
-    const glob = SPRITES_SWAMP['mud_glob']
+    const glob = SPRITES_SWAMP['poison_glob']
     if (!glob) throw new Error('missing spit glob')
     expect([glob.rows.length, glob.rows[0]?.length]).toEqual([8, 8])
     const at = (x: number, y: number) => glob.rows[y]?.[x] ?? '.'
     glob.rows.forEach((row, y) => [...row].forEach((ch, x) => {
       if (ch === '.') return
-      if ([at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('.')) expect(glob.palette[ch], `mud_glob ${x},${y}`).toBe(OUTLINE)
+      if ([at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].includes('.')) expect(glob.palette[ch], `poison_glob ${x},${y}`).toBe(OUTLINE)
     }))
   })
 

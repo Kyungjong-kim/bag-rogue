@@ -7,7 +7,7 @@ import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import type { DangerZone } from '../../battle/autopilot'
 import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
-import { SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poolAlpha, spitArc, tickPools, type MudPool } from '../../battle/spit'
+import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
 import { hurt, type PlayerState } from '../../battle/player'
@@ -129,10 +129,12 @@ export class BattleWorld {
   private readonly projectiles: Projectile[] = []
   private readonly coins: Coin[] = []
   private readonly spins: Spin[] = []
-  /** Mud pools the giant frog spat, with one sprite each (same order). */
-  private pools: MudPool[] = []
+  /** Poison pools the giant frog spat, with one sprite each (same order). */
+  private pools: PoisonPool[] = []
+  /** Seconds the player has stood in poison since the last tick. */
+  private poisonTimer = 0
   private readonly poolSprites: Phaser.GameObjects.Sprite[] = []
-  /** Mud globs in flight. */
+  /** Poison globs in flight. */
   private readonly globs: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween }[] = []
   private damageTexts = 0
   /** Baked pixel effects that are playing right now. */
@@ -228,8 +230,8 @@ export class BattleWorld {
     return this.coins.map((c) => ({ x: c.sprite.x, y: c.sprite.y }))
   }
 
-  /** Mud pools on the ground (the player is slowed inside them). */
-  mudPools(): readonly MudPool[] {
+  /** Poison pools on the ground (damage over time; the bot steers around them). */
+  poisonPools(): readonly PoisonPool[] {
     return this.pools
   }
 
@@ -807,7 +809,7 @@ export class BattleWorld {
     if (attack === 'spit' && e.spitAt) {
       const target = e.spitAt
       e.spitAt = null
-      this.spitMud(e, target)
+      this.spitPoison(e, target)
       return
     }
     if (attack === 'ring') for (const a of bulletAngles('ring', 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
@@ -821,11 +823,11 @@ export class BattleWorld {
   }
 
   /** The glob flies from the open mouth to `target` in SPIT_FLIGHT s, then lands as a pool (and hurts a player standing in it). */
-  private spitMud(e: Enemy, target: Point): void {
+  private spitPoison(e: Enemy, target: Point): void {
     const s = e.sprite
     const mouth = mouthPoint(s, Math.round(e.baseScale), s.flipX)
     this.openMouth(e, SPIT_FLIGHT)
-    const sprite = this.scene.add.image(mouth.x, mouth.y, 'mud_glob').setScale(2).setDepth(DEPTH.projectile)
+    const sprite = this.scene.add.image(mouth.x, mouth.y, 'poison_glob').setScale(2).setDepth(DEPTH.projectile)
     const glob = { sprite, tween: null as unknown as Phaser.Tweens.Tween }
     glob.tween = this.scene.tweens.addCounter({
       from: 0,
@@ -838,22 +840,22 @@ export class BattleWorld {
       onComplete: () => {
         sprite.destroy()
         this.globs.splice(this.globs.indexOf(glob), 1)
-        this.landMud(e, target)
+        this.landPoison(e, target)
       },
     })
     this.globs.push(glob)
   }
 
-  private landMud(e: Enemy, target: Point): void {
-    this.pools = addPool(this.pools, target)
-    const pool = FX_ANIMS['fx_mud_pool']
+  private landPoison(e: Enemy, target: Point): void {
+    this.pools = addPool(this.pools, target, e.stats.damage * POISON_TICK_DAMAGE)
+    const pool = FX_ANIMS['fx_poison_pool']
     if (pool) {
-      const sprite = this.scene.add.sprite(target.x, target.y, 'fx_mud_pool_0').setOrigin(pool.pivot[0] / pool.size[0], pool.pivot[1] / pool.size[1]).setDepth(DEPTH.puddle)
-      sprite.play({ key: 'fx_mud_pool', startFrame: this.pools.length % pool.frames })
+      const sprite = this.scene.add.sprite(target.x, target.y, 'fx_poison_pool_0').setOrigin(pool.pivot[0] / pool.size[0], pool.pivot[1] / pool.size[1]).setDepth(DEPTH.puddle)
+      sprite.play({ key: 'fx_poison_pool', startFrame: this.pools.length % pool.frames })
       this.poolSprites.push(sprite)
     }
     this.trimPoolSprites()
-    this.playFx('fx_mud_splash', target.x, target.y, DEPTH.coin - 2)
+    this.playFx('fx_poison_splash', target.x, target.y, DEPTH.coin - 2)
     const inside = ((this.lastPlayer.x - target.x) / SPIT_POOL.rx) ** 2 + ((this.lastPlayer.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
     if (inside) {
       const taken = hurt(this.player, e.stats.damage * SPIT_DAMAGE)
@@ -867,10 +869,25 @@ export class BattleWorld {
 
   /** Ages the pools: fade over the last second, remove when expired. */
   private updatePools(dt: number): void {
-    if (this.pools.length === 0) return
+    if (this.pools.length === 0) {
+      this.poisonTimer = 0
+      return
+    }
     this.pools = tickPools(this.pools, dt)
     this.trimPoolSprites()
+    this.poisonTick(dt)
     this.pools.forEach((p, i) => this.poolSprites[i]?.setAlpha(poolAlpha(p)))
+  }
+
+  /** Poison damage over time: one tick per POISON_TICK s inside any pool (the strongest one), through the normal hit path. */
+  private poisonTick(dt: number): void {
+    const dmg = poisonDamageAt(this.lastPlayer, this.pools)
+    const step = stepPoison(this.poisonTimer, dt, dmg > 0)
+    this.poisonTimer = step.timer
+    for (let i = 0; i < step.ticks; i++) {
+      const taken = hurt(this.player, dmg)
+      if (taken > 0) this.onPlayerHit(taken, this.lastPlayer)
+    }
   }
 
   private enemyBullet(from: Enemy, ux: number, uy: number): void {

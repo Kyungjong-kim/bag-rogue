@@ -26,7 +26,7 @@ import { BattleWorld } from '../combat/world'
 import { DEPTH, entityDepth } from '../depth'
 
 /** Side of the random floor pattern (world px) and how far the floor reaches past the view on each side. */
-const PUDDLE_FX = ['fx_puddle_s', 'fx_puddle_m', 'fx_puddle_l'] as const
+const PUDDLE_FX = ['fx_mud_s', 'fx_mud_m', 'fx_mud_l'] as const
 
 /** Small deterministic string hash (FNV-1a), so a puddle always starts on the same frame and flip. */
 function keyHash(key: string): number {
@@ -256,7 +256,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.timeScale = 1
     this.elapsed += dt
     this.syncPuddles()
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.world.mudPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })))
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })))
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 
@@ -333,7 +333,7 @@ export class BattleScene extends Phaser.Scene {
     }
     for (const p of this.puddles) {
       if (this.puddleImages.has(p.key)) continue
-      const key = PUDDLE_FX[p.variant] ?? 'fx_puddle_s'
+      const key = PUDDLE_FX[p.variant] ?? 'fx_mud_s'
       const fx = FX_ANIMS[key]
       if (!fx) continue
       const h = keyHash(p.key)
@@ -360,7 +360,7 @@ export class BattleScene extends Phaser.Scene {
       x /= len
       y /= len
     }
-    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) || inPuddle(this.player, this.world.mudPools()) ? MUD_SLOW : 1)
+    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1)
     this.player.x += x * speed * dt
     this.player.y += y * speed * dt
     this.player.setDepth(entityDepth(this.player.y))

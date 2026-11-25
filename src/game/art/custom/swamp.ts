@@ -3,11 +3,11 @@ import { bobFrames } from '../grid'
 
 /**
  * Hand-drawn swamp sprites in the 0x72 style: #222222 outline, 2–3 tone shading, colours from the 0x72 palette.
- * a outline · d/m/l greens · w white · y belly · r/R cap reds (R also the open mouth) · k tongue pink · o/s stem · p/P mud · q/n spit mud
+ * a outline · d/m/l greens · w white · y belly · r/R cap reds (R also the open mouth) · k tongue pink · o/s stem · p/P mud
  */
 const P: Palette = {
   a: '#222222', d: '#3d734f', m: '#4ba747', l: '#97da3f', w: '#fdf7ed', y: '#facb3e',
-  r: '#da4e38', R: '#9f294e', k: '#dc4a7b', o: '#d3bfa9', s: '#aa8d7a', p: '#3e5442', P: '#5c7a56', q: '#483b3a', n: '#775c55',
+  r: '#da4e38', R: '#9f294e', k: '#dc4a7b', o: '#d3bfa9', s: '#aa8d7a', p: '#3e5442', P: '#5c7a56',
 }
 
 const FROG = [
@@ -68,15 +68,15 @@ const MUSHROOM = [
   '................',
 ]
 
-/** The mud glob the giant frog spits: 8×8, outlined, brown with a green side and a highlight. */
-const MUD_GLOB = [
+/** The poison glob the giant frog spits: 8×8, outlined, greens with a highlight. */
+const POISON_GLOB = [
   '..aaaa..',
-  '.aqnnqa.',
-  'aqnqqqpa',
-  'aqqqqppa',
-  'aqqqqppa',
-  'aqqqppqa',
-  '.aqppqa.',
+  '.adwlla.',
+  'adllmmda',
+  'almmmmda',
+  'ammmmmda',
+  'ammmmdda',
+  '.adddda.',
   '..aaaa..',
 ]
 
@@ -87,5 +87,5 @@ export const SPRITES_SWAMP: Readonly<Record<string, Sprite>> = Object.fromEntrie
   ...frames('frog_anim', FROG, 3, 16),
   ['frog_open', { palette: P, rows: FROG_OPEN }],
   ...frames('mushroom_anim', MUSHROOM, 2, 16),
-  ['mud_glob', { palette: P, rows: MUD_GLOB }],
+  ['poison_glob', { palette: P, rows: POISON_GLOB }],
 ])
