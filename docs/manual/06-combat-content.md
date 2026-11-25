@@ -8,7 +8,7 @@
 | Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `support(...)` (an `enemy` with `support: true`), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
 | Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
 | Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
-| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`; ogre → `ogre_slam` / `ogre_run_f0` (jump) / `ogre_quake` / `ogre_swing_up` / `ogre_swing` / `ogre_swing_end` / `ogre_lift`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
+| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`; ogre → `ogre_slam` / `ogre_run_f0` (jump) / `ogre_quake` / `ogre_swing_up` / `ogre_swing` / `ogre_swing_end` / `ogre_lift`; skeleton king → `skeleton_king_spikes` / `skeleton_king_summon` / `skeleton_king_run_f0` (spin up) / `skeleton_king_run_f2` (stagger)), rush loop `ENEMY_RUSH_ANIM`, pose loops `ENEMY_POSE_ANIMS` (skeleton king spin → `skeleton_king_spin`), see Bosses |
 
 `enemyStats(stageId, round, enemyId)` (`src/battle/enemies.ts`): wave enemy HP = `hp × wave.hpMult × hpScale`;
 boss-round minion HP = `hp × boss.minionHpMult × hpScale`; boss HP = `boss.hp` (no scaling). `elite` =
@@ -21,10 +21,10 @@ Movement (`BattleWorld.moveEnemies`): straight at the player, soft separation in
 (`ENEMY_BULLET_SPEED = 110`, range 400, damage = contact damage). The bullet is a plain red bolt unless
 `ENEMY_BULLET_FX` (world) gives the enemy a baked look: orc-shaman flies `fx_shaman_fireball` (looping, rotated to
 its heading) and bursts into `fx_shaman_fireball_hit` when it hits the player. Shooters in `ENEMY_AIMED_SHOT` (world;
-orc-archer) aim first: on each shot they hold their shooting frame (`orc_archer_shoot`) and show a thin red line
+orc-archer, skeleton-archer) aim first: on each shot they hold their shooting frame (`orc_archer_shoot` / `skeleton_archer_shoot`) and show a thin red line
 (`AIM_LINE_LENGTH` 200 px) along a direction locked at the start for `ARCHER_AIM_TIME` 0.4 s, then fire an arrow along it
-(an enemy bullet, same speed/damage; `ENEMY_ARROW`: `fortress_arrow` turned to its heading, `fortress_arrow_hit`
-spark when it hits the player) and return to the run animation after `SHOOT_FRAME_HOLD` 0.15 s.
+(an enemy bullet, same speed/damage; orc archer: `fortress_arrow` turned to its heading, `fortress_arrow_hit`
+spark when it hits the player; skeleton archer: `bone_arrow` / `bone_arrow_hit`) and return to the run animation after `SHOOT_FRAME_HOLD` 0.15 s.
 
 **Shaman shield** (`src/battle/shield.ts`, fortress spec §2.1). `support` enemies (fortress orc-shaman) back off like
 ranged ones but fire nothing: every `SHIELD_EVERY` 4 s they shield up to `SHIELD_TARGETS` 3 allies within
@@ -36,6 +36,13 @@ whole hit, `onDamage` (DPS meter) only the HP lost. A shielded enemy wears the l
 (by frame height), centred on the body at the enemy's `baseScale`, just above it; a short cyan line flashes from
 shaman to target on cast. Enemies farther than one view diagonal are
 moved ahead of the player (`isFarFromView`, `relocateStragglers`), except while telegraphing.
+
+**Skeleton soldier and archer** (dungeon, `custom/dungeonUnits.ts`). `skeleton-soldier`: plain melee
+`enemy('skeleton-soldier', '해골 병사', 40, 34, 9)`, art `skeleton_soldier_run` (16×23 medium canvas for the spear,
+`SKELETON_SOLDIER_SIZE`), scale 1, radius 7. `skeleton-archer`: `enemy('skeleton-archer', '해골 궁수', 20, 36, 6, true)`,
+ranged with the aimed shot above (`skeleton_archer_shoot`, `bone_arrow`, `bone_arrow_hit`), art `skeleton_archer_run`
+(16×16, `SKELETON_ARCHER_SIZE`), scale 1, radius 6. Both spawn in dungeon waves (soldiers from W2, archers from W3) and
+stand up from the skeleton king's legion.
 
 **Mimic** (dungeon, `mimic`): only from treasure chests (`DungeonGimmicks`), never in a wave. Stage table
 `elite('mimic', '미믹', 80, 60, 9)` (HP × wave `hpMult` × `hpScale`, 5 coins like every elite); art
@@ -60,7 +67,8 @@ side (`SPAWN_MARGIN = 24`), retried away from props.
 `src/battle/bossAi.ts` is a pure state machine; `BattleWorld` draws and resolves it.
 
 Rhythm: `chase` (`BOSS_TIMING.chase` 1.8 s) → `telegraph` (`telegraphTime(attack, enraged)`) → `act`
-(charge lasts `BOSS_TIMING.charge` 0.5 s, everything else is instant) → `recover` (0.4 s, standing) → next attack.
+(`actTime`: charge lasts `BOSS_TIMING.charge` 0.5 s, the skeleton king's spin slash 2.5 s, everything else is instant) →
+`recover` (`recoverTime`: 0.4 s standing; spin slash 0.8 s stagger; bone spikes `BONE_SPIKE_ERUPTION` ≈ 0.52 s) → next attack.
 A `chargeChain` loops `act` → `telegraph` (re-aim, `warn` fires again) for `CHAIN_CHARGES = 3` legs (`BossAiState.leg`);
 `isCharging(state)` is true during any charge leg.
 `stepBossAi(state, dt, hpFraction, attacks)` returns `{ state, warn, fire, enraged }`; the world calls
@@ -68,7 +76,8 @@ A `chargeChain` loops `act` → `telegraph` (re-aim, `warn` fires again) for `CH
 
 `BOSS_ATTACKS`: giant-slime `slam, charge, slam, charge` · giant-frog `slam, tongue, spit, charge, tongue, spit` ·
 big-demon `ring, charge, spiral, fan, slam` · orc-chief `chargeChain, cleave, slam, warcry, chargeChain, cleave` ·
-ogre `quake, hammerSwing, boulder, slam, hammerSwing, boulder`.
+ogre `quake, hammerSwing, boulder, slam, hammerSwing, boulder` ·
+skeleton-king `boneSpikes, spinSlash, boneSpikes, legion, spinSlash`.
 
 **Enrage** once at `hpFraction <= BOSS_ENRAGE_AT` (0.5): speed × `BOSS_ENRAGED_SPEED` (1.3, charges too),
 chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label, shake.
@@ -86,6 +95,9 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | `quake` (ogre) | 0.8 / 0.6 s, stomping; three faint ground bands round his feet (`QUAKE_BANDS` 0–32, 32–64, 64–96, ellipse dy × `QUAKE_SQUASH` 0.5), bot zones along them | bands go off inside → out `QUAKE_GAP` 0.3 s apart (`quakeSchedule`, stepped in `stepQuake`): that band's `fx_quake_band_N` at the centre, shake; player in the detonating band (`quakeBandAt`) → damage × `QUAKE_DAMAGE` 1.0; zones shrink to the bands still pending | `src/battle/ogre.ts`, `quakeZones` |
 | `hammerSwing` (ogre) | 0.9 / 0.7 s, hammer drawn back; circle `HAMMER_SWING_RADIUS` 80 round his feet | `fx_hammer_swing` at his feet, shake; inside → damage × `HAMMER_SWING_DAMAGE` 1.3 + push outward (`knockFrom` × `HAMMER_SWING_KNOCK` 5, `onPlayerKnock`, decays in `BattleScene.movePlayer`) | `hammerSwingHits` |
 | `boulder` (ogre) | 1.0 s, lifting; landing circle `BOULDER_RADIUS` 36 locked on the player | rock flies in a straight line (no arc) from where `ogre_lift` holds it above his head (rock centre `BOULDER_ART.liftY`, about 70 world px above the feet) to the circle centre over `BOULDER_FLIGHT` 0.3 s, on `ogre_boulder_tilt_N` (`boulderTilt`: frame nearest the flight angle below horizontal in 15° steps, 0°..60°, flipX when thrown left; mark stays; a dark ellipse shadow on the landing point grows from 0.25 to full size) → `fx_boulder_impact`, shake; inside → damage × `BOULDER_DAMAGE` 1.0; then `ogre_boulder_embedded` (36×32, crater pivot 19, 26 on the landing point, × 2) holds `BOULDER_EMBED_HOLD` 0.45 s, `ogre_boulder_crumble` plays once (`BOULDER_CRUMBLE_FRAME` 0.08 s a frame) and its last frame fades over `BOULDER_FADE` 0.3 s. No obstacle, no collider, no bot zone after landing (`BattleWorld.rubble`, cleared with the round) | `boulderHits`, `boulderTilt`; `BattleWorld.throwBoulder` / `landBoulder` |
+| `boneSpikes` (skeleton king) | 0.8 / 0.6 s, sword planted; a line of `BONE_SPIKE_CELLS` 8 cells (radius `BONE_SPIKE_RADIUS` 14, centres `BONE_SPIKE_GAP` 18 px apart, the first one gap out from his feet) drawn toward the player, direction locked at the warning start; bot zones on every cell | cells erupt nearest first, `BONE_SPIKE_DELAY` 0.06 s apart (`boneSpikeSchedule`, stepped in `stepSpikes`): `bone_spikes` (4 frames, `BONE_SPIKE_FPS` 10, once) per cell, small shake; first cell touching the player → damage × `BONE_SPIKE_DAMAGE` 1.0, at most one hit per cast; zones shrink to the cells still pending; he holds the pose through the whole eruption (recover = `BONE_SPIKE_ERUPTION`) | `src/battle/skeletonKing.ts`: `boneSpikeCells`, `boneSpikeHits`, `boneSpikeZones` |
+| `spinSlash` (skeleton king) | 0.6 s (no enraged variant), sword raised; circle `SPIN_SLASH_RADIUS` 40 round him | the `act` phase: he spins for 2.5 s moving at the player at `SPIN_SLASH_SPEED` 70 (× 1.3 enraged); the ring and bot zone follow him (`stepSpin`); a hit check at once and every `SPIN_SLASH_TICK` 0.4 s (`spinSlashTicks`), inside → damage × `SPIN_SLASH_DAMAGE` 0.8; then a 0.8 s stagger (body rocks `STAGGER_WOBBLE` 6° in world) | `spinSlashHits`, `spinSlashZone`, `spinning(e)` (world) |
+| `legion` (skeleton king) | 1.0 s, summon pose; `LEGION_SUMMONS` 6 points on a circle `LEGION_RADIUS` 90 round him (random start angle, `legionPoints`), a `bone_hand` claws up just below each (frames 0-2 once, then `bone_hand_loop` 2-3, `BONE_HAND_FPS` 6) with a faint red circle `LEGION_HAND_RADIUS` 10; bot zones there | `raiseLegion`: `fx_death_poof` and one unit per point (the round's minion HP), shake; `legionRoster(cast)`: all `skeleton-soldier` on the first cast, from the second `LEGION_ARCHERS` 2 of them `skeleton-archer` (points 1 and 4); no player damage | `legionPoints`, `legionRoster`, `legionZones`; `Enemy.king` (`KingState`, cleared by `dropKingFx`) |
 
 **Pose frames.** A boss listed in `ENEMY_POSE_FRAMES` (`src/game/assets.ts`) holds a still frame instead of its run
 animation while `bossPose(state)` (`src/battle/bossAi.ts`) names a pose: `slam` (crouch) while the slam mark tracks, `jump`
@@ -97,10 +109,18 @@ of the recover (every pose frame is optional: a boss without one plays its run a
 the pose changes (`Enemy.pose`) and plays the run animation again when it ends. Pose frames on a bigger canvas than the run
 frames get an origin from `POSE_FRAME_ORIGIN` (`src/game/assets.ts`, from `OGRE_SIZE` / `OGRE_LIFT_SIZE` / `OGRE_SWING_SIZE`)
 so the body keeps its centre and feet row: `ogre_lift` 40×44 (8 rows on top → origin y 26/44), `ogre_swing*` 52×36
-(6 px each side → origin x 0.5); every other frame uses 0.5, 0.5. Scale poses (crouch, jump, swell)
+(6 px each side → origin x 0.5); every other frame uses 0.5, 0.5.
+Skeleton king (`bossPose`): `spikes` (`skeleton_king_spikes`, sword planted) through the bone-spike warning and the
+whole eruption; `spinUp` (`skeleton_king_run_f0` held still, sword up) through the spin warning, `spin` through the spin
+(a pose loop from `ENEMY_POSE_ANIMS`: `skeleton_king_spin` 8 frames at `SPIN_SLASH_FPS` 20, 62×34 `SKELETON_KING_SPIN_SIZE`
+on the same centre and feet row as the 30×34 base → default origin, never mirrored), `stagger` (`skeleton_king_run_f2`,
+rocking) through the recover; `summon` (`skeleton_king_summon`) from the legion warning through its recover. While
+spiking he faces his locked line. Scale poses (crouch, jump, swell)
 stay on top; flip follows the player as usual, except a charging boss faces its lane and a cleaving one faces its locked circle. A boss in `ENEMY_RUSH_ANIM`
 holds its `charge` frame only while it aims (telegraph / re-aim) and plays that loop (orc chief: `orc_chief_charge`,
-2 frames at 12 fps) while it rushes along a lane (`isCharging`). Orc chief art: `orc_chief_run` (24×24, scale 3, radius 18).
+2 frames at 12 fps) while it rushes along a lane (`isCharging`). Orc chief art: `orc_chief_run` (24×24, scale 3, radius 18). Skeleton king art: `skeleton_king_run` (30×34
+`SKELETON_KING_SIZE`, top 6 rows the greatsword, feet on the last row; scale 2, radius 18; `custom/dungeonUnits.ts`),
+stage table `boss('skeleton-king', '해골 왕', 1, 28, 17)`, `boss.hp` 4500.
 
 **Warcry and drum effects.** On warcry release `fx_warcry_shout` plays at the chief (ground layer `DEPTH.coin - 2`,
 under characters, like the slam ring); each war drum beat plays `fx_drum_beat` at the drum's ring centre on the same
@@ -145,10 +165,11 @@ dev bot, `debugState`). On death `kill` drops `coins` (coinChance 1), plays `fx_
 2. **World** (`src/game/combat/world.ts`): a `warn()` branch (lock the target on the `Enemy`, draw the warning into
    the `Graphics` at `DEPTH.coin - 1`, push `e.zones`) and a `fire()` branch (resolve with `hurt(this.player, dmg)`
    + `onPlayerHit`). Multi-step attacks keep state on `Enemy` (like `spiral`) stepped in `tickBosses`; clear it in
-   `dropTelegraph` / `clear`. Only `charge` gets a non-zero `act` time — change `stepBossAi` if yours must last.
+   `dropTelegraph` / `clear`. Only charges and `spinSlash` get a non-zero `act` time (`actTime`); a longer stand afterwards goes in `recoverTime`.
 3. **Effect**: a baked fx via `playFx` ([03](03-art-pipeline.md#how-to-add-art)) or a code `Graphics` drawing.
 4. **Bot**: warned areas as circles in `e.zones` (danger zones); lasting ground hazards as soft zones in the
-   `autopilotMove` call in `BattleScene.step`.
+   `autopilotMove` call in `BattleScene.step`. Enemy bullets (kind `'bullet'`, incl. boss ring/spiral/fan) and aim lines
+   are already danger lanes (`BattleWorld.dangerLanes`); a new projectile system adds its own `dangerLanes()` there.
 5. Try it in the training room (`?dev=training`, mode boss) only if the user asks for a visual check.
 
 ## Weapons

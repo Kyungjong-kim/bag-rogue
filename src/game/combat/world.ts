@@ -6,7 +6,7 @@ import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongu
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, footPoint, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
-import type { DangerZone } from '../../battle/autopilot'
+import { aimLane, flightLane, type DangerLane, type DangerZone } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
@@ -205,6 +205,8 @@ const BONE_HAND = { origin: [9 / 18, 19 / 22], drop: 10 } as const
 const STAGGER_WOBBLE = { deg: 6, rate: 28 } as const
 /** Aim line length (world px) and how long the shooting frame stays after the shot. */
 const AIM_LINE_LENGTH = 200
+/** An enemy bullet hits the player within this distance (player radius + bullet 3 px). */
+const ENEMY_BULLET_HIT_RADIUS = PLAYER_RADIUS + 3
 const SHOOT_FRAME_HOLD = 0.15
 /** Shield film loops by body size class (`custom/fortressFx.ts`): small 16×16 bodies get the 20×20 film, taller ones the 20×27. */
 const SHIELD_FILM = { small: 'shield_film_s', medium: 'shield_film_m', smallHeight: 16 } as const
@@ -421,6 +423,14 @@ export class BattleWorld {
   /** Active boss warning zones (the dev bot steps out of them). */
   dangerZones(): DangerZone[] {
     return this.enemies.flatMap((e) => e.zones).concat(this.flights.map((f) => f.zone))
+  }
+
+  /** Enemy bullets and arrows in flight (their path just ahead) and locked aim lines (the dev bot steps sideways out of them). */
+  dangerLanes(): DangerLane[] {
+    const lanes: DangerLane[] = []
+    for (const p of this.projectiles) if (p.kind === 'bullet') lanes.push(flightLane(p.sprite, p.vx, p.vy, p.range - p.traveled, ENEMY_BULLET_HIT_RADIUS))
+    for (const e of this.enemies) if (e.aimShot && e.hp > 0) lanes.push(aimLane(e.sprite, e.aimShot.dir, AIM_LINE_LENGTH, ENEMY_BULLET_HIT_RADIUS))
+    return lanes
   }
 
   /** Floor props near a point. */
@@ -1683,7 +1693,7 @@ export class BattleWorld {
       p.traveled += step
       if (p.kind === 'axe') p.sprite.rotation += 12 * dt
       if (p.kind === 'bullet') {
-        if (dist2(p.sprite, player) < (PLAYER_RADIUS + 3) ** 2) {
+        if (dist2(p.sprite, player) < ENEMY_BULLET_HIT_RADIUS ** 2) {
           const taken = hurt(this.player, p.damage)
           if (taken > 0) this.onPlayerHit(taken, { x: p.sprite.x, y: p.sprite.y })
           if (p.hitFx) this.playFx(p.hitFx, p.sprite.x, p.sprite.y, DEPTH.weaponFx)

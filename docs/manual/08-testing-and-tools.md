@@ -80,7 +80,7 @@ Dev-only (ignored in production builds, `import.meta.env.DEV`), parsed in `src/m
 |---|---|
 | `/?dev=battle&stage=forest\|swamp\|dungeon&round=1..5\|boss&char=squire\|hunter&build=start\|mid\|strong&seed=N` | Battle only (`configFromUrl` in `src/game/dev/devBattle.ts`); result in the `#dev-result` overlay, click to replay |
 | `/?dev=training[&stage=<id>]` | Training room (`devTraining.ts`): endless, invincible, no timer; panel for stage, enemy kind (all or one), count 1/5/15, wave or boss mode, every weapon ×0–3 and ★1–3, adjacent whetstone/feather/fire charm on all weapons; HUD shows DPS over the last 5 s (HP actually removed) |
-| `&bot=1` | Bot moves in battle (`autopilotMove`) and shops in prep (`greedyStrategy` via `session.autoPrep`); with `dev=battle` it replays battles hands-free |
+| `&bot=1` | Bot moves in battle (`autopilotMove`: leaves danger zones, steps sideways out of danger lanes, i.e. enemy bullets/arrows over their next `AUTOPILOT_LANE_LOOKAHEAD` 0.9 s and locked aim lines of archers and arrow towers, backs off enemies, picks coins) and shops in prep (`greedyStrategy` via `session.autoPrep`); with `dev=battle` it replays battles hands-free |
 | `&speed=N` | N simulation steps per frame (1–8) |
 
 Window hooks (dev): `__session`, `__screens`, `__loadNotices`, `__battle()` (BattleScene: `debugState`,

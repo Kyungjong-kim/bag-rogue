@@ -360,7 +360,8 @@ export class BattleScene extends Phaser.Scene {
     if (this.autopilot) {
       const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [])
       const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [])
-      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft)
+      const lanes = this.world.dangerLanes().concat(this.fortress?.dangerLanes() ?? [])
+      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft, lanes)
     }
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
