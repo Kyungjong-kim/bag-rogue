@@ -17,6 +17,9 @@ has the step lists. Code is the source of truth; fix the manual when it drifts.
 - **0x72 palette only** for hand-drawn grids and baked effects, unless the exception is documented in
   `docs/manual/03-art-pipeline.md`.
 - **Art order:** assets → catalog review by the user → layout/wiring. Do not lay out art the user has not approved.
+- **New characters, monsters and bosses:** design them from `docs/manual/10-character-design.md` (size classes,
+  2-tone shading, `#222222` outline, eyes, run cycle, boss = small base shown at scale 2–3) and run its checklist
+  before showing the catalog.
 - **Saves never move progress backwards.** Every format change bumps `SAVE_VERSION` with a stepwise migration.
 - **Never modify `../ui-kit`** without the user's explicit go-ahead.
 
