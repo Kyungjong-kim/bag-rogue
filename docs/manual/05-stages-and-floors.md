@@ -235,15 +235,15 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   of the box centre: `CHEST_OPEN_TIME` 0.4 s open animation, outcome `chestOutcome(key, seed)` (`CHEST_ODDS`):
   65% gold (`chest_full_open_anim`, then `CHEST_GOLD_COINS` 3 coins hop out and it stays as `chest_empty_open_anim_f2`),
   30% mimic (`chest_mimic_open`, then the chest and its collider go and enemy `mimic` hops off from the box), 5% gem
-  (like gold, but one twinkling `dungeon_gem` pickup worth `CHEST_GEM_VALUE` 10, via `BattleWorld.dropLoot`). Opened
-  state lasts the round. `dungeon_gem` is a placeholder drawn in code (no gem icon converted yet) unless a sprite with
-  that key exists.
+  (like gold, but one `dungeon_gem` pickup worth `CHEST_GEM_VALUE` 10, via `BattleWorld.dropLoot`, looping its
+  `dungeon_gem_sparkle` shimmer). Opened state lasts the round. Gem art: `custom/dungeonUnits.ts`.
 - **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
   (`STRUCTURE_HP.tomb` 70 × `hpMult` × `hpScale`, target radius 8 tombstone / 12 coffin), drawn with the
   `dungeon_tomb_{kind}` glow loop; HP, broken state and clock per key. While the player is within `TOMB_RANGE` 160 of
-  the footprint centre and the tomb has fewer than `TOMB_MAX_ALIVE` 3 raised skeletons alive, `stepTomb` runs: every
-  `TOMB_EVERY` 6 s a `TOMB_WARN` 0.6 s warning (placeholder Graphics: a ground crack with bone tips pushing up, just
-  below the footprint), then one `skeleton` rises there. Boss round: glow art only, no target, no rising. Destroyed: 2
+  the footprint centre and the tomb has fewer than `TOMB_MAX_ALIVE` 3 raised skeletons alive, `stepTomb` runs (out of
+  range or out of the synced area the clock pauses, never resets; it starts part-wound, `TOMB_CLOCK`, so the first
+  skeleton rises `TOMB_FIRST` 2 s after the player first comes in range): every `TOMB_EVERY` 6 s a `TOMB_WARN` 0.6 s warning (a `bone_hand` clawing up just below the footprint: frames 0-2
+  once, then `bone_hand_loop` 2-3, the skeleton king's legion art), then one `skeleton` rises there. Boss round: glow art only, no target, no rising. Destroyed: 2
   coins, `dungeon_tomb_{kind}_broken`; the prop collider stays.
 - **Cursed candles**: rings within 192 of the view: the candelabrum is a structure target of kind `candelabrum`
   (`STRUCTURE_HP.candelabrum` 40 × `hpMult` × `hpScale`, radius 8; boss round too) playing `dungeon_candelabrum`, the

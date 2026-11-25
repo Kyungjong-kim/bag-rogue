@@ -10,6 +10,7 @@ import { SPRITES_FOREST } from '../../src/game/art/custom/forest'
 import { SPRITES_FORTRESS } from '../../src/game/art/custom/fortress'
 import { SPRITES_FORTRESS_FX } from '../../src/game/art/custom/fortressFx'
 import { SPRITES_DUNGEON } from '../../src/game/art/custom/dungeon'
+import { SPRITES_DUNGEON_UNITS } from '../../src/game/art/custom/dungeonUnits'
 import { SPRITES_FORTRESS_UNITS } from '../../src/game/art/custom/fortressUnits'
 import { SPRITES_ORC_CHIEF } from '../../src/game/art/custom/orcChief'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
@@ -56,7 +57,7 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length + Object.keys(SPRITES_FORTRESS).length + Object.keys(SPRITES_FORTRESS_UNITS).length + Object.keys(SPRITES_FORTRESS_FX).length + Object.keys(SPRITES_DUNGEON).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length + Object.keys(SPRITES_FORTRESS).length + Object.keys(SPRITES_FORTRESS_UNITS).length + Object.keys(SPRITES_FORTRESS_FX).length + Object.keys(SPRITES_DUNGEON).length + Object.keys(SPRITES_DUNGEON_UNITS).length)
   })
 })
 
