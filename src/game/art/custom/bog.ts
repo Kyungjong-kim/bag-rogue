@@ -187,9 +187,10 @@ function muckPatch(kind: PatchKind, seed: number): Sprite {
 }
 
 /**
- * Standing water sunk into the ground: a damp darkened ring that frays 1 px into the floor (no outline), a 2-3 px
- * shadow along the far bank wall, a thin lit wet bank face along the near edge, murky teal water at or below the
- * ground's value near the banks, a slightly lighter reflective middle with a few short glints.
+ * Standing water sunk into the ground. Far (top) side, outside in: damp darkened ground fraying 1 px into the floor,
+ * then a 2-3 px shadow where the bank wall falls into the water. Near (bottom) side, outside in: the lit lip of the
+ * ground that sticks out, then a dark line of the bank wall in shadow, then water. The sides blend between the two.
+ * Murky teal water at or below the ground's value near the banks, a slightly lighter middle, a few short glints.
  */
 function poolPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = BOG_PATCH_SIZES[kind]
@@ -206,18 +207,25 @@ function poolPatch(kind: PatchKind, seed: number): Sprite {
     }
   }
   const band = h >= 30 ? 3 : 2
+  // how far toward the near (bottom) side a pixel is: below +0.2 it is the near side, above -0.1 the far side,
+  // between them the lit lip and the damp ring alternate so the sides blend
+  const near = (x: number, y: number): boolean => {
+    const v = (y + 0.5 - h / 2) / (h / 2)
+    return v > 0.2 || (v > -0.1 && (x + y) % 2 === 0)
+  }
   const g = new Grid(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) {
-        // the damp ring frays outward by at most 1 px
-        if (n4(m, x, y) > 0 && r() < 0.3) g.set(x, y, 'K')
+        // on the far side the damp ring frays outward by at most 1 px; the near side ends on the lit lip
+        if (n4(m, x, y) > 0 && !near(x, y) && r() < 0.3) g.set(x, y, 'K')
         continue
       }
       const d = depth[y * w + x] ?? 0
       const dt = y - (top[x] ?? y)
-      const db = (bot[x] ?? y) - y
-      g.set(x, y, d === 1 ? 'K' : dt <= band ? 'I' : db === 1 ? 'h' : d <= 3 ? 'w' : 'J')
+      if (d === 1) g.set(x, y, near(x, y) ? 'h' : 'K')
+      else if (d === 2 && near(x, y)) g.set(x, y, 'I')
+      else g.set(x, y, dt <= band ? 'I' : d <= 3 ? 'w' : 'J')
     }
   }
   // reflections in the open middle: short streaks of a lighter teal, a pale glint leading a couple of them
