@@ -37,7 +37,7 @@ whether a theme has content. The select screen lists all seven in `STAGE_ORDER` 
 | `puddles` | `boolean` | Mud puddles that slow the player (swamp) |
 | `layers` | `'meadow' \| 'bog' \| 'camp' \| 'fortress' \| null` | Layered chunk floor with obstacles; null = 0x72 tile-pattern floor |
 | `campfires` | `boolean?` | Campfires on the field (camp); drawn, burn the player, avoided by the bot |
-| `spikes` | `boolean?` | Spike trap plates on the field (fortress); drawn retracted, no damage yet |
+| `spikes` | `boolean?` | Spike trap plates on the field (fortress); cycle and damage in `FortressGimmicks` |
 
 Current: forest `{ puddles: false, layers: 'meadow' }`, swamp `{ puddles: true, layers: 'bog' }`,
 camp `{ puddles: false, layers: 'camp', campfires: true }`, fortress `{ puddles: false, layers: 'fortress', spikes: true }`,
@@ -178,21 +178,47 @@ makes each one within `SYNC_MARGIN` 192 px of the view a structure target
   `DRUM_HASTE` ×1.35 for 4 s (multiplies with warcry). Works in the boss round. Destroyed: 2 coins,
   `camp_drum_broken`, silent.
 
-**Spike traps** (`src/battle/fortress.ts`, fortress): `SPIKE_CELL = 160` squares, `SPIKE_CHANCE = 0.25`; a group of
-2–4 `SPIKE_PLATE = 32` px plates touching edge to edge (`SPIKE_SHAPES`: rows of 2–4, columns of 2–3, an L, a 2×2 block,
-a step), `SPIKE_PAD` 8 inside its cell, no plate square within `SPIKE_SAFE_RADIUS = 96` of the start. `spikesIn(rect,
-seed)` returns `SpikePlate { key, group, x, y }` (plate centre = sprite pivot); `plateShape` is its hit square. Nothing
-depends on them except the layout, which keeps towers and props a `PROP_GAP` away. `BattleScene.syncSpikes` keeps
-`fortress_spikes_down` images (origin `FORTRESS_SPIKES.pivot`) at `DEPTH.puddle` around the view. No cycle, damage or
-bot zone yet; the `fortress_spikes_rattle` loop is registered for the gimmick step.
+**Fortress gimmicks** (`src/battle/fortress.ts` placement, `src/battle/fortressGimmicks.ts` rules,
+`src/game/combat/fortress.ts` `FortressGimmicks` wiring). In battle (not the training room, which keeps towers as chunk
+floor art and plates retracted via `BattleScene.syncSpikes`) `FortressGimmicks` owns tower and plate art
+(`ChunkFloor(…, gimmickArt = false)`); `BattleScene` calls `update`, `broken` (routed by `structure.kind === 'tower'`),
+`speedMult` (movement), `dangerZones` / `softZones` (bot) and `clear` (round end). Player hits go through
+`BattleScene.hitPlayer` (`hurt`, armor, i-frames, feedback). All damage × the stage's `hpScale`.
 
-**Arrow towers** (`src/battle/fortress.ts`, fortress): `chunkTowers` per floor chunk (`TOWER_COUNT` weights, 0.3 per
-chunk), `towersIn(rect, seed)` → `Tower { key, x, y, collider, muzzle }` (`TOWER_COLLIDER` / `TOWER_MUZZLE` match
-`FORTRESS_TOWER`). The chunk floor draws them intact and keeps their colliders (so the bot's prop soft zones cover them);
-no HP, shots or broken state yet.
+**Spike traps**: `SPIKE_CELL = 160` squares, `SPIKE_CHANCE = 0.25`; a group of 2–4 `SPIKE_PLATE = 32` px plates
+touching edge to edge (`SPIKE_SHAPES`: rows of 2–4, columns of 2–3, an L, a 2×2 block, a step), `SPIKE_PAD` 8 inside its
+cell, no plate square within `SPIKE_SAFE_RADIUS = 96` of the start. `spikesIn(rect, seed)` returns
+`SpikePlate { key, group, x, y }` (plate centre = sprite pivot); `plateShape` is its hit square; the layout keeps towers
+and props a `PROP_GAP` away. Plates within 64 px of the view are sprites at `DEPTH.puddle` (origin
+`FORTRESS_SPIKES.pivot`). Cycle `SPIKE_CYCLE` 3 s shifted per group by `spikeOffset(group, seed)` (a group moves
+together): `SPIKE_DOWN` 1.6 s retracted (`fortress_spikes_down`) → `SPIKE_RATTLE` 0.6 s (`fortress_spikes_rattle`
+loop) → `SPIKE_UP` 0.8 s (`fortress_spikes_up`), from `spikePhase`. A player on a raised plate (`onPlate`, the hit
+square) takes `SPIKE_DAMAGE` 8 once per contact (`spikeHits`: when the spikes rise under them or they step onto raised
+spikes; tracked per group). Enemies unaffected. Bot danger zones (r `SPIKE_ZONE_R` 23) only while rattling or raised.
 
-**Boiling oil** (fortress): art and animations only so far (`fortress_oil` loop, `fortress_oil_pour` one-shot,
-registered in `createAnimations` from `FORTRESS_OIL`).
+**Arrow towers**: `chunkTowers` per floor chunk (`TOWER_COUNT` weights, 0.3 per chunk), `towersIn(rect, seed)` →
+`Tower { key, x, y, collider, muzzle }` (`TOWER_COLLIDER` / `TOWER_MUZZLE` match `FORTRESS_TOWER`). Colliders stay in
+the chunk floor (intact or broken). Towers within `SYNC_MARGIN` 192 px of the view are structure targets
+([06](06-combat-content.md#structures-camp-tents-and-war-drums)) of kind `tower`, HP `structureMaxHp('tower')` =
+`STRUCTURE_HP.tower` 100 × wave `hpMult` (boss round: `minionHpMult`) × `hpScale`, target radius 12. HP, broken state
+and firing clock are kept per key for the round. While the player is within `TOWER_RANGE` 220 of the footprint centre,
+`stepTower` runs the clock: every `TOWER_EVERY` 2.5 s a `TOWER_AIM` 0.6 s thin red aim line from the muzzle to the
+player's position (locked when it starts; the first aim 0–1 s after the player comes in range, `towerClock`), then an
+arrow from the muzzle along it (`TOWER_ARROW_SPEED` 260, `TOWER_ARROW_DAMAGE` 6, range 320). Arrows stop on any
+obstacle except their own tower's stone. Towers shoot in the boss round too. Destroyed: 3 coins
+(`STRUCTURE_COINS.tower`), `fortress_tower_broken`. Arrow art: texture key `TOWER_ARROW_TEXTURE`
+(`fortress_arrow`), drawn pointing right and turned to its heading; until the arrow sprite exists a red bolt like the
+enemy bullet is generated under that key.
+
+**Boiling oil**: every `OIL_EVERY` 12 s of the round clock (`oilDue`, first at 12 s; boss round too) 1 or 2 pours at
+random points within `OIL_SPREAD` 120 of the player (`oilTargets`, seeded per round). Each: a red warning circle
+`OIL_RADIUS` 40 for `OIL_WARN` 1.0 s (bot danger zone), then the `fortress_oil_pour` one-shot; a player inside the
+circle takes `OIL_POUR_DAMAGE` 5. A puddle (`oilPool`: ellipse `OIL_POOL_RX` 20 × `OIL_POOL_RY` 10, `fortress_oil`
+loop at `DEPTH.puddle`, shown once the splash ends, fades over its last 0.5 s) lasts `OIL_POOL_TIME` 6 s from the
+pour: on it the player burns `OIL_TICK_DAMAGE` 1.5 every 0.5 s (`stepFireBurn`) and moves × `OIL_SLOW` 0.8; bot soft
+zone. Enemies unaffected. If a standing tower is within `OIL_TOWER_RANGE` 260 of the landing point, the nearest
+throws the oil: a placeholder Graphics glob flies from its muzzle along `oilArc` during the warning (dedicated glob art
+later); otherwise only the pour plays (it falls from above).
 
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see
 [06](06-combat-content.md#spit-and-poison-pools). Both hazards are soft zones for the bot.
