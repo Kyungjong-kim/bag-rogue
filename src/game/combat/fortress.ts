@@ -9,7 +9,7 @@ import {
 } from '../../battle/fortressGimmicks'
 import type { DangerZone } from '../../battle/autopilot'
 import { PLAYER_RADIUS } from '../../battle/constants'
-import type { Point } from '../../battle/geometry'
+import { footPoint, type Point } from '../../battle/geometry'
 import { blockedBy, type Obstacle } from '../../battle/obstacles'
 import { inPuddle } from '../../battle/puddles'
 import { createRandom, hashSeed } from '../../core/rng'
@@ -127,9 +127,9 @@ export class FortressGimmicks {
     this.prevTime = now
   }
 
-  /** Movement multiplier for the player (oil puddles). */
+  /** Movement multiplier for the player (oil puddles, tested at the feet). */
   speedMult(player: Point): number {
-    return inPuddle(player, this.puddles.map((p) => p.pool)) ? OIL_SLOW : 1
+    return inPuddle(footPoint(player), this.puddles.map((p) => p.pool)) ? OIL_SLOW : 1
   }
 
   /** Bot: leave rattling or raised plates and oil warning circles. */
@@ -298,6 +298,7 @@ export class FortressGimmicks {
 
   /** Plates follow their group's cycle; the player is hit once when spikes rise under them or they step onto raised spikes. */
   private tickSpikes(now: number, player: Point): void {
+    const feet = footPoint(player)
     const raised = new Set<string>()
     for (const p of this.plates.values()) {
       const phase = spikePhase(now, spikeOffset(p.plate.group, this.seed))
@@ -306,7 +307,7 @@ export class FortressGimmicks {
         else p.sprite.stop().setTexture(phase === 'up' ? FORTRESS_SPIKES.up : FORTRESS_SPIKES.down)
         p.phase = phase
       }
-      if (phase === 'up' && onPlate(player, p.plate)) raised.add(p.plate.group)
+      if (phase === 'up' && onPlate(feet, p.plate)) raised.add(p.plate.group)
     }
     for (const group of raised) if (spikeHits(this.raisedUnder.has(group), true)) this.hurtPlayer(SPIKE_DAMAGE * this.hpScale)
     this.raisedUnder = raised
@@ -336,7 +337,7 @@ export class FortressGimmicks {
       p.sprite.destroy()
       this.puddles.splice(this.puddles.indexOf(p), 1)
     }
-    const step = stepFireBurn(this.burnTimer, dt, inPuddle(player, this.puddles.map((p) => p.pool)))
+    const step = stepFireBurn(this.burnTimer, dt, inPuddle(footPoint(player), this.puddles.map((p) => p.pool)))
     this.burnTimer = step.timer
     for (let i = 0; i < step.ticks; i++) this.hurtPlayer(OIL_TICK_DAMAGE * this.hpScale)
   }

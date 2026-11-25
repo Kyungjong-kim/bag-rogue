@@ -65,7 +65,7 @@ frames), so `gen/fx.ts` stores every row run-length packed: a run of 4 or more o
 backtick is never a palette character). The file wraps each frame in `frame([...])`, which unpacks the rows once
 when the module loads, so `SPRITES_FX` still holds plain `Sprite`s and nothing downstream changes. The converter
 checks that every packed row unpacks to the same row before writing. Size: 383 KB unpacked with the 8 older
-effects; 374 KB packed with all 12 (unpacked would be ≈ 2.6 MB).
+effects; 374 KB packed with 12; 532 KB packed with all 17 (after the five ogre effects, 2026-11-25).
 
 ### Regenerate
 
@@ -157,6 +157,9 @@ effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the 
 | `fx_shaman_fireball_hit` (`shaman-fireball-hit`) | 32×28, [16, 18] | once | that bullet hitting the player, `DEPTH.weaponFx` |
 | `fx_warcry_shout` (`warcry-shout`) | 328×176, [164, 90], ring R160 ellipse | once | orc chief warcry release, at the chief, `DEPTH.coin - 2` |
 | `fx_drum_beat` (`drum-beat`) | 456×240, [228, 122], rings to R220 | once | war drum beat, at the ring centre, `DEPTH.coin - 2` (under the drum) |
+| `fx_quake_band_1/2/3` (`quake-band-1/2/3`) | 76×66 [38, 36] / 140×98 [70, 52] / 204×130 [102, 68], bands 0–32 / 32–64 / 64–96 | once | ogre quake: each band's burst at the quake centre when it detonates (`QUAKE_BAND_FX`), `DEPTH.coin - 2` |
+| `fx_hammer_swing` (`hammer-swing`) | 180×116, [90, 56], sweep r56–80, ring to 80 | once | ogre hammer swing release, at the swing circle centre (his feet), `DEPTH.coin - 2` |
+| `fx_boulder_impact` (`boulder-impact`) | 88×60, [44, 30], dust ring to R36 | once | ogre boulder landing, at the circle centre under the boulder sprite, `DEPTH.coin - 2` |
 
 ## Licences
 

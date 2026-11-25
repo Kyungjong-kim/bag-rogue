@@ -3,6 +3,12 @@
 export const PLAYER_IFRAMES = 0.5
 /** Player and enemy bodies are circles; contact happens when centers are closer than the sum. */
 export const PLAYER_RADIUS = 6
+/**
+ * The player's position is the sprite centre (origin 0.5, scale 1); hero frames are 16×28 (0x72 `knight_m` / `elf_m`)
+ * with the feet on the bottom row, so the feet are half the frame height below it. Ground hazards test this point.
+ */
+export const PLAYER_SPRITE_HEIGHT = 28
+export const PLAYER_FOOT_OFFSET = PLAYER_SPRITE_HEIGHT / 2
 export const ENEMY_RADIUS = 6
 /** Enemies keep at least this distance from each other (soft push). */
 export const ENEMY_SEPARATION = 10

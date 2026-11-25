@@ -224,6 +224,11 @@ otherwise only the pour plays (it falls from above).
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see
 [06](06-combat-content.md#spit-and-poison-pools). Both hazards are soft zones for the bot.
 
+**Feet, not centre:** every ground hazard the player stands in — mud puddles (slow), campfires, oil puddles (burn and
+slow), spike plates, poison pools (landing hit and ticks) — tests `footPoint(player)` (`src/battle/geometry.ts`: the
+sprite's bottom-centre, `PLAYER_FOOT_OFFSET` = `PLAYER_SPRITE_HEIGHT` 28 / 2 below the centre). Landing hits (oil pour
+circle, boulder, slam) and bot zones still use the centre.
+
 ## Add a new stage floor set (checklist)
 
 1. **Assets file**: `src/game/art/custom/<theme>.ts` exporting `SPRITES_<THEME>` with keys

@@ -4,7 +4,7 @@ import { coinDrop, crossedThresholds, enemyStats, roundHpMult, type EnemyStats, 
 import { spinLayout } from '../../battle/spin'
 import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongue'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
-import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
+import { chainTargets, dist2, footPoint, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
@@ -192,8 +192,8 @@ const BOULDER_ART = {
   texture: 'ogre_boulder', crumble: 'ogre_boulder_crumble', crumbleDust: 'ogre_boulder_crumble_1', scale: 2, foot: 14, liftY: 6,
   shadow: { w: 40, h: 14, dy: 10, color: 0x222222, alpha: 0.4, from: 0.25 },
 } as const
-/** Ogre quake bursts and the hammer swing's shockwave: warning red, brighter on release. */
-const BLAST_COLOR = 0xff5b5b
+/** Ogre quake: the baked burst of each band (inside → out), played at the quake centre when that band detonates. */
+const QUAKE_BAND_FX = ['fx_quake_band_1', 'fx_quake_band_2', 'fx_quake_band_3'] as const
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -1230,7 +1230,7 @@ export class BattleWorld {
     }
     if (attack === 'hammerSwing' && e.aim) {
       const c = e.aim
-      this.shockwave(c)
+      this.playFx('fx_hammer_swing', c.x, c.y, DEPTH.coin - 2)
       this.scene.cameras.main.shake(140, 0.01)
       if (hammerSwingHits(c, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * HAMMER_SWING_DAMAGE)
@@ -1298,12 +1298,7 @@ export class BattleWorld {
     if (q.done >= due) return
     for (; q.done < due; q.done++) {
       const i = q.done
-      const { inner, outer } = quakeBand(i)
-      const burst = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
-      burst.fillStyle(BLAST_COLOR, 0.6)
-      this.fillBand(burst, q.center, inner, outer)
-      this.fadeOut(burst, 260)
-      if (i === 0) this.playFx('fx_slam_land', q.center.x, q.center.y, DEPTH.coin - 2)
+      this.playFx(QUAKE_BAND_FX[i] ?? '', q.center.x, q.center.y, DEPTH.coin - 2)
       this.scene.cameras.main.shake(110, 0.007)
       if (quakeBandAt(q.center, player) === i) {
         const taken = hurt(this.player, e.stats.damage * QUAKE_DAMAGE)
@@ -1318,24 +1313,6 @@ export class BattleWorld {
       e.quake = null
       e.zones = []
     }
-  }
-
-  /** Hammer swing release: a red ring sweeps out to the swing radius and fades. */
-  private shockwave(c: Point): void {
-    const g = this.scene.add.graphics({ x: c.x, y: c.y }).setDepth(DEPTH.coin - 1).setScale(0.3)
-    g.lineStyle(4, BLAST_COLOR, 0.9).strokeCircle(0, 0, HAMMER_SWING_RADIUS)
-    this.flashes.add(g)
-    this.scene.tweens.add({
-      targets: g,
-      scale: 1,
-      alpha: 0,
-      duration: 240,
-      ease: 'Quad.easeOut',
-      onComplete: () => {
-        this.flashes.delete(g)
-        g.destroy()
-      },
-    })
   }
 
   private markBoulder(g: Phaser.GameObjects.Graphics, at: Point): void {
@@ -1386,7 +1363,7 @@ export class BattleWorld {
   private landBoulder(e: Enemy, at: Point): void {
     this.boulders = [...this.boulders, landBoulder(at)]
     this.boulderSprites.push(this.boulderImage(at).setDepth(entityDepth(at.y + 4)))
-    this.playFx('fx_slam_land', at.x, at.y, DEPTH.coin - 2)
+    this.playFx('fx_boulder_impact', at.x, at.y, DEPTH.coin - 2)
     this.scene.cameras.main.shake(150, 0.01)
     if (boulderHits(at, this.lastPlayer, PLAYER_RADIUS)) {
       const taken = hurt(this.player, e.stats.damage * BOULDER_DAMAGE)
@@ -1447,7 +1424,8 @@ export class BattleWorld {
     }
     this.trimPoolSprites()
     this.playFx('fx_poison_splash', target.x, target.y, DEPTH.coin - 2)
-    const inside = ((this.lastPlayer.x - target.x) / SPIT_POOL.rx) ** 2 + ((this.lastPlayer.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
+    const feet = footPoint(this.lastPlayer)
+    const inside = ((feet.x - target.x) / SPIT_POOL.rx) ** 2 + ((feet.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
     if (inside) {
       const taken = hurt(this.player, e.stats.damage * SPIT_DAMAGE)
       if (taken > 0) this.onPlayerHit(taken, target)
@@ -1472,7 +1450,7 @@ export class BattleWorld {
 
   /** Poison damage over time: one tick per POISON_TICK s inside any pool (the strongest one), through the normal hit path. */
   private poisonTick(dt: number): void {
-    const dmg = poisonDamageAt(this.lastPlayer, this.pools)
+    const dmg = poisonDamageAt(footPoint(this.lastPlayer), this.pools)
     const step = stepPoison(this.poisonTimer, dt, dmg > 0)
     this.poisonTimer = step.timer
     for (let i = 0; i < step.ticks; i++) {

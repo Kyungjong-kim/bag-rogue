@@ -49,4 +49,9 @@ export const FX_SOURCES = [
   { name: 'shaman-fireball-hit', key: 'fx_shaman_fireball_hit' },
   { name: 'warcry-shout', key: 'fx_warcry_shout' },
   { name: 'drum-beat', key: 'fx_drum_beat' },
+  { name: 'quake-band-1', key: 'fx_quake_band_1' },
+  { name: 'quake-band-2', key: 'fx_quake_band_2' },
+  { name: 'quake-band-3', key: 'fx_quake_band_3' },
+  { name: 'hammer-swing', key: 'fx_hammer_swing' },
+  { name: 'boulder-impact', key: 'fx_boulder_impact' },
 ] as const
