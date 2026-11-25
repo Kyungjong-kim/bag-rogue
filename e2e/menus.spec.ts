@@ -69,7 +69,19 @@ test('the swamp is selectable once unlocked, the crypt stays locked, and the swa
   const run = await page.evaluate(() => (window as MenuWindow).__session?.run)
   expect(run).toMatchObject({ stageId: 'swamp', phase: { type: 'wave' } })
   await page.waitForFunction(() => ((window as MenuWindow).__battle?.()?.debugState().elapsed ?? 0) > 1)
-  const puddles = await page.evaluate(() => ((window as unknown as { __battle?: () => { puddles?: unknown[] } }).__battle?.()?.puddles ?? []).length)
+  // About one seed in nine has no puddle near the start, so walk sideways until one shows up (at most 10 screens).
+  const puddles = await page.evaluate(async () => {
+    type Scene = { puddles?: unknown[]; player?: { x: number } }
+    const battle = () => (window as unknown as { __battle?: () => Scene }).__battle?.()
+    for (let i = 0; i < 10; i++) {
+      const n = battle()?.puddles?.length ?? 0
+      if (n > 0) return n
+      const player = battle()?.player
+      if (player) player.x += 200
+      await new Promise((r) => setTimeout(r, 400))
+    }
+    return battle()?.puddles?.length ?? 0
+  })
   expect(puddles).toBeGreaterThan(0)
   expect(errors).toEqual([])
 })

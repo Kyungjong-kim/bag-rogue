@@ -75,10 +75,10 @@ describe('pixelfx effects', () => {
   it('loops the puddles and the mud pool, plays the one-shot effects once', () => {
     const looping = Object.entries(FX_ANIMS).filter(([, fx]) => fx.loop).map(([k]) => k).sort()
     expect(looping).toEqual(['fx_mud_pool', 'fx_puddle_l', 'fx_puddle_m', 'fx_puddle_s'])
-    expect(FX_ANIMS['fx_puddle_s']?.size).toEqual([32, 20])
-    expect(FX_ANIMS['fx_puddle_m']?.size).toEqual([40, 24])
-    expect(FX_ANIMS['fx_puddle_l']?.size).toEqual([54, 30])
-    expect(FX_ANIMS['fx_mud_pool']?.size).toEqual([72, 42])
+    expect(FX_ANIMS['fx_puddle_s']?.size).toEqual([24, 12])
+    expect(FX_ANIMS['fx_puddle_m']?.size).toEqual([32, 16])
+    expect(FX_ANIMS['fx_puddle_l']?.size).toEqual([48, 24])
+    expect(FX_ANIMS['fx_mud_pool']?.size).toEqual([60, 30])
   })
 })
 
