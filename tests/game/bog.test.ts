@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { BOG_PATCH_SIZES, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
+import { PALETTE_0X72 } from '../../src/game/art/gen/0x72'
+import { gridToRgba, type Sprite } from '../../src/game/art/grid'
+
+const sprite = (key: string): Sprite => {
+  const s = SPRITES_BOG[key]
+  if (!s) throw new Error(`${key} missing`)
+  return s
+}
+const size = (s: Sprite): [number, number] => {
+  const { width, height } = gridToRgba(s)
+  return [width, height]
+}
+const keys = (prefix: string): string[] => Object.keys(SPRITES_BOG).filter((k) => k.startsWith(prefix))
+
+describe('bog floor assets', () => {
+  it('decodes every sprite, in 0x72 colours only', () => {
+    const colours = new Set(Object.values(PALETTE_0X72))
+    for (const [key, s] of Object.entries(SPRITES_BOG)) {
+      expect(() => gridToRgba(s), key).not.toThrow()
+      for (const hex of Object.values(s.palette)) expect(colours.has(hex), `${key} ${hex}`).toBe(true)
+    }
+  })
+
+  it('has four opaque, calm 16×16 ground tiles', () => {
+    expect(keys('bog_base_')).toHaveLength(4)
+    for (const key of keys('bog_base_')) {
+      const s = sprite(key)
+      expect(size(s)).toEqual([16, 16])
+      expect(s.rows.join('')).not.toContain('.')
+      // mostly the plain ground colour
+      expect(s.rows.join('').split('').filter((c) => c === 'J').length).toBeGreaterThan(16 * 16 * 0.9)
+    }
+  })
+
+  it('has every patch at its listed size, transparent along the border, without lone pixels', () => {
+    expect(keys('bog_patch_').sort()).toEqual(Object.keys(BOG_PATCH_SIZES).map((k) => `bog_patch_${k}`).sort())
+    for (const [kind, wh] of Object.entries(BOG_PATCH_SIZES)) {
+      const { rows } = sprite(`bog_patch_${kind}`)
+      expect(size(sprite(`bog_patch_${kind}`)), kind).toEqual([...wh])
+      const border = [rows[0], rows[rows.length - 1], rows.map((r) => r[0]).join(''), rows.map((r) => r[r.length - 1]).join('')].join('')
+      expect(border.replace(/\./g, ''), kind).toBe('')
+      const solid = (x: number, y: number): boolean => (rows[y]?.[x] ?? '.') !== '.'
+      let lone = 0
+      rows.forEach((row, y) => [...row].forEach((_, x) => {
+        if (solid(x, y) && !solid(x - 1, y) && !solid(x + 1, y) && !solid(x, y - 1) && !solid(x, y + 1)) lone++
+      }))
+      expect(lone, kind).toBe(0)
+    }
+  })
+
+  it('keeps the #222222 outline for obstacles: decals never use it', () => {
+    expect(keys('bog_decal_').length).toBeGreaterThanOrEqual(10)
+    for (const key of keys('bog_decal_')) expect(sprite(key).rows.join(''), key).not.toContain('a')
+  })
+
+  it('has every obstacle at its listed size, outlined, standing on its bottom row, collider over the footprint', () => {
+    expect(keys('bog_prop_').sort()).toEqual(Object.keys(BOG_PROPS).map((k) => `bog_prop_${k}`).sort())
+    for (const [kind, { size: wh, collider }] of Object.entries(BOG_PROPS)) {
+      const s = sprite(`bog_prop_${kind}`)
+      expect(size(s), kind).toEqual([...wh])
+      expect(s.palette['a']).toBe('#222222')
+      expect(s.rows.join('')).toContain('a')
+      expect(s.rows[s.rows.length - 1]?.replace(/\./g, '').length, kind).toBeGreaterThan(0)
+      // the collider sits in the bottom part of the sprite and inside its width
+      const [w, h] = wh
+      expect(Math.abs(collider.dx) + collider.r, kind).toBeLessThanOrEqual(w / 2)
+      expect(-collider.dy, kind).toBeLessThan(h / 2 + 2)
+      const cy = h + collider.dy
+      const cx = w / 2 + collider.dx
+      expect(s.rows[Math.floor(cy)]?.[Math.floor(cx)], `${kind} collider centre on the sprite`).not.toBe('.')
+    }
+  })
+})
