@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { autopilotMove } from '../../battle/autopilot'
 import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
 import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
-import type { Point } from '../../battle/geometry'
+import { footPoint, type Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
@@ -482,7 +482,7 @@ export class BattleScene extends Phaser.Scene {
       this.fireTimer = 0
       return
     }
-    const step = stepFireBurn(this.fireTimer, dt, inPuddle(this.player, this.fires))
+    const step = stepFireBurn(this.fireTimer, dt, inPuddle(footPoint(this.player), this.fires))
     this.fireTimer = step.timer
     for (let i = 0; i < step.ticks; i++) this.hitPlayer(FIRE_TICK_DAMAGE * stageDef(this.config.stageId).hpScale)
   }
@@ -509,7 +509,7 @@ export class BattleScene extends Phaser.Scene {
       x /= len
       y /= len
     }
-    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1) * (this.fortress?.speedMult(this.player) ?? 1)
+    const speed = this.config.loadout.player.moveSpeed * (inPuddle(footPoint(this.player), this.puddles) ? MUD_SLOW : 1) * (this.fortress?.speedMult(this.player) ?? 1)
     const pushed = stepKnock(this.knock, dt)
     this.knock = pushed.knock
     this.player.x += x * speed * dt + pushed.dx

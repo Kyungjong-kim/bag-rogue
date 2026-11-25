@@ -9,6 +9,7 @@ import { SPRITES } from './art'
 import { FX_ANIMS } from './art/gen/fx'
 import { CAMP_DRUM, CAMP_FIRE } from './art/custom/camp'
 import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
+import { FORTRESS_FX_FRAMES } from './art/custom/fortressFx'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -118,6 +119,15 @@ export function createTextures(textures: Phaser.Textures.TextureManager, sprites
   }
 }
 
+/** Fortress unit effects (hand-drawn, `${key}_${i}` frames): frame counts from the art, rates here. */
+const FORTRESS_FX_ANIMS: readonly { key: string; frames: number; fps: number; repeat: number }[] = [
+  { key: 'fortress_arrow_hit', frames: FORTRESS_FX_FRAMES.arrowHit, fps: 18, repeat: 0 },
+  { key: 'shield_film_s', frames: FORTRESS_FX_FRAMES.shieldFilm, fps: 6, repeat: -1 },
+  { key: 'shield_film_m', frames: FORTRESS_FX_FRAMES.shieldFilm, fps: 6, repeat: -1 },
+  { key: 'ogre_boulder_crumble', frames: FORTRESS_FX_FRAMES.boulderCrumble, fps: 10, repeat: 0 },
+  { key: 'fortress_oil_glob', frames: FORTRESS_FX_FRAMES.oilGlob, fps: 12, repeat: -1 },
+]
+
 /** One looping animation per `${name}_f0..f3` texture set. */
 export function createAnimations(anims: Phaser.Animations.AnimationManager): void {
   // Short `_f0..` loops first, so the 4-frame rule below skips their names.
@@ -148,6 +158,8 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
     { key: 'fortress_oil', frames: Array.from({ length: FORTRESS_OIL.pool.frames }, (_, i) => `fortress_oil_${i}`), fps: FORTRESS_OIL.pool.fps, repeat: -1 },
     { key: 'fortress_oil_pour', frames: Array.from({ length: FORTRESS_OIL.pour.frames }, (_, i) => `fortress_oil_pour_${i}`), fps: FORTRESS_OIL.pour.fps, repeat: 0 },
     { key: 'fortress_spikes_rattle', frames: [...FORTRESS_SPIKES.rattle], fps: FORTRESS_SPIKES.rattleFps, repeat: -1 },
+    // fortress unit effects (custom/fortressFx.ts): arrow hit and boulder crumble once, shield films and the oil glob loop
+    ...FORTRESS_FX_ANIMS.map(({ key, frames, fps, repeat }) => ({ key, frames: Array.from({ length: frames }, (_, i) => `${key}_${i}`), fps, repeat })),
   ]
   for (const { key, frames, fps, repeat } of fortress) {
     if (!anims.exists(key)) anims.create({ key, frames: frames.map((k) => ({ key: k })), frameRate: fps, repeat })

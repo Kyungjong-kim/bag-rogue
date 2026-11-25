@@ -23,16 +23,18 @@ Movement (`BattleWorld.moveEnemies`): straight at the player, soft separation in
 its heading) and bursts into `fx_shaman_fireball_hit` when it hits the player. Shooters in `ENEMY_AIMED_SHOT` (world;
 orc-archer) aim first: on each shot they hold their shooting frame (`orc_archer_shoot`) and show a thin red line
 (`AIM_LINE_LENGTH` 200 px) along a direction locked at the start for `ARCHER_AIM_TIME` 0.4 s, then fire an arrow along it
-(an enemy bullet, same speed/damage; texture from `ENEMY_ARROW` — for now the tinted player arrow) and return to the
-run animation after `SHOOT_FRAME_HOLD` 0.15 s.
+(an enemy bullet, same speed/damage; `ENEMY_ARROW`: `fortress_arrow` turned to its heading, `fortress_arrow_hit`
+spark when it hits the player) and return to the run animation after `SHOOT_FRAME_HOLD` 0.15 s.
 
 **Shaman shield** (`src/battle/shield.ts`, fortress spec §2.1). `support` enemies (fortress orc-shaman) back off like
 ranged ones but fire nothing: every `SHIELD_EVERY` 4 s they shield up to `SHIELD_TARGETS` 3 allies within
 `SHIELD_RADIUS` 60 (`pickShieldTargets`: nearest unshielded, never the caster or a boss; with nobody in reach it
 looks again every 0.25 s). Absorb = `SHIELD_ABSORB` 10 × `roundHpMult` (wave `hpMult` or boss-round `minionHpMult`,
 × stage `hpScale`). `BattleWorld.damage` takes hits off `Enemy.shield` first (`absorb`); the damage number shows the
-whole hit, `onDamage` (DPS meter) only the HP lost. A shielded enemy wears a cyan film (`#73eff7`, alpha 0.35, like the
-burn film: `syncFilms`); a short cyan line flashes from shaman to target on cast. Enemies farther than one view diagonal are
+whole hit, `onDamage` (DPS meter) only the HP lost. A shielded enemy wears the looping shield film (`SHIELD_FILM`,
+`syncFilms` → `shieldFilm`): `shield_film_s` (20×20) for 16-px-tall bodies, `shield_film_m` (20×27) for taller ones
+(by frame height), centred on the body at the enemy's `baseScale`, just above it; a short cyan line flashes from
+shaman to target on cast. Enemies farther than one view diagonal are
 moved ahead of the player (`isFarFromView`, `relocateStragglers`), except while telegraphing.
 
 Special case in code: the giant slime splits into `SLIME_SPLIT_COUNT = 4` slimes at each of
@@ -74,9 +76,9 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | `ring` / `spiral` / `fan` | 0.8 / 0.6 s glow | `bulletAngles`: 12 bullets / 8 × `BOSS_SPIRAL_WAVES` 3 waves `BOSS_SPIRAL_GAP` 0.16 s apart / 5 over 50° at the player | `startSpiral`, `stepSpiral` |
 | `tongue` | 0.7 / 0.55 s, lane from `mouthPoint` | `tongueHits` → damage × `TONGUE_DAMAGE` 0.8; `shouldPull` → pull to `pullTarget` over `TONGUE_PULL_TIME` 0.25 s | `TONGUE_LENGTH = 160`, `TONGUE_HALF_WIDTH = 9`, `TONGUE_PULL_GAP = 20`, `pullPosition` |
 | `spit` | 0.7 / 0.55 s, target ellipse locked | glob flies `SPIT_FLIGHT` 0.35 s → pool + `fx_poison_splash`; inside → damage × `SPIT_DAMAGE` 0.6 | see below |
-| `quake` (ogre) | 0.8 / 0.6 s, stomping; three faint ground bands round his feet (`QUAKE_BANDS` 0–32, 32–64, 64–96, ellipse dy × `QUAKE_SQUASH` 0.5), bot zones along them | bands go off inside → out `QUAKE_GAP` 0.3 s apart (`quakeSchedule`, stepped in `stepQuake`): red burst, shake, `fx_slam_land` on the first; player in the detonating band (`quakeBandAt`) → damage × `QUAKE_DAMAGE` 1.0; zones shrink to the bands still pending | `src/battle/ogre.ts`, `quakeZones` |
-| `hammerSwing` (ogre) | 0.9 / 0.7 s, hammer drawn back; circle `HAMMER_SWING_RADIUS` 80 round his feet | red shockwave ring, shake; inside → damage × `HAMMER_SWING_DAMAGE` 1.3 + push outward (`knockFrom` × `HAMMER_SWING_KNOCK` 5, `onPlayerKnock`, decays in `BattleScene.movePlayer`) | `hammerSwingHits` |
-| `boulder` (ogre) | 1.0 s, lifting; landing circle `BOULDER_RADIUS` 36 locked on the player | rock arcs over `BOULDER_FLIGHT` 0.3 s (mark stays) → `fx_slam_land`, shake; inside → damage × `BOULDER_DAMAGE` 1.0; stays `BOULDER_LIFE` 6 s as a circle obstacle r `BOULDER_COLLIDER` 12 for the player and normal enemies (not bosses), then crumbles. Art: `BOULDER_ART` (rock prop `meadow_prop_rock` × 1.6 until the boulder sprite lands) | `landBoulder`, `tickBoulders`, `bouldersNear`; `BattleWorld.boulderObstacles` |
+| `quake` (ogre) | 0.8 / 0.6 s, stomping; three faint ground bands round his feet (`QUAKE_BANDS` 0–32, 32–64, 64–96, ellipse dy × `QUAKE_SQUASH` 0.5), bot zones along them | bands go off inside → out `QUAKE_GAP` 0.3 s apart (`quakeSchedule`, stepped in `stepQuake`): that band's `fx_quake_band_N` at the centre, shake; player in the detonating band (`quakeBandAt`) → damage × `QUAKE_DAMAGE` 1.0; zones shrink to the bands still pending | `src/battle/ogre.ts`, `quakeZones` |
+| `hammerSwing` (ogre) | 0.9 / 0.7 s, hammer drawn back; circle `HAMMER_SWING_RADIUS` 80 round his feet | `fx_hammer_swing` at his feet, shake; inside → damage × `HAMMER_SWING_DAMAGE` 1.3 + push outward (`knockFrom` × `HAMMER_SWING_KNOCK` 5, `onPlayerKnock`, decays in `BattleScene.movePlayer`) | `hammerSwingHits` |
+| `boulder` (ogre) | 1.0 s, lifting; landing circle `BOULDER_RADIUS` 36 locked on the player | rock flies in a straight line (no arc) from where `ogre_lift` holds it above his head to the circle centre over `BOULDER_FLIGHT` 0.3 s (mark stays; a dark ellipse shadow on the landing point grows from 0.25 to full size) → `fx_boulder_impact`, shake; inside → damage × `BOULDER_DAMAGE` 1.0; stays `BOULDER_LIFE` 6 s as a circle obstacle r `BOULDER_COLLIDER` 12 for the player and normal enemies (not bosses), then shatters (`ogre_boulder_crumble` once, `fx_death_poof` on its second frame). Art: `BOULDER_ART` (`ogre_boulder` × 2, bottom-centre origin 14 px below the rock centre, crumble on the same anchor) | `landBoulder`, `tickBoulders`, `bouldersNear`; `BattleWorld.boulderObstacles` |
 
 **Pose frames.** A boss listed in `ENEMY_POSE_FRAMES` (`src/game/assets.ts`) holds a still frame instead of its run
 animation while `bossPose(state)` (`src/battle/bossAi.ts`) names a pose: `slam` (crouch) while the slam mark tracks, `jump`
@@ -110,7 +112,9 @@ Pools are cleared with the round.
 (×1.3 × ×1.35), the same kind only refreshes. `BattleWorld.hasteAround(center, r, kind, until)` applies it. Charging
 bosses ignore it (the warned lane length stays true).
 
-## Structures (camp tents and war drums)
+## Structures (camp tents and war drums, fortress arrow towers)
+
+Arrow towers use the same mechanism (`StructureKind` `'tower'`, `STRUCTURE_HP.tower` 100, `STRUCTURE_COINS.tower` 3); their firing and the other fortress gimmicks live in `FortressGimmicks` (`src/game/combat/fortress.ts`, rules in `src/battle/fortressGimmicks.ts`), see manual 05.
 
 Static targets in `BattleWorld.enemies`, so every weapon picks them like enemies: `addStructure(kind, key, sprite, hp,
 maxHp, radius, coins)` sets `Enemy.structure`. They never move, are never relocated, take no knockback or squash, deal
