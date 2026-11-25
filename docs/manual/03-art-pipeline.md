@@ -28,6 +28,7 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/custom/swamp.ts` | `SPRITES_SWAMP`: `frog_anim_f0..3`, `frog_open`, `mushroom_anim_f0..3`, `poison_glob` | hand-drawn |
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
 | `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..3`, `bog_patch_*` moss/muck/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP` | hand-drawn + seeded generators |
+| `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_fire_{s,l}_f0..3`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators; **for review, not yet in `SPRITES`** |
 | `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
 | `src/game/art/sources.ts` | `ANIMATIONS`, `IMAGES`, `ITEM_ICON_SOURCES`, `FX_SOURCES` | converter input lists |
 | `src/game/art/grid.ts` | `Sprite`, `gridToRgba`, `bobFrames`, `OUTLINE` | — |
@@ -99,6 +100,9 @@ Effects are placed with their pivot: `setOrigin(fx.pivot[0] / fx.size[0], fx.piv
 - Documented exceptions: item icons use `PALETTE_ITEMS` (Alex packs); the bog ground colours `BOG_GROUND`
   (`#33493f`, bog base tiles only) and `BOG_DAMP` (`#283a32`, the damp ring of bog pools only), because 0x72 has
   no dark murky green and a two-colour checker shimmered (`tests/game/bog.test.ts` allows exactly these, there only);
+  the camp ground colours `CAMP_GROUND` (`#6b4b3a`, camp base tiles only) and `CAMP_DAMP` (`#5b4134`: base-tile clods,
+  `camp_patch_*`, and the shadow rim of `camp_prop_*` and the tents; never decals or the campfire), because 0x72's
+  earths are pink-grey or dark grey-brown (pending review; the camp art test must allow exactly these);
   code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
   lightning-orb icon tint `itemTint()`). A new exception must be written here first.
 - Style choices (shading steps, outline use, readability) are in [04-art-style-guide.md](04-art-style-guide.md).
