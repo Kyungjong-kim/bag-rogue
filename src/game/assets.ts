@@ -8,6 +8,7 @@ import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 import { SPRITES } from './art'
 import { FX_ANIMS } from './art/gen/fx'
 import { CAMP_DRUM, CAMP_FIRE } from './art/custom/camp'
+import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -41,6 +42,9 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'orc-shaman': { anim: 'orc_shaman_run_anim', scale: 1, radius: 6, color: 0x7a9e3c },
   'masked-orc': { anim: 'masked_orc_run_anim', scale: 1.25, radius: 8, color: 0x7a9e3c },
   'orc-chief': { anim: 'orc_chief_run', scale: 3, radius: 18, color: 0x7a9e3c },
+  'orc-soldier': { anim: 'orc_soldier_run', scale: 1, radius: 7, color: 0x7b8994 },
+  'orc-archer': { anim: 'orc_archer_run', scale: 1, radius: 7, color: 0x7b8994 },
+  ogre: { anim: 'ogre_run', scale: 2, radius: 20, color: 0x7b8994 },
 }
 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
@@ -129,5 +133,14 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
   for (const [key, frames, fps] of loops) {
     if (anims.exists(key)) continue
     anims.create({ key, frames: Array.from({ length: frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fps, repeat: -1 })
+  }
+  // Fortress gimmicks: the boiling-oil pool loops, its pour plays once; the spike plate's warning rattle loops.
+  const fortress: { key: string; frames: string[]; fps: number; repeat: number }[] = [
+    { key: 'fortress_oil', frames: Array.from({ length: FORTRESS_OIL.pool.frames }, (_, i) => `fortress_oil_${i}`), fps: FORTRESS_OIL.pool.fps, repeat: -1 },
+    { key: 'fortress_oil_pour', frames: Array.from({ length: FORTRESS_OIL.pour.frames }, (_, i) => `fortress_oil_pour_${i}`), fps: FORTRESS_OIL.pour.fps, repeat: 0 },
+    { key: 'fortress_spikes_rattle', frames: [...FORTRESS_SPIKES.rattle], fps: FORTRESS_SPIKES.rattleFps, repeat: -1 },
+  ]
+  for (const { key, frames, fps, repeat } of fortress) {
+    if (!anims.exists(key)) anims.create({ key, frames: frames.map((k) => ({ key: k })), frameRate: fps, repeat })
   }
 }

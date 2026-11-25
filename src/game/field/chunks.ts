@@ -6,7 +6,7 @@ import { DEPTH, entityDepth } from '../depth'
 
 interface Chunk {
   rt: Phaser.GameObjects.RenderTexture
-  /** Props, then the camp's tents and war drums (unless the battle's camp gimmicks draw those). */
+  /** Props, then the camp's tents and war drums (unless the battle's camp gimmicks draw those), then the fortress's arrow towers. */
   props: Phaser.GameObjects.Image[]
   colliders: WorldCollider[]
 }
@@ -33,7 +33,7 @@ export class ChunkFloor {
     private readonly scene: Phaser.Scene,
     private readonly set: FloorSet,
     private readonly seed: number,
-    /** Draw the camp's tents and drums here (false when the battle's camp gimmicks own their art; colliders stay either way). */
+    /** Draw the camp's tents and drums and the fortress's towers here (false when the battle's gimmicks own their art; colliders stay either way). */
     private readonly gimmickArt = true,
   ) {
     this.stamp = scene.make.image({ add: false }, false).setOrigin(0, 0)
@@ -97,6 +97,8 @@ export class ChunkFloor {
       ...layout.props.map((p) => image(p, `${set}_prop_${p.kind}`)),
       ...(this.gimmickArt ? layout.tents.map((p) => image(p, `${set}_tent`)) : []),
       ...(this.gimmickArt ? layout.drums.map((p) => image(p, `${set}_drum`)) : []),
+      // arrow towers stand intact until the tower gimmick takes their art over
+      ...(this.gimmickArt ? layout.towers.map((p) => image(p, `${set}_tower`)) : []),
     ]
     return { rt, props, colliders: propColliders(set, cx, cy, seed) }
   }

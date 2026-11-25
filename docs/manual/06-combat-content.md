@@ -5,7 +5,7 @@
 | What | Where |
 |---|---|
 | Id union | `EnemyId` in `src/core/data/stages.ts` |
-| Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
+| Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `support(...)` (an `enemy` with `support: true`), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
 | Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
 | Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
 | Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
@@ -20,7 +20,8 @@ Movement (`BattleWorld.moveEnemies`): straight at the player, soft separation in
 `NECROMANCER_KEEP_DISTANCE = 90` and fire a bullet every `NECROMANCER_FIRE_EVERY = 2.5` s
 (`ENEMY_BULLET_SPEED = 110`, range 400, damage = contact damage). The bullet is a plain red bolt unless
 `ENEMY_BULLET_FX` (world) gives the enemy a baked look: orc-shaman flies `fx_shaman_fireball` (looping, rotated to
-its heading) and bursts into `fx_shaman_fireball_hit` when it hits the player. Enemies farther than one view diagonal are
+its heading) and bursts into `fx_shaman_fireball_hit` when it hits the player. `support` enemies (fortress orc-shaman)
+back off the same way but fire nothing (their shield comes with the fortress gimmick step). Enemies farther than one view diagonal are
 moved ahead of the player (`isFarFromView`, `relocateStragglers`), except while telegraphing.
 
 Special case in code: the giant slime splits into `SLIME_SPLIT_COUNT = 4` slimes at each of

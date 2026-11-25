@@ -20,6 +20,9 @@ export type EnemyId =
   | 'orc-shaman'
   | 'masked-orc'
   | 'orc-chief'
+  | 'orc-soldier'
+  | 'orc-archer'
+  | 'ogre'
 
 export interface EnemyDef {
   id: EnemyId
@@ -32,6 +35,8 @@ export interface EnemyDef {
   /** Coins per drop. Expected coins per kill = coinChance * coinAmount. */
   coinAmount: number
   ranged: boolean
+  /** Keeps its distance like a ranged enemy but fires nothing (fortress shaman: shields its allies instead). */
+  support?: boolean
 }
 
 export interface SpawnRule {
@@ -59,9 +64,11 @@ export interface StageTheme {
   /** Mud puddles on the field that slow the player (swamp). */
   puddles: boolean
   /** Layered floor set (chunked ground with decals and obstacle props), or null for the 0x72 tile-pattern floor. */
-  layers: 'meadow' | 'bog' | 'camp' | null
+  layers: 'meadow' | 'bog' | 'camp' | 'fortress' | null
   /** Campfires on the field (camp): burn the player, avoided by the bot. */
   campfires?: boolean
+  /** Spike trap plates on the field (fortress, `spikesIn`); drawn retracted for now. */
+  spikes?: boolean
 }
 
 export interface StageDef {
@@ -82,6 +89,8 @@ const enemy = (id: EnemyId, name: string, hp: number, speed: number, damage: num
 const elite = (id: EnemyId, name: string, hp: number, speed: number, damage: number): EnemyDef => ({
   id, name, hp, speed, damage, coinChance: 1, coinAmount: 5, ranged: false,
 })
+/** Keeps its distance, never shoots (`EnemyDef.support`). */
+const support = (id: EnemyId, name: string, hp: number, speed: number, damage: number): EnemyDef => ({ ...enemy(id, name, hp, speed, damage), support: true })
 const boss = (id: EnemyId, name: string, hp: number, speed: number, damage: number): EnemyDef => ({
   id, name, hp, speed, damage, coinChance: 0, coinAmount: 0, ranged: false,
 })
@@ -95,7 +104,7 @@ export const STAGE_INFO: Readonly<Record<StageId, { name: string; bossName: stri
   forest: { name: '숲', bossName: '거대 슬라임' },
   swamp: { name: '늪지대', bossName: '거대 개구리' },
   camp: { name: '캠프', bossName: '오크 족장' },
-  fortress: { name: '요새', bossName: null },
+  fortress: { name: '요새', bossName: '오가' },
   dungeon: { name: '던전', bossName: '대악마' },
   hell: { name: '지옥', bossName: null },
   abyss: { name: '심연', bossName: null },
@@ -166,6 +175,28 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'goblin', every: 0.4 }, { enemyId: 'orc', every: 1.0 }, { enemyId: 'orc-shaman', every: 2.5 }, { enemyId: 'masked-orc', every: 6 }] },
     ],
     boss: { enemyId: 'orc-chief', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'goblin', every: 1.0 }, { enemyId: 'orc', every: 2.5 }] },
+  },
+  fortress: {
+    id: 'fortress',
+    name: '요새',
+    hpScale: 1.35,
+    theme: { puddles: false, layers: 'fortress', spikes: true },
+    enemies: {
+      goblin: enemy('goblin', '고블린', 14, 45, 6),
+      'orc-soldier': enemy('orc-soldier', '오크 병사', 40, 36, 10),
+      'orc-archer': enemy('orc-archer', '오크 궁수', 24, 34, 7, true),
+      'orc-shaman': support('orc-shaman', '오크 주술사', 26, 32, 7),
+      'masked-orc': elite('masked-orc', '가면 오크', 130, 30, 13),
+      ogre: boss('ogre', '오가', 1, 26, 18),
+    },
+    waves: [
+      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'goblin', every: 1.0 }, { enemyId: 'orc-soldier', every: 3 }] },
+      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'goblin', every: 0.8 }, { enemyId: 'orc-soldier', every: 2 }, { enemyId: 'orc-archer', every: 4 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'goblin', every: 0.6 }, { enemyId: 'orc-soldier', every: 1.5 }, { enemyId: 'orc-archer', every: 3 }, { enemyId: 'orc-shaman', every: 5 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'goblin', every: 0.5 }, { enemyId: 'orc-soldier', every: 1.2 }, { enemyId: 'orc-archer', every: 2.5 }, { enemyId: 'orc-shaman', every: 4 }, { enemyId: 'masked-orc', every: 10 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'goblin', every: 0.4 }, { enemyId: 'orc-soldier', every: 1.0 }, { enemyId: 'orc-archer', every: 2 }, { enemyId: 'orc-shaman', every: 3 }, { enemyId: 'masked-orc', every: 6 }] },
+    ],
+    boss: { enemyId: 'ogre', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'orc-soldier', every: 1.5 }, { enemyId: 'orc-archer', every: 3 }] },
   },
   dungeon: {
     id: 'dungeon',

@@ -624,7 +624,7 @@ export class BattleWorld {
       let dy = player.y - s.y
       const d = Math.hypot(dx, dy) || 1
       let dir = 1
-      if (e.stats.ranged && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
+      if ((e.stats.ranged || e.stats.support) && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
       const charging = !!e.ai && isCharging(e.ai) && !!e.aim
       // warcry and war drum haste; a charge keeps its warned lane length
       let speed = e.stats.speed * (charging ? 1 : hasteMult(e.haste, this.now))

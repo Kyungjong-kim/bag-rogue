@@ -16,7 +16,7 @@ Details: [06 Enemies](06-combat-content.md#enemies).
    rate uses `${key}_${i}` keys and an explicit entry in `createAnimations` (like the camp fires).
 3. `src/game/assets.ts`: `ENEMY_ART[id] = { anim, scale, radius, color }` (the `Record<EnemyId, …>` type forces it):
    scale 1, radius ≈ 0.4–0.5 × body width, `color` = body base tone.
-4. Special movement: reuse `ranged` or add a flag on `EnemyDef` + a pure helper in `src/battle/` + a branch in
+4. Special movement: reuse `ranged` (keep distance + shoot) or `support` (keep distance, no shot), or add a flag on `EnemyDef` + a pure helper in `src/battle/` + a branch in
    `BattleWorld.moveEnemies` / `tickEnemyStatus`.
 5. Tests: `tests/battle/enemies.test.ts` (stats), `tests/core/data.test.ts`, `tests/game/art.test.ts`, the stage's
    balance cases in `tests/core/balance.test.ts`.
