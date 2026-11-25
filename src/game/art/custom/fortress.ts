@@ -1,0 +1,1154 @@
+import { createRandom } from '../../../core/rng'
+import type { Palette, Sprite } from '../grid'
+import { PALETTE_0X72 as C } from '../gen/0x72'
+import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
+
+/**
+ * 요새 (fortress) floor and gimmick assets, by layer (fortress spec §5), 0x72 palette plus two stone colours
+ * (FORTRESS_GROUND, FORTRESS_STONE). Assets for review: nothing places them yet. The ground is cold grey flagstone, away
+ * from the forest greens, the bog's green-grey and the camp's brown; props are stone, wood, iron and crimson cloth; the
+ * spike plate owns the blue-grey iron and the boiling oil owns the hot colours.
+ *
+ * a outline · G ground · H lighter stone · S/P/t/u/s/r/p/V neutral stone and iron greys · h/N/M/T/d/n/q/W/X/L wood and
+ * earth · c/D/o bone · k/y/x crimson cloth · Y/Z dull moss · spike plate only: I/J blue iron · oil only: E/K/R/F dark
+ * oil and heat, z/A/O/e/B orange glints, w/v sheen
+ */
+/**
+ * The fortress ground: a cold mid grey with a little blue. 0x72's neutral greys stop at #545454 and jump to the
+ * blue #7b8994, and a two-colour checker shimmers. Base tiles, floor patches and the stone shards of broken flagstones.
+ */
+export const FORTRESS_GROUND = '#5d6367'
+/**
+ * The second and last exception: flagstone one step lighter than the ground, for worn stones in the base tiles and the
+ * patches, and for the lit ground lip on the near edge of the sunken spike plate and the oil pools.
+ */
+export const FORTRESS_STONE = '#686e72'
+
+const P: Palette = {
+  a: C.a, G: FORTRESS_GROUND, H: FORTRESS_STONE,
+  S: C.S, P: C.P, t: C.t, u: C.u, s: C.s, r: C.r, p: C.p, V: C.V,
+  I: C['#'], J: C.J,
+  h: C.h, N: C.N, M: C.M, T: C['%'], d: C['$'], n: C.n, q: C.q, W: C.W, X: C.X, L: C.L,
+  c: C.c, D: C.D, o: C.o,
+  k: C.k, y: C.y, x: C.x,
+  Y: C.Y, Z: C.Z,
+  E: C.E, K: C.K, R: C['9'], F: C['!'], z: C.z, A: C.A, O: C.O, e: C['3'], B: C.B, w: C.w, v: C.v,
+}
+
+/** Palette chars only the boiling oil may use: nothing else on the stage shares its dark-and-orange look. */
+export const FORTRESS_OIL_CHARS = 'EKRFzAOeBwv'
+/** Palette chars only the spike plate may use: its blue-grey iron marks the trap. */
+export const FORTRESS_SPIKE_CHARS = 'IJ'
+
+const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...rows] })
+
+function stamp(g: Grid, x0: number, y0: number, rows: readonly string[]): void {
+  rows.forEach((row, dy) => [...row].forEach((ch, dx) => ch !== '.' && g.set(x0 + dx, y0 + dy, ch)))
+}
+
+/** Draws the #222222 outline round the outside of every filled pixel (4-neighbour). Ground shadows go on after it. */
+function outline(g: Grid): void {
+  const filled = (x: number, y: number): boolean => g.get(x, y) !== '.'
+  const add: [number, number][] = []
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      if (filled(x, y)) continue
+      if (filled(x - 1, y) || filled(x + 1, y) || filled(x, y - 1) || filled(x, y + 1)) add.push([x, y])
+    }
+  }
+  for (const [x, y] of add) g.set(x, y, 'a')
+}
+
+/** A soft ground shadow: a darker core and a dithered rim, only on empty pixels. */
+function groundShadow(g: Grid, cx: number, cy: number, rx: number, ry: number): void {
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      if (g.get(x, y) !== '.') continue
+      const d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry)
+      if (d < 0.7) g.set(x, y, 'r')
+      else if (d < 1 || (d < 1.15 && (x + y) % 2 === 0)) g.set(x, y, 'u')
+    }
+  }
+}
+
+/** A 1 px contact shadow under the lowest pixel of every column (decals). */
+function contactShadow(g: Grid): void {
+  for (let x = 0; x < g.w; x++) {
+    for (let y = g.h - 2; y >= 0; y--) {
+      if (g.get(x, y) === '.') continue
+      if (g.get(x, y + 1) === '.') g.set(x, y + 1, 's')
+      break
+    }
+  }
+}
+
+/** Cylinder tone across its width, lit from the left: u in [-1, 1] → ramp index 0 (lit) .. 3 (deep shade). */
+const cyl = (u: number): number => (u < -0.5 ? 0 : u < 0.2 ? 1 : u < 0.65 ? 2 : 3)
+
+/** Dressed stone on vertical faces, lit → deep. */
+const STONE = ['P', 't', 's', 'r', 'p'] as const
+const stoneAt = (i: number): string => STONE[Math.max(0, Math.min(STONE.length - 1, i))] ?? 'p'
+
+/** Draws a thin straight line from (x0, y0) to (x1, y1) in `ch`. */
+function line(g: Grid, x0: number, y0: number, x1: number, y1: number, ch: string): void {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)
+  for (let i = 0; i <= n; i++) g.set(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), ch)
+}
+
+/** Copies every filled pixel of `src` onto `dst`. */
+function over(dst: Grid, src: Grid): void {
+  for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) if (src.get(x, y) !== '.') dst.set(x, y, src.get(x, y))
+}
+
+/**
+ * A small stone block seen from the 3/4 view: lit top face (S corner, P), front face (t, the right column r), no
+ * outline (walkable rubble) unless the caller outlines it.
+ */
+function block(g: Grid, x0: number, y0: number, w: number, top: number, front: number): void {
+  for (let y = 0; y < top + front; y++) {
+    for (let x = 0; x < w; x++) {
+      const corner = (x === 0 || x === w - 1) && (y === 0 || y === top + front - 1)
+      if (corner && w > 2) continue
+      const ch = y < top ? (x === 0 && y === 0 ? 'S' : x === w - 1 ? 't' : 'P') : x === w - 1 ? 'r' : 't'
+      g.set(x0 + x, y0 + y, ch)
+    }
+  }
+}
+
+// ---------------------------------------------------------------- layer 1: ground
+
+/**
+ * One course of flagstones per tile: the mortar joint along the top row runs through every tile, so courses line up;
+ * vertical joints stay 3–12 px inside the tile, so a stone crossing a tile edge is at least 6 px wide; a split stacks
+ * two small stones between two joints. Only stones with both ends inside the tile may be the lighter stone.
+ */
+interface Course {
+  joints: readonly number[]
+  split?: readonly [y: number, lightTop: boolean]
+}
+const BASE_COURSES: readonly Course[] = [{ joints: [9] }, { joints: [4, 12], split: [8, true] }, { joints: [6] }, { joints: [3, 11], split: [10, false] }]
+
+/** Faint wear: a darker pit, a lighter scuff, a short hairline crack. */
+const BASE_MARKS: readonly (readonly string[])[] = [['t'], ['tt'], ['H'], ['Ht'], ['t.', '.t']]
+
+function baseTile(n: number): Sprite {
+  const r = createRandom(0xf0e + n * 7919)
+  const { joints, split } = BASE_COURSES[n] ?? { joints: [8] }
+  const g = new Grid(16, 16, 'G')
+  const [a, b] = [joints[0] ?? 8, joints[1] ?? -1]
+  if (b > 0) {
+    for (let y = 1; y < 16; y++) {
+      for (let x = a + 1; x < b; x++) {
+        const light = split ? y < split[0] === split[1] : true
+        g.set(x, y, light ? 'H' : 'G')
+      }
+    }
+  }
+  // wear marks first, so joints draw over them
+  const marks = [3, 2, 3, 2][n] ?? 2
+  for (let i = 0, tries = 0; i < marks && tries < 60; tries++) {
+    const art = BASE_MARKS[int(r, 0, BASE_MARKS.length - 1)] ?? ['t']
+    const x = int(r, 1, 13)
+    const y = int(r, 2, 13)
+    if (joints.some((j) => Math.abs(j - x) < 2 || Math.abs(j - x - 1) < 2)) continue
+    stamp(g, x, y, art.map((row) => [...row].map((ch) => (ch === 'H' && g.get(x, y) === 'H' ? 'G' : ch)).join('')))
+    i++
+  }
+  for (let x = 0; x < 16; x++) g.set(x, 0, 't')
+  for (const j of joints) {
+    for (let y = 1; y < 16; y++) g.set(j, y, 't')
+    // worn corners where the joint meets the course line above
+    if (r() < 0.6) g.set(j + (r() < 0.5 ? -1 : 1), 1, 't')
+  }
+  if (split && b > 0) for (let x = a + 1; x < b; x++) g.set(x, split[0], 't')
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- layer 2: patches (flat floor cover)
+
+export const FORTRESS_PATCH_SIZES = {
+  planks_m: [30, 13], planks_l: [46, 21],
+  moss_m: [28, 14], moss_l: [44, 20],
+  broken_m: [22, 16], broken_l: [34, 22],
+  dust_m: [32, 16], dust_l: [48, 22],
+} as const
+type PatchKind = keyof typeof FORTRESS_PATCH_SIZES
+
+/**
+ * Plank floor laid into the flagstones: boards running left-right, 3 px wood + 1 px dark gap, two close wood tones,
+ * butt joints and nail heads, ragged board ends that stop at different lengths.
+ */
+function planksPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = FORTRESS_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const g = new Grid(w, h)
+  const boards = Math.floor((h - 1) / 4)
+  for (let i = 0; i < boards; i++) {
+    const y0 = 1 + i * 4
+    const x0 = int(r, 0, 4)
+    const x1 = w - 1 - int(r, 0, 4)
+    const tone = r() < 0.7 ? 'n' : 'd'
+    const butt = int(r, x0 + 6, x1 - 6)
+    for (let x = x0; x <= x1; x++) {
+      g.set(x, y0 - 1, 'q')
+      for (let k = 0; k < 3; k++) g.set(x, y0 + k, x === butt ? 'q' : tone)
+      g.set(x, y0 + 3, 'q')
+    }
+    // grain: short dark dashes along the board, a worn lighter spot
+    for (let k = 0; k < (x1 - x0) / 14; k++) {
+      const gx = int(r, x0 + 1, x1 - 4)
+      const gy = y0 + int(r, 0, 2)
+      if (Math.abs(gx - butt) < 3) continue
+      g.set(gx, gy, 'q')
+      g.set(gx + 1, gy, 'q')
+    }
+    if (r() < 0.6) g.set(int(r, x0 + 2, x1 - 2), y0, 'T')
+    // nail heads either side of the butt joint
+    for (const nx of [butt - 2, butt + 2]) g.set(nx, y0 + 1, 's')
+  }
+  return sprite(g.rows())
+}
+
+/** A crack wandering left to right through the stones, dull moss cushions growing along it. */
+function mossPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = FORTRESS_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const g = new Grid(w, h)
+  const crack: [number, number][] = []
+  let y = h / 2 + (r() - 0.5) * 3
+  for (let x = 1; x < w - 1; x++) {
+    y += (r() - 0.5) * 1.4
+    y = Math.max(3, Math.min(h - 4, y))
+    crack.push([x, Math.round(y)])
+    // a short branch now and then
+    if (r() < 0.07) {
+      const dir = r() < 0.5 ? -1 : 1
+      for (let k = 1; k < int(r, 2, 4); k++) crack.push([x + k, Math.round(y) + dir * k])
+    }
+  }
+  const near = (x: number, yy: number, d: number): boolean => crack.some(([cx, cy]) => Math.abs(cx - x) + Math.abs(cy - yy) <= d)
+  const noise = valueNoise(r, w, h, 4)
+  for (let yy = 0; yy < h; yy++) {
+    for (let x = 0; x < w; x++) {
+      const v = noise(x, yy) + 0.2
+      const fadeX = Math.min(x, w - 1 - x) / (w * 0.25)
+      if (v * Math.min(1, fadeX) > 0.25 && near(x, yy, 2)) g.set(x, yy, 'Z')
+    }
+  }
+  // lit tops of the cushions
+  for (let yy = 1; yy < h; yy++) for (let x = 1; x < w; x++) if (g.get(x, yy) === 'Z' && g.get(x - 1, yy - 1) === '.' && g.get(x, yy - 1) === '.') g.set(x, yy, 'Y')
+  for (const [x, cy] of crack) g.set(x, cy, g.get(x, cy) === '.' || r() < 0.5 ? 'r' : 'p')
+  return sprite(g.rows())
+}
+
+/**
+ * Broken flagstones: one stone shattered into shards (crack lines between them, a slightly different tone each),
+ * one shard missing and showing dark earth with crumbs, the patch's rim fraying into the joints.
+ */
+function brokenPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = FORTRESS_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const m = blobMask(r, w, h, 1)
+  const g = new Grid(w, h)
+  const seeds: [number, number][] = Array.from({ length: Math.round((w * h) / 70) }, () => [r() * w, r() * h])
+  const owner = (x: number, y: number): number => {
+    let best = 0
+    let bd = Infinity
+    seeds.forEach(([sx, sy], i) => {
+      const d = Math.hypot(x + 0.5 - sx, (y + 0.5 - sy) * 1.3)
+      if (d < bd) [bd, best] = [d, i]
+    })
+    return best
+  }
+  const tones: string[] = seeds.map(() => (r() < 0.4 ? 'H' : r() < 0.7 ? 'G' : 't'))
+  const missing = owner(Math.floor(w / 2), Math.floor(h / 2))
+  tones[missing] = 'p'
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!at(m, x, y)) continue
+      const k = owner(x, y)
+      const crack = owner(x + 1, y) !== k || owner(x, y + 1) !== k
+      if (n4(m, x, y) < 4) {
+        if (r() < 0.55) g.set(x, y, crack ? 'r' : 'u')
+        continue
+      }
+      g.set(x, y, crack ? (k === missing ? 'V' : 'r') : (tones[k] ?? 'G'))
+    }
+  }
+  // crumbs in the hole, chips knocked onto the stones
+  for (let i = 0; i < (w * h) / 50; i++) {
+    const x = int(r, 1, w - 2)
+    const y = int(r, 1, h - 2)
+    const ch = g.get(x, y)
+    if (ch === 'p') g.set(x, y, r() < 0.5 ? 'u' : 'n')
+    else if (ch === 'G' || ch === 'H') g.set(x, y, 'u')
+  }
+  return sprite(g.rows())
+}
+
+/** Drifted dust: a pale stone-grey film, denser in the middle, thinning out over the stones, a few warm grains. */
+function dustPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = FORTRESS_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const m = blobMask(r, w, h, 2)
+  const core = blobMask(r, w, h, Math.round(h / 3.5))
+  const noise = valueNoise(r, w, h, 4)
+  const g = new Grid(w, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!at(m, x, y)) continue
+      const dense = at(core, x, y) ? 0.8 : 0.35
+      if (r() < dense + noise(x, y) * 0.25) g.set(x, y, 'H')
+    }
+  }
+  for (let i = 0; i < (w * h) / 60; i++) {
+    const x = int(r, 2, w - 3)
+    const y = int(r, 2, h - 3)
+    if (at(core, x, y)) g.set(x, y, 'n')
+  }
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- layer 3: decals
+
+/** Walkable scatter: lit left, shaded right, a 1 px contact shadow; no #222222 outline (that marks obstacles). */
+const DECALS: Readonly<Record<string, readonly string[]>> = {
+  straw_a: [
+    '..h..N..',
+    '.N.hN.T.',
+    'N.TNTT.T',
+    '.TNTTNT.',
+    'TTdTdTdT',
+    '.ssssss.',
+  ],
+  straw_b: [
+    '.h....N.....',
+    'N.N.hN..N.h.',
+    '.TNTT.TNTNT.',
+    'TdTTdNTdTdTT',
+    '.ssssssssss.',
+  ],
+  arrows: [
+    'k............',
+    '.kNNNNNNNNNS.',
+    'y.TTTTTTTTTPS',
+    '..k.......t..',
+    '...kNNNNNNTS.',
+    '..y.TTTTTTTPS',
+    '...sssssssss.',
+  ],
+  arrow_stuck: [
+    'k.k......',
+    'ykyx.....',
+    '.yyx.....',
+    '..xNT....',
+    '...NT....',
+    '....NT...',
+    '....NT...',
+    '.....NT..',
+    '.....NT..',
+    '....sWTss',
+    '.....sss.',
+  ],
+  bones: [
+    '.c.......cD.',
+    'cDDo....cDo.',
+    '.oDDo..DDo..',
+    '...oDDDDo...',
+    '..cDDooDDo..',
+    '.cDo....oDo.',
+    '.oo......oo.',
+    '.sss....sss.',
+  ],
+  skull: [
+    '..cDDD..',
+    '.cDDDDDo',
+    'cDDDDDDo',
+    'DWWDDWWo',
+    'DWLDoWLo',
+    '.DDDWDo.',
+    '.oDoDoo.',
+    '.ssssss.',
+  ],
+  banner_scrap: [
+    '..kk.k.......',
+    '.kkkkkkyk.y..',
+    'kkDkkkkyyyyy.',
+    '.kkDDkkkyyyx.',
+    '..kkkDkyyxyy.',
+    '...k.kyy.x...',
+    '....ssssss...',
+  ],
+  helmet: [
+    'c........c',
+    'Do......Do',
+    '.Do.PPt.o.',
+    '..SPPPtto.',
+    '.SPPPtttr.',
+    '.PPttttrr.',
+    '.tttrrrrr.',
+    '..ssssss..',
+  ],
+}
+
+/** Rubble: a few loose stone blocks and chips, each with its lit top and a contact shadow. */
+function rubble(big: boolean): Sprite {
+  const g = new Grid(big ? 15 : 11, big ? 8 : 6)
+  if (big) {
+    block(g, 0, 2, 6, 2, 3)
+    block(g, 7, 0, 5, 2, 3)
+    block(g, 11, 4, 3, 1, 2)
+    block(g, 6, 5, 2, 1, 1)
+  } else {
+    block(g, 0, 1, 5, 2, 2)
+    block(g, 6, 2, 3, 1, 2)
+    block(g, 9, 0, 2, 1, 1)
+  }
+  contactShadow(g)
+  return sprite(g.rows())
+}
+
+/** Pebbles and chips, one warm one. */
+const PEBBLES = [
+  '.SP.......',
+  'SPPt..on..',
+  'PPtt.onnq.',
+  '.ss.SP.ss.',
+  '...SPPt...',
+  '....sss...',
+]
+
+/** A length of iron chain: rings seen flat alternate with rings seen edge-on, sagging slightly. */
+function chain(): Sprite {
+  const g = new Grid(18, 6)
+  for (let i = 0; i < 5; i++) {
+    const x = 1 + i * 3
+    const y = 1 + Math.round(Math.sin(i * 0.8) * 0.8)
+    if (i % 2 === 0) stamp(g, x, y, ['PPt', 'P.r', 'trr'])
+    else stamp(g, x, y + 1, ['.Ptr'])
+  }
+  contactShadow(g)
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- layer 4: obstacles
+
+/** Rect collider flush with a footprint given in sprite pixels (inclusive), relative to the bottom-centre pivot. */
+const rectC = (w: number, h: number, x0: number, y0: number, x1: number, y1: number) =>
+  ({ kind: 'rect', dx: (x0 + x1 + 1) / 2 - w / 2, dy: (y0 + y1 + 1) / 2 - h, hw: (x1 - x0 + 1) / 2, hh: (y1 - y0 + 1) / 2 }) as const
+
+/** Wood for crates and barrels, lit → deep shade. */
+const WOOD = ['M', 'T', 'd', 'q'] as const
+
+/** A supply crate: planked top lit from the left, framed front with a diagonal brace, outlined, in its shadow. */
+function crate(): Sprite {
+  const g = new Grid(18, 21)
+  // top face rows 1..5, front face rows 6..16, x 1..16
+  for (let y = 1; y <= 5; y++) for (let x = 1; x <= 16; x++) g.set(x, y, y === 3 ? 'M' : x === 1 || y === 1 ? 'h' : x === 16 ? 'M' : 'N')
+  for (let y = 6; y <= 16; y++) {
+    for (let x = 1; x <= 16; x++) {
+      const frame = x <= 2 || x >= 15 || y === 6 || y >= 15
+      g.set(x, y, frame ? (x >= 15 ? 'd' : y === 6 ? 'M' : 'T') : (y - 7) % 3 === 2 ? 'd' : x > 12 ? 'd' : 'T')
+    }
+  }
+  // brace from the bottom-left to the top-right of the panel, lit on top, shade under
+  for (let x = 3; x <= 14; x++) {
+    const y = Math.round(14 - ((x - 3) * 7) / 11)
+    g.set(x, y, 'M')
+    if (y + 1 < 15) g.set(x, y + 1, 'q')
+  }
+  // corner nails
+  for (const [x, y] of [[2, 7], [15, 7], [2, 15], [15, 15]] as const) g.set(x, y, 's')
+  outline(g)
+  groundShadow(g, 9.5, 18, 10, 1.8)
+  return sprite(g.rows())
+}
+
+/** An upright barrel: lid of planks, bulging staves lit from the left, two iron hoops following the curve. */
+function barrel(): Sprite {
+  const W = 16
+  const H = 21
+  const g = new Grid(W, H)
+  const cx = 8
+  const top = 5
+  const bottom = 15
+  const ry = 2.5
+  const half = (y: number): number => 6 + 0.7 * Math.sin((Math.PI * Math.max(0, Math.min(bottom - top, y - top))) / (bottom - top))
+  for (let y = top; y <= bottom + ry; y++) {
+    for (let x = 0; x < W; x++) {
+      const hw = half(y)
+      const dx = x + 0.5 - cx
+      if (Math.abs(dx) > hw) continue
+      const u = dx / hw
+      const arc = Math.sqrt(Math.max(0, 1 - u * u)) * ry
+      if (y + 0.5 > bottom + arc) continue
+      const tone = cyl(u)
+      const stave = Math.round(dx + 20) % 3 === 0
+      g.set(x, y, WOOD[Math.min(3, tone + (stave ? 1 : 0))] ?? 'q')
+    }
+  }
+  for (const hy of [top + 2, bottom - 2]) {
+    for (let x = 0; x < W; x++) {
+      const dx = x + 0.5 - cx
+      const hw = half(hy)
+      if (Math.abs(dx) > hw) continue
+      const y = Math.round(hy + Math.sqrt(Math.max(0, 1 - (dx / hw) ** 2)) * ry)
+      g.set(x, y, dx < -2 ? 't' : 'p')
+      g.set(x, y + 1, dx < -2 ? 'r' : 'p')
+    }
+  }
+  // the lid: planks across, lit top-left, a dark rim
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = (x + 0.5 - cx) / 6
+      const dy = (y + 0.5 - top) / ry
+      const d = Math.hypot(dx, dy)
+      if (d >= 1) continue
+      g.set(x, y, d > 0.72 ? (dx + dy < -0.4 ? 'M' : 'd') : x % 4 === 1 ? 'T' : dx + dy < -0.2 ? 'N' : 'M')
+    }
+  }
+  outline(g)
+  groundShadow(g, cx + 0.5, bottom + ry + 1.5, 8, 1.6)
+  return sprite(g.rows())
+}
+
+/** A stone pillar: square-cut capital and plinth, a round shaft of stacked drums lit from the left, a crack, moss at the foot. */
+function pillar(): Sprite {
+  const W = 18
+  const H = 40
+  const g = new Grid(W, H)
+  const cx = 9
+  // shaft
+  for (let y = 7; y <= 31; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x + 0.5 - cx
+      if (Math.abs(dx) > 5) continue
+      const u = dx / 5
+      const yy = y - Math.sqrt(Math.max(0, 1 - u * u)) * 1.5
+      const joint = Math.round(yy) % 8 === 0
+      g.set(x, y, stoneAt(cyl(u) + (joint ? 1 : 0)))
+    }
+  }
+  // capital: a lit top slab and its front face; plinth: the same at the foot
+  for (const [y0, top, front] of [[1, 3, 4], [31, 2, 4]] as const) {
+    for (let y = y0; y < y0 + top + front; y++) {
+      for (let x = 1; x <= 16; x++) {
+        if (y < y0 + top) g.set(x, y, x === 1 || y === y0 ? 'S' : 'P')
+        else g.set(x, y, x >= 15 ? 'r' : x >= 11 ? 's' : y === y0 + top ? 'P' : 't')
+      }
+    }
+  }
+  // a crack down the shaft, moss at the foot
+  for (const [x, y] of [[8, 14], [8, 15], [9, 16], [9, 17], [10, 18], [9, 19]] as const) g.set(x, y, 'r')
+  for (const [x, y, ch] of [[1, 36, 'Y'], [2, 36, 'Z'], [2, 35, 'Y'], [3, 36, 'Z'], [14, 36, 'Z']] as const) g.set(x, y, ch)
+  outline(g)
+  groundShadow(g, cx + 0.5, 37.5, 10, 1.8)
+  return sprite(g.rows())
+}
+
+/** A 2 px shaft, lit column left, shade column right. */
+function shaft(g: Grid, x0: number, y0: number, x1: number, y1: number, lit: string, shade: string): void {
+  line(g, x0, y0, x1, y1, lit)
+  line(g, x0 + 1, y0, x1 + 1, y1, shade)
+}
+
+/**
+ * Weapon rack: two posts and two rails in dark wood on a base plank, holding a sword, a spear, an axe and a second
+ * sword upright, iron lit from the left.
+ */
+function weaponRack(): Sprite {
+  const g = new Grid(30, 28)
+  // weapons first, the front rail goes over them
+  // sword: blade, guard, grip, pommel
+  const sword = (x: number, y: number): void => {
+    for (let k = 0; k < 13; k++) {
+      g.set(x, y + k, k === 0 ? 'S' : 'S')
+      g.set(x + 1, y + k, k === 0 ? '.' : 'P')
+    }
+    for (let k = -1; k <= 2; k++) g.set(x + k, y + 13, k < 1 ? 't' : 'r')
+    g.set(x, y + 14, 'q')
+    g.set(x + 1, y + 14, 'W')
+    g.set(x, y + 15, 'q')
+    g.set(x + 1, y + 15, 'W')
+    g.set(x, y + 16, 'P')
+    g.set(x + 1, y + 16, 't')
+  }
+  sword(5, 6)
+  sword(22, 7)
+  // spear
+  shaft(g, 11, 4, 11, 24, 'N', 'T')
+  stamp(g, 10, 0, ['.S.', 'SPt', 'SPt', '.t.'])
+  // axe
+  shaft(g, 16, 5, 16, 24, 'N', 'T')
+  stamp(g, 13, 4, ['.SPP', 'SPPt', 'SPPt', '.tt.'])
+  // posts
+  for (const x of [1, 27]) for (let y = 4; y <= 25; y++) {
+    g.set(x, y, 'd')
+    g.set(x + 1, y, 'q')
+  }
+  // rails: lit top edge, dark underside
+  for (const ry of [8, 20]) for (let x = 1; x <= 28; x++) {
+    g.set(x, ry, 'T')
+    g.set(x, ry + 1, 'q')
+  }
+  // base plank
+  for (let x = 0; x <= 29; x++) {
+    g.set(x, 24, x === 0 ? 'M' : 'T')
+    g.set(x, 25, 'd')
+  }
+  outline(g)
+  groundShadow(g, 15, 26.5, 16, 1.6)
+  return sprite(g.rows())
+}
+
+/**
+ * Banner pole: a spear-tipped pole on a stone block, a crossbar holding a crimson orc banner (bone-white tusk mark,
+ * a fold, a swallow-tail hem).
+ */
+function bannerPole(): Sprite {
+  const W = 16
+  const H = 46
+  const g = new Grid(W, H)
+  // pole and spear tip
+  shaft(g, 7, 3, 7, 40, 'N', 'T')
+  stamp(g, 6, 0, ['.S..', 'SPt.', '.Pt.'])
+  // crossbar
+  for (let x = 2; x <= 13; x++) {
+    g.set(x, 6, 'T')
+    g.set(x, 7, 'd')
+  }
+  for (const x of [2, 13]) g.set(x, 5, 'M')
+  // banner hanging from the bar
+  const hem = (x: number): number => 27 - Math.abs(x - 7.5) * 0.8 + (Math.abs(x - 7.5) < 1.5 ? -3 : 0)
+  for (let x = 3; x <= 12; x++) {
+    for (let y = 8; y <= hem(x); y++) {
+      const fold = x === 6 || x === 10
+      g.set(x, y, x <= 4 ? 'k' : fold ? 'y' : x >= 11 ? 'y' : 'k')
+    }
+  }
+  // tusk mark: two curved tusks
+  for (const [x, y] of [[5, 12], [5, 13], [6, 14], [7, 15], [10, 12], [10, 13], [9, 14], [8, 15], [7, 16], [8, 16], [7, 18], [8, 18]] as const) g.set(x, y, 'D')
+  g.set(5, 12, 'c')
+  // stone block at the foot
+  for (let y = 38; y <= 42; y++) for (let x = 3; x <= 12; x++) g.set(x, y, y <= 39 ? (x === 3 || y === 38 ? 'S' : 'P') : x >= 11 ? 'r' : 't')
+  outline(g)
+  groundShadow(g, 8.5, 44, 8, 1.6)
+  return sprite(g.rows())
+}
+
+/** Height of the low wall's front face and depth of its top face. */
+const WALL_FRONT = 12
+const WALL_TOP = 5
+
+/** Front face of a low wall: two courses of dressed blocks, joints staggered, lit top-left corners, a darker foot. */
+function wallFront(g: Grid, x0: number, x1: number, y0: number, seed: number): void {
+  const r = createRandom(seed)
+  for (let c = 0; c < 2; c++) {
+    const cy = y0 + c * 6
+    let x = x0 - (c === 0 ? int(r, 2, 4) : int(r, 6, 8))
+    while (x <= x1) {
+      const bw = int(r, 6, 9)
+      const shade = r() < 0.3
+      for (let bx = Math.max(x0, x); bx < Math.min(x1 + 1, x + bw); bx++) {
+        for (let k = 0; k < 6; k++) {
+          const y = cy + k
+          if (y >= y0 + WALL_FRONT) continue
+          const joint = k === 5 || bx === x + bw - 1
+          const lit = k === 0 && bx - x < 2 && bx > x0
+          g.set(bx, y, joint ? 'r' : lit ? 'P' : shade ? 's' : 't')
+        }
+      }
+      x += bw
+    }
+  }
+  // a crack through one block, a moss tuft at the foot
+  const cx = int(r, x0 + 4, x1 - 4)
+  for (const [dx, dy] of [[0, 1], [1, 2], [1, 3], [0, 4]] as const) g.set(cx + dx, y0 + 6 + dy, 'r')
+  const mx = int(r, x0 + 1, x1 - 3)
+  for (const [dx, ch] of [[0, 'Y'], [1, 'Z'], [2, 'Z']] as const) g.set(mx + dx, y0 + WALL_FRONT - 1, ch)
+}
+
+/** Top face of a wall: lit capstones (S on the lit edge), joints in t. */
+function wallTop(g: Grid, x0: number, x1: number, y0: number, y1: number, joint: (x: number, y: number) => boolean): void {
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) g.set(x, y, joint(x, y) ? 't' : x === x0 || y === y0 ? 'S' : x === x1 ? 't' : 'P')
+  }
+}
+
+/** Low stone wall running left-right: capstone top, two courses of blocks in front, outlined, shadow at the foot. */
+function wallH(): Sprite {
+  const W = 34
+  const g = new Grid(W, 22)
+  wallTop(g, 1, W - 2, 1, WALL_TOP, (x) => x % 8 === 5)
+  wallFront(g, 1, W - 2, WALL_TOP + 1, 0x3a11)
+  outline(g)
+  groundShadow(g, W / 2, 19.5, W / 2, 2)
+  return sprite(g.rows())
+}
+
+/** Length of the vertical wall's top strip (rows). */
+const WALL_V_LEN = 32
+
+/**
+ * The same wall turned to run away from the camera: a long capstone strip seen from above, joints across it, the near
+ * end's front face (as tall as the horizontal piece's), the ground shadow down its right side.
+ */
+function wallV(): Sprite {
+  const W = 14
+  const H = WALL_V_LEN + WALL_FRONT + 4
+  const g = new Grid(W, H)
+  wallTop(g, 1, 10, 1, WALL_V_LEN, (x, y) => y % 7 === 0 || (x === (Math.floor(y / 7) % 2 === 0 ? 5 : 7) && y % 7 !== 0))
+  wallFront(g, 1, 10, WALL_V_LEN + 1, 0x3a17)
+  outline(g)
+  for (let y = WALL_FRONT + 2; y < H - 1; y++) for (const x of [12, 13]) if (g.get(x, y) === '.') g.set(x, y, x === 12 ? 'r' : (y % 2 === 0 ? 'u' : '.'))
+  groundShadow(g, 6.5, H - 1.5, 7, 1.6)
+  return sprite(g.rows())
+}
+
+/**
+ * Footprint colliders, relative to the pivot (the sprite's bottom centre), flush with the base on the ground: round
+ * things circles `r`, straight and boxy things rects (`hw`/`hh` either side; the outline included, the bottom edge on
+ * the bottom outline row). The walls' footprint is their top face moved down by the front face's height.
+ */
+export const FORTRESS_PROPS = {
+  crate: { size: [18, 21], collider: rectC(18, 21, 0, 12, 17, 17) },
+  barrel: { size: [16, 21], collider: { dx: 0.5, dy: -4.5, r: 6.5 } },
+  pillar: { size: [18, 40], collider: { dx: 0.5, dy: -5.5, r: 7 } },
+  rack: { size: [30, 28], collider: rectC(30, 28, 0, 22, 29, 26) },
+  banner: { size: [16, 46], collider: { dx: 0.5, dy: -4.5, r: 4.5 } },
+  wall_h: { size: [34, 22], collider: rectC(34, 22, 0, 1 + WALL_FRONT, 33, 1 + WALL_TOP + WALL_FRONT) },
+  wall_v: { size: [14, WALL_V_LEN + WALL_FRONT + 4], collider: rectC(14, WALL_V_LEN + WALL_FRONT + 4, 0, 1 + WALL_FRONT, 11, 1 + WALL_V_LEN + WALL_FRONT) },
+} as const
+
+// ---------------------------------------------------------------- gimmick: arrow tower
+
+/**
+ * Arrow tower gimmick (spec §4.1): the same footprint collider for the intact and the destroyed tower (the stump still
+ * blocks), and the muzzle point where arrows leave (the mounted crossbow on the parapet). All relative to the pivot,
+ * the sprite's bottom centre.
+ */
+export const FORTRESS_TOWER = {
+  intact: { key: 'fortress_tower', size: [30, 50] },
+  broken: { key: 'fortress_tower_broken', size: [36, 32] },
+  collider: { dx: 0, dy: -6.5, rx: 11, ry: 5 },
+  muzzle: { dx: -4, dy: -41 },
+} as const
+
+/**
+ * Stone drum of a round tower from row `top` to its base ellipse at `base`, lit from the left; mortar courses curve
+ * with the front of the drum and the joints stagger course to course. `cut(x)` (optional) is the top row per column.
+ */
+function towerDrum(g: Grid, cx: number, top: number, base: number, rx: number, ry: number, cut?: (x: number) => number): void {
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      const dx = x + 0.5 - cx
+      if (Math.abs(dx) >= rx) continue
+      const u = dx / rx
+      const arc = Math.sqrt(Math.max(0, 1 - u * u)) * ry
+      if (y + 0.5 > base + arc || y < (cut ? cut(x) : top)) continue
+      const yy = y - arc - top
+      const course = Math.floor(yy / 5)
+      const s = (Math.asin(u) / (Math.PI / 2)) * 2.4 + course * 0.5
+      const joint = yy - course * 5 < 1 || Math.abs(s - Math.round(s)) < 0.09
+      g.set(x, y, stoneAt(cyl(u) + (joint ? 1 : 0)))
+    }
+  }
+}
+
+/** Fills an ellipse, choosing each pixel's char from its normalised offset. */
+function fillEllipse(g: Grid, cx: number, cy: number, rx: number, ry: number, ch: (dx: number, dy: number) => string): void {
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      const dx = (x + 0.5 - cx) / rx
+      const dy = (y + 0.5 - cy) / ry
+      if (dx * dx + dy * dy < 1) g.set(x, y, ch(dx, dy))
+    }
+  }
+}
+
+/**
+ * A squat round stone tower: a drum of dressed stone with two arrow slits, a wider crenellated parapet on corbels, a
+ * plank floor inside it with a mounted crossbow aimed toward the camera, a crimson banner hanging on the lit side.
+ */
+function tower(): Sprite {
+  const [W, H] = FORTRESS_TOWER.intact.size
+  const g = new Grid(W, H)
+  const cx = W / 2
+  const base = H - 7
+  towerDrum(g, cx, 17, base, 10, 4)
+  // the parapet's shadow on the top of the drum
+  for (let y = 17; y <= 19; y++) for (let x = 0; x < W; x++) if (g.get(x, y) !== '.') g.set(x, y, y === 17 ? 'p' : g.get(x, y) === 'P' ? 't' : 'r')
+  // arrow slits with a lit sill
+  for (const [sx, sy] of [[cx - 4, 25], [cx + 3, 28]] as const) {
+    for (let y = sy; y < sy + 5; y++) g.set(sx, y, 'V')
+    g.set(sx, sy + 5, 'P')
+  }
+  // corbels under the parapet
+  for (let x = 2; x < W - 2; x++) {
+    const dx = x + 0.5 - cx
+    if (Math.abs(dx) > 11.5) continue
+    const y = Math.round(16 + Math.sqrt(Math.max(0, 1 - (dx / 12) ** 2)) * 4.5)
+    if (x % 3 !== 0) g.set(x, y, Math.abs(dx) > 8 && dx > 0 ? 'r' : 's')
+  }
+  // parapet band: rim ellipse at row 8, front face down to row 14
+  const pr = 12.5
+  const pry = 4.5
+  const pTop = 9
+  const pBot = 14
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x + 0.5 - cx
+      if (Math.abs(dx) >= pr) continue
+      const u = dx / pr
+      const arc = Math.sqrt(Math.max(0, 1 - u * u)) * pry
+      if (y + 0.5 > pBot + arc || y + 0.5 < pTop + arc) continue
+      const joint = Math.round(y - arc) === pTop + 3 || Math.abs(((Math.asin(u) / (Math.PI / 2)) * 3.5) % 1) < 0.1
+      g.set(x, y, stoneAt(cyl(u) + (joint ? 1 : 0)))
+    }
+  }
+  // walkway on the wall top, plank floor inside
+  fillEllipse(g, cx, pTop, pr, pry, (dx, dy) => (dx + dy < -0.9 ? 'S' : 'P'))
+  fillEllipse(g, cx, pTop, pr - 2.5, pry - 1.5, (dx) => (Math.round((dx + 1) * 6) % 3 === 0 ? 'W' : 'q'))
+  // merlons round the rim: the far ones show their shaded inner faces, the near ones their lit outer faces
+  const merlon = (front: boolean): void => {
+    for (let i = 0; i < 10; i++) {
+      const th = ((i + 0.5) / 10) * Math.PI * 2
+      const sin = Math.sin(th)
+      if (sin > 0 !== front) continue
+      const mx = Math.round(cx + Math.cos(th) * (pr - 1.2) - 1)
+      const my = Math.round(pTop + sin * (pry - 0.8))
+      const u = Math.cos(th)
+      for (let k = 0; k < 3; k++) {
+        for (let j = 0; j < 3; j++) g.set(mx + j, my - 3 + k, k === 0 ? (j === 0 ? 'S' : 'P') : front ? stoneAt(cyl(u * 0.9 + (j - 1) * 0.15)) : j === 2 ? 'r' : 's')
+      }
+    }
+  }
+  merlon(false)
+  // mounted crossbow on the floor, aimed down-left toward the camera: stock, steel bow arms, the bolt tip
+  shaft(g, 13, 10, 18, 6, 'M', 'd')
+  line(g, 9, 8, 13, 12, 'P')
+  g.set(9, 8, 'S')
+  g.set(12, 11, 'D')
+  g.set(11, 10, 'S')
+  merlon(true)
+  // crimson banner hanging from the parapet on the lit side
+  for (let y = 14; y <= 23; y++) {
+    for (let x = 5; x <= 7; x++) {
+      if (y === 23 && x === 6) continue
+      g.set(x, y, x === 7 ? 'y' : 'k')
+    }
+  }
+  g.set(6, 17, 'D')
+  g.set(6, 18, 'D')
+  outline(g)
+  groundShadow(g, cx + 1, base + 2, 13, 2.6)
+  return sprite(g.rows())
+}
+
+/**
+ * The tower after it is destroyed: a jagged stump of the drum (taller on the left), its broken top showing the wall
+ * thickness and the dark hollow inside, a snapped beam sticking out of it, fallen blocks round the foot, the torn banner
+ * on the ground. Same base and collider as the intact tower.
+ */
+function towerBroken(): Sprite {
+  const [W, H] = FORTRESS_TOWER.broken.size
+  const g = new Grid(W, H)
+  const cx = W / 2
+  const base = H - 7
+  const rx = 10
+  // jagged top: high on the left, stepping down to the right in block-sized steps
+  const cut = (x: number): number => {
+    const dx = x + 0.5 - cx
+    return dx < -6 ? 3 : dx < -2 ? 7 : dx < 3 ? 10 : dx < 7 ? 9 : 12
+  }
+  towerDrum(g, cx, 3, base, rx, 4, cut)
+  // broken top surface: each column's top two pixels lit (wall thickness), the hollow behind the front wall
+  for (let x = 0; x < W; x++) {
+    const dx = x + 0.5 - cx
+    if (Math.abs(dx) >= rx) continue
+    const c = cut(x)
+    g.set(x, c, Math.abs(dx) > rx - 1.5 ? 'P' : 'S')
+    if (g.get(x, c + 1) !== '.') g.set(x, c + 1, 'P')
+  }
+  fillEllipse(g, cx + 0.5, 13, rx - 2.5, 2.6, (dx, dy) => (dy < -0.3 ? 'p' : dx < -0.4 ? 'V' : 'p'))
+  // snapped beam leaning out of the hollow
+  shaft(g, 17, 13, 24, 5, 'N', 'T')
+  g.set(24, 4, 'h')
+  g.set(25, 4, 'N')
+  // the crossbow's broken bow arm on the rim
+  line(g, 8, 9, 11, 7, 'P')
+  outline(g)
+  // fallen blocks round the foot (outlined, they are part of the obstacle), then the torn banner lying flat
+  const rubbleG = new Grid(W, H)
+  for (const [x, y, w, t, f] of [[0, 21, 5, 2, 3], [4, 25, 4, 1, 2], [27, 20, 6, 2, 3], [31, 24, 4, 2, 2], [11, 27, 3, 1, 2], [21, 26, 4, 1, 2]] as const) block(rubbleG, x, y, w, t, f)
+  outline(rubbleG)
+  over(g, rubbleG)
+  stamp(g, 23, 27, ['.kkky.', 'kkDkyy', '.k.yy.'])
+  groundShadow(g, cx + 1, base + 2, 15, 2.6)
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- gimmick: spike trap
+
+/**
+ * Spike trap plate (spec §4.2): a 32×32 plate sunk into the floor (`plate` inside the sprite, its edge = the hit
+ * square); the sprite has `plate.y` rows above it for the raised spikes. Pivot = the plate centre. Frames: `down`
+ * (retracted), `rattle` (warning: loop the two at `rattleFps`), `up` (raised).
+ */
+export const FORTRESS_SPIKES = {
+  size: [32, 36],
+  plate: { x: 0, y: 4, w: 32, h: 32 },
+  pivot: [16, 20],
+  down: 'fortress_spikes_down',
+  rattle: ['fortress_spikes_rattle_0', 'fortress_spikes_rattle_1'],
+  rattleFps: 12,
+  up: 'fortress_spikes_up',
+} as const
+
+/**
+ * Slots on the plate, row by row (local y of each 2 px slot, left x of each 3 px slot): rows of four and three
+ * alternate, staggered, so raised spikes never stack into a column.
+ */
+const SLOTS: readonly (readonly [number, readonly number[]])[] = [
+  [6, [3, 11, 18, 26]],
+  [12, [7, 14, 22]],
+  [18, [3, 11, 18, 26]],
+  [24, [7, 14, 22]],
+]
+
+/** One raised spike, rows from the tip down: a white glint, then 2 and 3 px of steel lit left, shaded right. */
+const SPIKE = ['.c.', '.St', '.St', 'SPt', 'SPt', 'Ptr'] as const
+
+type SpikeState = 'down' | 'rattle0' | 'rattle1' | 'up'
+
+/**
+ * The plate: far edge a stained line then a 2 px shadow band (the recess's far wall), side walls dark, near edge a dark
+ * line then the lit stone lip outermost; the blue-grey iron body in four panels with rivets, 4×4 slots. Retracted: dark
+ * slots, dull tips deep inside. Rattle: the body jolts 1 px and steel tips glint in the slots. Up: outlined steel spikes,
+ * a white glint at each tip, blood on a few.
+ */
+function spikePlate(state: SpikeState): Sprite {
+  const [W, H] = FORTRESS_SPIKES.size
+  const { y: oy } = FORTRESS_SPIKES.plate
+  const g = new Grid(W, H)
+  const shift = state === 'rattle0' ? -1 : state === 'rattle1' ? 1 : 0
+  // body (shifted when rattling), then the fixed recess edges over it
+  for (let y = 3; y <= 29; y++) {
+    for (let x = 1; x <= 30; x++) {
+      const bx = x - shift
+      const seam = bx === 15 || y === 16
+      g.set(x, oy + y, seam ? 'J' : y === 3 || bx === 1 ? 'J' : 'I')
+    }
+  }
+  for (const [rx, ry] of [[3, 2], [12, 2], [19, 2], [28, 2]] as const) {
+    for (const yy of [ry + 1, ry + 13, ry + 27]) if (yy < 30 && yy > 3) g.set(rx + shift, oy + yy, 't')
+  }
+  for (const [sy, xs] of SLOTS) {
+    for (const sx of xs) {
+      for (let k = 0; k < 3; k++) {
+        g.set(sx + k + shift, oy + sy, 'V')
+        g.set(sx + k + shift, oy + sy + 1, 'p')
+      }
+      if (state === 'down') g.set(sx + 1 + shift, oy + sy + 1, 's')
+      if (state === 'rattle0' || state === 'rattle1') {
+        g.set(sx + shift, oy + sy + 1, 'P')
+        g.set(sx + 1 + shift, oy + sy + 1, 'S')
+        g.set(sx + 1 + shift, oy + sy, 'P')
+      }
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    g.set(x, oy, 'u')
+    g.set(x, oy + 1, 'p')
+    g.set(x, oy + 2, 'r')
+    g.set(x, oy + 30, 'p')
+    g.set(x, oy + 31, 'H')
+  }
+  for (let y = 1; y <= 30; y++) {
+    g.set(0, oy + y, 'p')
+    g.set(31, oy + y, y === 30 ? 'p' : 'r')
+  }
+  g.set(0, oy, 'u')
+  g.set(31, oy + 31, 'H')
+  if (state === 'up') {
+    // far rows first, each row outlined so nearer spikes overlap the ones behind
+    let n = 0
+    for (const [sy, xs] of SLOTS) {
+      const row = new Grid(W, H)
+      for (const sx of xs) {
+        const tipY = oy + sy + 2 - SPIKE.length
+        stamp(row, sx, tipY, SPIKE)
+        if (n % 5 === 2) row.set(sx + 1, tipY + 2, 'k')
+        if (n % 5 === 2) row.set(sx + 1, tipY + 3, 'y')
+        n++
+      }
+      outline(row)
+      over(g, row)
+    }
+  }
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- gimmick: boiling oil
+
+/**
+ * Boiling oil (spec §4.3). `pool`: the 6 s puddle, hit ellipse `rx`×`ry` round `center` (sprite pixels), its outer
+ * ring on the ellipse; loops `fortress_oil_{0..5}` at `fps`. `pour`: the one-shot splash when the oil lands,
+ * `fortress_oil_pour_{0..5}`, pivot = the landing point (the pool's centre), ending as the full pool. fx-style keys.
+ */
+export const FORTRESS_OIL = {
+  pool: { size: [44, 24], center: [22, 13], rx: 20, ry: 10, frames: 6, fps: 8 },
+  pour: { size: [52, 56], pivot: [26, 43], frames: 6, fps: 12 },
+} as const
+
+/** Bubble life, one stage per frame: forming, small dome, big dome, pop spray, ripple, gone. Rows centred on the bubble. */
+const BUBBLE: readonly (readonly string[])[] = [
+  ['z'],
+  ['zz', 'eV'],
+  ['.zz.', 'zeVz', '.zz.'],
+  ['.zzz.', 'zeVVz', 'zVVVz', '.zzz.'],
+  ['O...O', '..e..', 'A...A'],
+  ['.R.R.'],
+]
+
+/** Bubbles: x, y offset from the centre (in ellipse units), phase. Three phases two apart keep the pool always busy. */
+const BUBBLES: readonly (readonly [number, number, number])[] = [[-0.45, -0.05, 0], [0.2, 0.2, 2], [0.5, -0.25, 4], [-0.1, -0.4, 3]]
+
+/**
+ * Sunken oil: far edge the stained stone ring then a 2 px shadow band; near edge a black line then the lit stone lip
+ * outermost; the body near-black with dark-red heat drifting through it, a cool sheen on the far side, orange glints.
+ */
+function oilPuddle(g: Grid, cx: number, cy: number, rx: number, ry: number, frame: number, glints: boolean): void {
+  const inside = (x: number, y: number, k: number): boolean => ((x + 0.5 - cx) / (rx - k)) ** 2 + ((y + 0.5 - cy) / (ry - k)) ** 2 < 1
+  const heat = valueNoise(createRandom(0x011), 64, 32, 5)
+  const t = (frame / 6) * Math.PI * 2
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      if (!inside(x, y, 0)) continue
+      const dy = (y + 0.5 - cy) / ry
+      const ring = !inside(x, y, 1) ? 0 : !inside(x, y, 2) ? 1 : !inside(x, y, 3) ? 2 : 3
+      const near = dy > 0.3
+      if (ring === 0) g.set(x, y, near ? 'H' : 'u')
+      else if (ring === 1) g.set(x, y, near ? 'K' : 'p')
+      else if (ring === 2 && !near) g.set(x, y, 'V')
+      else {
+        const h = heat(x + Math.cos(t) * 2 + 8, y + Math.sin(t) * 1.5 + 8)
+        g.set(x, y, h > 0.35 ? 'R' : h > -0.2 ? 'E' : 'K')
+      }
+    }
+  }
+  if (rx < 6) return
+  // sheen: a thin curved highlight in the far half, shimmering a pixel across the loop
+  for (let i = -4; i <= 4; i++) {
+    const x = Math.round(cx - rx * 0.25 + i * (rx / 12) + (frame % 3 === 0 ? 0 : 1))
+    const y = Math.round(cy - ry * 0.5 + (i * i) / 10)
+    if (inside(x, y, 3)) g.set(x, y, Math.abs(i) < 2 ? 'v' : 'w')
+  }
+  if (!glints) return
+  // orange heat glints twinkling
+  const G = [[-0.6, 0.3], [-0.2, 0.5], [0.35, 0.45], [0.7, 0.1], [0.05, -0.2], [-0.7, -0.1]] as const
+  G.forEach(([ux, uy], i) => {
+    const x = Math.round(cx + ux * rx)
+    const y = Math.round(cy + uy * ry)
+    if ((i + frame) % 3 === 0) {
+      g.set(x, y, 'O')
+      g.set(x + 1, y, 'A')
+    } else if ((i + frame) % 3 === 1) g.set(x, y, 'z')
+  })
+}
+
+function oilPool(frame: number): Sprite {
+  const { size: [w, h], center: [cx, cy], rx, ry } = FORTRESS_OIL.pool
+  const g = new Grid(w, h)
+  oilPuddle(g, cx, cy, rx, ry, frame, true)
+  for (const [ux, uy, ph] of BUBBLES) {
+    const art = BUBBLE[(frame + ph) % BUBBLE.length] ?? []
+    const bw = Math.max(...art.map((s) => s.length), 0)
+    stamp(g, Math.round(cx + ux * rx - bw / 2), Math.round(cy + uy * ry - art.length / 2), art)
+  }
+  return sprite(g.rows())
+}
+
+/** A falling or flying oil drop: dark with a hot rim and an orange highlight. */
+const DROP = ['.O.', 'AEz', '.z.'] as const
+
+/**
+ * The pour, one-shot: a glob falls (its shadow on the floor), stretches into a stream and hits; a crown of drops
+ * flies out on the floor plane and falls back while the puddle spreads to the full pool.
+ */
+function oilPour(frame: number): Sprite {
+  const { size: [w, h], pivot: [px, py] } = FORTRESS_OIL.pour
+  const { rx: RX, ry: RY } = FORTRESS_OIL.pool
+  const g = new Grid(w, h)
+  // puddle radius per frame (fraction of the pool), the drop ring's radius and height
+  const spread = [0, 0.15, 0.45, 0.7, 0.9, 1][frame] ?? 1
+  if (spread > 0) oilPuddle(g, px, py, Math.max(2, RX * spread), Math.max(1.2, RY * spread), frame, frame >= 3)
+  else fillEllipse(g, px, py, 4, 2, () => 'r')
+  if (frame === 0) {
+    stamp(g, px - 3, 6, ['...z...', '..zEz..', '.zEEEz.', 'zOEEEKz', 'zAEEEKz', 'zOEEEKz', '.zEEKz.', '..zzz..'])
+  }
+  if (frame === 1 || frame === 2) {
+    // the stream: dark, a hot edge on the lit side, a glint every few rows, thicker where it lands
+    const y0 = frame === 1 ? 10 : 30
+    for (let y = y0; y < py; y++) {
+      const wide = py - y < 4 ? 1 : 0
+      g.set(px - 1 - wide, y, (y + frame) % 4 === 0 ? 'O' : 'z')
+      for (let x = px - wide; x <= px + wide; x++) g.set(x, y, 'E')
+      g.set(px + 1 + wide, y, 'K')
+    }
+    if (frame === 1) stamp(g, px - 2, y0 - 3, ['.zz.', 'zEEz', 'OEEK'])
+  }
+  if (frame >= 2) {
+    const ringR = [0, 0, 0.55, 0.95, 1.15, 1.2][frame] ?? 1
+    const lift = [0, 0, 5, 7, 3, 0][frame] ?? 0
+    for (let i = 0; i < 10; i++) {
+      const th = (i / 10) * Math.PI * 2 + 0.3
+      const x = Math.round(px + Math.cos(th) * RX * ringR)
+      const y = Math.round(py + Math.sin(th) * RY * ringR - lift * (1 - (frame === 4 ? 0.5 : 0)) - (i % 3))
+      if (frame === 5) {
+        g.set(x, y, 'E')
+        g.set(x + 1, y, i % 2 === 0 ? 'z' : 'E')
+      } else stamp(g, x - 1, y - 1, DROP)
+    }
+  }
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- set
+
+const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = {
+  planks_m: planksPatch, planks_l: planksPatch,
+  moss_m: mossPatch, moss_l: mossPatch,
+  broken_m: brokenPatch, broken_l: brokenPatch,
+  dust_m: dustPatch, dust_l: dustPatch,
+}
+
+/**
+ * Texture keys: `fortress_base_{0..3}`, `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
+ * `fortress_tower`, `fortress_tower_broken`, `fortress_spikes_{down,rattle_0,rattle_1,up}`, `fortress_oil_{0..5}`
+ * (loop), `fortress_oil_pour_{0..5}` (one-shot). Not merged into `SPRITES` yet (assets for review).
+ */
+export const SPRITES_FORTRESS: Readonly<Record<string, Sprite>> = {
+  ...Object.fromEntries([0, 1, 2, 3].map((n) => [`fortress_base_${n}`, baseTile(n)])),
+  ...Object.fromEntries((Object.keys(FORTRESS_PATCH_SIZES) as PatchKind[]).map((k, i) => [`fortress_patch_${k}`, PATCH_ART[k](k, 0xf04 + i * 7177)])),
+  ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`fortress_decal_${k}`, sprite(rows)])),
+  fortress_decal_rubble_s: rubble(false),
+  fortress_decal_rubble_l: rubble(true),
+  fortress_decal_pebbles: sprite(PEBBLES),
+  fortress_decal_chain: chain(),
+  fortress_prop_crate: crate(),
+  fortress_prop_barrel: barrel(),
+  fortress_prop_pillar: pillar(),
+  fortress_prop_rack: weaponRack(),
+  fortress_prop_banner: bannerPole(),
+  fortress_prop_wall_h: wallH(),
+  fortress_prop_wall_v: wallV(),
+  fortress_tower: tower(),
+  fortress_tower_broken: towerBroken(),
+  fortress_spikes_down: spikePlate('down'),
+  fortress_spikes_rattle_0: spikePlate('rattle0'),
+  fortress_spikes_rattle_1: spikePlate('rattle1'),
+  fortress_spikes_up: spikePlate('up'),
+  ...Object.fromEntries(Array.from({ length: FORTRESS_OIL.pool.frames }, (_, f) => [`fortress_oil_${f}`, oilPool(f)])),
+  ...Object.fromEntries(Array.from({ length: FORTRESS_OIL.pour.frames }, (_, f) => [`fortress_oil_pour_${f}`, oilPour(f)])),
+}

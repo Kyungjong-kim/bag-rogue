@@ -114,6 +114,9 @@ Effects are placed with their pivot: `setOrigin(fx.pivot[0] / fx.size[0], fx.piv
   the camp ground colours `CAMP_GROUND` (`#6b4b3a`, camp base tiles only) and `CAMP_DAMP` (`#5b4134`: base-tile clods,
   `camp_patch_*`, and the shadow rim of `camp_prop_*` and the tents; never decals or the campfire), because 0x72's
   earths are pink-grey or dark grey-brown (pending review; the camp art test must allow exactly these);
+  the fortress stone colours `FORTRESS_GROUND` (`#5d6367`: base tiles, floor patches) and `FORTRESS_STONE` (`#686e72`:
+  lighter flagstones in tiles and patches, and the lit near lip of the spike plate and the oil pools), because 0x72's neutral
+  greys stop at `#545454` and jump to the blue `#7b8994` (pending review; `custom/fortress.ts`, not yet in `SPRITES`);
   code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
   lightning-orb icon tint `itemTint()`). A new exception must be written here first.
 - Style choices (shading steps, outline use, readability) are in [04-art-style-guide.md](04-art-style-guide.md).
