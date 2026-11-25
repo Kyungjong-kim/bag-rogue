@@ -124,6 +124,9 @@ bottom-centre) and returns the sprite (or null when skipped).
   the fortress stone colour `FORTRESS_STONE` (`#5f6061`: the lit edges of the flagstones, scuffs and dust in the
   patches, and the lit near lip of the spike plate and the oil pools; the ground itself is 0x72 `#545454`), because
   0x72's neutral greys stop at `#545454` and jump to the blue `#7b8994` (`custom/fortress.ts`, in `SPRITES`);
+  the dungeon slab colour `DUNGEON_STONE` (`#5b4a47`: the worn lit edges of the dungeon floor slabs and the lit lip of
+  their cracks and pits; the ground is the 0x72 floor's `#483b3a`), because 0x72 jumps from `#483b3a` straight to
+  `#775c55` (`custom/dungeon.ts`, for review, not in `SPRITES` yet);
   code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
   lightning-orb icon tint `itemTint()`). A new exception must be written here first.
 - Style choices (shading steps, outline use, readability) are in [04-art-style-guide.md](04-art-style-guide.md).
