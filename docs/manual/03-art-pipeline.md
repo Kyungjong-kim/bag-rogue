@@ -29,7 +29,7 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
 | `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..3`, `bog_patch_*` moss/muck/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP` | hand-drawn + seeded generators |
 | `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators |
-| `src/game/art/custom/orcChief.ts` | `SPRITES_ORC_CHIEF`: `orc_chief_run_f0..3`, poses `orc_chief_slam` / `orc_chief_roar`, charge loop `orc_chief_charge_f0..1` (2 frames, made by `ENEMY_RUSH_ANIM`, not the 4-frame `_f0` rule), `ORC_CHIEF_SIZE` (24×24) | hand-drawn |
+| `src/game/art/custom/orcChief.ts` | `SPRITES_ORC_CHIEF`: `orc_chief_run_f0..3`, poses `orc_chief_slam` / `orc_chief_jump` / `orc_chief_roar`, charge loop `orc_chief_charge_f0..1` (2 frames, made by `ENEMY_RUSH_ANIM`, not the 4-frame `_f0` rule), `ORC_CHIEF_SIZE` (24×24) | hand-drawn |
 | `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
 | `src/game/art/sources.ts` | `ANIMATIONS`, `IMAGES`, `ITEM_ICON_SOURCES`, `FX_SOURCES` | converter input lists |
 | `src/game/art/grid.ts` | `Sprite`, `gridToRgba`, `bobFrames`, `OUTLINE`, `packRow` / `unpackRow` | — |

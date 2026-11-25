@@ -67,13 +67,16 @@ export const WARCRY_HASTE_TIME = 4
 /** True while a boss is rushing along a charge lane (a plain charge or one leg of a chained charge). */
 export const isCharging = (state: Pick<BossAiState, 'mode' | 'attack'>): boolean => state.mode === 'act' && (state.attack === 'charge' || state.attack === 'chargeChain')
 
-/** A still pose a boss can hold during an attack: crouched for a slam, leaning into a charge, roaring a warcry. */
-export type BossPose = 'slam' | 'charge' | 'roar'
+/** A still pose a boss can hold during an attack: crouched for a slam, airborne in its jump, leaning into a charge, roaring a warcry. */
+export type BossPose = 'slam' | 'jump' | 'charge' | 'roar'
 
-/** Pose for the current state: slam while its warning runs, charge through every chained leg, roar from the warcry warning to the end of its recovery. */
-export function bossPose(state: Pick<BossAiState, 'mode' | 'attack'>): BossPose | null {
+/**
+ * Pose for the current state: slam (crouch) while the slam mark tracks, jump once it locks (the boss is in the air
+ * until the slam fires), charge through every chained leg, roar from the warcry warning to the end of its recovery.
+ */
+export function bossPose(state: Pick<BossAiState, 'mode' | 'attack' | 'timer' | 'enraged'>): BossPose | null {
   if (state.mode === 'chase') return null
-  if (state.attack === 'slam') return state.mode === 'telegraph' ? 'slam' : null
+  if (state.attack === 'slam') return state.mode === 'telegraph' ? (state.timer > slamLockTime(state.enraged) ? 'slam' : 'jump') : null
   if (state.attack === 'charge' || state.attack === 'chargeChain') return state.mode === 'recover' ? null : 'charge'
   if (state.attack === 'warcry') return 'roar'
   return null

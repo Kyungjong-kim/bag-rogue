@@ -8,7 +8,7 @@
 | Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
 | Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
 | Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
-| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_charge_f0` / `orc_chief_roar`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
+| Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_jump` / `orc_chief_charge_f0` / `orc_chief_roar`), rush loop `ENEMY_RUSH_ANIM`, see Bosses |
 
 `enemyStats(stageId, round, enemyId)` (`src/battle/enemies.ts`): wave enemy HP = `hp × wave.hpMult × hpScale`;
 boss-round minion HP = `hp × boss.minionHpMult × hpScale`; boss HP = `boss.hp` (no scaling). `elite` =
@@ -62,8 +62,8 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | `spit` | 0.7 / 0.55 s, target ellipse locked | glob flies `SPIT_FLIGHT` 0.35 s → pool + `fx_poison_splash`; inside → damage × `SPIT_DAMAGE` 0.6 | see below |
 
 **Pose frames.** A boss listed in `ENEMY_POSE_FRAMES` (`src/game/assets.ts`) holds a still frame instead of its run
-animation while `bossPose(state)` (`src/battle/bossAi.ts`) names a pose: `slam` during the slam telegraph (track +
-lock, crouch and jump), `charge` through every charge telegraph/re-aim and charge leg, `roar` from the warcry
+animation while `bossPose(state)` (`src/battle/bossAi.ts`) names a pose: `slam` (crouch) while the slam mark tracks, `jump`
+once it locks and the boss is in the air (no `jump` frame → the `slam` frame stays), `charge` through every charge telegraph/re-aim and charge leg, `roar` from the warcry
 telegraph through its release and recover. `BattleWorld.syncPose` (end of `tickBosses`) swaps the texture only when
 the pose changes (`Enemy.pose`) and plays the run animation again when it ends. Scale poses (crouch, jump, swell)
 stay on top; flip follows the player as usual, except a charging boss faces its lane. A boss in `ENEMY_RUSH_ANIM`

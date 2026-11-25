@@ -46,9 +46,9 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
 export const ENEMY_LASH_FRAME: Readonly<Partial<Record<EnemyId, string>>> = { 'giant-frog': 'frog_open' }
 
-/** Still frames a boss holds during its attacks (`bossPose`); it returns to its run animation afterwards. */
-export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, Readonly<Record<BossPose, string>>>>> = {
-  'orc-chief': { slam: 'orc_chief_slam', charge: 'orc_chief_charge_f0', roar: 'orc_chief_roar' },
+/** Still frames a boss holds during its attacks (`bossPose`); no `jump` frame → it keeps its `slam` frame in the air. */
+export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, Readonly<Record<Exclude<BossPose, 'jump'>, string> & { jump?: string }>>>> = {
+  'orc-chief': { slam: 'orc_chief_slam', jump: 'orc_chief_jump', charge: 'orc_chief_charge_f0', roar: 'orc_chief_roar' },
 }
 
 /** Loop a boss plays while it rushes along a charge lane (its `charge` pose frame is held while it aims). */

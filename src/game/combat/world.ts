@@ -734,7 +734,7 @@ export class BattleWorld {
     const pose = bossPose(e.ai)
     // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame
     const rush = pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined
-    const frame = rush ?? (pose ? frames[pose] : null)
+    const frame = rush ?? (pose === 'jump' ? (frames.jump ?? frames.slam) : pose ? frames[pose] : null)
     if (frame === e.pose) return
     e.pose = frame
     if (rush) e.sprite.play(rush)
