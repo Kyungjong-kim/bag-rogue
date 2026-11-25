@@ -78,7 +78,7 @@ export function spikesIn(rect: { x: number; y: number; w: number; h: number }, s
 
 /** Tower footprint collider and muzzle relative to its pivot (bottom centre); match `FORTRESS_TOWER` in the art file. */
 export const TOWER_COLLIDER = { dx: 0, dy: -6.5, rx: 11, ry: 5 } as const
-export const TOWER_MUZZLE = { dx: -4, dy: -41 } as const
+export const TOWER_MUZZLE = { dx: 0, dy: -38 } as const
 /** No tower collider reaches within this distance of the start. */
 export const TOWER_SAFE_RADIUS = 250
 /** Weights of 0, 1, 2 towers per chunk: 0.3 per chunk on average. */
