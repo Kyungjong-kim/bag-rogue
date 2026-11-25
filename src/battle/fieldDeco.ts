@@ -233,9 +233,9 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     tents: true,
   },
   fortress: {
-    // flagstones (FORTRESS_BASE_EDGES): four closed tiles, then top-open, bottom-open, both
-    base: [5, 2, 3, 3, 1, 1, 1],
-    baseEdges: { open: 0.18, edges: [[0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1]] },
+    // flagstones (FORTRESS_BASE_EDGES): four closed tiles, top-open, bottom-open, both, two more closed
+    base: [3, 2, 2, 3, 1, 1, 1, 2, 2],
+    baseEdges: { open: 0.18, edges: [[0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0]] },
     patches: {
       kinds: {
         planks_m: { size: [30, 13], weight: 1 }, planks_l: { size: [46, 21], weight: 2 },
