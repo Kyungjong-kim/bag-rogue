@@ -9,6 +9,7 @@ Work is split across Claude sessions by role. The coordinator is the director: i
 | **Coordinator** | main session | architecture, specs (`docs/specs/`), plans (`docs/plans/`), manual upkeep, core systems (`src/core/**`, saves, unlocks, stage structure), gameplay systems (boss attacks, gimmick logic, world wiring) usually via subagents, assigning work, merging role branches, final gates | — |
 | **Character design** | `character-design` | characters, enemies, bosses and their pose frames (`src/game/art/custom/` character files), character/boss effects authored in pixelfx (`src/fx/bagrogue/` in the pixelfx clone), catalogs and GIFs for review | gameplay numbers, layouts, floor sets |
 | **Map design** | `map-design` | floor layer sets (L1–L4 assets, gimmick objects' art), layouts (`src/battle/fieldDeco.ts` `FLOOR_SETS`, placement helpers like `tentsIn`/`towersIn`), hazard placement, colliders, catalogs and layout previews | character art, combat numbers |
+| **QA / test user** | `qa` | play-testing on its own dev server: runs the waves/boss/gimmicks the balance session or coordinator asks about, with the autopilot bot (`&bot=1`), dev URLs and the in-app browser; screenshots, logs and measured outcomes (time alive, HP lost, deaths, coins) in `.superpowers/previews/qa/`; bug reports with repro URLs | code changes (report bugs instead) |
 | **Balance** | `balance` | numbers: stage/enemy stats, waves, boss HP/timings/areas, gimmick numbers, difficulty multipliers; play-testing with the user on a dev server; balance tests once tests resume | art, layout code, new systems |
 
 Overlaps go through the coordinator: if a role needs a change outside its column (e.g. map design needs a new gameplay hook, character design needs a new pose wired), it writes the request in its report and the coordinator assigns or does it.
@@ -19,6 +20,7 @@ Overlaps go through the coordinator: if a role needs a change outside its column
 |---|---|
 | Character design | `10-character-design.md`, `04-art-style-guide.md`, `03-art-pipeline.md`, `02-dev-process.md` §4 |
 | Map design | `05-stages-and-floors.md`, `04-art-style-guide.md`, `03-art-pipeline.md`, `02-dev-process.md` §4 |
+| QA / test user | `08-testing-and-tools.md` (dev URLs, bot), the theme specs of what it tests |
 | Balance | `06-combat-content.md`, `07-meta-save-balance.md`, `08-testing-and-tools.md` |
 | All | the current theme spec in `docs/specs/` (e.g. `2026-11-25-fortress-design.md`) and `2026-11-25-stage-structure-design.md` |
 
@@ -36,7 +38,7 @@ Art still follows **assets → catalog review by the user → layout/wiring** (`
 
 ## Verification
 
-User rule (2026-11-25): no new tests and no test runs until more content exists — run `npm run typecheck` and `npm run lint` after each change. Balance tests resume in the balance/testing phase (stage-structure spec §9 step 8).
+User rule (2026-11-25): no new tests and no test runs until more content exists — run `npm run typecheck` and `npm run lint` after each change. Bot play-throughs and screenshots are the QA session's job (user decision 2026-11-25); other roles don't run them, they ask QA through the coordinator. Balance tests resume in the balance/testing phase (stage-structure spec §9 step 8).
 
 ## Dev servers
 
@@ -46,6 +48,7 @@ User rule (2026-11-25): no new tests and no test runs until more content exists 
 | Balance | 5200 |
 | Map design | 5201 |
 | Character design | 5202 |
+| QA / test user | 5203 |
 
 Never use 3001 (another project). Stop your server when the user is done.
 
