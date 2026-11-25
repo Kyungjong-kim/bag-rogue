@@ -1,0 +1,149 @@
+# 06 — Combat content
+
+## Enemies
+
+| What | Where |
+|---|---|
+| Id union | `EnemyId` in `src/core/data/stages.ts` |
+| Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
+| Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
+| Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
+
+`enemyStats(stageId, round, enemyId)` (`src/battle/enemies.ts`): wave enemy HP = `hp × wave.hpMult × hpScale`;
+boss-round minion HP = `hp × boss.minionHpMult × hpScale`; boss HP = `boss.hp` (no scaling). `elite` =
+not boss and `coinChance >= 1`. `coinDrop(stats, roll)`.
+
+Movement (`BattleWorld.moveEnemies`): straight at the player, soft separation in 16 px buckets
+(`ENEMY_SEPARATION = 10`, scaled by radii), knockback, prop push-out, contact damage via `hurt` when within
+`PLAYER_RADIUS + radius` (not while a boss is airborne). `ranged` enemies back off inside
+`NECROMANCER_KEEP_DISTANCE = 90` and fire a bullet every `NECROMANCER_FIRE_EVERY = 2.5` s
+(`ENEMY_BULLET_SPEED = 110`, range 400, damage = contact damage). Enemies farther than one view diagonal are
+moved ahead of the player (`isFarFromView`, `relocateStragglers`), except while telegraphing.
+
+Special case in code: the giant slime splits into `SLIME_SPLIT_COUNT = 4` slimes at each of
+`SLIME_SPLIT_THRESHOLDS = [0.5, 0.25]` (`BattleWorld.damage`, keyed on id `'giant-slime'`).
+
+## Spawner and waves
+
+`createSpawner(rules, maxAlive)` (`src/battle/spawner.ts`): each rule fires every `rule.every` s, first after one
+interval; spawns over `maxAlive` are dropped, not queued. Boss rounds use `boss.minions` with the last wave's
+`maxAlive`, start after `BOSS_INTRO_SECONDS = 2`, boss enters from above the view (`BOSS_ENTRY_MARGIN = 40`),
+time limit `BOSS_TIME_LIMIT = 90` from the boss's entry. Spawn points: `spawnPoint(view)` just outside a random
+side (`SPAWN_MARGIN = 24`), retried away from props.
+
+## Bosses
+
+`src/battle/bossAi.ts` is a pure state machine; `BattleWorld` draws and resolves it.
+
+Rhythm: `chase` (`BOSS_TIMING.chase` 1.8 s) → `telegraph` (`telegraphTime(attack, enraged)`) → `act`
+(charge lasts `BOSS_TIMING.charge` 0.5 s, everything else is instant) → `recover` (0.4 s, standing) → next attack.
+`stepBossAi(state, dt, hpFraction, attacks)` returns `{ state, warn, fire, enraged }`; the world calls
+`warn(e, attack, player)` on `warn` and `fire(e, attack, player)` on `fire`. Bosses stand still in telegraph and recover.
+
+`BOSS_ATTACKS`: giant-slime `slam, charge, slam, charge` · giant-frog `slam, tongue, spit, charge, tongue, spit` ·
+big-demon `ring, charge, spiral, fan, slam`.
+
+**Enrage** once at `hpFraction <= BOSS_ENRAGE_AT` (0.5): speed × `BOSS_ENRAGED_SPEED` (1.3, charges too),
+chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label, shake.
+
+| Attack | Telegraph (normal/enraged) | Resolution | Pure helpers / constants |
+|---|---|---|---|
+| `charge` | 0.65 / 0.5 s, lane locked toward the player | moves at `BOSS_CHARGE_SPEED = 230` px/s for 0.5 s; contact damage | lane length = speed × time + radius |
+| `slam` | track 0.35 s (mark follows), then lock 0.65 / 0.55 s | lands on the mark: `fx_slam_land`, shake, `slamHits` → damage × `BOSS_SLAM_DAMAGE` 1.5 | `BOSS_SLAM_RADIUS = 36`, `slamTracking`, `slamLockTime` |
+| `ring` / `spiral` / `fan` | 0.8 / 0.6 s glow | `bulletAngles`: 12 bullets / 8 × `BOSS_SPIRAL_WAVES` 3 waves `BOSS_SPIRAL_GAP` 0.16 s apart / 5 over 50° at the player | `startSpiral`, `stepSpiral` |
+| `tongue` | 0.7 / 0.55 s, lane from `mouthPoint` | `tongueHits` → damage × `TONGUE_DAMAGE` 0.8; `shouldPull` → pull to `pullTarget` over `TONGUE_PULL_TIME` 0.25 s | `TONGUE_LENGTH = 160`, `TONGUE_HALF_WIDTH = 9`, `TONGUE_PULL_GAP = 20`, `pullPosition` |
+| `spit` | 0.7 / 0.55 s, target ellipse locked | glob flies `SPIT_FLIGHT` 0.35 s → pool + `fx_poison_splash`; inside → damage × `SPIT_DAMAGE` 0.6 | see below |
+
+**Slam jump.** While tracking the boss crouches toward `CROUCH_SCALE {x 1.1, y 0.85}`; after the lock it flies
+along `jumpPose(from, to, t, JUMP_HEIGHT = 40)` (eased ground position, parabolic `lift`, `shadowScale`) with a
+ground shadow; airborne bosses deal no contact damage and take no knockback squash. `endPose` restores scale.
+
+### Spit and poison pools
+
+`src/battle/spit.ts`: `spitArc` (lift `SPIT_LIFT = 24`), `addPool` (ellipse `SPIT_POOL` 30×15, keeps newest
+`SPIT_POOL_MAX = 3`), `tickPools` (life `SPIT_POOL_LIFE = 8`), `poolAlpha` (fade last `SPIT_POOL_FADE = 1` s),
+`poisonDamageAt` (strongest pool only), `stepPoison` (tick every `POISON_TICK = 0.5` s while inside, reset on
+leaving). Tick damage = boss damage × `POISON_TICK_DAMAGE` 0.2, through `hurt` (armor and i-frames apply). No slow.
+Pools are cleared with the round.
+
+## Adding a boss attack end to end
+
+1. **Pure** (`src/battle/bossAi.ts` or a new `src/battle/<attack>.ts`): add the name to `BossAttack`, its timings to
+   `BOSS_TIMING` and a branch in `telegraphTime`, geometry/hit-test helpers, then put it in `BOSS_ATTACKS`.
+   Tests in `tests/battle/bossAi.test.ts` (or `tests/battle/<attack>.test.ts`): timing, cycle order, hit test edges.
+2. **World** (`src/game/combat/world.ts`): a `warn()` branch (lock the target on the `Enemy`, draw the warning into
+   the `Graphics` at `DEPTH.coin - 1`, push `e.zones`) and a `fire()` branch (resolve with `hurt(this.player, dmg)`
+   + `onPlayerHit`). Multi-step attacks keep state on `Enemy` (like `spiral`) stepped in `tickBosses`; clear it in
+   `dropTelegraph` / `clear`. Only `charge` gets a non-zero `act` time — change `stepBossAi` if yours must last.
+3. **Effect**: a baked fx via `playFx` ([03](03-art-pipeline.md#how-to-add-art)) or a code `Graphics` drawing.
+4. **Bot**: warned areas as circles in `e.zones` (danger zones); lasting ground hazards as soft zones in the
+   `autopilotMove` call in `BattleScene.step`.
+5. Try it in the training room (`?dev=training`, mode boss) only if the user asks for a visual check.
+
+## Weapons
+
+`WEAPONS` in `src/core/data/items.ts`: `{ id, name, w, h, price, damage, cooldown, range, pattern, hits, strikes? }`.
+`hits`/`strikes` feed only the balance model. `computeLoadout` turns bag items into `WeaponLoadout`s (★ via
+`STAR_DAMAGE` 1 / 1.8 / 3.2, adjacent accessories, growth mods). Battle art: `WEAPON_ART` in `src/game/assets.ts`.
+
+| Pattern | Weapon | Behaviour (`src/game/combat/weapons.ts`) | Constants (`src/battle/constants.ts`) |
+|---|---|---|---|
+| `stab` | dagger | hit nearest; thrust sprite | — |
+| `arc` | longsword | cone at nearest, sweep alternates direction per weapon uid | `ARC_HALF_ANGLE` π/3 |
+| `projectile` | bow | arrow, pierces one extra enemy | `PROJECTILE_SPEED` 240, `ARROW_PIERCE` 1 |
+| `pierce` | spear | line through enemies + thrust | `SPEAR_HALF_WIDTH` 8 |
+| `boomerang` | throwing-axe | out to range and back, hits each enemy once per leg | `BOOMERANG_SPEED` 200 |
+| `spin` | great-hammer | hammer circles the player | `SPIN_DURATION` 1.2, `SPIN_HIT_COOLDOWN` 0.6 |
+| `explosion` | fire-staff | fireball bursts at the target (`fx_fire_burst`) | `EXPLOSION_RADIUS` 30 |
+| `chain` | lightning-orb | bolt chains `chainTargetsAt(star)` = star + 1 enemies | `CHAIN_HOP_RANGE` 70 |
+
+A fire function returns `false` when nothing was in range; `tickWeapons` then holds the weapon at ready.
+
+**Copies** (`src/battle/volley.ts`). `createWeaponTimers`: first attack half a cooldown in. After a copy fires,
+siblings wait `siblingGap`: default `cooldown ÷ copies` (copies alternate); `arc` waits `SWEEP_STAGGER = 0.08` and
+fans with `fanOffset(slot, ARC_HALF_ANGLE)` (spread ±90% of the half-angle, every cone still covers the target);
+`spin` waits 0 and `spinLayout(starts)` spreads simultaneous hammers evenly around the player, staggering their
+first hits by `SPIN_HIT_COOLDOWN × rank ÷ group`. `copySlots(weapons)` gives each weapon its `CopySlot`.
+
+## Accessories and statuses
+
+`ACCESSORIES` effects: `adjacent` (`damagePct`, `attackSpeedPct`, `burn`) apply only to touching weapons;
+`global` (`armor`, `maxHp`, `regen`, `magnet`, `coinPct`) to the player. ★ and the accessory perk scale values.
+Burn (`src/battle/status.ts`): `applyBurn` keeps the stronger dps and refreshes duration (no stacking);
+`tickBurn`; burn damage is gathered into one orange number per `BURN_NUMBER_EVERY = 1` s (`tickBurnNumber`) and a
+red film sprite follows the enemy while it burns.
+
+## Feedback and caps
+
+| Thing | Rule | Where |
+|---|---|---|
+| Damage numbers | tier by `damageTier`: < 15 white 8 px, ≥ `BIG_DAMAGE` 15 yellow 10 px, ≥ `HUGE_DAMAGE` 40 orange 12 px pop | `src/battle/impact.ts`, `NUMBER_STYLE` in world |
+| Number cap | `MAX_DAMAGE_TEXTS = 40` alive; player hits pass `force` | `BattleWorld.floatNumber` |
+| Sparks | `SPARKS_PER_HIT = 3`, at most `MAX_SPARKS_PER_FRAME = 18` | world |
+| Deaths | baked `fx_death_poof`, at most `MAX_DEATH_BURSTS_PER_FRAME = 5`; bosses 48 particles + shake | world |
+| Baked fx | `playFx(key, x, y, depth)` skips when `MAX_LIVE_FX = 40` are alive | world |
+| Hit-stop | `HIT_STOP` player 0.06, elite kill 0.07, boss heavy hit 0.03, boss kill 0.18; cooldown 0.35 | `src/battle/impact.ts` |
+| Knockback | `KNOCKBACK_SPEED` 90 × strength, decay 14/s, cap 180, bosses × 0.15 | `src/battle/knockback.ts` |
+
+## Numbers worth knowing
+
+`PLAYER_IFRAMES` 0.5 s · `PLAYER_RADIUS` 6 · `BASE_MOVE_SPEED` 80 · armor: damage − armor, min 1 (`mitigated`) ·
+`BASE_MAGNET_RADIUS` 40 · `COIN_PICKUP_RADIUS` 8 · `COIN_MAGNET_SPEED` 260 · `CAMERA_ZOOM` 2 (view = 180×320 world px) ·
+enemy coin chance 0.3 · boss damage perk via `bossDamagePct`.
+
+## Recipes (what to touch)
+
+Step lists with tests and done criteria: [09-recipes.md](09-recipes.md).
+
+- **Enemy**: `EnemyId` → stage `enemies` + wave `spawns` → art (`custom/*` or `sources.ts`) → `ENEMY_ART`.
+- **Boss**: enemy entry with `boss(...)` → `StageDef.boss` → `BOSS_ATTACKS` → `ENEMY_ART` (scale 2–3, radius 18–22).
+- **Boss attack**: see the end-to-end section above.
+- **Weapon**: `WeaponId` → `WEAPONS` → `WEAPON_ART` + sprite → existing `pattern` or a new `WeaponPattern` with a
+  `FIRE` entry, `PATTERN_TEXT` (`src/prep/describe.ts`), and `siblingGap` rule if copies should not alternate.
+- **Accessory**: `AccessoryId` → `ACCESSORIES` → icon (`ITEM_ICON_SOURCES` or a custom `icon-${id}`) → for a new
+  effect kind: `AccessoryEffect`, `computeLoadout`, `effectText` in `describe.ts`, balance model.
+
+## Related
+
+[README](README.md) · [01 architecture](01-architecture.md) · [05 stages and floors](05-stages-and-floors.md) ·
+[07 meta, save, balance](07-meta-save-balance.md) · [09 recipes](09-recipes.md)
