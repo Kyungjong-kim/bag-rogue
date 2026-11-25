@@ -212,7 +212,7 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       necromancer: enemy('necromancer', '강령술사', 24, 30, 9, true),
       'big-zombie': elite('big-zombie', '거대 좀비', 160, 35, 14),
       // only from treasure chests (dungeon spec §1): always drops 6 coins
-      mimic: { ...elite('mimic', '미믹', 80, 60, 9), coinAmount: 6 },
+      mimic: elite('mimic', '미믹', 80, 60, 9),
       'big-demon': boss('big-demon', '대악마', 1, 30, 18),
     },
     waves: [
