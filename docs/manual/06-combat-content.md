@@ -85,7 +85,7 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | Attack | Telegraph (normal/enraged) | Resolution | Pure helpers / constants |
 |---|---|---|---|
 | `charge` | 0.65 / 0.5 s, lane locked toward the player | moves at `BOSS_CHARGE_SPEED = 230` px/s for 0.5 s; contact damage | lane length = speed × time + radius |
-| `chargeChain` | first leg like `charge`; before legs 2 and 3 a re-aim `chainReaim` 0.45 / 0.35 s with a new lane | 3 charges, each like `charge` | `CHAIN_CHARGES`, `isCharging` |
+| `chargeChain` | first leg like `charge`; before legs 2 and 3 a re-aim `chainReaim` 0.55 / 0.42 s with a new lane | 3 charges, each like `charge` | `CHAIN_CHARGES`, `isCharging` |
 | `warcry` | 1.0 / 0.7 s, the boss swells, ring `WARCRY_RADIUS = 160` around it | `WARCRY_SUMMONS = 5` goblins around the boss (round's minion HP); enemies in the ring speed × `WARCRY_HASTE` 1.3 for `WARCRY_HASTE_TIME` 4 s; no player damage | haste: `Enemy.haste`, `hasteMult` (`src/battle/camp.ts`) |
 | `cleave` | 0.8 / 0.6 s, standing with the cleaver raised; a circle in front of the boss locked toward the player (drawn like the locked slam mark, a bot danger zone) | chop: shake, `cleaveHits` → damage × `CLEAVE_DAMAGE` 1.2; the chopped-down frame holds `cleaveStrikeHold` 0.25 s of the recover | `cleaveArea(origin, dir)`: centre `CLEAVE_OFFSET = 64` px along the direction, `CLEAVE_RADIUS = 48` |
 | `slam` | track 0.35 s (mark follows), then lock 0.65 / 0.55 s | lands on the mark: `fx_slam_land`, shake, `slamHits` → damage × `BOSS_SLAM_DAMAGE` 1.5 | `BOSS_SLAM_RADIUS = 36`, `slamTracking`, `slamLockTime` |

@@ -41,8 +41,8 @@ export const BOSS_TIMING = {
   slamLock: 0.65,
   slamLockEnraged: 0.55,
   /** Chained charge: a short re-aim warning (standing, new lane toward the player) before the 2nd and 3rd charge. */
-  chainReaim: 0.45,
-  chainReaimEnraged: 0.35,
+  chainReaim: 0.55,
+  chainReaimEnraged: 0.42,
   /** Warcry: the chief swells with a ring warning around him, then summons and hastes. */
   warcryTelegraph: 1.0,
   warcryTelegraphEnraged: 0.7,
