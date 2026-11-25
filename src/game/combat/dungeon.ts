@@ -311,7 +311,8 @@ export class DungeonGimmicks {
     const near = Math.hypot(player.x - site.center.x, player.y - site.center.y) <= TOMB_RANGE
     const step = stepTomb(state.clock, dt, near, out.size)
     state.clock = step.clock
-    if (step.warn) this.startWarning(site)
+    // a tomb synced back in mid-warning (its tell went with it) shows the tell again
+    if (step.warn || state.clock.warning) this.startWarning(site)
     if (!state.clock.warning) this.endWarning(site)
     if (step.raise) {
       this.world.playFx('fx_death_poof', site.rise.x, site.rise.y - 6, DEPTH.weaponFx)

@@ -63,6 +63,8 @@ export const TOMB_RANGE = 160
 /** One skeleton every TOMB_EVERY s; the bone warning shows for the last TOMB_WARN s before it. */
 export const TOMB_EVERY = 6
 export const TOMB_WARN = 0.6
+/** The first skeleton rises this many seconds after the player first comes in range (the clock starts part-wound). */
+export const TOMB_FIRST = 2
 /** Skeletons one tomb has raised that may be alive at once. */
 export const TOMB_MAX_ALIVE = 3
 
@@ -71,7 +73,8 @@ export interface TombClock {
   warning: boolean
 }
 
-export const TOMB_CLOCK: TombClock = { timer: 0, warning: false }
+/** A tomb's clock at the start of the round; it is kept per tomb key and only pauses (never resets) out of range. */
+export const TOMB_CLOCK: TombClock = { timer: TOMB_EVERY - TOMB_FIRST, warning: false }
 
 /**
  * Tomb rising clock: runs while the player is near and the tomb has room for another skeleton; once the warning has

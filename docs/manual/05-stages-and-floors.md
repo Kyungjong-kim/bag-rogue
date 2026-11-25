@@ -241,8 +241,9 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
 - **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
   (`STRUCTURE_HP.tomb` 70 × `hpMult` × `hpScale`, target radius 8 tombstone / 12 coffin), drawn with the
   `dungeon_tomb_{kind}` glow loop; HP, broken state and clock per key. While the player is within `TOMB_RANGE` 160 of
-  the footprint centre and the tomb has fewer than `TOMB_MAX_ALIVE` 3 raised skeletons alive, `stepTomb` runs: every
-  `TOMB_EVERY` 6 s a `TOMB_WARN` 0.6 s warning (placeholder Graphics: a ground crack with bone tips pushing up, just
+  the footprint centre and the tomb has fewer than `TOMB_MAX_ALIVE` 3 raised skeletons alive, `stepTomb` runs (out of
+  range or out of the synced area the clock pauses, never resets; it starts part-wound, `TOMB_CLOCK`, so the first
+  skeleton rises `TOMB_FIRST` 2 s after the player first comes in range): every `TOMB_EVERY` 6 s a `TOMB_WARN` 0.6 s warning (placeholder Graphics: a ground crack with bone tips pushing up, just
   below the footprint), then one `skeleton` rises there. Boss round: glow art only, no target, no rising. Destroyed: 2
   coins, `dungeon_tomb_{kind}_broken`; the prop collider stays.
 - **Cursed candles**: rings within 192 of the view: the candelabrum is a structure target of kind `candelabrum`
