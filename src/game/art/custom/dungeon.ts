@@ -4,8 +4,8 @@ import { PALETTE_0X72 as C } from '../gen/0x72'
 import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
 
 /**
- * 던전 (dungeon) floor assets, by layer, 0x72 palette plus one stone colour (DUNGEON_STONE). Assets for review: nothing
- * places them yet. The ground is the 0x72 dungeon floor's own dark purple-brown (#483b3a), darker and warmer than the
+ * 던전 (dungeon) floor assets, by layer, 0x72 palette plus one stone colour (DUNGEON_STONE). Laid out by
+ * `FLOOR_SETS.dungeon`. The ground is the 0x72 dungeon floor's own dark purple-brown (#483b3a), darker and warmer than the
  * fortress's neutral grey and greyer than the camp's warm earth: old worn slabs with soft seams
  * and worn round corners, moss in a seam (the fortress is dressed grey ashlar). Props are dark old wood,
  * pale bone-coloured sandstone, grey grave stone and bone; nothing is saturated except a candle flame, so the
@@ -666,7 +666,7 @@ const PROP_ART: Record<keyof typeof DUNGEON_PROPS, () => Sprite> = {
 
 /**
  * Texture keys: `dungeon_base_{0..5}`, `dungeon_patch_{kind}`, `dungeon_decal_{kind}`, `dungeon_prop_{kind}`.
- * Not in `SPRITES` yet: registered when the dungeon floor is laid out (after review).
+ * Laid out by `FLOOR_SETS.dungeon`.
  */
 export const SPRITES_DUNGEON: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries(BASE_SLABS.map((_, n) => [`dungeon_base_${n}`, baseTile(n)])),

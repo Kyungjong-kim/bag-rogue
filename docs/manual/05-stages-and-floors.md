@@ -35,7 +35,7 @@ whether a theme has content. The select screen lists all seven in `STAGE_ORDER` 
 | Field | Values | Effect |
 |---|---|---|
 | `puddles` | `boolean` | Mud puddles that slow the player (swamp) |
-| `layers` | `'meadow' \| 'bog' \| 'camp' \| 'fortress' \| null` | Layered chunk floor with obstacles; null = 0x72 tile-pattern floor |
+| `layers` | `'meadow' \| 'bog' \| 'camp' \| 'fortress' \| 'dungeon' \| null` | Layered chunk floor with obstacles; null = 0x72 tile-pattern floor |
 | `campfires` | `boolean?` | Campfires on the field (camp); drawn, burn the player, avoided by the bot |
 | `spikes` | `boolean?` | Spike trap plates on the field (fortress); cycle and damage in `FortressGimmicks` |
 
@@ -274,6 +274,18 @@ single pillars, racks, banner poles, crates, barrels and wall pieces. Arrow towe
 by kind (`propDecals.byProp`): arrows and helmets by racks and towers, bones, skulls and chains by the walls, rubble by
 the pillars, straw by crates and barrels, banner scraps by the banner poles; a little open-floor rubble, arrows and
 straw. Previews: `fortress_layout_wide.png` / `fortress_layout_zoom.png` (scratchpad `floors/`).
+
+### Dungeon set
+
+Old worn slabs on the 0x72 dungeon floor colour `#483b3a` (lit edges `DUNGEON_STONE`), laid in courses with open
+edges like the fortress (`baseEdges`, `DUNGEON_BASE_EDGES`), soft seams one step below the ground. Patches: cracked
+floor, damp stains, slime, dirt, old dark stains. Props (footprints = `DUNGEON_PROPS` in `custom/dungeon.ts`):
+`coffin`, `sarcophagus`, `tombstone`, `statue` rects; `pillar`, `pillar_stump` circles; `bones` (bone pile) an
+ellipse. A burial corner (`grove` with `around`: tombstones and coffins round a sarcophagus or statue), a ruined aisle
+(`runs` with `mix`: pillars and stumps drawn per piece, `spacing` 44–52 px between pivots, a parallel second row
+`aisle` 64 px away), single bone piles, tombstones, coffins, stumps and statues. Litter by kind: candles, skulls and
+cobwebs at the tombs and statues, bones by the coffins and bone piles, rubble and cobwebs by the pillars; a little
+open-floor rubble and bones.
 
 ## Planned (not on main)
 
