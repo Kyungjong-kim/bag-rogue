@@ -24,17 +24,18 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 |---|---|---|
 | `src/game/art/gen/0x72.ts` | `PALETTE_0X72` (whole pack, 66 colours), `SPRITES_0X72` | converter — never edit |
 | `src/game/art/gen/items.ts` | `PALETTE_ITEMS`, `SPRITES_ITEMS` (keys `icon-${id}`) | converter — never edit |
-| `src/game/art/gen/fx.ts` | `SPRITES_FX` (keys `${key}_${i}`), `FX_ANIMS` (frames, fps, loop, pivot, size) | converter (4th arg) — never edit |
+| `src/game/art/gen/fx.ts` | `SPRITES_FX` (keys `${key}_${i}`, rows stored run-length packed, unpacked on load), `FX_ANIMS` (frames, fps, loop, pivot, size) | converter (4th arg) — never edit |
 | `src/game/art/custom/swamp.ts` | `SPRITES_SWAMP`: `frog_anim_f0..3`, `frog_open`, `mushroom_anim_f0..3`, `poison_glob` | hand-drawn |
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
 | `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..3`, `bog_patch_*` moss/muck/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP` | hand-drawn + seeded generators |
 | `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators |
+| `src/game/art/custom/orcChief.ts` | `SPRITES_ORC_CHIEF`: `orc_chief_run_f0..3`, poses `orc_chief_slam` / `orc_chief_charge` / `orc_chief_roar`, `ORC_CHIEF_SIZE` (22×24) | hand-drawn |
 | `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
 | `src/game/art/sources.ts` | `ANIMATIONS`, `IMAGES`, `ITEM_ICON_SOURCES`, `FX_SOURCES` | converter input lists |
-| `src/game/art/grid.ts` | `Sprite`, `gridToRgba`, `bobFrames`, `OUTLINE` | — |
+| `src/game/art/grid.ts` | `Sprite`, `gridToRgba`, `bobFrames`, `OUTLINE`, `packRow` / `unpackRow` | — |
 | `src/game/art/index.ts` | `SPRITES` (all sets merged) | — |
 
-`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST, ...SPRITES_BOG, ...SPRITES_CAMP }`.
+`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST, ...SPRITES_BOG, ...SPRITES_CAMP, ...SPRITES_ORC_CHIEF }`.
 Keys must be unique across sets: `tests/game/art.test.ts` asserts the merged count equals the sum.
 A new set file must be added to `SPRITES` **and** to that count.
 
@@ -57,6 +58,14 @@ It reads every 0x72 frame to build `PALETTE_0X72`, converts the listed files, de
 compares it with the PNG pixel by pixel (any difference or half-transparent pixel aborts). With the 4th
 argument it cuts each baked pixelfx sheet into frames and **rejects any colour not in the 0x72 palette**.
 
+**Packed fx rows.** Effect frames are mostly transparent and the camp rings are large (`fx_drum_beat` 456×240 × 14
+frames), so `gen/fx.ts` stores every row run-length packed: a run of 4 or more of one character is written as
+`` ` `` + the character + a count character (`packRow` / `unpackRow` in `grid.ts`, lengths 4–65 per token; the
+backtick is never a palette character). The file wraps each frame in `frame([...])`, which unpacks the rows once
+when the module loads, so `SPRITES_FX` still holds plain `Sprite`s and nothing downstream changes. The converter
+checks that every packed row unpacks to the same row before writing. Size: 383 KB unpacked with the 8 older
+effects; 374 KB packed with all 12 (unpacked would be ≈ 2.6 MB).
+
 ### Regenerate
 
 Gen file headers say "change the lists in `src/game/art/sources.ts` and re-run" (fx: "with the pixelfx
@@ -71,9 +80,9 @@ node scripts/png-to-grid.ts \
 ```
 
 Omit the 4th argument to leave `gen/fx.ts` untouched. After a run, check `git diff --stat src/game/art/gen`:
-only the sprites you meant to add or change may differ. Right now the clone's mud and poison-pool records differ
-from the committed frames, so a 4-argument run rewrites them — re-render those effects at the committed look or
-restore their frames before committing.
+only the sprites you meant to add or change may differ. Before adding an effect, run once with the current
+`FX_SOURCES` and confirm `gen/fx.ts` does not change — a record re-rendered in the clone would otherwise slip in.
+(2026-11-25: all records matched the committed frames.)
 
 ## Boot
 
@@ -125,6 +134,19 @@ floor plane squashed ×0.5; `_mud.js`, `_puddle.js`). `records/` is gitignored i
 `render` writes to `records/` by default, which is what the converter reads; copy only if you baked with `--out`.
 The sheet JSON's `meta.pixelfx` must carry `fps`, `loop`, `frames`, `frameSize`, `pivot` (pivot comes from the
 effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the converter with the 4th argument.
+
+| Key (record) | Size, pivot | Plays | Used by |
+|---|---|---|---|
+| `fx_slam_land` (`slam-land`) | 96×64, [48, 34] | once | boss slam landing, `DEPTH.coin - 2` |
+| `fx_death_poof` (`death-poof`) | 28×28, [14, 17] | once | enemy and structure deaths, `DEPTH.weaponFx` |
+| `fx_fire_burst` (`fire-burst`) | 72×48, [36, 28] | once | fire-staff explosion |
+| `fx_poison_splash` (`mud-splash`) | 64×40, [32, 23] | once | giant frog spit landing |
+| `fx_mud_s/m/l` (`mud-s/m/l`) | 24×12 / 32×16 / 48×24 | loop | mud puddles, `DEPTH.puddle` |
+| `fx_poison_pool` (`poison-pool`) | 60×30, [30, 15] | loop | spit pools, `DEPTH.puddle` |
+| `fx_shaman_fireball` (`shaman-fireball`) | 28×16, [18, 8], faces +x | loop | orc-shaman bullet, rotated to its heading (`ENEMY_BULLET_FX` in world) |
+| `fx_shaman_fireball_hit` (`shaman-fireball-hit`) | 32×28, [16, 18] | once | that bullet hitting the player, `DEPTH.weaponFx` |
+| `fx_warcry_shout` (`warcry-shout`) | 328×176, [164, 90], ring R160 ellipse | once | orc chief warcry release, at the chief, `DEPTH.coin - 2` |
+| `fx_drum_beat` (`drum-beat`) | 456×240, [228, 122], rings to R220 | once | war drum beat, at the ring centre, `DEPTH.coin - 2` (under the drum) |
 
 ## Licences
 

@@ -167,6 +167,8 @@ export class CampGimmicks {
     if (warning && !site.ring) this.startBeat(site, player)
     if (drumBeat(this.prevTime, now, site.offset)) {
       this.endBeat(site)
+      // on the ground layer, so the dust puff stays under the drum and everyone near it
+      this.world.playFx('fx_drum_beat', site.center.x, site.center.y, DEPTH.coin - 2)
       this.world.hasteAround(site.center, DRUM_RADIUS, 'drum', now + DRUM_HASTE_TIME)
     } else if (!warning && site.ring) this.endBeat(site)
   }

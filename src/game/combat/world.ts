@@ -7,7 +7,7 @@ import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
-import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
+import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
@@ -17,7 +17,7 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { ENEMY_ART, ENEMY_LASH_FRAME } from '../assets'
+import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_FRAMES } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -54,6 +54,8 @@ export interface Enemy {
   jump: { from: Point; to: Point; shadow: Phaser.GameObjects.Ellipse } | null
   /** The sprite's scale is being driven by a crouch or jump (restore it afterwards). */
   posed: boolean
+  /** Boss pose frame on show instead of the run animation (ENEMY_POSE_FRAMES), or null. */
+  pose: string | null
   /** Speed buffs (warcry, war drum) and when they run out. */
   haste: Haste
   /** Camp tents and war drums: static targets (no movement, no contact damage, not counted as enemies). */
@@ -72,7 +74,7 @@ export interface HitStyle {
 export type ProjectileKind = 'arrow' | 'axe' | 'fireball' | 'bullet'
 
 export interface Projectile {
-  sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Arc
+  sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite | Phaser.GameObjects.Arc
   kind: ProjectileKind
   vx: number
   vy: number
@@ -84,6 +86,8 @@ export interface Projectile {
   hit: Set<Enemy>
   /** Spark colour for its hits. */
   color?: number
+  /** Baked effect played where an enemy bullet hits the player. */
+  hitFx?: string
 }
 
 interface Coin {
@@ -131,6 +135,10 @@ const MAX_LIVE_FX = 40
 /** Warcry: the chief swells this much while warning; summoned goblins stand this far out from his body. */
 const WARCRY_SWELL = 0.15
 const WARCRY_SUMMON_GAP = 14
+/** Enemies whose bullets are a baked effect (flying loop turned to its heading, burst on hitting the player) instead of the plain bolt. */
+const ENEMY_BULLET_FX: Readonly<Partial<Record<EnemyId, { fly: string; hit: string }>>> = {
+  'orc-shaman': { fly: 'fx_shaman_fireball', hit: 'fx_shaman_fireball_hit' },
+}
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -235,7 +243,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null,
       haste: NO_HASTE, structure: null,
     }
     this.enemies.push(enemy)
@@ -251,7 +259,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
-      ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false,
+      ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null,
       haste: NO_HASTE, structure: { kind, key },
     }
     this.enemies.push(enemy)
@@ -423,7 +431,7 @@ export class BattleWorld {
   }
 
   /** Plays a baked pixel effect once at (x, y), its pivot on that point, then removes it. Skipped when too many are alive. */
-  private playFx(key: string, x: number, y: number, depth: number): void {
+  playFx(key: string, x: number, y: number, depth: number): void {
     const fx = FX_ANIMS[key]
     if (!fx || this.fxSprites.size >= MAX_LIVE_FX) return
     const sprite = this.scene.add.sprite(x, y, `${key}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setDepth(depth)
@@ -658,7 +666,8 @@ export class BattleWorld {
         const out = pushOut(s, e.radius, this.obstacles(s.x, s.y, e.radius))
         s.setPosition(out.x, out.y)
       }
-      s.setFlipX(player.x < s.x)
+      // a charging boss faces its lane (it may run past the player)
+      s.setFlipX(charging && e.aim ? e.aim.x < 0 : player.x < s.x)
       s.setDepth(entityDepth(e.jump ? e.jump.shadow.y - e.radius : s.y))
       if (!e.jump && dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
         const taken = hurt(this.player, e.stats.damage)
@@ -710,7 +719,20 @@ export class BattleWorld {
         this.poseSlam(e)
       } else if (e.ai.mode === 'telegraph' && e.ai.attack === 'warcry') this.poseWarcry(e)
       if (step.fire) this.fire(e, step.fire, player)
+      this.syncPose(e)
     }
+  }
+
+  /** Holds the boss's pose frame for its attack state (slam, charge, roar), back to the run animation after. */
+  private syncPose(e: Enemy): void {
+    const frames = ENEMY_POSE_FRAMES[e.stats.id]
+    if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
+    const pose = bossPose(e.ai)
+    const frame = pose ? frames[pose] : null
+    if (frame === e.pose) return
+    e.pose = frame
+    if (frame) e.sprite.stop().setTexture(frame)
+    else e.sprite.play(ENEMY_ART[e.stats.id].anim)
   }
 
   /** Slam warning: the mark follows the player, then locks in place with a stronger look. */
@@ -942,6 +964,7 @@ export class BattleWorld {
       this.spawnEnemy('goblin', s.x + Math.cos(a) * r, s.y + Math.sin(a) * r)
     }
     this.hasteAround(s, WARCRY_RADIUS, 'warcry', this.now + WARCRY_HASTE_TIME)
+    this.playFx('fx_warcry_shout', s.x, s.y, DEPTH.coin - 2)
     this.scene.cameras.main.shake(220, 0.008)
   }
 
@@ -1014,10 +1037,14 @@ export class BattleWorld {
   }
 
   private enemyBullet(from: Enemy, ux: number, uy: number): void {
-    const sprite = this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(DEPTH.projectile)
+    const look = ENEMY_BULLET_FX[from.stats.id]
+    const fx = look ? FX_ANIMS[look.fly] : undefined
+    const sprite = look && fx
+      ? this.scene.add.sprite(from.sprite.x, from.sprite.y, `${look.fly}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile).play(look.fly)
+      : this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
-      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(),
+      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look?.hit,
     })
   }
 
@@ -1042,6 +1069,7 @@ export class BattleWorld {
         if (dist2(p.sprite, player) < (PLAYER_RADIUS + 3) ** 2) {
           const taken = hurt(this.player, p.damage)
           if (taken > 0) this.onPlayerHit(taken, { x: p.sprite.x, y: p.sprite.y })
+          if (p.hitFx) this.playFx(p.hitFx, p.sprite.x, p.sprite.y, DEPTH.weaponFx)
           this.removeProjectile(p)
         } else if (p.traveled >= p.range) this.removeProjectile(p)
         continue

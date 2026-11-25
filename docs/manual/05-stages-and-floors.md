@@ -169,7 +169,7 @@ makes each one within `SYNC_MARGIN` 192 px of the view a structure target
   art and collider only (not a target, no spawns). Destroyed: 3 coins, `camp_tent_broken`.
 - Drum: beats every `DRUM_EVERY` 18 s on the round clock shifted by `drumOffset(key, seed)` (first beat 2.2–18 s in).
   `DRUM_WARN` 1.2 s before (`drumWarnLeft`): `camp_drum_beat` loop, a red ring `DRUM_RADIUS` 220, and a `drum-warning`
-  event (the UI pulses the red screen edge) if the player is inside. On the beat (`drumBeat`) enemies in the ring get
+  event (the UI pulses the red screen edge) if the player is inside. On the beat (`drumBeat`) `fx_drum_beat` plays on the ground layer and enemies in the ring get
   `DRUM_HASTE` ×1.35 for 4 s (multiplies with warcry). Works in the boss round. Destroyed: 2 coins,
   `camp_drum_broken`, silent.
 

@@ -5,7 +5,9 @@ import { FX_ANIMS, SPRITES_FX } from '../../src/game/art/gen/fx'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
 import { FX_SOURCES } from '../../src/game/art/sources'
 import { SPRITES_BOG } from '../../src/game/art/custom/bog'
+import { SPRITES_CAMP } from '../../src/game/art/custom/camp'
 import { SPRITES_FOREST } from '../../src/game/art/custom/forest'
+import { SPRITES_ORC_CHIEF } from '../../src/game/art/custom/orcChief'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
 import { SPRITES } from '../../src/game/art'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from '../../src/game/assets'
@@ -49,7 +51,7 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length)
   })
 })
 
@@ -75,7 +77,7 @@ describe('pixelfx effects', () => {
 
   it('loops the mud puddles and the poison pool, plays the one-shot effects once', () => {
     const looping = Object.entries(FX_ANIMS).filter(([, fx]) => fx.loop).map(([k]) => k).sort()
-    expect(looping).toEqual(['fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool'])
+    expect(looping).toEqual(['fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool', 'fx_shaman_fireball'])
     expect(FX_ANIMS['fx_mud_s']?.size).toEqual([24, 12])
     expect(FX_ANIMS['fx_mud_m']?.size).toEqual([32, 16])
     expect(FX_ANIMS['fx_mud_l']?.size).toEqual([48, 24])

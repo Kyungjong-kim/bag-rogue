@@ -3,7 +3,7 @@ import { PALETTE_0X72 as P } from '../gen/0x72'
 
 /**
  * 오크 족장 (camp boss), built per docs/manual/10-character-design.md §7: the orc_warrior frames plus an iron helm
- * with horns and a cleaver, on a 22×24 canvas shown at ENEMY_ART scale 3. Not wired yet.
+ * with horns and a cleaver, on a 22×24 canvas shown at ENEMY_ART scale 3; slam/charge/roar poses via ENEMY_POSE_FRAMES.
  */
 export const ORC_CHIEF_SIZE = [22, 24] as const
 

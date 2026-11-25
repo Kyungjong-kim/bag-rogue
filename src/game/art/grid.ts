@@ -31,6 +31,48 @@ export function gridToRgba(sprite: Sprite): { width: number; height: number; dat
   return { width, height, data }
 }
 
+/** Packed rows (gen/fx.ts): a run of 4+ of one char = RUN_MARK + char + RUN_COUNTS[length - RUN_MIN]; the mark is never a palette char. */
+const RUN_MARK = '`'
+const RUN_COUNTS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+const RUN_MIN = 4
+const RUN_MAX = RUN_MIN + RUN_COUNTS.length - 1
+
+/** A grid row in packed form (see RUN_MARK). */
+export function packRow(row: string): string {
+  if (row.includes(RUN_MARK)) throw new Error(`row contains the run mark "${RUN_MARK}"`)
+  let out = ''
+  for (let i = 0; i < row.length;) {
+    const ch = row.charAt(i)
+    let n = 1
+    while (row.charAt(i + n) === ch) n++
+    i += n
+    while (n >= RUN_MIN) {
+      const take = Math.min(n, RUN_MAX)
+      out += RUN_MARK + ch + RUN_COUNTS.charAt(take - RUN_MIN)
+      n -= take
+    }
+    out += ch.repeat(n)
+  }
+  return out
+}
+
+/** The grid row a packed row stands for. */
+export function unpackRow(packed: string): string {
+  let out = ''
+  for (let i = 0; i < packed.length; i++) {
+    const ch = packed.charAt(i)
+    if (ch !== RUN_MARK) {
+      out += ch
+      continue
+    }
+    const k = RUN_COUNTS.indexOf(packed.charAt(i + 2))
+    if (i + 2 >= packed.length || k < 0) throw new Error(`broken run at ${i} in a packed row`)
+    out += packed.charAt(i + 1).repeat(RUN_MIN + k)
+    i += 2
+  }
+  return out
+}
+
 /** Rows `top..bottom-1` moved by `dy` px; moved pixels win over what was underneath. */
 function shifted(rows: readonly string[], top: number, bottom: number, dy: number): string[] {
   const width = rows[0]?.length ?? 0

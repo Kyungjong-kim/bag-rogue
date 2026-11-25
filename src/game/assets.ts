@@ -2,6 +2,7 @@ import type Phaser from 'phaser'
 import { isBagPiece } from '../core/data/items'
 import type { CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
+import type { BossPose } from '../battle/bossAi'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 
 import { SPRITES } from './art'
@@ -39,11 +40,16 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'big-demon': { anim: 'big_demon_run_anim', scale: 2, radius: 22, color: 0xd04648 },
   'orc-shaman': { anim: 'orc_shaman_run_anim', scale: 1, radius: 6, color: 0x7a9e3c },
   'masked-orc': { anim: 'masked_orc_run_anim', scale: 1.25, radius: 8, color: 0x7a9e3c },
-  'orc-chief': { anim: 'orc_warrior_run_anim', scale: 3, radius: 18, color: 0x7a9e3c },
+  'orc-chief': { anim: 'orc_chief_run', scale: 3, radius: 18, color: 0x7a9e3c },
 }
 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
 export const ENEMY_LASH_FRAME: Readonly<Partial<Record<EnemyId, string>>> = { 'giant-frog': 'frog_open' }
+
+/** Still frames a boss holds during its attacks (`bossPose`); it returns to its run animation afterwards. */
+export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, Readonly<Record<BossPose, string>>>>> = {
+  'orc-chief': { slam: 'orc_chief_slam', charge: 'orc_chief_charge', roar: 'orc_chief_roar' },
+}
 
 /** Battle sprite of each weapon (lightning orb has none: it draws chain lines). */
 export const WEAPON_ART: Readonly<Record<WeaponId, string | null>> = {

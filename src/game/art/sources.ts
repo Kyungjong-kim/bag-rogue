@@ -45,4 +45,8 @@ export const FX_SOURCES = [
   { name: 'mud-m', key: 'fx_mud_m' },
   { name: 'mud-l', key: 'fx_mud_l' },
   { name: 'poison-pool', key: 'fx_poison_pool' },
+  { name: 'shaman-fireball', key: 'fx_shaman_fireball' },
+  { name: 'shaman-fireball-hit', key: 'fx_shaman_fireball_hit' },
+  { name: 'warcry-shout', key: 'fx_warcry_shout' },
+  { name: 'drum-beat', key: 'fx_drum_beat' },
 ] as const
