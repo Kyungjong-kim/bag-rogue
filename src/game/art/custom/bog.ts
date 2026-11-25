@@ -25,7 +25,7 @@ const P: Palette = {
   Z: C.Z, h: C.Y, g: C.Z, l: C.Y, m: C['%'], d: C.w,
   X: C.X, W: C.W, q: C.q, n: C.n, o: C.o, D: C.D,
   L: C.L, v: C['$'], z: C.z, M: C.M, x: C.x,
-  s: C.P, c: C.S, j: C['#'], G: C.r,
+  s: C.P, c: C.S, j: C['#'], G: C.r, N: C.s,
   u: C['7'], T: C.v, k: C.g, p: C.C, e: C.c, y: C.b,
 }
 
@@ -153,7 +153,7 @@ function mossPatch(kind: PatchKind, seed: number): Sprite {
   return sprite(g.rows())
 }
 
-/** Wet muck: near-black mud with short wet glints, its far lip in shadow and moss crumbs on the rim. */
+/** Wet muck: a faint flat stain of damp grey earth near the ground's value (quieter than the mud hazard), a few wet glints, moss crumbs on the rim. */
 function muckPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = BOG_PATCH_SIZES[kind]
   const r = createRandom(seed)
@@ -163,7 +163,7 @@ function muckPatch(kind: PatchKind, seed: number): Sprite {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) continue
       const edge = n4(m, x, y) < 4
-      g.set(x, y, !at(m, x, y - 1) ? 'X' : edge ? (r() < 0.35 ? 'Z' : 'G') : 'W')
+      g.set(x, y, edge ? (r() < 0.5 ? 'Z' : 'N') : 'G')
     }
   }
   // glints: short horizontal runs; dull ones lead with a cool grey (never the mud puddle's browns), some catch the sky
@@ -173,7 +173,7 @@ function muckPatch(kind: PatchKind, seed: number): Sprite {
     const len = int(r, 2, 3)
     if (![...Array(len).keys()].every((k) => n4(m, x + k, y) === 4 && n4(m, x + k, y - 1) === 4)) continue
     const sky = r() < 0.35
-    for (let k = 0; k < len; k++) g.set(x + k, y, sky ? (k === 0 ? 'u' : 'w') : k === 0 ? 'j' : 'G')
+    for (let k = 0; k < len; k++) g.set(x + k, y, sky ? (k === 0 ? 'u' : 'j') : 'N')
   }
   // moss crumbs just outside the rim, in pairs
   for (let y = 1; y < h - 1; y++) {
