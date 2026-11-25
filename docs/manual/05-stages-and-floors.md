@@ -2,17 +2,32 @@
 
 ## Stage data
 
-All stages are in `src/core/data/stages.ts` → `STAGES: Record<StageId, StageDef>`. Key order is the select-screen
-order (`stageOptions` in `src/menu/select.ts` uses `Object.values(STAGES)`).
+Stage ids are the seven **theme ids** (`StageId` in `src/core/types.ts`), in unlock order
+`STAGE_ORDER` (`src/core/data/stages.ts`):
+
+| id | name | content |
+|---|---|---|
+| `forest` | 숲 | yes (boss 거대 슬라임) |
+| `swamp` | 늪지대 | yes (boss 거대 개구리) |
+| `camp` | 캠프 | not yet |
+| `fortress` | 요새 | not yet |
+| `dungeon` | 던전 | yes (boss 대악마; the old `crypt` 지하묘지, same numbers) |
+| `hell` | 지옥 | not yet |
+| `abyss` | 심연 | not yet |
+
+`STAGE_INFO: Record<StageId, { name, bossName }>` holds display info for all seven (`bossName` null without
+content). Content lives in `STAGES: Partial<Record<StageId, StageDef>>` (forest, swamp, dungeon). Always read it
+through `stageDef(id)` (throws `No content for stage <id>` for a theme without content); `isAvailable(id)` says
+whether a theme has content. The select screen lists all seven in `STAGE_ORDER` (`stageOptions` in
+`src/menu/select.ts`); themes without content show 「준비 중」 and cannot be picked.
 
 | `StageDef` field | Meaning |
 |---|---|
-| `id`, `name` | `StageId` (`'forest' \| 'swamp' \| 'crypt'` in `src/core/types.ts`), Korean display name |
-| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, crypt 1.5) |
+| `id`, `name` | `StageId`, short Korean theme name (same as `STAGE_INFO[id].name`) |
+| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, dungeon 1.5) |
 | `enemies` | `Partial<Record<EnemyId, EnemyDef>>` — every enemy that can appear in this stage, boss included |
 | `waves` | 5 × `WaveDef { duration, hpMult, maxAlive, spawns: SpawnRule[] }` |
 | `boss` | `BossDef { enemyId, hp, minionHpMult, minions }` |
-| `unlock` | `UnlockId` needed to pick it, or `null` |
 | `theme` | `StageTheme { puddles, layers }` |
 
 `StageTheme`:
@@ -23,19 +38,26 @@ order (`stageOptions` in `src/menu/select.ts` uses `Object.values(STAGES)`).
 | `layers` | `'meadow' \| 'bog' \| null` | Layered chunk floor with obstacles; null = 0x72 tile-pattern floor |
 
 Current: forest `{ puddles: false, layers: 'meadow' }`, swamp `{ puddles: true, layers: 'bog' }`,
-crypt `{ puddles: false, layers: null }`.
+dungeon `{ puddles: false, layers: null }`.
 
-## Unlock chain
+## Unlock rule
 
-| Win | Unlocks (`unlocksFor` in `src/core/meta.ts`) |
-|---|---|
-| forest | `hunter`, `swamp` |
-| swamp | `crypt` |
-| crypt | `lucky-pendant` |
+Stage unlocks are computed, not stored as `UnlockId`s (`src/core/unlocks.ts`, pure):
 
-Condition text shown while locked: `UNLOCKS` in `src/core/data/meta.ts`. A stage's `unlock` id must be in
-`UnlockId` and `UNLOCKS`. Inserting a stage in the chain also needs a save migration that opens it for saves that
-already opened the next stage ([07](07-meta-save-balance.md#adding-a-version)).
+- `availableOrder()` = `STAGE_ORDER` filtered by `isAvailable` (now forest → swamp → dungeon).
+- `isCleared(meta, id)` = `(meta.best[id] ?? 0) > BOSS_REACHED`.
+- `unlockedStages(meta)` = `forest` ∪ `meta.stages` (every stage ever unlocked) ∪ the next available stage after
+  each cleared one, in `STAGE_ORDER` order. `isUnlocked(meta, id)` reads it.
+- `lockHint(id)` = `'<previous available stage> 클리어 시 열림'`, or `'준비 중'` for a theme without content.
+
+`finishRun` (`src/core/meta.ts`) records `best`, then sets `meta.stages = unlockedStages(meta)` and emits
+`{ type: 'stageUnlocked', id }` for each new id; the result screen lists them (stage names first) with the other
+unlocks. Because `meta.stages` is persisted, nothing re-locks when a theme gains content and joins the order; a save
+that already cleared the stage before it opens the new theme on its next finished run.
+
+Character and item unlocks stay `UnlockId`s (`unlocksFor`): `hunter` on a forest win, `lucky-pendant` on a dungeon
+win, plus the item rules in [07](07-meta-save-balance.md#meta-progression). Condition text: `UNLOCKS` in
+`src/core/data/meta.ts`.
 
 ## Floors: two systems
 
@@ -142,8 +164,9 @@ props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`,
 
 ## Planned (not on main)
 
-- **Orc fortress** (`'orc-fort'`, between swamp and crypt, theme spec §7, `docs/plans/2026-11-25-plan6b-orc-fort.md`):
-  masked orc, orc shaman (shield), ogre boss with a quake attack, save v4, floor set `fortress`. Not started.
+- **Content for `camp`, `fortress`, `hell`, `abyss`** and difficulties per theme
+  (`docs/specs/2026-11-25-stage-structure-design.md` §9). Adding a theme's content is data only: it joins the
+  unlock order automatically, with no save change.
 
 ## Related
 

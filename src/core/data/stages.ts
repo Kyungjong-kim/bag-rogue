@@ -1,4 +1,4 @@
-import type { StageId, UnlockId } from '../types'
+import type { StageId } from '../types'
 
 export type EnemyId =
   | 'slime'
@@ -67,7 +67,6 @@ export interface StageDef {
   enemies: Readonly<Partial<Record<EnemyId, EnemyDef>>>
   waves: WaveDef[]
   boss: BossDef
-  unlock: UnlockId | null
   theme: StageTheme
 }
 
@@ -83,12 +82,26 @@ const boss = (id: EnemyId, name: string, hp: number, speed: number, damage: numb
 })
 const hpMult = (wave: number): number => 1 + 0.25 * (wave - 1)
 
-export const STAGES: Readonly<Record<StageId, StageDef>> = {
+/** The seven themes in unlock order (spec 2026-11-25 stage structure §5). */
+export const STAGE_ORDER: readonly StageId[] = ['forest', 'swamp', 'camp', 'fortress', 'dungeon', 'hell', 'abyss']
+
+/** Display info for every theme, with or without content. `bossName` is null until the theme has content. */
+export const STAGE_INFO: Readonly<Record<StageId, { name: string; bossName: string | null }>> = {
+  forest: { name: '숲', bossName: '거대 슬라임' },
+  swamp: { name: '늪지대', bossName: '거대 개구리' },
+  camp: { name: '캠프', bossName: null },
+  fortress: { name: '요새', bossName: null },
+  dungeon: { name: '던전', bossName: '대악마' },
+  hell: { name: '지옥', bossName: null },
+  abyss: { name: '심연', bossName: null },
+}
+
+/** Playable content per theme. Themes without an entry show as 「준비 중」 and are skipped by the unlock order. Read through `stageDef`. */
+export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   forest: {
     id: 'forest',
-    name: '숲길',
+    name: '숲',
     hpScale: 1,
-    unlock: null,
     theme: { puddles: false, layers: 'meadow' },
     enemies: {
       slime: enemy('slime', '늪 슬라임', 22, 28, 8),
@@ -127,13 +140,11 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
       { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'frog', every: 0.4 }, { enemyId: 'tiny-slug', every: 0.6 }, { enemyId: 'slug', every: 1.2 }, { enemyId: 'mushroom', every: 3 }, { enemyId: 'muddy', every: 6 }] },
     ],
     boss: { enemyId: 'giant-frog', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'frog', every: 1.0 }, { enemyId: 'tiny-slug', every: 1.5 }] },
-    unlock: 'swamp',
   },
-  crypt: {
-    id: 'crypt',
-    name: '지하묘지',
+  dungeon: {
+    id: 'dungeon',
+    name: '던전',
     hpScale: 1.5,
-    unlock: 'crypt',
     theme: { puddles: false, layers: null },
     enemies: {
       skeleton: enemy('skeleton', '해골', 18, 45, 7),
@@ -151,4 +162,16 @@ export const STAGES: Readonly<Record<StageId, StageDef>> = {
     ],
     boss: { enemyId: 'big-demon', hp: 4500, minionHpMult: hpMult(5), minions: [{ enemyId: 'skeleton', every: 1.0 }, { enemyId: 'zombie', every: 1.5 }] },
   },
+}
+
+/** The theme has playable content. */
+export function isAvailable(id: StageId): boolean {
+  return Object.hasOwn(STAGES, id) && STAGES[id] !== undefined
+}
+
+/** The content of a theme; throws for a theme that has none yet. */
+export function stageDef(id: StageId): StageDef {
+  const def = STAGES[id]
+  if (!def) throw new Error(`No content for stage ${id}`)
+  return def
 }

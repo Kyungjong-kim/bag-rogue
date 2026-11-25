@@ -23,7 +23,8 @@ export type AccessoryId =
 export type BagPieceId = 'bag-piece' | 'bag-piece-1' | 'bag-piece-l' | 'bag-piece-4'
 export type ItemId = WeaponId | AccessoryId | BagPieceId
 export type CharacterId = 'squire' | 'hunter'
-export type StageId = 'forest' | 'swamp' | 'crypt'
+/** Theme id (the seven themes, in unlock order: see `STAGE_ORDER`). Only some have content (`STAGES`). */
+export type StageId = 'forest' | 'swamp' | 'camp' | 'fortress' | 'dungeon' | 'hell' | 'abyss'
 export type PerkId =
   | 'startWeapon'
   | 'stagingSlot'
@@ -51,7 +52,8 @@ export interface RunMods {
   /** "한 번 버티기" still available this run. */
   lastStand: boolean
 }
-export type UnlockId = 'hunter' | 'swamp' | 'crypt' | 'lightning-orb' | 'throwing-axe' | 'fire-charm' | 'lucky-pendant'
+/** Character and item unlocks (stage unlocks are computed in `core/unlocks.ts`). */
+export type UnlockId = 'hunter' | 'lightning-orb' | 'throwing-axe' | 'fire-charm' | 'lucky-pendant'
 
 export interface Cell {
   x: number
@@ -93,7 +95,7 @@ export type Phase =
   | { type: 'lost'; reached: number }
 
 export interface RunState {
-  version: 3
+  version: 4
   seed: number
   characterId: CharacterId
   stageId: StageId
@@ -173,7 +175,7 @@ export type RunEvent =
   | { type: 'rejected'; reason: RejectReason }
 
 export interface MetaState {
-  version: 3
+  version: 4
   stars: number
   gold: number
   /** Growth level 0..GROWTH_MAX, bought with gold. */
@@ -181,8 +183,10 @@ export interface MetaState {
   /** Breakthrough perks bought with stars. */
   perks: PerkId[]
   unlocked: UnlockId[]
-  /** Best wave reached per stage: 1-5 waves, 6 = reached boss, 7 = cleared. */
-  best: Record<StageId, number>
+  /** Best wave reached per stage: 1-5 waves, 6 = reached boss, 7 = cleared. Missing = never played. */
+  best: Partial<Record<StageId, number>>
+  /** Every stage ever unlocked, in `STAGE_ORDER` order; persisted so nothing re-locks when the theme order changes. */
+  stages: StageId[]
   tutorial: { firstPrep: boolean; firstAccessory: boolean }
 }
 
@@ -205,6 +209,7 @@ export type MetaCommand =
 export type MetaEvent =
   | { type: 'starsChanged'; delta: number }
   | { type: 'unlocked'; id: UnlockId }
+  | { type: 'stageUnlocked'; id: StageId }
   | { type: 'goldChanged'; delta: number }
   | { type: 'leveledUp'; level: number }
   | { type: 'perkBought'; id: PerkId }

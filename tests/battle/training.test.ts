@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { computeLoadout } from '../../src/core/bag/loadout'
 import { NO_MODS } from '../../src/core/data/meta'
 import { WEAPONS } from '../../src/core/data/items'
-import { STAGES } from '../../src/core/data/stages'
-import type { StageId } from '../../src/core/types'
+import { stageDef } from '../../src/core/data/stages'
+import { availableOrder } from '../../src/core/unlocks'
 import { createDpsMeter, defaultTraining, meterDps, recordDamage, trainingBag, trainingEnemyOptions, type TrainingSetup } from '../../src/battle/training'
 
 const loadoutOf = (setup: TrainingSetup) => computeLoadout(trainingBag(setup), 'squire', NO_MODS)
@@ -61,8 +61,8 @@ describe('training room enemy options', () => {
   })
 
   it('never offers a stage boss', () => {
-    for (const id of Object.keys(STAGES) as StageId[]) {
-      expect(trainingEnemyOptions(id).some((o) => o.id === STAGES[id].boss.enemyId)).toBe(false)
+    for (const id of availableOrder()) {
+      expect(trainingEnemyOptions(id).some((o) => o.id === stageDef(id).boss.enemyId)).toBe(false)
     }
   })
 

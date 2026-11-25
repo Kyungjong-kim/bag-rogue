@@ -24,6 +24,7 @@ export interface RunOutcome {
   summary: RunSummary
   starsGained: number
   unlocked: UnlockId[]
+  stagesUnlocked: StageId[]
 }
 
 /** Where the app should be right now. */
@@ -193,11 +194,13 @@ export class GameSession {
     const events = this.meta.dispatch({ type: 'runFinished', summary })
     let starsGained = 0
     const unlocked: UnlockId[] = []
+    const stagesUnlocked: StageId[] = []
     for (const e of events) {
       if (e.type === 'starsChanged') starsGained += e.delta
       if (e.type === 'unlocked') unlocked.push(e.id)
+      if (e.type === 'stageUnlocked') stagesUnlocked.push(e.id)
     }
-    this.outcome = { summary, starsGained, unlocked }
+    this.outcome = { summary, starsGained, unlocked, stagesUnlocked }
     this.detachRun()
     clearRun(this.storage)
   }

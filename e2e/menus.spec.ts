@@ -46,22 +46,22 @@ test('title → select → a run with the chosen character and stage', async ({ 
 
   await page.getByRole('button', { name: '시작' }).click()
   await page.getByRole('radio', { name: '사냥꾼' }).click()
-  await page.getByRole('radio', { name: '지하묘지' }).click()
+  await page.getByRole('radio', { name: '던전' }).click()
   await page.getByRole('button', { name: '출발' }).click()
 
   await page.waitForFunction(() => (window as MenuWindow).__screens?.getState().kind === 'game')
   const run = await page.evaluate(() => (window as MenuWindow).__session?.run)
-  expect(run).toMatchObject({ characterId: 'hunter', stageId: 'crypt', phase: { type: 'wave' } })
+  expect(run).toMatchObject({ characterId: 'hunter', stageId: 'dungeon', phase: { type: 'wave' } })
   await expect(page.locator('#ui')).toBeEmpty()
   expect(errors).toEqual([])
 })
 
-test('the swamp is selectable once unlocked, the crypt stays locked, and the swamp battle starts', async ({ page }) => {
+test('the swamp is selectable once unlocked, the dungeon stays locked, and the swamp battle starts', async ({ page }) => {
   const errors = collectErrors(page)
   await seedMeta(page, { ...META, unlocked: ['hunter', 'swamp'] })
   await page.goto('/')
   await page.getByRole('button', { name: '시작' }).click()
-  await expect(page.getByRole('radio', { name: '지하묘지 (잠김)' })).toBeDisabled()
+  await expect(page.getByRole('radio', { name: '던전 (잠김)' })).toBeDisabled()
   await page.getByRole('radio', { name: '늪지대' }).click()
   await page.getByRole('button', { name: '출발' }).click()
 
@@ -91,8 +91,8 @@ test('locked characters and stages cannot be chosen', async ({ page }) => {
   await page.getByRole('button', { name: '시작' }).click()
   await expect(page.getByRole('radio', { name: '사냥꾼 (잠김)' })).toBeDisabled()
   await expect(page.getByRole('radio', { name: '늪지대 (잠김)' })).toBeDisabled()
-  await expect(page.getByRole('radio', { name: '지하묘지 (잠김)' })).toBeDisabled()
-  await expect(page.getByText('해금: 숲길 클리어').first()).toBeVisible()
+  await expect(page.getByRole('radio', { name: '던전 (잠김)' })).toBeDisabled()
+  await expect(page.getByText('숲 클리어 시 열림').first()).toBeVisible()
 })
 
 test('growth: gold raises the level to the cap, a breakthrough perk is bought with stars, both survive a reload', async ({ page }) => {

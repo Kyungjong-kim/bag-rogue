@@ -16,7 +16,7 @@ import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../bat
 import type { Loadout } from '../../core/bag/loadout'
 import { copySlots, createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
-import { STAGES, type EnemyId } from '../../core/data/stages'
+import { stageDef, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
@@ -137,7 +137,7 @@ export class BattleScene extends Phaser.Scene {
     })
     if (this.config.training) this.debugInvincible()
 
-    const stage = STAGES[stageId]
+    const stage = stageDef(stageId)
     const lastWave = stage.waves[WAVE_COUNT - 1]
     if (round.kind === 'boss') {
       this.spawner = createSpawner(stage.boss.minions, lastWave?.maxAlive ?? 200)
@@ -179,7 +179,7 @@ export class BattleScene extends Phaser.Scene {
    * offset equals its world position, so tiles stay put.
    */
   private drawFloor(): void {
-    const layers = STAGES[this.config.stageId].theme.layers
+    const layers = stageDef(this.config.stageId).theme.layers
     if (layers) {
       this.field = new ChunkFloor(this, layers, this.config.seed)
       this.field.update({ x: -VIEW_W / CAMERA_ZOOM / 2, y: -VIEW_H / CAMERA_ZOOM / 2, width: VIEW_W / CAMERA_ZOOM, height: VIEW_H / CAMERA_ZOOM }, true)
@@ -254,7 +254,7 @@ export class BattleScene extends Phaser.Scene {
 
   hudState(): HudState {
     const round = this.config.round
-    const stage = STAGES[this.config.stageId]
+    const stage = stageDef(this.config.stageId)
     const duration = stage.waves[round.kind === 'wave' ? round.index - 1 : 0]?.duration ?? 0
     const boss = this.world.enemies.find((e) => e.stats.boss)
     return {
@@ -314,7 +314,7 @@ export class BattleScene extends Phaser.Scene {
   private refillTraining(): void {
     const target = this.config.training?.enemies ?? 0
     const only = this.config.training?.enemyId ?? null
-    const kinds = STAGES[this.config.stageId].waves[0]?.spawns ?? []
+    const kinds = stageDef(this.config.stageId).waves[0]?.spawns ?? []
     for (let i = 0; i < TRAINING_SPAWNS_PER_STEP && this.world.enemies.length < target; i++) {
       const enemyId = only ?? kinds[Math.floor(Math.random() * kinds.length)]?.enemyId
       if (!enemyId) return
@@ -350,7 +350,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Swamp only: keeps puddle sprites for the area around the view and the list used for mud slow. */
   private syncPuddles(): void {
-    if (!STAGES[this.config.stageId].theme.puddles) return
+    if (!stageDef(this.config.stageId).theme.puddles) return
     const v = this.cameras.main.worldView
     this.puddles = puddlesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
     const live = new Set(this.puddles.map((p) => p.key))
@@ -407,7 +407,7 @@ export class BattleScene extends Phaser.Scene {
   private spawnBoss(): void {
     this.bossPending = false
     const p = pointOutside(this.cameras.main.worldView, 2, 0.5, BOSS_ENTRY_MARGIN)
-    this.world.spawnEnemy(STAGES[this.config.stageId].boss.enemyId, p.x, p.y)
+    this.world.spawnEnemy(stageDef(this.config.stageId).boss.enemyId, p.x, p.y)
     this.cameras.main.shake(300, 0.006)
   }
 
@@ -422,7 +422,7 @@ export class BattleScene extends Phaser.Scene {
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
       return
     }
-    const duration = STAGES[this.config.stageId].waves[round.index - 1]?.duration ?? 0
+    const duration = stageDef(this.config.stageId).waves[round.index - 1]?.duration ?? 0
     if (this.elapsed >= duration) {
       this.world.collectAll()
       this.finish({ kind: 'cleared', coins: this.world.collected, lastStandUsed: this.state.lastStandUsed })
@@ -448,7 +448,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   debugSpawn(count: number): void {
-    const ids = this.config.round.kind === 'boss' ? STAGES[this.config.stageId].boss.minions : (STAGES[this.config.stageId].waves[this.config.round.index - 1]?.spawns ?? [])
+    const ids = this.config.round.kind === 'boss' ? stageDef(this.config.stageId).boss.minions : (stageDef(this.config.stageId).waves[this.config.round.index - 1]?.spawns ?? [])
     for (let i = 0; i < count; i++) {
       const rule = ids[i % ids.length]
       if (!rule) return

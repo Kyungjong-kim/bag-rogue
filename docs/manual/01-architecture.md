@@ -4,8 +4,8 @@
 
 | Path | Owns | Engine? |
 |---|---|---|
-| `src/core/` | Game rules: types, data tables, bag grid, loadout, shop, run reducer, meta reducer, save parse/migrate, balance model, RNG | pure |
-| `src/core/data/` | `items.ts` (WEAPONS, ACCESSORIES, BAG_PIECES), `characters.ts`, `stages.ts` (STAGES, enemies, waves, bosses), `meta.ts` (growth, perks, unlocks) | pure |
+| `src/core/` | Game rules: types, data tables, bag grid, loadout, shop, run reducer, meta reducer, stage unlock rule (`unlocks.ts`), save parse/migrate, balance model, RNG | pure |
+| `src/core/data/` | `items.ts` (WEAPONS, ACCESSORIES, BAG_PIECES), `characters.ts`, `stages.ts` (`STAGE_ORDER`, `STAGE_INFO`, `STAGES` + `stageDef`, enemies, waves, bosses), `meta.ts` (growth, perks, unlocks) | pure |
 | `src/core/bag/` | `grid.ts` (cells, shapes, placement, adjacency), `loadout.ts` (`computeLoadout`) | pure |
 | `src/battle/` | Engine-free battle rules: config contract, enemy stats, spawner, boss AI, geometry, statuses, knockback, impact, volley, spin, puddles, spit, obstacles, field decoration layout, autopilot, training helpers | pure |
 | `src/store/store.ts` | `Store<S, C, E>`: reducer state + listeners (`dispatch`, `replace`, `subscribe`) | pure |

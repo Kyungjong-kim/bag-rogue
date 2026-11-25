@@ -1,5 +1,5 @@
 import { WAVE_COUNT } from '../core/constants'
-import { STAGES, type EnemyDef, type EnemyId } from '../core/data/stages'
+import { stageDef, type EnemyDef, type EnemyId } from '../core/data/stages'
 import type { StageId } from '../core/types'
 
 export type Round = { kind: 'wave'; index: number } | { kind: 'boss' }
@@ -19,7 +19,7 @@ export interface EnemyStats {
 
 /** Concrete stats of one enemy in a round: table HP × wave multiplier × stage scale (bosses use their own HP). */
 export function enemyStats(stageId: StageId, round: Round, enemyId: EnemyId): EnemyStats {
-  const stage = STAGES[stageId]
+  const stage = stageDef(stageId)
   const def: EnemyDef | undefined = stage.enemies[enemyId]
   if (!def) throw new Error(`Enemy ${enemyId} is not in stage ${stageId}`)
   const isBoss = round.kind === 'boss' && enemyId === stage.boss.enemyId

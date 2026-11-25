@@ -1,16 +1,18 @@
 import { BOSS_REACHED } from './constants'
 import { CLEAR_BONUS_STARS, GROWTH_MAX, PERK_COST, growthCap, growthCost, perkDef, GROWTH_CAPS } from './data/meta'
 import type { MetaCommand, MetaEvent, MetaState, PerkId, RejectReason, Result, RunSummary, UnlockId } from './types'
+import { unlockedStages } from './unlocks'
 
 export function createMeta(): MetaState {
   return {
-    version: 3,
+    version: 4,
     stars: 0,
     gold: 0,
     level: 0,
     perks: [],
     unlocked: [],
-    best: { forest: 0, swamp: 0, crypt: 0 },
+    best: {},
+    stages: ['forest'],
     tutorial: { firstPrep: false, firstAccessory: false },
   }
 }
@@ -19,15 +21,14 @@ export function starsFor(summary: RunSummary): number {
   return summary.reached + (summary.won ? CLEAR_BONUS_STARS : 0)
 }
 
-/** Unlocks earned by this run, in display order. */
+/** Character and item unlocks earned by this run, in display order (stage unlocks: `core/unlocks.ts`). */
 export function unlocksFor(summary: RunSummary): UnlockId[] {
   const earned: UnlockId[] = []
-  if (summary.won && summary.stageId === 'forest') earned.push('hunter', 'swamp')
-  if (summary.won && summary.stageId === 'swamp') earned.push('crypt')
+  if (summary.won && summary.stageId === 'forest') earned.push('hunter')
   if (summary.reached >= 5) earned.push('lightning-orb')
   if (summary.coinsEarned >= 100) earned.push('throwing-axe')
   if (summary.bestStar >= 3) earned.push('fire-charm')
-  if (summary.won && summary.stageId === 'crypt') earned.push('lucky-pendant')
+  if (summary.won && summary.stageId === 'dungeon') earned.push('lucky-pendant')
   return earned
 }
 
@@ -63,7 +64,10 @@ function finishRun(state: MetaState, summary: RunSummary, events: MetaEvent[]): 
     events.push({ type: 'goldChanged', delta: summary.gold })
   }
   const record = summary.won ? BOSS_REACHED + 1 : summary.reached
-  state.best[summary.stageId] = Math.max(state.best[summary.stageId], record)
+  state.best[summary.stageId] = Math.max(state.best[summary.stageId] ?? 0, record)
+  const stages = unlockedStages(state)
+  for (const id of stages) if (!state.stages.includes(id)) events.push({ type: 'stageUnlocked', id })
+  state.stages = stages
   for (const id of unlocksFor(summary)) {
     if (state.unlocked.includes(id)) continue
     state.unlocked.push(id)

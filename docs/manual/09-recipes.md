@@ -99,17 +99,18 @@ Details: [03 pixelfx effects](03-art-pipeline.md#pixelfx-effects).
 
 Details: [05](05-stages-and-floors.md), [07](07-meta-save-balance.md#adding-a-version).
 
-1. `src/core/types.ts`: `StageId` (+ `UnlockId` for its unlock). `src/core/meta.ts`: `createMeta().best`,
-   `unlocksFor` (who opens it, what it opens). `src/core/data/meta.ts`: `UNLOCKS` (and the next stage's condition text).
-2. `src/core/data/stages.ts`: `STAGES` entry in chain order (key order = select order): `hpScale`, `enemies`,
-   5 `waves`, `boss`, `unlock`, `theme`.
-3. Enemies and boss: recipes 1–3. Floor: tile pattern (`theme.layers: null`) or a floor set (recipe 9).
-4. Save: recipe 10 (new `best` key; open the stage for saves that already opened the following one).
-5. Dev and sims: stage list in `src/game/dev/devBattle.ts`; `e2e/sim/difficulty.spec.ts` (stage label + `ALL_UNLOCKED`).
-6. Balance: add the stage to the mono-weapon `it.each` and to the order test in `tests/core/balance.test.ts`;
+Stages are the seven theme ids (`StageId`, `STAGE_ORDER`); adding a stage means giving a theme content.
+
+1. `src/core/data/stages.ts`: add the theme's `STAGES` entry (`id`, `name` = `STAGE_INFO[id].name`, `hpScale`,
+   `enemies`, 5 `waves`, `boss`, `theme`) and set its `STAGE_INFO[id].bossName`.
+2. Enemies and boss: recipes 1–3. Floor: tile pattern (`theme.layers: null`) or a floor set (recipe 9).
+3. Unlocks: nothing to do. It joins `availableOrder()` and opens after the previous available theme is cleared
+   (`src/core/unlocks.ts`); saves that already cleared that theme open it on their next finished run.
+   No save change. Only a new character/item reward needs `unlocksFor` + `UNLOCKS`.
+4. Dev and sims: `devBattle`/`devTraining` pick it up from `availableOrder()`; `e2e/sim/difficulty.spec.ts` (stage label).
+5. Balance: add the stage to the mono-weapon `it.each` and to the order test in `tests/core/balance.test.ts`;
    tune per [07](07-meta-save-balance.md#tuning-method).
-7. Tests: `tests/core/meta.test.ts` (unlock rules), `tests/menu/select.test.ts`, `tests/core/data.test.ts`,
-   `tests/core/save.test.ts`; e2e select/lock case in `e2e/menus.spec.ts` (run at phase end).
+6. Tests: `tests/menu/select.test.ts` (lock hints/order), `tests/core/data.test.ts`; e2e select/lock case in `e2e/menus.spec.ts` (run at phase end).
 
 ## 9. Add a floor layer set
 

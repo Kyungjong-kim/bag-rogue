@@ -2,7 +2,7 @@ import { checkBagPiecePlacement, checkItemPlacement, fitsInBag, freeCellCount, i
 import { computeLoadout, type Loadout } from './bag/loadout'
 import { BOARD_H, BOARD_W, BOSS_REACHED, BOSS_TIME_LIMIT, WAVE_COUNT } from './constants'
 import { ITEMS, isBagPiece } from './data/items'
-import { STAGES, type SpawnRule, type StageDef } from './data/stages'
+import { stageDef, type SpawnRule, type StageDef } from './data/stages'
 import { applyRun, createRun, summarizeRun } from './run'
 import { priceOf, rerollCost, rollOffers } from './shop'
 import type { CharacterId, ItemId, MetaState, Rotation, RunCommand, RunState, StageId, WeaponId } from './types'
@@ -56,14 +56,14 @@ function pressure(stage: StageDef, spawns: SpawnRule[], hpMult: number, seconds:
 }
 
 export function estimateWave(stageId: StageId, index: number, loadout: Loadout): Estimate {
-  const stage = STAGES[stageId]
+  const stage = stageDef(stageId)
   const wave = stage.waves[index - 1]
   if (!wave) throw new Error(`No wave ${index} in ${stageId}`)
   return pressure(stage, wave.spawns, wave.hpMult, wave.duration, loadout)
 }
 
 export function estimateBoss(stageId: StageId, loadout: Loadout): Estimate & { seconds: number } {
-  const stage = STAGES[stageId]
+  const stage = stageDef(stageId)
   const boss = stage.enemies[stage.boss.enemyId]
   if (!boss) throw new Error(`Bad boss data in ${stageId}`)
   const seconds = stage.boss.hp / Math.max(singleTargetDps(loadout), 0.001)

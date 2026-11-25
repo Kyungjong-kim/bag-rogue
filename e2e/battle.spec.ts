@@ -63,7 +63,7 @@ test('a wave runs, pauses, resumes and reports its coins', async ({ page }) => {
 
 test('giving up the stage from the pause menu reports abandon', async ({ page }) => {
   const errors = collectErrors(page)
-  await open(page, 'stage=crypt&round=boss&build=strong')
+  await open(page, 'stage=dungeon&round=boss&build=strong')
   await page.waitForTimeout(500)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(200)
@@ -77,7 +77,7 @@ test('giving up the stage from the pause menu reports abandon', async ({ page })
 
 async function measureFps(page: Page, build: string): Promise<void> {
   const errors = collectErrors(page)
-  await open(page, `stage=crypt&round=5&build=${build}`)
+  await open(page, `stage=dungeon&round=5&build=${build}`)
   await page.evaluate(() => {
     const battle = (window as DevWindow).__battle?.()
     if (!battle) return
