@@ -7,6 +7,8 @@ export const SHIELD_EVERY = 4
 export const SHIELD_RADIUS = 60
 export const SHIELD_TARGETS = 3
 export const SHIELD_ABSORB = 10
+/** Seconds a shield lasts before it fades (unspent absorb is lost), so shields can't pile up over a wave. */
+export const SHIELD_DURATION = 6
 
 export interface ShieldCandidate extends Point {
   shielded: boolean
