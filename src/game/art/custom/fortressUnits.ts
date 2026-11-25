@@ -16,6 +16,8 @@ import { PALETTE_0X72 as P } from '../gen/0x72'
 export const ORC_SOLDIER_SIZE = [16, 23] as const
 export const ORC_ARCHER_SIZE = [16, 23] as const
 export const OGRE_SIZE = [40, 36] as const
+/** ogre_lift only: 8 extra rows on top for the boulder, same feet row. */
+export const OGRE_LIFT_SIZE = [40, 44] as const
 
 export const SPRITES_FORTRESS_UNITS: Readonly<Record<string, Sprite>> = {
   /** Run f0 = orc_warrior f0 (moved 2 px left) + knight-style helm with plume, steel chest plate and tassets, steel greaves, dark boots, short sword. Only the face and fist stay green. */
@@ -564,24 +566,32 @@ export const SPRITES_FORTRESS_UNITS: Readonly<Record<string, Sprite>> = {
     '.........aaaaaa#PPaa#PPaaaaaa...........',
     '..............a#PPaaaaaa................',
   ] },
-  /** Boulder throw: run f0 without the hammer, the tall hexagonal boulder of fortressFx ogre_boulder held overhead, helm in front of its base; no arms, only the two fists floating at its lower sides. */
+  /** Boulder throw: run f0 without the hammer on a TALLER 40x44 canvas (8 rows added on top, feet on the same bottom row: anchor it by the feet / origin y 26/44 to match the 40x36 frames), the whole hexagonal boulder (fortressFx ogre_boulder) held overhead, only the two fists under its lower corners. */
   ogre_lift: { palette: P, rows: [
-    '..............aaaaaaaaaaaa..............',
-    '.............aooooooooooooa.............',
-    '............aooooaoooooooooa............',
-    '...........aDoooooaoooooooooa...........',
-    '..........aDoooooooaaaoooooooa..........',
-    '.........aDooooooooooooooooonna.........',
-    '.........aoooooooooooooooonnqqa.........',
-    '.........annnooooooooooonnqqqa..........',
-    '..........annnnnnnnnqqqqqqqqqa..........',
-    '......aaaaannnnnnnnnqqqqqqqqqaaaaaa.....',
-    '......aQQQannnnnaaaaaaaaaaqqqaaQQQa.....',
-    '......aJQQannnna#PPPPPPPPSaqa.aJQQa.....',
-    '......aJJJaannna#PPPPPPPPSaqa.aJJJa.....',
-    '......aaaaaannna#PPPPPPPPSaqa.aaaaa.....',
-    '...........anaaa##########aqa...........',
-    '...........aaa#aJQQaaQQQQaaqa...........',
+    '....................aa..................',
+    '...............aaaaaDoaaaaa.............',
+    '..............aooooooooooooa............',
+    '.............aooooaoooooooooa...........',
+    '............aDoooooaooonoooooa..........',
+    '...........aDoooooooaaaoooooooa.........',
+    '..........aDoooonoooooooooononna........',
+    '..........annnooooonooooooonnnna........',
+    '..........aqnnnnnoooooooonnnnnWa........',
+    '..........aqoonnnnnnnnnnnnnnqqWa........',
+    '..........aqnoooonnnnnnnnnqqqqWa........',
+    '..........aqnnqnoooooqqqaaqqqqa.........',
+    '..........aqnnnnnnnnnqqqqaqqqqa.........',
+    '.........aaaaannnnnnnqqqqaqqaaaaa.......',
+    '.........aQQQanqnnnnnqqqqaaqaQQQa.......',
+    '.........aJQQannnnnnnqqqqqqqaJQQa.......',
+    '.........aJJJannnnnnnWWWWWWWaJJJa.......',
+    '.........aaaaaqqqqqqqWWWWWWWaaaaa.......',
+    '.............aaaaaaaaaaaaaaaa...........',
+    '...............a#PPPPPPPPSa.............',
+    '...............a#PPPPPPPPSa.............',
+    '...............a#PPPPPPPPSa.............',
+    '...........a.aaa##########a.............',
+    '............aa#aJQQaaQQQQaa.............',
     '.........a.a#a#aJQQaaQQQQaaa............',
     '..........a#aa#aJQcJJQQQQJca............',
     '.........aa#Pa#aJaccQQQQQcca............',
