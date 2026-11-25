@@ -13,6 +13,8 @@ export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
   'giant-frog': ['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
+  // until the chief's own pattern (chained charge, warcry) lands
+  'orc-chief': ['charge', 'slam', 'charge', 'slam'],
 }
 
 export const BOSS_TIMING = {

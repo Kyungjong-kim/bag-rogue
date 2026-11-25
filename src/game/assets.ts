@@ -6,6 +6,7 @@ import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 
 import { SPRITES } from './art'
 import { FX_ANIMS } from './art/gen/fx'
+import { CAMP_DRUM, CAMP_FIRE } from './art/custom/camp'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -36,6 +37,9 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   necromancer: { anim: 'necromancer_anim', scale: 1, radius: 6, color: 0x8a5fbf },
   'big-zombie': { anim: 'big_zombie_run_anim', scale: 1, radius: 12, color: 0x6daa2c },
   'big-demon': { anim: 'big_demon_run_anim', scale: 2, radius: 22, color: 0xd04648 },
+  'orc-shaman': { anim: 'orc_shaman_run_anim', scale: 1, radius: 6, color: 0x7a9e3c },
+  'masked-orc': { anim: 'masked_orc_run_anim', scale: 1.25, radius: 8, color: 0x7a9e3c },
+  'orc-chief': { anim: 'orc_warrior_run_anim', scale: 3, radius: 18, color: 0x7a9e3c },
 }
 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
@@ -90,5 +94,14 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
   for (const [key, fx] of Object.entries(FX_ANIMS)) {
     if (anims.exists(key)) continue
     anims.create({ key, frames: Array.from({ length: fx.frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fx.fps, repeat: fx.loop ? -1 : 0 })
+  }
+  // Camp loops with their own frame counts and rates (fx-style keys): campfires, the war drum's beat shake.
+  const loops: [string, number, number][] = [
+    ...Object.entries(CAMP_FIRE).map(([s, f]): [string, number, number] => [`camp_fire_${s}`, f.frames, f.fps]),
+    ['camp_drum_beat', CAMP_DRUM.beat.frames, CAMP_DRUM.beat.fps],
+  ]
+  for (const [key, frames, fps] of loops) {
+    if (anims.exists(key)) continue
+    anims.create({ key, frames: Array.from({ length: frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fps, repeat: -1 })
   }
 }

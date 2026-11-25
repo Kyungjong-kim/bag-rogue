@@ -28,13 +28,13 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/custom/swamp.ts` | `SPRITES_SWAMP`: `frog_anim_f0..3`, `frog_open`, `mushroom_anim_f0..3`, `poison_glob` | hand-drawn |
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
 | `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..3`, `bog_patch_*` moss/muck/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP` | hand-drawn + seeded generators |
-| `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_fire_{s,l}_0..5`, 6-frame fx-style loops), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators; **for review, not yet in `SPRITES`** |
+| `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators |
 | `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
 | `src/game/art/sources.ts` | `ANIMATIONS`, `IMAGES`, `ITEM_ICON_SOURCES`, `FX_SOURCES` | converter input lists |
 | `src/game/art/grid.ts` | `Sprite`, `gridToRgba`, `bobFrames`, `OUTLINE` | — |
 | `src/game/art/index.ts` | `SPRITES` (all sets merged) | — |
 
-`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST, ...SPRITES_BOG }`.
+`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST, ...SPRITES_BOG, ...SPRITES_CAMP }`.
 Keys must be unique across sets: `tests/game/art.test.ts` asserts the merged count equals the sum.
 A new set file must be added to `SPRITES` **and** to that count.
 
@@ -85,6 +85,8 @@ restore their frames before committing.
      A 4-frame animation therefore needs exactly the keys `_f0`–`_f3`; a still image must not end in `_f0`.
    - Every `FX_ANIMS[key]` creates animation `key` from `key_0..key_{frames-1}` at `fx.fps`, `repeat: -1` if
      `fx.loop`, else plays once. fx frame keys never end in `_f0`, so the first loop skips them.
+   - Camp loops with their own frame counts: `camp_fire_s` / `camp_fire_l` (`CAMP_FIRE`: 6 frames, 10 fps) and
+     `camp_drum_beat` (`CAMP_DRUM.beat`: 3 frames, 12 fps), keys `${key}_${i}`.
 3. Calls the registry's `onReady(game)` (set in `src/main.tsx`).
 
 Effects are placed with their pivot: `setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1])`

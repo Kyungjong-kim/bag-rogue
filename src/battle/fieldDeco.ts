@@ -1,28 +1,22 @@
 import { createRandom, hashSeed } from '../core/rng'
+import { chunkDrums, chunkTents, firesIn } from './camp'
+import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, ellipsesClash, latticeHash } from './fieldGrid'
 import { puddlesIn } from './puddles'
 
-/** The floor is cut into FIELD_CHUNK squares; each chunk's decoration comes from seeded pure functions. */
-export const FIELD_CHUNK = 256
-export const FIELD_TILE = 16
-export const FIELD_TILES = FIELD_CHUNK / FIELD_TILE
-/** No prop reaches within this distance of the world origin, so the start is clear. */
-export const PROP_SAFE_RADIUS = 96
-/** Props are obstacles: free space kept between two colliders (the player is a 6 px circle). */
-export const PROP_GAP = 20
-/** Minimum distance between two props' pivots. */
-export const PROP_SPACING = 40
+export { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING }
 /** The dirt mask carries a 1 px apron around the chunk, so a painter can see its neighbours' edge pixels. */
 export const DIRT_SPAN = FIELD_CHUNK + 2
 
-export type FloorSet = 'meadow' | 'bog'
+export type FloorSet = 'meadow' | 'bog' | 'camp'
 
 type Size = readonly [w: number, h: number]
 
-/** A circle relative to a prop's pivot (bottom centre). */
+/** A footprint relative to a prop's pivot (bottom centre): a circle of radius `r`, or with `ry` an ellipse (`r` horizontal). */
 export interface Collider {
   dx: number
   dy: number
   r: number
+  ry?: number
 }
 
 export interface FloorSetDef {
@@ -44,9 +38,20 @@ export interface FloorSetDef {
     floating: { kinds: readonly string[]; perPool: readonly [number, number] }
   }
   /** Decals that grow beside props (mushrooms, moss by logs and stumps), plus twigs beside the listed tree kinds. */
-  propDecals?: { kinds: readonly string[]; perProp: readonly [number, number]; twigs: readonly string[]; twigNear: readonly string[] }
+  propDecals?: {
+    kinds: readonly string[]
+    perProp: readonly [number, number]
+    twigs: readonly string[]
+    twigNear: readonly string[]
+    /** Decals for particular prop kinds instead of `kinds` (bones by the totem, straw by the tents; `tent` for tents). */
+    byProp?: Readonly<Record<string, readonly string[]>>
+  }
   /** Keep props and pools off the stage's mud puddles (same seed as the battle's `puddlesIn`). */
   avoidPuddles?: boolean
+  /** Keep props and decals off the camp's fires (`firesIn`, the battle's seed). */
+  avoidFires?: boolean
+  /** Place the camp's tents (`chunkTents`) and war drums (`chunkDrums`) as obstacles in `ChunkLayout.tents` / `drums`, drawn as `${set}_tent` / `${set}_drum`. */
+  tents?: boolean
   /** Occasional bare clearings inside one chunk (weights of 0, 1… per chunk, radius ranges in px). */
   clearings: { count: readonly number[]; rx: readonly [number, number]; ry: readonly [number, number] }
   /** Decal kinds → sprite size. Texture `${set}_decal_${kind}`. */
@@ -155,6 +160,64 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     scatter: { kinds: { rock_moss: 2, log_rot: 2, stump_old: 2, deadtree_s: 1, deadtree: 1 }, count: [4, 4, 2] },
     avoidPuddles: true,
   },
+  camp: {
+    base: [5, 3, 2, 2],
+    patches: {
+      kinds: {
+        ruts_m: { size: [48, 14], weight: 2 }, ruts_l: { size: [80, 16], weight: 1 }, prints: { size: [52, 15], weight: 1 },
+        straw_m: { size: [36, 20], weight: 2 }, straw_l: { size: [56, 28], weight: 1 },
+        ash_m: { size: [28, 16], weight: 1 }, ash_l: { size: [44, 22], weight: 1 },
+        damp_m: { size: [36, 20], weight: 2 }, damp_l: { size: [56, 28], weight: 1 },
+      },
+      count: [1, 3, 3, 2],
+    },
+    trails: null,
+    clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
+    decals: {
+      bone: [12, 5], bones: [12, 8], skull: [8, 8], ribs: [12, 7], spear_broken: [17, 5], arrows: [13, 7], arrow_stuck: [9, 11],
+      straw_a: [8, 6], straw_b: [12, 5], pebbles: [10, 6], cloth: [11, 6], shield_broken: [10, 7],
+    },
+    // a little open-floor litter; most decals cluster at the props and tents (propDecals)
+    clusters: [
+      { kinds: ['pebbles', 'pebbles', 'straw_b'], count: [1, 2], weight: 3, onDirt: 1, spread: 10 },
+      { kinds: ['bone', 'arrows', 'pebbles'], count: [1, 2], weight: 2, onDirt: 1, spread: 10 },
+      { kinds: ['straw_a', 'straw_b'], count: [1, 2], weight: 1, onDirt: 1, spread: 8 },
+    ],
+    decalCount: [8, 14],
+    clumpOnly: { kinds: [], group: [], radius: 0 },
+    edgeTufts: { kinds: [], count: [0, 0] },
+    propDecals: {
+      kinds: ['pebbles'],
+      perProp: [1, 3],
+      twigs: [],
+      twigNear: [],
+      byProp: {
+        totem: ['bones', 'skull', 'ribs', 'bone', 'skull'],
+        rack: ['spear_broken', 'arrows', 'shield_broken', 'arrow_stuck'],
+        fence_h: ['arrows', 'arrow_stuck', 'spear_broken'],
+        fence_h2: ['arrows', 'arrow_stuck', 'spear_broken', 'shield_broken'],
+        fence_v: ['arrow_stuck', 'arrows'],
+        logpile: ['straw_a', 'pebbles'],
+        boulder: ['pebbles'],
+        tent: ['straw_a', 'straw_b', 'cloth', 'straw_a'],
+        drum: ['bone', 'skull', 'bones'],
+      },
+    },
+    props: {
+      fence_h: { size: [34, 22], collider: { dx: 0, dy: -4, r: 16, ry: 3 } },
+      fence_h2: { size: [67, 22], collider: { dx: 0, dy: -4, r: 32, ry: 3 } },
+      fence_v: { size: [14, 50], collider: { dx: 0, dy: -19, r: 4, ry: 15 } },
+      logpile: { size: [26, 22], collider: { dx: 0, dy: -6, r: 11, ry: 5 } },
+      boulder: { size: [16, 13], collider: { dx: 0, dy: -6, r: 7 } },
+      rack: { size: [36, 28], collider: { dx: 0, dy: -3, r: 16, ry: 3 } },
+      totem: { size: [20, 40], collider: { dx: 0, dy: -3, r: 4 } },
+    },
+    // a small camp corner (racks, woodpiles, a totem) and single pieces: short fence runs, boulders
+    grove: { kinds: { rack: 2, logpile: 2, totem: 1, boulder: 1 }, chance: 0.45, trees: [2, 3] },
+    scatter: { kinds: { fence_h: 3, fence_h2: 2, fence_v: 2, boulder: 2, logpile: 1, totem: 1, rack: 1 }, count: [2, 4, 3, 1] },
+    avoidFires: true,
+    tents: true,
+  },
 }
 
 /** Patches and decals are placed by their top-left corner; props by their pivot (bottom centre). Chunk-local px. */
@@ -185,6 +248,10 @@ export interface ChunkLayout {
   clearings: Clearing[]
   decals: Placed[]
   props: PlacedProp[]
+  /** Camp tents of this chunk (kind `tent`, by pivot, chunk-local); obstacles like props. Empty for other sets. */
+  tents: PlacedProp[]
+  /** Camp war drums (kind `drum`), like the tents. */
+  drums: PlacedProp[]
 }
 
 /** An obstacle collider in world px: a circle (props), or an ellipse with horizontal radius `r` and vertical `ry` (pools). */
@@ -200,6 +267,8 @@ type Ellipse = { x: number; y: number; rx: number; ry: number }
 /** Inside the ellipse, grown by `grow` px and scaled by `scale`? */
 const inEllipse = (e: Ellipse, x: number, y: number, grow = 0, scale = 1): boolean =>
   ((x - e.x) / (e.rx * scale + grow)) ** 2 + ((y - e.y) / (e.ry * scale + grow)) ** 2 < 1
+/** A prop's footprint as a chunk-local ellipse. */
+const footOf = (p: PlacedProp): Ellipse => ({ x: p.x + p.collider.dx, y: p.y + p.collider.dy, rx: p.collider.r, ry: p.collider.ry ?? p.collider.r })
 const int = (r: Rand, lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1))
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi)
 
@@ -214,13 +283,7 @@ function weighted(r: Rand, weights: readonly number[]): number {
 
 const pick = <T>(r: Rand, items: readonly T[]): T => items[Math.floor(r() * items.length)] as T
 
-/** Integer lattice hash → [0, 1). */
-function hash(ix: number, iy: number, seed: number, salt: number): number {
-  let h = (Math.imul(ix, 0x27d4eb2d) ^ Math.imul(iy, 0x165667b1) ^ Math.imul(seed + salt * 0x9e3779b9, 0x85ebca6b)) >>> 0
-  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0
-  h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0
-  return ((h ^ (h >>> 15)) >>> 0) / 4294967296
-}
+const hash = latticeHash
 
 /** Smooth value noise in [-1, 1] over world px, on a `cell` lattice. */
 function noise(x: number, y: number, cell: number, seed: number, salt: number): number {
@@ -344,13 +407,23 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     patches.push({ kind, x: int(r, 0, FIELD_CHUNK - w), y: int(r, 0, FIELD_CHUNK - h), flip: r() < 0.5 })
   }
 
-  // the stage's mud puddles overlapping this chunk, chunk-local (they are drawn over the floor and slow the player)
+  // the stage's ground hazards overlapping this chunk, chunk-local: mud puddles (swamp) or campfires (camp)
   const ox = cx * FIELD_CHUNK
   const oy = cy * FIELD_CHUNK
   const poolBodies: Ellipse[] = []
-  const puddles = def.avoidPuddles
-    ? puddlesIn({ x: ox - 64, y: oy - 64, w: FIELD_CHUNK + 128, h: FIELD_CHUNK + 128 }, seed).map((q) => ({ x: q.x - ox, y: q.y - oy, rx: q.rx, ry: q.ry }))
-    : []
+  const around = { x: ox - 64, y: oy - 64, w: FIELD_CHUNK + 128, h: FIELD_CHUNK + 128 }
+  const puddles: Ellipse[] = [
+    ...(def.avoidPuddles ? puddlesIn(around, seed) : []),
+    ...(def.avoidFires ? firesIn(around, seed) : []),
+  ].map((q) => ({ x: q.x - ox, y: q.y - oy, rx: q.rx, ry: q.ry }))
+  // decals keep off the fires too (mud puddles may cover decals)
+  const fires = def.avoidFires ? puddles : []
+  // camp tents: placed on their own seed (the fires depend on them), obstacles for everything below
+  const local = (kind: string, t: { x: number; y: number; collider: Ellipse }): PlacedProp => ({
+    kind, x: t.x - ox, y: t.y - oy, collider: { dx: t.collider.x - t.x, dy: t.collider.y - t.y, r: t.collider.rx, ry: t.collider.ry },
+  })
+  // tents and drums together: every check below treats both as fixed obstacles
+  const tents: PlacedProp[] = def.tents ? [...chunkTents(cx, cy, seed).map((t) => local('tent', t)), ...chunkDrums(cx, cy, seed).map((d) => local('drum', d))] : []
   // ellipses (chunk-local) of the pool boxes, for keeping props off and lily pads on; and of their water bodies,
   // which are obstacles under the same rules as props (gap, chunk bounds, clear start)
   const pools: Ellipse[] = []
@@ -408,21 +481,19 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     const { collider } = spec
     const px = Math.round(x)
     const py = Math.round(y)
-    const fx = px + collider.dx
-    const fy = py + collider.dy
+    const foot = footOf({ kind, x: px, y: py, collider })
+    const { x: fx, y: fy } = foot
+    const reach = Math.max(foot.rx, foot.ry)
     // the collider plus half the gap stays inside this chunk, so colliders of neighbouring chunks keep the gap too
-    const m = collider.r + PROP_GAP / 2
-    if (fx < m || fy < m || fx > FIELD_CHUNK - m || fy > FIELD_CHUNK - m) return false
-    if (Math.hypot(cx * FIELD_CHUNK + fx, cy * FIELD_CHUNK + fy) - collider.r < PROP_SAFE_RADIUS) return false
-    if (dirt(fx, fy) < collider.r + 3) return false
-    // off the water with the full gap to its body, and the collider plus a margin off every mud puddle
-    if (pools.some((e) => inEllipse(e, fx, fy, collider.r + 4))) return false
-    if (poolBodies.some((e) => inEllipse(e, fx, fy, collider.r + PROP_GAP + 2))) return false
-    if (puddles.some((q) => inEllipse(q, fx, fy, collider.r + 6))) return false
-    const clear = props.every((p) => {
-      const gap = Math.hypot(p.x + p.collider.dx - fx, p.y + p.collider.dy - fy) - p.collider.r - collider.r
-      return Math.hypot(p.x - px, p.y - py) >= PROP_SPACING && gap >= PROP_GAP
-    })
+    const m = PROP_GAP / 2
+    if (fx - foot.rx < m || fy - foot.ry < m || fx + foot.rx > FIELD_CHUNK - m || fy + foot.ry > FIELD_CHUNK - m) return false
+    if (Math.hypot(cx * FIELD_CHUNK + fx, cy * FIELD_CHUNK + fy) - reach < PROP_SAFE_RADIUS) return false
+    if (dirt(fx, fy) < reach + 3) return false
+    // off the water with the full gap to its body, and the collider plus a margin off every ground hazard
+    if (pools.some((e) => ellipsesClash(e, foot, 4))) return false
+    if (poolBodies.some((e) => ellipsesClash(e, foot, PROP_GAP + 2))) return false
+    if (puddles.some((q) => ellipsesClash(q, foot, 6))) return false
+    const clear = [...tents, ...props].every((p) => Math.hypot(p.x - px, p.y - py) >= PROP_SPACING && !ellipsesClash(footOf(p), foot, PROP_GAP))
     if (clear) props.push({ kind, x: px, y: py, collider })
     return clear
   }
@@ -455,7 +526,8 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const boxes: [number, number, number, number][] = []
   const free = (x: number, y: number, w: number, h: number): boolean =>
     boxes.every(([bx, by, bw, bh]) => x > bx + bw || bx > x + w || y > by + bh || by > y + h) &&
-    props.every((p) => Math.hypot(p.x + p.collider.dx - x - w / 2, p.y + p.collider.dy - y - h / 2) > p.collider.r + Math.max(w, h) / 2 + 2)
+    [...tents, ...props].every((p) => !inEllipse(footOf(p), x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2)) &&
+    !fires.some((q) => inEllipse(q, x + w / 2, y + h / 2, Math.max(w, h) / 2))
   for (let attempts = 0; decals.length < target && attempts < 160; attempts++) {
     const cluster = def.clusters[weighted(r, def.clusters.map((c) => c.weight))]
     if (!cluster) break
@@ -512,17 +584,20 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   }
   const pd = def.propDecals
   if (pd) {
-    for (const p of props) {
-      // mushrooms and moss tufts at the foot of logs, stumps and trees; twigs dropped by the trees
-      const kinds = pd.twigNear.includes(p.kind) ? [...pd.kinds, ...pd.twigs] : pd.kinds
+    for (const p of [...props, ...tents]) {
+      // mushrooms and moss tufts at the foot of logs, stumps and trees; twigs dropped by the trees; camp litter by kind
+      const own = pd.byProp?.[p.kind] ?? pd.kinds
+      const kinds = pd.twigNear.includes(p.kind) ? [...own, ...pd.twigs] : own
+      if (kinds.length === 0) continue
       const n = int(r, pd.perProp[0], pd.perProp[1])
+      const foot = footOf(p)
       for (let k = 0, tries = 0; k < n && tries < 12; tries++) {
         const kind = pick(r, kinds)
         const [w, h] = def.decals[kind] ?? [0, 0]
         const a = r() * Math.PI * 2
-        const d = p.collider.r + 6 + r() * 10
-        const x = p.x + p.collider.dx + Math.cos(a) * d - w / 2
-        const y = p.y + p.collider.dy + Math.sin(a) * d * 0.6 - h / 2
+        const d = 6 + r() * 10
+        const x = foot.x + Math.cos(a) * (foot.rx + d) - w / 2
+        const y = foot.y + Math.sin(a) * (foot.ry + d) * 0.6 - h / 2
         if (pools.some((e) => inEllipse(e, x + w / 2, y + h / 2, 2))) continue
         if (place(kind, x, y)) k++
       }
@@ -551,10 +626,10 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     decals.push({ kind, x, y, flip: r() < 0.5 })
     placed++
   }
-  return { base, patches, clearings, decals, props }
+  return { base, patches, clearings, decals, props, tents: tents.filter((t) => t.kind === 'tent'), drums: tents.filter((t) => t.kind === 'drum') }
 }
 
-/** Obstacle colliders of chunk (cx, cy) in world px: prop circles, then pool water ellipses. */
+/** Obstacle colliders of chunk (cx, cy) in world px: props (circles or ellipses), tents, then pool water ellipses. */
 export function propColliders(set: FloorSet, cx: number, cy: number, seed: number): WorldCollider[] {
   const layout = chunkLayout(set, cx, cy, seed)
   const ox = cx * FIELD_CHUNK
@@ -567,7 +642,8 @@ export function propColliders(set: FloorSet, cx: number, cy: number, seed: numbe
     const [w, h] = spec.size
     pools.push({ x: ox + p.x + w / 2 + (p.flip ? -1 : 1) * spec.collider.dx, y: oy + p.y + h / 2 + spec.collider.dy, r: spec.collider.rx, ry: spec.collider.ry })
   }
-  return [...layout.props.map((p) => ({ x: ox + p.x + p.collider.dx, y: oy + p.y + p.collider.dy, r: p.collider.r })), ...pools]
+  const solid = (p: PlacedProp): WorldCollider => ({ x: ox + p.x + p.collider.dx, y: oy + p.y + p.collider.dy, r: p.collider.r, ...(p.collider.ry === undefined ? {} : { ry: p.collider.ry }) })
+  return [...layout.props.map(solid), ...layout.tents.map(solid), ...layout.drums.map(solid), ...pools]
 }
 
 /** Is a chunk-local point on dirt (trail or clearing)? For tests and later gameplay hints. */

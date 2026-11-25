@@ -1,11 +1,12 @@
 import Phaser from 'phaser'
-import { DIRT_SPAN, FIELD_CHUNK, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type WorldCollider } from '../../battle/fieldDeco'
+import { DIRT_SPAN, FIELD_CHUNK, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type PlacedProp, type WorldCollider } from '../../battle/fieldDeco'
 import { gridToRgba, type Sprite } from '../art/grid'
 import { paintMeadowDirt } from '../art/custom/forest'
 import { DEPTH, entityDepth } from '../depth'
 
 interface Chunk {
   rt: Phaser.GameObjects.RenderTexture
+  /** Props, then the camp's tents and war drums (the gimmick steps will swap those for their broken art). */
   props: Phaser.GameObjects.Image[]
   colliders: WorldCollider[]
 }
@@ -13,8 +14,8 @@ interface Chunk {
 /** Chunks kept around the view, and new chunks built per frame once the field is up (dirt painting is the costly part). */
 const MARGIN_CHUNKS = 1
 const BUILDS_PER_FRAME = 1
-/** Largest collider reach from its centre (props r ≤ 8, bog pool water up to rx 25.5 + offset), so a lookup finds colliders whose centre lies just outside the range. */
-const MAX_COLLIDER_R = 30
+/** Largest collider reach from its centre (camp double fence rx 32, bog pool water up to rx 25.5 + offset), so a lookup finds colliders whose centre lies just outside the range. */
+const MAX_COLLIDER_R = 36
 
 const keyOf = (cx: number, cy: number): string => `${cx},${cy}`
 
@@ -88,10 +89,13 @@ export class ChunkFloor {
     const oy = cy * FIELD_CHUNK
     const rt = this.scene.add.renderTexture(ox, oy, FIELD_CHUNK, FIELD_CHUNK).setOrigin(0, 0).setDepth(DEPTH.floor)
     this.paint(rt, layout, cx, cy)
-    const props = layout.props.map((p) => {
-      const wy = oy + p.y
-      return this.scene.add.image(ox + p.x, wy, `${set}_prop_${p.kind}`).setOrigin(0.5, 1).setDepth(entityDepth(wy))
-    })
+    const image = (p: PlacedProp, key: string): Phaser.GameObjects.Image =>
+      this.scene.add.image(ox + p.x, oy + p.y, key).setOrigin(0.5, 1).setDepth(entityDepth(oy + p.y))
+    const props = [
+      ...layout.props.map((p) => image(p, `${set}_prop_${p.kind}`)),
+      ...layout.tents.map((p) => image(p, `${set}_tent`)),
+      ...layout.drums.map((p) => image(p, `${set}_drum`)),
+    ]
     return { rt, props, colliders: propColliders(set, cx, cy, seed) }
   }
 

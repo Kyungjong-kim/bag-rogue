@@ -17,6 +17,9 @@ export type EnemyId =
   | 'necromancer'
   | 'big-zombie'
   | 'big-demon'
+  | 'orc-shaman'
+  | 'masked-orc'
+  | 'orc-chief'
 
 export interface EnemyDef {
   id: EnemyId
@@ -56,7 +59,9 @@ export interface StageTheme {
   /** Mud puddles on the field that slow the player (swamp). */
   puddles: boolean
   /** Layered floor set (chunked ground with decals and obstacle props), or null for the 0x72 tile-pattern floor. */
-  layers: 'meadow' | 'bog' | null
+  layers: 'meadow' | 'bog' | 'camp' | null
+  /** Campfires on the field (camp): drawn and avoided by the bot; their burn is a later gimmick step. */
+  campfires?: boolean
 }
 
 export interface StageDef {
@@ -89,7 +94,7 @@ export const STAGE_ORDER: readonly StageId[] = ['forest', 'swamp', 'camp', 'fort
 export const STAGE_INFO: Readonly<Record<StageId, { name: string; bossName: string | null }>> = {
   forest: { name: '숲', bossName: '거대 슬라임' },
   swamp: { name: '늪지대', bossName: '거대 개구리' },
-  camp: { name: '캠프', bossName: null },
+  camp: { name: '캠프', bossName: '오크 족장' },
   fortress: { name: '요새', bossName: null },
   dungeon: { name: '던전', bossName: '대악마' },
   hell: { name: '지옥', bossName: null },
@@ -140,6 +145,27 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'frog', every: 0.4 }, { enemyId: 'tiny-slug', every: 0.6 }, { enemyId: 'slug', every: 1.2 }, { enemyId: 'mushroom', every: 3 }, { enemyId: 'muddy', every: 6 }] },
     ],
     boss: { enemyId: 'giant-frog', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'frog', every: 1.0 }, { enemyId: 'tiny-slug', every: 1.5 }] },
+  },
+  camp: {
+    id: 'camp',
+    name: '캠프',
+    hpScale: 1.25,
+    theme: { puddles: false, layers: 'camp', campfires: true },
+    enemies: {
+      goblin: enemy('goblin', '고블린', 14, 45, 6),
+      orc: enemy('orc', '오크 전사', 30, 38, 9),
+      'orc-shaman': enemy('orc-shaman', '오크 주술사', 26, 32, 7, true),
+      'masked-orc': elite('masked-orc', '가면 오크', 120, 30, 13),
+      'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 17),
+    },
+    waves: [
+      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'goblin', every: 1.0 }, { enemyId: 'orc', every: 3 }] },
+      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'goblin', every: 0.8 }, { enemyId: 'orc', every: 2 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'goblin', every: 0.6 }, { enemyId: 'orc', every: 1.5 }, { enemyId: 'orc-shaman', every: 4 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'goblin', every: 0.5 }, { enemyId: 'orc', every: 1.2 }, { enemyId: 'orc-shaman', every: 3 }, { enemyId: 'masked-orc', every: 10 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'goblin', every: 0.4 }, { enemyId: 'orc', every: 1.0 }, { enemyId: 'orc-shaman', every: 2.5 }, { enemyId: 'masked-orc', every: 6 }] },
+    ],
+    boss: { enemyId: 'orc-chief', hp: 5500, minionHpMult: hpMult(5), minions: [{ enemyId: 'goblin', every: 1.0 }, { enemyId: 'orc', every: 2.5 }] },
   },
   dungeon: {
     id: 'dungeon',

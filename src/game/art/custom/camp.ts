@@ -364,17 +364,17 @@ function stake(g: Grid, cx: number, top: number, bottom: number, w: number, tip:
 }
 
 /** Palisade running left-right: sharpened stakes of uneven height, a twine lashing across, a damp shadow at the foot. */
-function fenceH(): Sprite {
-  const g = new Grid(34, 22)
-  const tops = [2, 0, 3, 1, 0, 2]
+function fenceH(tops: readonly number[]): Sprite {
+  const W = Math.round(tops.length * 5.4 + 1.6)
+  const g = new Grid(W, 22)
   tops.forEach((t, i) => stake(g, 3.5 + i * 5.4, t, 18, 5, 3, i % 2 === 0 ? 0.6 : -0.4))
-  for (let x = 1; x < 33; x++) {
+  for (let x = 1; x < W - 1; x++) {
     if (g.get(x, 11) === '.' || g.get(x, 11) === 'K') continue
     g.set(x, 11, x % 5 === 0 ? 't' : 'N')
     g.set(x, 12, 'q')
   }
   outline(g)
-  groundShadow(g, 17, 19.5, 17, 2.2)
+  groundShadow(g, W / 2, 19.5, W / 2, 2.2)
   return sprite(g.rows())
 }
 
@@ -579,6 +579,8 @@ function skullTotem(): Sprite {
 /** Footprint colliders, relative to the pivot (the sprite's bottom centre): circles `r` or ellipses `rx`/`ry`. */
 export const CAMP_PROPS = {
   fence_h: { size: [34, 22], collider: { dx: 0, dy: -4, rx: 16, ry: 3 } },
+  /** Two horizontal pieces in one run (one collider, so the run has no gap). */
+  fence_h2: { size: [67, 22], collider: { dx: 0, dy: -4, rx: 32, ry: 3 } },
   fence_v: { size: [14, 50], collider: { dx: 0, dy: -19, rx: 4, ry: 15 } },
   logpile: { size: [26, 22], collider: { dx: 0, dy: -6, rx: 11, ry: 5 } },
   boulder: { size: [16, 13], collider: { dx: 0, dy: -6, r: 7 } },
@@ -785,6 +787,124 @@ export const CAMP_TENT = {
   entrance: { dx: 1, dy: 3 },
 } as const
 
+// ---------------------------------------------------------------- gimmick: war drum
+
+/**
+ * War drum gimmick (spec §4.2): sprite sizes, the footprint collider of its stand (same for intact and destroyed, the
+ * wreck still blocks), relative to the pivot (bottom centre). The beat shake loops `camp_drum_beat_{0..2}` at `fps`
+ * (fx-style keys); `camp_drum` is the drum at rest.
+ */
+export const CAMP_DRUM = {
+  intact: { key: 'camp_drum', size: [24, 26] },
+  broken: { key: 'camp_drum_broken', size: [24, 26] },
+  beat: { frames: 3, fps: 12 },
+  collider: { dx: 0, dy: -5, rx: 9, ry: 4 },
+} as const
+
+/** Drum shell wood, lit → deep shade. */
+const SHELL = ['M', 't', 'v', 'q'] as const
+
+/**
+ * An orc war drum: a tall hide-headed drum on a short four-legged stand, lit from the left. Shell staves in dark wood
+ * with a hoop and crimson cord lacing, a skull lashed to the front, a bone mallet across the top. `shift` jolts the drum
+ * (not the legs) for the beat frames; `struck` dents the drumhead; `broken` tears the head open, splits the shell,
+ * drops a stave and snaps a leg.
+ */
+function drum(shift: readonly [number, number], struck: 0 | 1 | 2, broken = false): Sprite {
+  const [W, H] = CAMP_DRUM.intact.size
+  const g = new Grid(W, H)
+  const [sx, sy] = shift
+  const cx = 12 + sx
+  const top = 8 + sy
+  const bottom = 18 + sy
+  const rx = 7.5
+  const ry = 3
+  // stand: two splayed legs and a crossbar (one leg snapped short on the wreck)
+  const legs: [number, number, number, number][] = broken ? [[6, 19, 4, 22], [16, 19, 19, 25]] : [[6, 19, 4, 25], [16, 19, 19, 25]]
+  for (const [x0, y0, x1, y1] of legs) {
+    line(g, x0, y0, x1, y1, 't')
+    line(g, x0 + 1, y0, x1 + 1, y1, 'v')
+  }
+  if (!broken) for (let x = 6; x < 19; x++) g.set(x, 23, x < 10 ? 't' : 'v')
+  // shell: a lit cylinder between the head and the bottom rim, staves marked by darker seams
+  for (let y = top; y <= bottom + ry; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = x + 0.5 - cx
+      if (Math.abs(dx) > rx) continue
+      const u = dx / rx
+      const rim = Math.sqrt(Math.max(0, 1 - u * u)) * ry
+      if (y + 0.5 > bottom + rim) continue
+      const stave = Math.round(dx + 20) % 4 === 0
+      const tone = cyl(u)
+      g.set(x, y, y + 0.5 > bottom + rim - 1 ? 'q' : stave ? (SHELL[Math.min(3, tone + 1)] ?? 'q') : (SHELL[tone] ?? 'q'))
+    }
+  }
+  // a hoop round the shell under the head, a lit line on its top edge
+  for (const hy of [top + 2]) {
+    for (let x = 0; x < W; x++) {
+      const dx = x + 0.5 - cx
+      if (Math.abs(dx) > rx) continue
+      const y = Math.round(hy + Math.sqrt(Math.max(0, 1 - (dx / rx) ** 2)) * ry)
+      g.set(x, y, 'W')
+      g.set(x, y - 1, dx < 0 ? 'n' : 'q')
+    }
+  }
+  // crimson cord laced zigzag down the shell, from under the hoop to above the bottom rim
+  const arc = (x: number): number => Math.sqrt(Math.max(0, 1 - ((x + 0.5 - cx) / rx) ** 2)) * ry
+  for (let i = 0, x = Math.round(cx - rx + 1); x + 3 <= cx + rx - 1; i++, x += 3) {
+    const [ya, yb] = i % 2 === 0 ? [top + 4, bottom - 2] : [bottom - 2, top + 4]
+    const n = Math.max(1, Math.abs(yb - ya))
+    for (let k = 0; k <= n; k++) {
+      const px = Math.round(x + (3 * k) / n)
+      g.set(px, Math.round(ya + ((yb - ya) * k) / n + arc(px)), px < cx ? 'k' : 'y')
+    }
+  }
+  // the drumhead: stretched hide, lit top-left, a darker rim where it wraps over the edge
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = (x + 0.5 - cx) / rx
+      const dy = (y + 0.5 - top) / ry
+      const d = Math.hypot(dx, dy)
+      if (d >= 1) continue
+      g.set(x, y, d > 0.78 ? (dx + dy < -0.3 ? 'M' : 't') : dx * 0.7 + dy * 0.7 < -0.35 ? 'h' : 'M')
+    }
+  }
+  if (struck > 0) {
+    // the dent where the mallet lands, and a ring running out from it
+    for (const [x, y] of [[cx, top], [cx - 1, top]] as const) g.set(Math.round(x), y, 'v')
+    if (struck === 1) for (const [x, y] of [[cx - 3, top], [cx + 2, top], [cx - 1, top - 1], [cx - 1, top + 1]] as const) g.set(Math.round(x), y, 't')
+  }
+  if (broken) {
+    // torn head: a dark hole with hide flaps hanging into it, the near shell split open to the dark inside
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const d = Math.hypot((x + 0.5 - cx - 0.5) / (rx - 2), (y + 0.5 - top) / (ry - 0.8))
+        if (d < 1) g.set(x, y, 'X')
+      }
+    }
+    for (const [x, y, ch] of [[cx - 4, top - 1, 'h'], [cx - 3, top, 'M'], [cx - 3, top + 1, 't'], [cx + 3, top + 1, 'v'], [cx + 4, top, 't']] as const) g.set(Math.round(x), y, ch)
+    for (let y = top + 5; y <= bottom + 1; y++) {
+      g.set(Math.round(cx + 2), y, 'X')
+      g.set(Math.round(cx + 3), y, y % 2 === 0 ? 'X' : 'L')
+    }
+    g.set(Math.round(cx + 2), top + 4, 'h')
+  } else {
+    // a skull lashed to the front
+    const skull = ['.cDo.', 'cDDDo', 'DXDXo', '.DoD.', '.o.o.'] as const
+    skull.forEach((row, dy) => [...row].forEach((ch, dx) => ch !== '.' && g.set(Math.round(cx) - 2 + dx, top + 6 + dy, ch)))
+  }
+  // the bone mallet: across the top when intact, fallen on the ground when broken
+  const mallet: readonly (readonly [number, number, string])[] = broken
+    ? [[1, 24, 'c'], [2, 24, 'D'], [3, 25, 'o'], [4, 25, 'D'], [5, 25, 'D'], [6, 25, 'o']]
+    : [[17, 3 + sy, 'D'], [18, 3 + sy, 'D'], [19, 2 + sy, 'D'], [20, 2 + sy, 'o'], [21, 1 + sy, 'c'], [22, 1 + sy, 'D'], [21, 2 + sy, 'o']]
+  for (const [x, y, ch] of mallet) g.set(x, y, ch)
+  // a stave fallen off the broken shell
+  if (broken) for (const [x, y, ch] of [[19, 24, 't'], [20, 24, 'v'], [21, 24, 'v'], [22, 25, 'q']] as const) g.set(x, y, ch)
+  outline(g)
+  groundShadow(g, 12, 24.5, 10.5, 1.8)
+  return sprite(g.rows())
+}
+
 // ---------------------------------------------------------------- gimmick: campfire
 
 /**
@@ -916,7 +1036,8 @@ export const SPRITES_CAMP: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`camp_base_${n}`, baseTile(n)])),
   ...Object.fromEntries((Object.keys(CAMP_PATCH_SIZES) as PatchKind[]).map((k, i) => [`camp_patch_${k}`, PATCH_ART[k](k, 0xca3 + i * 7177)])),
   ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`camp_decal_${k}`, sprite(rows)])),
-  camp_prop_fence_h: fenceH(),
+  camp_prop_fence_h: fenceH([2, 0, 3, 1, 0, 2]),
+  camp_prop_fence_h2: fenceH([2, 0, 3, 1, 0, 2, 1, 3, 0, 2, 1, 0]),
   camp_prop_fence_v: fenceV(),
   camp_prop_logpile: logPile(),
   camp_prop_boulder: sprite(BOULDER),
@@ -924,6 +1045,9 @@ export const SPRITES_CAMP: Readonly<Record<string, Sprite>> = {
   camp_prop_totem: skullTotem(),
   camp_tent: tent(),
   camp_tent_broken: tentBroken(),
+  camp_drum: drum([0, 0], 0),
+  ...Object.fromEntries(([[0, 0, 0], [1, 1, 1], [-1, 0, 2]] as const).map(([x, y, k], f) => [`camp_drum_beat_${f}`, drum([x, y], k)])),
+  camp_drum_broken: drum([0, 1], 0, true),
   ...Object.fromEntries(
     (['s', 'l'] as const).flatMap((s) => Array.from({ length: CAMP_FIRE[s].frames }, (_, f) => [`camp_fire_${s}_${f}`, campfire(s, f)])),
   ),

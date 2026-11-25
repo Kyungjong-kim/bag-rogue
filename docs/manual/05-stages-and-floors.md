@@ -9,14 +9,14 @@ Stage ids are the seven **theme ids** (`StageId` in `src/core/types.ts`), in unl
 |---|---|---|
 | `forest` | 숲 | yes (boss 거대 슬라임) |
 | `swamp` | 늪지대 | yes (boss 거대 개구리) |
-| `camp` | 캠프 | not yet |
+| `camp` | 캠프 | yes (boss 오크 족장; its own pattern comes later, now charge/slam) |
 | `fortress` | 요새 | not yet |
 | `dungeon` | 던전 | yes (boss 대악마; the old `crypt` 지하묘지, same numbers) |
 | `hell` | 지옥 | not yet |
 | `abyss` | 심연 | not yet |
 
 `STAGE_INFO: Record<StageId, { name, bossName }>` holds display info for all seven (`bossName` null without
-content). Content lives in `STAGES: Partial<Record<StageId, StageDef>>` (forest, swamp, dungeon). Always read it
+content). Content lives in `STAGES: Partial<Record<StageId, StageDef>>` (forest, swamp, camp, dungeon). Always read it
 through `stageDef(id)` (throws `No content for stage <id>` for a theme without content); `isAvailable(id)` says
 whether a theme has content. The select screen lists all seven in `STAGE_ORDER` (`stageOptions` in
 `src/menu/select.ts`); themes without content show 「준비 중」 and cannot be picked.
@@ -24,7 +24,7 @@ whether a theme has content. The select screen lists all seven in `STAGE_ORDER` 
 | `StageDef` field | Meaning |
 |---|---|
 | `id`, `name` | `StageId`, short Korean theme name (same as `STAGE_INFO[id].name`) |
-| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, dungeon 1.5) |
+| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, camp 1.25, dungeon 1.5) |
 | `enemies` | `Partial<Record<EnemyId, EnemyDef>>` — every enemy that can appear in this stage, boss included |
 | `waves` | 5 × `WaveDef { duration, hpMult, maxAlive, spawns: SpawnRule[] }` |
 | `boss` | `BossDef { enemyId, hp, minionHpMult, minions }` |
@@ -35,16 +35,17 @@ whether a theme has content. The select screen lists all seven in `STAGE_ORDER` 
 | Field | Values | Effect |
 |---|---|---|
 | `puddles` | `boolean` | Mud puddles that slow the player (swamp) |
-| `layers` | `'meadow' \| 'bog' \| null` | Layered chunk floor with obstacles; null = 0x72 tile-pattern floor |
+| `layers` | `'meadow' \| 'bog' \| 'camp' \| null` | Layered chunk floor with obstacles; null = 0x72 tile-pattern floor |
+| `campfires` | `boolean?` | Campfires on the field (camp); drawn and avoided by the bot, burn not yet |
 
 Current: forest `{ puddles: false, layers: 'meadow' }`, swamp `{ puddles: true, layers: 'bog' }`,
-dungeon `{ puddles: false, layers: null }`.
+camp `{ puddles: false, layers: 'camp', campfires: true }`, dungeon `{ puddles: false, layers: null }`.
 
 ## Unlock rule
 
 Stage unlocks are computed, not stored as `UnlockId`s (`src/core/unlocks.ts`, pure):
 
-- `availableOrder()` = `STAGE_ORDER` filtered by `isAvailable` (now forest → swamp → dungeon).
+- `availableOrder()` = `STAGE_ORDER` filtered by `isAvailable` (now forest → swamp → camp → dungeon).
 - `isCleared(meta, id)` = `(meta.best[id] ?? 0) > BOSS_REACHED`.
 - `unlockedStages(meta)` = `forest` ∪ `meta.stages` (every stage ever unlocked) ∪ the next available stage after
   each cleared one, in `STAGE_ORDER` order. `isUnlocked(meta, id)` reads it.
@@ -71,7 +72,7 @@ win, plus the item rules in [07](07-meta-save-balance.md#meta-progression). Cond
 ## Layered floor (L1–L4)
 
 Layout is pure (`src/battle/fieldDeco.ts`), drawing is Phaser (`src/game/field/chunks.ts`).
-Rules per set live in `FLOOR_SETS[set]: FloorSetDef`; `FloorSet = 'meadow' | 'bog'`.
+Rules per set live in `FLOOR_SETS[set]: FloorSetDef`; `FloorSet = 'meadow' | 'bog' | 'camp'`.
 
 | Layer | Content | Layout (`chunkLayout`) | Drawing |
 |---|---|---|---|
@@ -80,15 +81,18 @@ Rules per set live in `FLOOR_SETS[set]: FloorSetDef`; `FloorSet = 'meadow' | 'bo
 | L2 water (bog) | Pools (`water.kinds`, `count`), kept apart and off the mud puddles; **obstacles**: each has a water-body ellipse `collider { dx, dy, rx, ry }` (relative to the pool box centre, `dx` mirrored with the patch) | appended to `patches[]` after the others | `${set}_patch_pool_*` |
 | L2 dirt (meadow) | Trails (world-space noise contour, gated) + per-chunk `clearings`; `trails: null` = none | `dirtMask(set, cx, cy, seed)` → `DIRT_SPAN²` cells (0 grass · 1 edge · 2 dirt · 3 trodden · 4 rut), 1 px apron | `GROUND_PAINTERS[set]` (`paintMeadowDirt`) → throwaway texture, stamped, removed |
 | L3 decals | Clusters (`clusters`), `clumpOnly` filter, `edgeTufts` along dirt; bog adds `water.rim` plants on pool edges, `water.floating` lily pads only inside pools, `propDecals` (mushrooms, moss, twigs by trees) at prop feet | `decals[]` by top-left, kept off props, sparse on dirt (`onDirt`), off water except floating ones | `${set}_decal_${kind}` (no `#222222` outline: walkable) |
-| L4 props | Grove (`grove`) + scatter (`scatter`), each with a footprint `Collider { dx, dy, r }` | `props[]` by pivot (bottom centre) | Separate `Image`s, origin (0.5, 1), depth `entityDepth(pivot y)` |
+| L4 props | Grove (`grove`) + scatter (`scatter`), each with a footprint `Collider { dx, dy, r, ry? }` (with `ry` an ellipse, `r` horizontal) | `props[]` by pivot (bottom centre) | Separate `Image`s, origin (0.5, 1), depth `entityDepth(pivot y)` |
+| L4 camp objects | Tents and war drums (`tents: true`), from `chunkTents` / `chunkDrums` (`src/battle/camp.ts`, own seed); obstacles placed before the props | `tents[]`, `drums[]` by pivot | `${set}_tent`, `${set}_drum` images like props |
 
 Trails are a world-space field, so they continue across chunk edges (tested via the apron).
 Layout is deterministic: `createRandom(hashSeed(seed, cx, cy, 0xf1e1d))`; same set + chunk + seed = same chunk.
 
 ### Spacing rules (enforced in `tryProp` and the pool placement, tested in `tests/battle/fieldDeco*.test.ts`)
 
-Two collider kinds: props are circles `{ x, y, r }`; pools are axis-aligned ellipses `{ x, y, r, ry }` (`r` the
-horizontal radius). The rules below hold between any two obstacles of either kind (gaps measured edge to edge).
+Two collider kinds: circles `{ x, y, r }` and axis-aligned ellipses `{ x, y, r, ry }` (`r` the horizontal radius:
+bog pools, camp fences, racks, woodpiles, tents, drums). The rules below hold between any two obstacles (an ellipse
+pair clashes when each centre lies inside the other grown by both radii plus the gap, per axis: `ellipsesClash` in
+`src/battle/fieldGrid.ts`, exact for circles).
 
 | Rule | Constant |
 |---|---|
@@ -100,6 +104,8 @@ horizontal radius). The rules below hold between any two obstacles of either kin
 | No prop on water: off the pool sprite (grown by `r + 4`) and a full `PROP_GAP` from its water body | bog |
 | Pools: water body inside the chunk with `PROP_GAP / 2` to spare, `PROP_GAP` from each other, edge ≥ `PROP_SAFE_RADIUS` from the origin | bog |
 | No prop on a mud puddle (puddle ellipse grown by `r + 6`; puddles from `puddlesIn(…, seed)`, the battle's seed) | `avoidPuddles` (bog) |
+| No prop or decal on a campfire (same margin; fires from `firesIn(…, seed)`) | `avoidFires` (camp) |
+| Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other | `src/battle/camp.ts` |
 
 `propColliders(set, cx, cy, seed)` returns every obstacle of the chunk in world px (prop circles, then pool
 ellipses); `onDirt(...)` is the point query. `tests/battle/fieldDecoBog.test.ts` also flood-fills each chunk's
@@ -109,8 +115,8 @@ walkable area (player radius) over 300 seeds to prove no floor is sealed off.
 
 - One `RenderTexture` per chunk (L1–L3 baked), at depth `DEPTH.floor`; props as y-sorted images.
 - Keeps chunks within `MARGIN_CHUNKS = 1` around the view, destroys the rest.
-- `near(x, y, range)` returns colliders of live chunks; it widens the search by `MAX_COLLIDER_R = 30` (bog pool
-  water up to `rx` 25.5 plus offset). **Raise it if a new collider reaches further from its centre.**
+- `near(x, y, range)` returns colliders of live chunks; it widens the search by `MAX_COLLIDER_R = 36` (camp double
+  fence `rx` 32). **Raise it if a new collider reaches further from its centre.**
 - `paint` takes the dirt painter from `GROUND_PAINTERS[set]` (meadow: `paintMeadowDirt`); a set without one (bog)
   skips the dirt layer.
 
@@ -135,6 +141,16 @@ with `PUDDLE_CHANCE = 0.35`, size from `PUDDLE_SIZES` (24×12, 32×16, 48×24 el
 `PUDDLE_SAFE_RADIUS = 48` of the start. `puddlesIn(rect, seed)` returns those overlapping a rect; `inPuddle(p, list)`
 tests ellipses. Player speed × `MUD_SLOW = 0.6` inside any (once). `BattleScene.syncPuddles` keeps looping
 `fx_mud_s/m/l` sprites at `DEPTH.puddle`, start frame and flip from an FNV hash of the puddle key.
+
+**Campfires** (`src/battle/camp.ts`, camp): `FIRE_CELL = 160` squares, `FIRE_CHANCE = 0.18`, ×`FIRE_NEAR_TENT_MULT = 2`
+when the fire's centre is within `FIRE_NEAR_TENT = 120` of a tent's, sizes `FIRE_SIZES` (14×8, 20×10 ellipses), none
+within `FIRE_SAFE_RADIUS = 64` of the start, never on a tent or drum. `firesIn(rect, seed)`. `BattleScene.syncFires`
+keeps looping `camp_fire_s/l` sprites (6 frames, 10 fps, `CAMP_FIRE`) at `DEPTH.puddle`, start frame and flip from the
+key hash; they are soft zones for the bot. The burn damage is the camp gimmick step (not yet).
+
+**Tents and war drums** (`src/battle/camp.ts`): `chunkTents` (0.4 per chunk) and `chunkDrums` (0.25 per chunk) per
+floor chunk, `tentsIn` / `drumsIn(rect, seed)` for the gimmick steps (goblin spawning from `Tent.entrance`, drum beats).
+Now they are only art and colliders.
 
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see
 [06](06-combat-content.md#spit-and-poison-pools). Both hazards are soft zones for the bot.
@@ -162,9 +178,17 @@ props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`,
 `stump_old`; fewer than the forest (small dead-tree clumps + scatter), never on water or a mud puddle. The pools
 (`BOG_POOLS` in `bog.ts`: size and water-body ellipse per size) block movement like props.
 
+### Camp set
+
+Packed warm-brown earth (`CAMP_GROUND`), cart ruts, boot prints, trampled straw, soot and damp-earth patches. Props:
+`fence_h`, `fence_h2` (two pieces as one run, one collider), `fence_v`, `logpile`, `boulder`, `rack`, `totem` (a small
+camp corner of racks/woodpiles/totem + scattered fences and boulders), plus the tents and drums. Litter clusters by
+kind (`propDecals.byProp`): bones and skulls by the totem and drums, broken weapons by racks and fences, straw and cloth
+by the tents; a little open-floor litter. Previews: `camp_layout_wide.png` / `camp_layout_zoom.png` (scratchpad).
+
 ## Planned (not on main)
 
-- **Content for `camp`, `fortress`, `hell`, `abyss`** and difficulties per theme
+- **Content for `fortress`, `hell`, `abyss`** and difficulties per theme
   (`docs/specs/2026-11-25-stage-structure-design.md` §9). Adding a theme's content is data only: it joins the
   unlock order automatically, with no save change.
 

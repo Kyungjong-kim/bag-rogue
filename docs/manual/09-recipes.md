@@ -11,7 +11,8 @@ Details: [06 Enemies](06-combat-content.md#enemies).
 1. `src/core/data/stages.ts`: add the id to `EnemyId`; add `enemy(...)` / `elite(...)` to the stage's `enemies`;
    add `SpawnRule`s to the waves (and `boss.minions` if it should escort the boss).
 2. Art: 0x72 animation → `ANIMATIONS` in `src/game/art/sources.ts` + converter; or hand-drawn `${name}_f0..f3` in
-   `src/game/art/custom/<theme>.ts` ([7](#7-add-a-sprite-from-a-code-grid)).
+   `src/game/art/custom/<theme>.ts` ([7](#7-add-a-sprite-from-a-code-grid)). A loop with another frame count or
+   rate uses `${key}_${i}` keys and an explicit entry in `createAnimations` (like the camp fires).
 3. `src/game/assets.ts`: `ENEMY_ART[id] = { anim, scale, radius, color }` (the `Record<EnemyId, …>` type forces it).
 4. Special movement: reuse `ranged` or add a flag on `EnemyDef` + a pure helper in `src/battle/` + a branch in
    `BattleWorld.moveEnemies` / `tickEnemyStatus`.

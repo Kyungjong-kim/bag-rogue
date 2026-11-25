@@ -7,6 +7,8 @@ import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/cons
 import { pointOutside } from '../../battle/field'
 import { pushOut } from '../../battle/obstacles'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
+import { firesIn, type Campfire } from '../../battle/camp'
+import { CAMP_FIRE } from '../art/custom/camp'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
@@ -78,6 +80,9 @@ export class BattleScene extends Phaser.Scene {
   private hitStop: HitStopState = NO_HIT_STOP
   private puddles: Puddle[] = []
   private puddleImages = new Map<string, Phaser.GameObjects.Sprite>()
+  /** Camp: campfires around the view (drawn and avoided by the bot; no burn yet). */
+  private fires: Campfire[] = []
+  private fireImages = new Map<string, Phaser.GameObjects.Sprite>()
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
@@ -104,6 +109,8 @@ export class BattleScene extends Phaser.Scene {
     this.hitStop = NO_HIT_STOP
     this.puddles = []
     this.puddleImages = new Map()
+    this.fires = []
+    this.fireImages = new Map()
     this.floor = null
     this.field = null
     this.bossPending = false
@@ -213,7 +220,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Obstacle props near the player as soft zones for the dev bot. */
   private propZones(): { x: number; y: number; r: number }[] {
-    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: c.r + 8 })) : []
+    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: Math.max(c.r, c.ry ?? c.r) + 8 })) : []
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -284,7 +291,8 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.timeScale = 1
     this.elapsed += dt
     this.syncPuddles()
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
+    this.syncFires()
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
 
@@ -368,6 +376,30 @@ export class BattleScene extends Phaser.Scene {
       this.puddleImages.set(
         p.key,
         this.add.sprite(p.x, p.y, `${key}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setDepth(DEPTH.puddle).setFlipX((h & 1) === 1).play({ key, startFrame: (h >>> 1) % fx.frames }),
+      )
+    }
+  }
+
+  /** Camp only: keeps looping campfire sprites around the view (start frame and flip from the fire's key), like the mud. */
+  private syncFires(): void {
+    if (!stageDef(this.config.stageId).theme.campfires) return
+    const v = this.cameras.main.worldView
+    this.fires = firesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
+    const live = new Set(this.fires.map((f) => f.key))
+    for (const [key, img] of this.fireImages) {
+      if (live.has(key)) continue
+      img.destroy()
+      this.fireImages.delete(key)
+    }
+    for (const f of this.fires) {
+      if (this.fireImages.has(f.key)) continue
+      const size = f.variant === 0 ? 's' : 'l'
+      const spec = CAMP_FIRE[size]
+      const key = `camp_fire_${size}`
+      const h = keyHash(f.key)
+      this.fireImages.set(
+        f.key,
+        this.add.sprite(f.x, f.y, `${key}_0`).setOrigin(spec.center[0] / spec.size[0], spec.center[1] / spec.size[1]).setDepth(DEPTH.puddle).setFlipX((h & 1) === 1).play({ key, startFrame: (h >>> 1) % spec.frames }),
       )
     }
   }
