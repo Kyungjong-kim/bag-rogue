@@ -11,6 +11,7 @@ import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUM
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
+import { BONE_SPIKE_DAMAGE, BONE_SPIKE_RADIUS, LEGION_HAND_RADIUS, SPIN_SLASH_DAMAGE, SPIN_SLASH_RADIUS, SPIN_SLASH_SPEED, boneSpikeCells, boneSpikeHits, boneSpikeSchedule, boneSpikeZones, legionPoints, legionRoster, legionZones, spinSlashHits, spinSlashTicks, spinSlashZone } from '../../battle/skeletonKing'
 import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
@@ -20,7 +21,7 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN } from '../assets'
+import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -78,6 +79,20 @@ export interface Enemy {
   boulderAt: Point | null
   /** Aimed shooters (orc archer): the locked direction, seconds until the shot, and the aim line. */
   aimShot: AimShot | null
+  /** Skeleton king skill state (created on its first warning), null for everyone else. */
+  king: KingState | null
+}
+
+interface KingState {
+  /** Bone spikes: the cell line locked at the warning, then the eruption under way (pending cells drawn on `g`). */
+  spikeCells: Point[] | null
+  spikes: { cells: Point[]; t: number; done: number; hit: boolean; g: Phaser.GameObjects.Graphics } | null
+  /** Spin slash under way: seconds since it fired, hit checks done, and the ring drawn round the moving king. */
+  spin: { t: number; ticks: number; ring: Phaser.GameObjects.Graphics } | null
+  /** Legion: summon points locked at the warning, the bone hands clawing up there, and casts so far. */
+  legionAt: Point[] | null
+  hands: Phaser.GameObjects.Sprite[]
+  legionCasts: number
 }
 
 interface AimShot {
@@ -170,16 +185,24 @@ const WARCRY_SUMMON_GAP = 14
 const ENEMY_BULLET_FX: Readonly<Partial<Record<EnemyId, { fly: string; hit: string }>>> = {
   'orc-shaman': { fly: 'fx_shaman_fireball', hit: 'fx_shaman_fireball_hit' },
 }
-/** Enemy arrow (orc archer): the fortress arrow (faces +x, turned to its heading) and its spark where it hits the player. */
-const ENEMY_ARROW = { texture: 'fortress_arrow', hitFx: 'fortress_arrow_hit' } as const
-/** Hand-drawn one-shot effects (`${key}_${i}` frames, not in FX_ANIMS): their origin in the frame. */
+/** Hand-drawn one-shot effects (`${key}_${i}` frames, not in FX_ANIMS): their origin in the frame (bone spike: pivot 11, 25 of 22×30). */
 const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
   fortress_arrow_hit: [0.5, 0.5],
+  bone_arrow_hit: [0.5, 0.5],
+  bone_spikes: [11 / 22, 25 / 30],
 }
-/** Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it), with their shooting frame. */
-const ENEMY_AIMED_SHOT: Readonly<Partial<Record<EnemyId, { frame: string }>>> = {
-  'orc-archer': { frame: 'orc_archer_shoot' },
+/**
+ * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
+ * arrow (faces +x, turned to its heading) and its spark where it hits the player.
+ */
+const ENEMY_AIMED_SHOT: Readonly<Partial<Record<EnemyId, { frame: string; arrow: string; hitFx: string }>>> = {
+  'orc-archer': { frame: 'orc_archer_shoot', arrow: 'fortress_arrow', hitFx: 'fortress_arrow_hit' },
+  'skeleton-archer': { frame: 'skeleton_archer_shoot', arrow: 'bone_arrow', hitFx: 'bone_arrow_hit' },
 }
+/** Bone hands (18×22, pivot 9, 19) stand this far below a legion point, so the soldier raised there has its feet on them. */
+const BONE_HAND = { origin: [9 / 18, 19 / 22], drop: 10 } as const
+/** Skeleton king stagger after the spin: the body rocks this many degrees at this rate (rad/s of the recover timer). */
+const STAGGER_WOBBLE = { deg: 6, rate: 28 } as const
 /** Aim line length (world px) and how long the shooting frame stays after the shot. */
 const AIM_LINE_LENGTH = 200
 const SHOOT_FRAME_HOLD = 0.15
@@ -324,7 +347,7 @@ export class BattleWorld {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
       ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: null, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
+      haste: NO_HASTE, structure: null, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -340,7 +363,7 @@ export class BattleWorld {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
       ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
+      haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -791,6 +814,7 @@ export class BattleWorld {
       if (e.ai) {
         // Bosses stand still while warning and recovering, rush during a charge, and move faster when enraged.
         if (e.ai.mode === 'telegraph' || e.ai.mode === 'recover') speed = 0
+        else if (spinning(e)) speed = SPIN_SLASH_SPEED
         else if (charging && e.aim) {
           dx = e.aim.x
           dy = e.aim.y
@@ -836,7 +860,10 @@ export class BattleWorld {
       }
       // a charging boss faces its lane (it may run past the player); a cleaving one faces its locked circle
       const cleaving = !!e.ai && e.ai.attack === 'cleave' && e.ai.mode !== 'chase' && !!e.aim
-      s.setFlipX(charging && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
+      // the skeleton king faces his locked spike line; the spin frames turn on their own (never mirrored)
+      const spiking = !!e.ai && e.ai.attack === 'boneSpikes' && e.ai.mode !== 'chase' && !!e.aim
+      if (spinning(e)) s.setFlipX(false)
+      else s.setFlipX((charging || spiking) && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
       // bosses are drawn big around their centre: sort them by their feet, like props sort by their base
       s.setDepth(entityDepth(e.jump ? e.jump.shadow.y : s.y + (e.stats.boss ? e.radius : 0)))
       if (charging && e.aim && CHARGE_DUST.has(e.stats.id)) {
@@ -978,6 +1005,8 @@ export class BattleWorld {
         if (sp.fire !== null) for (const a of bulletAngles('spiral', 0, sp.fire)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
       }
       if (e.quake) this.stepQuake(e, e.quake, dt, player)
+      if (e.king?.spikes) this.stepSpikes(e, e.king, e.king.spikes, dt, player)
+      if (e.king?.spin) this.stepSpin(e, e.king, e.king.spin, dt, player)
       if (step.enraged) this.enrage(e)
       if (step.warn) this.warn(e, step.warn, player)
       else if (e.ai.mode === 'telegraph' && e.ai.attack === 'slam') {
@@ -994,8 +1023,12 @@ export class BattleWorld {
     const frames = ENEMY_POSE_FRAMES[e.stats.id]
     if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
     const pose = bossPose(e.ai)
-    // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame
-    const rush = pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined
+    // the skeleton king rocks while he staggers after the spin
+    const angle = pose === 'stagger' ? Math.sin(e.ai.timer * STAGGER_WOBBLE.rate) * STAGGER_WOBBLE.deg : 0
+    if (e.sprite.angle !== angle) e.sprite.setAngle(angle)
+    // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame. Pose
+    // loops (the king's spin) play the same way, on the default origin.
+    const rush = (pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined) ?? (pose ? ENEMY_POSE_ANIMS[e.stats.id]?.[pose] : undefined)
     const frame = rush ?? (pose ? (frames[pose] ?? (pose === 'jump' ? frames.slam : null) ?? null) : null)
     if (frame === e.pose) return
     e.pose = frame
@@ -1089,6 +1122,7 @@ export class BattleWorld {
       e.quake.g.destroy()
       e.quake = null
     }
+    if (e.king) this.dropKingFx(e.king)
     if (!e.telegraph) return
     this.scene.tweens.killTweensOf(e.telegraph)
     e.telegraph.destroy()
@@ -1162,6 +1196,33 @@ export class BattleWorld {
       e.boulderAt = { x: player.x, y: player.y }
       this.markBoulder(g, e.boulderAt)
       e.zones.push({ x: player.x, y: player.y, r: BOULDER_RADIUS + PLAYER_RADIUS })
+    } else if (attack === 'boneSpikes') {
+      // a line of cells from the king toward the player (direction locked now), drawn on the ground
+      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
+      e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
+      const cells = boneSpikeCells(s, e.aim)
+      this.kingOf(e).spikeCells = cells
+      this.drawSpikeCells(g, cells, 0, 0.25, 0.9)
+      e.zones = boneSpikeZones(cells, 0, PLAYER_RADIUS)
+    } else if (attack === 'spinSlash') {
+      // the circle the spinning blade sweeps, round the king (it follows him once he spins)
+      e.aim = null
+      g.fillStyle(0xe43b44, 0.2).fillCircle(s.x, s.y, SPIN_SLASH_RADIUS).lineStyle(2, 0xff5b5b, 0.9).strokeCircle(s.x, s.y, SPIN_SLASH_RADIUS)
+      e.zones = [spinSlashZone(s, PLAYER_RADIUS)]
+    } else if (attack === 'legion') {
+      // bone hands claw up at the summon points round the king; soldiers stand there when it fires
+      e.aim = null
+      const king = this.kingOf(e)
+      const at = legionPoints(s, this.rand() * Math.PI * 2)
+      king.legionAt = at
+      for (const p of at) {
+        const y = p.y + BONE_HAND.drop
+        g.fillStyle(0xe43b44, 0.2).fillCircle(p.x, y, LEGION_HAND_RADIUS)
+        const hand = this.scene.add.sprite(p.x, y, 'bone_hand_0').setOrigin(BONE_HAND.origin[0], BONE_HAND.origin[1]).setDepth(entityDepth(y)).play('bone_hand')
+        hand.chain('bone_hand_loop')
+        king.hands.push(hand)
+      }
+      e.zones = legionZones(at, PLAYER_RADIUS)
     } else {
       e.aim = null
       g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)
@@ -1276,6 +1337,24 @@ export class BattleWorld {
       this.throwBoulder(e, at)
       return
     }
+    if (attack === 'boneSpikes' && e.king?.spikeCells) {
+      const cells = e.king.spikeCells
+      e.king.spikeCells = null
+      e.king.spikes = { cells, t: 0, done: 0, hit: false, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      this.stepSpikes(e, e.king, e.king.spikes, 0, player)
+      return
+    }
+    if (attack === 'spinSlash') {
+      const king = this.kingOf(e)
+      king.spin = { t: 0, ticks: 0, ring: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      this.stepSpin(e, king, king.spin, 0, player)
+      return
+    }
+    if (attack === 'legion' && e.king?.legionAt) {
+      this.raiseLegion(e.king, e.king.legionAt)
+      e.king.legionAt = null
+      return
+    }
     if (attack === 'ring') for (const a of bulletAngles('ring', 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
     else if (attack === 'fan') {
       const aim = Math.atan2(player.y - s.y, player.x - s.x)
@@ -1344,6 +1423,85 @@ export class BattleWorld {
       e.quake = null
       e.zones = []
     }
+  }
+
+  // --- skeleton king -----------------------------------------------------------
+
+  private kingOf(e: Enemy): KingState {
+    e.king ??= { spikeCells: null, spikes: null, spin: null, legionAt: null, hands: [], legionCasts: 0 }
+    return e.king
+  }
+
+  /** Ends the king's running skill drawings (spike line, spin ring, bone hands); locked targets stay for `fire`. */
+  private dropKingFx(king: KingState): void {
+    king.spikes?.g.destroy()
+    king.spikes = null
+    king.spin?.ring.destroy()
+    king.spin = null
+    for (const h of king.hands) h.destroy()
+    king.hands = []
+  }
+
+  /** The spike cells from `from` on: filled circles with a stroked rim. */
+  private drawSpikeCells(g: Phaser.GameObjects.Graphics, cells: readonly Point[], from: number, fill: number, line: number): void {
+    for (const c of cells.slice(from)) g.fillStyle(0xe43b44, fill).fillCircle(c.x, c.y, BONE_SPIKE_RADIUS).lineStyle(1, 0xff5b5b, line).strokeCircle(c.x, c.y, BONE_SPIKE_RADIUS)
+  }
+
+  /** Erupts the spike cells as they come due, nearest first (one spear each; the cast hits at most once), then redraws the rest. */
+  private stepSpikes(e: Enemy, king: KingState, sp: NonNullable<KingState['spikes']>, dt: number, player: Point): void {
+    sp.t += dt
+    const due = boneSpikeSchedule(sp.t)
+    if (sp.done >= due) return
+    for (; sp.done < due; sp.done++) {
+      const c = sp.cells[sp.done]
+      if (!c) continue
+      this.playFx('bone_spikes', c.x, c.y, entityDepth(c.y))
+      if (!sp.hit && boneSpikeHits(c, player, PLAYER_RADIUS)) {
+        sp.hit = true
+        const taken = hurt(this.player, e.stats.damage * BONE_SPIKE_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, c)
+      }
+    }
+    this.scene.cameras.main.shake(60, 0.004)
+    sp.g.clear()
+    this.drawSpikeCells(sp.g, sp.cells, sp.done, 0.35, 1)
+    e.zones = boneSpikeZones(sp.cells, sp.done, PLAYER_RADIUS)
+    if (sp.done >= sp.cells.length) {
+      sp.g.destroy()
+      king.spikes = null
+      e.zones = []
+    }
+  }
+
+  /** While the king spins (moving at the player, `moveEnemies`): a hit check every SPIN_SLASH_TICK s, the ring follows him. */
+  private stepSpin(e: Enemy, king: KingState, spin: NonNullable<KingState['spin']>, dt: number, player: Point): void {
+    if (!spinning(e)) {
+      spin.ring.destroy()
+      king.spin = null
+      e.zones = []
+      return
+    }
+    const s = e.sprite
+    spin.t += dt
+    const due = spinSlashTicks(spin.t)
+    for (; spin.ticks < due; spin.ticks++) {
+      if (!spinSlashHits(s, player, PLAYER_RADIUS)) continue
+      const taken = hurt(this.player, e.stats.damage * SPIN_SLASH_DAMAGE)
+      if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
+    }
+    spin.ring.clear().fillStyle(0xe43b44, 0.12).fillCircle(s.x, s.y, SPIN_SLASH_RADIUS).lineStyle(1, 0xff5b5b, 0.7).strokeCircle(s.x, s.y, SPIN_SLASH_RADIUS)
+    e.zones = [spinSlashZone(s, PLAYER_RADIUS)]
+  }
+
+  /** Legion: a skeleton soldier stands at every point (the round's minion HP); from the second cast some are archers. */
+  private raiseLegion(king: KingState, at: readonly Point[]): void {
+    const roster = legionRoster(king.legionCasts)
+    king.legionCasts += 1
+    at.forEach((p, i) => {
+      this.playFx('fx_death_poof', p.x, p.y, DEPTH.weaponFx)
+      this.spawnEnemy(roster[i] ?? 'skeleton-soldier', p.x, p.y)
+    })
+    this.scene.cameras.main.shake(180, 0.006)
   }
 
   private markBoulder(g: Phaser.GameObjects.Graphics, at: Point): void {
@@ -1496,12 +1654,14 @@ export class BattleWorld {
     })
   }
 
-  /** An aimed enemy arrow (orc archer): an enemy bullet with the arrow look, turned to its heading. */
+  /** An aimed enemy arrow (orc archer, skeleton archer): an enemy bullet with its arrow look, turned to its heading. */
   private enemyArrow(from: Enemy, ux: number, uy: number): void {
-    const sprite = this.scene.add.image(from.sprite.x, from.sprite.y, ENEMY_ARROW.texture).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile)
+    const look = ENEMY_AIMED_SHOT[from.stats.id]
+    if (!look) return
+    const sprite = this.scene.add.image(from.sprite.x, from.sprite.y, look.arrow).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
-      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: ENEMY_ARROW.hitFx,
+      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look.hitFx,
     })
   }
 
@@ -1599,4 +1759,9 @@ export class BattleWorld {
       }
     }
   }
+}
+
+/** The skeleton king is spinning (the act phase of his spin slash). */
+function spinning(e: Enemy): boolean {
+  return !!e.ai && e.ai.mode === 'act' && e.ai.attack === 'spinSlash'
 }

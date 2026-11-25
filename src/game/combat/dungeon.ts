@@ -2,7 +2,7 @@ import type Phaser from 'phaser'
 import { STRUCTURE_COINS, structureMaxHp } from '../../battle/camp'
 import { candlesIn, chestsIn } from '../../battle/dungeon'
 import {
-  CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, TOMB_WARN, admitChests, chestOpens, chestOutcome, curseMult,
+  CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestOpens, chestOutcome, curseMult,
   stepTomb, type ChestOutcome, type TombClock,
 } from '../../battle/dungeonGimmicks'
 import type { Round } from '../../battle/enemies'
@@ -26,14 +26,11 @@ const RISE_DROP = 6
 /** Gold coins pop out to these offsets in front of the chest; the gem to the middle one. */
 const COIN_SPREAD = [-7, 0, 7] as const
 const LOOT_DROP = 9
-/**
- * Gem pickup texture. No gem icon is converted from the item packs yet, so a placeholder is drawn here (0x72 colours)
- * unless a sprite with this key already exists; character design can replace it by adding `dungeon_gem` to the art.
- */
+/** Gem pickup texture (`custom/dungeonUnits.ts`) and its sparkle loop (`createAnimations`). */
 export const GEM_TEXTURE = 'dungeon_gem'
-/** Bone-warning colours: ground crack, bone tips (0x72 `#222222`, skeleton white). */
-const CRACK = 0x222222
-const BONE = 0xdeeed6
+const GEM_SPARKLE = 'dungeon_gem_sparkle'
+/** Tomb warning: a bone hand (18×22, pivot 9, 19) claws up out of the floor where the skeleton will stand. */
+const TOMB_HAND_ORIGIN = [9 / 18, 19 / 22] as const
 
 type ChestPhase = 'closed' | 'opening' | 'open' | 'gone'
 
@@ -68,7 +65,7 @@ interface TombSite {
   /** The live target (null when broken, or in the boss round, when the tomb is only art). */
   enemy: Enemy | null
   art: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite | null
-  warning: Phaser.GameObjects.Graphics | null
+  warning: Phaser.GameObjects.Sprite | null
 }
 
 interface RingState {
@@ -116,21 +113,7 @@ export class DungeonGimmicks {
     private readonly seed: number,
     private readonly stageId: StageId,
     private readonly round: Round,
-  ) {
-    if (!scene.textures.exists(GEM_TEXTURE)) {
-      // placeholder gem, 9×9: outlined diamond, light facet top-left, one white glint
-      const g = scene.make.graphics({}, false)
-      const row = (y: number, x0: number, x1: number, color: number): void => {
-        g.fillStyle(color).fillRect(x0, y, x1 - x0 + 1, 1)
-      }
-      for (let y = 0; y < 9; y++) row(y, Math.abs(4 - y), 8 - Math.abs(4 - y), CRACK)
-      for (let y = 1; y < 8; y++) row(y, 1 + Math.abs(4 - y), 7 - Math.abs(4 - y), 0x3978a8)
-      for (let y = 1; y < 5; y++) row(y, 1 + Math.abs(4 - y), 4, 0x73eff7)
-      g.fillStyle(0xffffff).fillRect(3, 3, 1, 1)
-      g.generateTexture(GEM_TEXTURE, 9, 9)
-      g.destroy()
-    }
-  }
+  ) {}
 
   update(dt: number, player: Point, view: { x: number; y: number; width: number; height: number }): void {
     if (this.round.kind !== 'boss') this.admitChests(view)
@@ -230,8 +213,8 @@ export class DungeonGimmicks {
       for (const dx of COIN_SPREAD.slice(0, CHEST_GOLD_COINS)) this.popLoot(c, dx, 1, null)
     } else {
       const gem = this.popLoot(c, 0, CHEST_GEM_VALUE, GEM_TEXTURE)
-      // the rarest prize twinkles until picked up
-      this.scene.tweens.add({ targets: gem, scale: 1.25, alpha: 0.75, duration: 260, yoyo: true, repeat: -1, delay: 200 })
+      // the rarest prize sparkles until picked up
+      gem.play(GEM_SPARKLE)
     }
   }
 
@@ -320,17 +303,12 @@ export class DungeonGimmicks {
     }
   }
 
-  /** Placeholder tell until the skeleton king's bone-hand art lands: a ground crack with bone tips pushing up. */
+  /** The tell: a bone hand (the skeleton king's legion art) claws up where the skeleton will stand (0-2 once, then 2-3 loops). */
   private startWarning(site: TombSite): void {
     if (site.warning) return
-    const g = this.scene.add.graphics({ x: site.rise.x, y: site.rise.y }).setDepth(DEPTH.coin - 1)
-    g.lineStyle(1, CRACK, 0.9)
-    g.lineBetween(-7, 0, -2, -1).lineBetween(-2, -1, 2, 1).lineBetween(2, 1, 7, 0).lineBetween(-2, -1, -4, 2).lineBetween(2, 1, 4, -2)
-    g.fillStyle(BONE, 1).fillRect(-5, -3, 1, 3).fillRect(-1, -4, 1, 4).fillRect(3, -3, 1, 3).fillRect(-6, -4, 2, 1).fillRect(-2, -5, 2, 1).fillRect(3, -4, 2, 1)
-    g.setScale(1, 0.3)
-    this.scene.tweens.add({ targets: g, scaleY: 1, duration: TOMB_WARN * 1000, ease: 'Quad.easeOut' })
-    this.scene.tweens.add({ targets: g, alpha: 0.55, duration: 90, yoyo: true, repeat: -1 })
-    site.warning = g
+    const hand = this.scene.add.sprite(site.rise.x, site.rise.y, 'bone_hand_0').setOrigin(TOMB_HAND_ORIGIN[0], TOMB_HAND_ORIGIN[1]).setDepth(entityDepth(site.rise.y)).play('bone_hand')
+    hand.chain('bone_hand_loop')
+    site.warning = hand
   }
 
   private endWarning(site: TombSite): void {

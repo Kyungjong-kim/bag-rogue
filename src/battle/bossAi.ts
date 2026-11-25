@@ -7,8 +7,10 @@ import type { EnemyId } from '../core/data/stages'
 
 import type { Point } from './geometry'
 import { HAMMER_SWING_HOLD } from './ogre'
+import { BONE_SPIKE_ERUPTION, SKELETON_KING_TIMING } from './skeletonKing'
 
 export type BossAttack = 'charge' | 'chargeChain' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit' | 'warcry' | 'cleave' | 'quake' | 'hammerSwing' | 'boulder'
+  | 'boneSpikes' | 'spinSlash' | 'legion'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
@@ -16,6 +18,7 @@ export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
   'orc-chief': ['chargeChain', 'cleave', 'slam', 'warcry', 'chargeChain', 'cleave'],
   ogre: ['quake', 'hammerSwing', 'boulder', 'slam', 'hammerSwing', 'boulder'],
+  'skeleton-king': ['boneSpikes', 'spinSlash', 'boneSpikes', 'legion', 'spinSlash'],
 }
 
 export const BOSS_TIMING = {
@@ -98,8 +101,12 @@ export function cleaveHits(area: { x: number; y: number; r: number }, p: Point, 
 /** True while a boss is rushing along a charge lane (a plain charge or one leg of a chained charge). */
 export const isCharging = (state: Pick<BossAiState, 'mode' | 'attack'>): boolean => state.mode === 'act' && (state.attack === 'charge' || state.attack === 'chargeChain')
 
-/** A still pose a boss can hold during an attack (slam crouch, jump, charge, roar, cleave up/down; ogre stomp, swing up/through/end, lift). */
+/**
+ * A pose a boss can hold during an attack (slam crouch, jump, charge, roar, cleave up/down; ogre stomp, swing
+ * up/through/end, lift; skeleton king planted sword, sword raised, spinning, stagger, summon).
+ */
 export type BossPose = 'slam' | 'jump' | 'charge' | 'roar' | 'cleave' | 'cleaveStrike' | 'quake' | 'swingUp' | 'swing' | 'swingEnd' | 'lift'
+  | 'spikes' | 'spinUp' | 'spin' | 'stagger' | 'summon'
 
 /**
  * Pose for the current state: slam (crouch) while the slam mark tracks, jump once it locks (the boss is in the air
@@ -117,6 +124,10 @@ export function bossPose(state: Pick<BossAiState, 'mode' | 'attack' | 'timer' | 
   }
   if (state.attack === 'quake') return state.mode === 'telegraph' ? 'quake' : null
   if (state.attack === 'boulder') return state.mode === 'telegraph' ? 'lift' : null
+  // skeleton king: the planted sword through the warning and the whole eruption; spin up / spin / stagger; summon throughout
+  if (state.attack === 'boneSpikes') return 'spikes'
+  if (state.attack === 'spinSlash') return state.mode === 'telegraph' ? 'spinUp' : state.mode === 'act' ? 'spin' : 'stagger'
+  if (state.attack === 'legion') return 'summon'
   if (state.attack === 'hammerSwing') {
     if (state.mode === 'telegraph') return 'swingUp'
     if (state.mode !== 'recover') return 'swing'
@@ -137,7 +148,24 @@ export function telegraphTime(attack: BossAttack | null, enraged: boolean): numb
   if (attack === 'quake') return enraged ? BOSS_TIMING.quakeTelegraphEnraged : BOSS_TIMING.quakeTelegraph
   if (attack === 'hammerSwing') return enraged ? BOSS_TIMING.hammerSwingTelegraphEnraged : BOSS_TIMING.hammerSwingTelegraph
   if (attack === 'boulder') return BOSS_TIMING.boulderTelegraph
+  if (attack === 'boneSpikes') return enraged ? SKELETON_KING_TIMING.boneSpikesTelegraphEnraged : SKELETON_KING_TIMING.boneSpikesTelegraph
+  if (attack === 'spinSlash') return SKELETON_KING_TIMING.spinSlashTelegraph
+  if (attack === 'legion') return SKELETON_KING_TIMING.legionTelegraph
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
+}
+
+/** How long `attack` acts: charges (each leg) and the skeleton king's spin; everything else happens at once. */
+export function actTime(attack: BossAttack | null): number {
+  if (attack === 'charge' || attack === 'chargeChain') return BOSS_TIMING.charge
+  if (attack === 'spinSlash') return SKELETON_KING_TIMING.spinSlash
+  return 0
+}
+
+/** How long the boss stands after `attack`: the spin's stagger, the bone spikes' eruption, else `recover`. */
+export function recoverTime(attack: BossAttack | null): number {
+  if (attack === 'spinSlash') return SKELETON_KING_TIMING.spinStagger
+  if (attack === 'boneSpikes') return Math.max(BOSS_TIMING.recover, BONE_SPIKE_ERUPTION)
+  return BOSS_TIMING.recover
 }
 
 export const slamLockTime = (enraged: boolean): number => (enraged ? BOSS_TIMING.slamLockEnraged : BOSS_TIMING.slamLock)
@@ -195,7 +223,7 @@ export function stepBossAi(prev: BossAiState, dt: number, hpFraction: number, at
     }
     case 'telegraph':
       return {
-        state: { ...state, mode: 'act', timer: state.attack === 'charge' || state.attack === 'chargeChain' ? BOSS_TIMING.charge : 0 },
+        state: { ...state, mode: 'act', timer: actTime(state.attack) },
         warn: null,
         fire: state.attack,
         enraged,
@@ -210,7 +238,7 @@ export function stepBossAi(prev: BossAiState, dt: number, hpFraction: number, at
           enraged,
         }
       }
-      return { state: { ...state, mode: 'recover', timer: BOSS_TIMING.recover }, warn: null, fire: null, enraged }
+      return { state: { ...state, mode: 'recover', timer: recoverTime(state.attack) }, warn: null, fire: null, enraged }
     case 'recover':
       return {
         state: { ...state, mode: 'chase', attack: null, leg: 0, next: state.next + 1, timer: state.enraged ? BOSS_TIMING.chaseEnraged : BOSS_TIMING.chase },

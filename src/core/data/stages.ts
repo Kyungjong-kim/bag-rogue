@@ -24,6 +24,9 @@ export type EnemyId =
   | 'orc-archer'
   | 'ogre'
   | 'mimic'
+  | 'skeleton-soldier'
+  | 'skeleton-archer'
+  | 'skeleton-king'
 
 export interface EnemyDef {
   id: EnemyId
@@ -106,7 +109,7 @@ export const STAGE_INFO: Readonly<Record<StageId, { name: string; bossName: stri
   swamp: { name: '늪지대', bossName: '거대 개구리' },
   camp: { name: '캠프', bossName: '오크 족장' },
   fortress: { name: '요새', bossName: '오가' },
-  dungeon: { name: '던전', bossName: '대악마' },
+  dungeon: { name: '던전', bossName: '해골 왕' },
   hell: { name: '지옥', bossName: null },
   abyss: { name: '심연', bossName: null },
 }
@@ -211,18 +214,24 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       zombie: enemy('zombie', '꼬마 좀비', 10, 72, 5),
       necromancer: enemy('necromancer', '강령술사', 24, 30, 9, true),
       'big-zombie': elite('big-zombie', '거대 좀비', 160, 35, 14),
+      'skeleton-soldier': enemy('skeleton-soldier', '해골 병사', 40, 34, 9),
+      'skeleton-archer': enemy('skeleton-archer', '해골 궁수', 20, 36, 6, true),
       // only from treasure chests (dungeon spec §1): always drops 6 coins
       mimic: elite('mimic', '미믹', 80, 60, 9),
+      'skeleton-king': boss('skeleton-king', '해골 왕', 1, 28, 17),
+      // the old dungeon boss, kept (with its art and attacks) for the hell theme; no longer spawned here
       'big-demon': boss('big-demon', '대악마', 1, 30, 18),
     },
     waves: [
       { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'skeleton', every: 1.0 }, { enemyId: 'zombie', every: 2.5 }] },
-      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'skeleton', every: 0.8 }, { enemyId: 'zombie', every: 1.5 }, { enemyId: 'necromancer', every: 4 }] },
-      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'skeleton', every: 0.6 }, { enemyId: 'zombie', every: 1.0 }, { enemyId: 'necromancer', every: 3 }] },
-      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'skeleton', every: 0.5 }, { enemyId: 'zombie', every: 0.8 }, { enemyId: 'necromancer', every: 2.5 }, { enemyId: 'big-zombie', every: 10 }] },
-      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'skeleton', every: 0.4 }, { enemyId: 'zombie', every: 0.6 }, { enemyId: 'necromancer', every: 2 }, { enemyId: 'big-zombie', every: 6 }] },
+      // first pass (2026-11-25): soldiers from W2 and archers from W3 take over part of the skeleton / zombie /
+      // necromancer rates at about the same pressure; the balance session retunes
+      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'skeleton', every: 0.9 }, { enemyId: 'zombie', every: 1.5 }, { enemyId: 'necromancer', every: 4 }, { enemyId: 'skeleton-soldier', every: 5 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'skeleton', every: 0.7 }, { enemyId: 'zombie', every: 1.2 }, { enemyId: 'necromancer', every: 4 }, { enemyId: 'skeleton-soldier', every: 4 }, { enemyId: 'skeleton-archer', every: 6 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'skeleton', every: 0.6 }, { enemyId: 'zombie', every: 1.0 }, { enemyId: 'necromancer', every: 3.5 }, { enemyId: 'skeleton-soldier', every: 3 }, { enemyId: 'skeleton-archer', every: 5 }, { enemyId: 'big-zombie', every: 10 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'skeleton', every: 0.5 }, { enemyId: 'zombie', every: 0.8 }, { enemyId: 'necromancer', every: 3 }, { enemyId: 'skeleton-soldier', every: 2.5 }, { enemyId: 'skeleton-archer', every: 4 }, { enemyId: 'big-zombie', every: 6 }] },
     ],
-    boss: { enemyId: 'big-demon', hp: 4500, minionHpMult: hpMult(5), minions: [{ enemyId: 'skeleton', every: 1.0 }, { enemyId: 'zombie', every: 1.5 }] },
+    boss: { enemyId: 'skeleton-king', hp: 4500, minionHpMult: hpMult(5), minions: [{ enemyId: 'skeleton', every: 1.0 }, { enemyId: 'zombie', every: 1.5 }] },
   },
 }
 
