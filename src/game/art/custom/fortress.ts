@@ -118,49 +118,71 @@ function block(g: Grid, x0: number, y0: number, w: number, top: number, front: n
 // ---------------------------------------------------------------- layer 1: ground
 
 /**
- * One course of flagstones per tile: the mortar joint along the top row runs through every tile, so courses line up;
- * vertical joints stay 3–12 px inside the tile, so a stone crossing a tile edge is at least 6 px wide; a split stacks
- * two small stones between two joints. Only stones with both ends inside the tile may be the lighter stone.
+ * Dressed flagstones, one course per tile, each stone bevelled like the 0x72 floor stones: a dark mortar joint
+ * (`s`), a lit top and left edge (`H`, broken now and then), a shaded bottom and right edge (`t`), so the floor has
+ * depth but stays within four close greys. The course joint runs along the top row of every tile, so the shaded bottom
+ * row always sits above the next tile's joint. Vertical joints sit 3–13 px inside the tile (a stone crossing a tile
+ * edge is at least 6 px wide); a split (a horizontal joint between two vertical ones) stacks two smaller stones, so
+ * courses do not all read as one brick bond. Wear: pits with a lit lower lip, hairline cracks, chipped corners.
  */
 interface Course {
+  /** x of each vertical joint (full height). */
   joints: readonly number[]
-  split?: readonly [y: number, lightTop: boolean]
+  /** A horizontal joint at row `y` between the first two vertical joints. */
+  split?: number
+  /** Hairline cracks: start, then steps (dx, dy) of 1. */
+  cracks: readonly (readonly [x: number, y: number, steps: string])[]
+  pits: number
+  /** Corners knocked off (a joint pixel inside the stone's corner): [x, y] of the stone pixel. */
+  chips: readonly (readonly [number, number])[]
 }
-const BASE_COURSES: readonly Course[] = [{ joints: [9] }, { joints: [4, 12], split: [8, true] }, { joints: [6] }, { joints: [3, 11], split: [10, false] }]
-
-/** Faint wear: a darker pit, a lighter scuff, a short hairline crack. */
-const BASE_MARKS: readonly (readonly string[])[] = [['t'], ['tt'], ['H'], ['Ht'], ['t.', '.t']]
+const BASE_COURSES: readonly Course[] = [
+  { joints: [9], cracks: [], pits: 2, chips: [[10, 1]] },
+  { joints: [4, 12], split: 8, cracks: [], pits: 1, chips: [[5, 9], [11, 7]] },
+  { joints: [6], cracks: [[9, 3, 'rrdrdrrd']], pits: 1, chips: [[5, 15]] },
+  { joints: [], cracks: [[2, 9, 'rurrdr']], pits: 2, chips: [] },
+]
 
 function baseTile(n: number): Sprite {
   const r = createRandom(0xf0e + n * 7919)
-  const { joints, split } = BASE_COURSES[n] ?? { joints: [8] }
+  const { joints, split, cracks, pits, chips } = BASE_COURSES[n] ?? { joints: [8], cracks: [], pits: 1, chips: [] }
+  const [ja, jb] = [joints[0] ?? -1, joints[1] ?? -1]
+  const joint = (x: number, y: number): boolean => {
+    if (y <= 0 || y >= 16) return true // this tile's course joint, and the next tile's below
+    if (x < 0 || x > 15) return false // neighbours' joints never sit on the tile edge
+    if (joints.includes(x)) return true
+    return split !== undefined && y === split && x > ja && x < jb
+  }
   const g = new Grid(16, 16, 'G')
-  const [a, b] = [joints[0] ?? 8, joints[1] ?? -1]
-  if (b > 0) {
-    for (let y = 1; y < 16; y++) {
-      for (let x = a + 1; x < b; x++) {
-        const light = split ? y < split[0] === split[1] : true
-        g.set(x, y, light ? 'H' : 'G')
-      }
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      if (joint(x, y)) g.set(x, y, 's')
+      else if (joint(x, y + 1) || joint(x + 1, y)) g.set(x, y, 't')
+      // the lit edge is broken in places, like a worn arris
+      else if ((joint(x, y - 1) || joint(x - 1, y)) && r() < 0.85) g.set(x, y, 'H')
     }
   }
-  // wear marks first, so joints draw over them
-  const marks = [3, 2, 3, 2][n] ?? 2
-  for (let i = 0, tries = 0; i < marks && tries < 60; tries++) {
-    const art = BASE_MARKS[int(r, 0, BASE_MARKS.length - 1)] ?? ['t']
-    const x = int(r, 1, 13)
-    const y = int(r, 2, 13)
-    if (joints.some((j) => Math.abs(j - x) < 2 || Math.abs(j - x - 1) < 2)) continue
-    stamp(g, x, y, art.map((row) => [...row].map((ch) => (ch === 'H' && g.get(x, y) === 'H' ? 'G' : ch)).join('')))
+  for (const [x, y] of chips) g.set(x, y, 's')
+  // hairline cracks: dark line with its lit lower lip
+  for (const [x0, y0, steps] of cracks) {
+    let [x, y] = [x0, y0]
+    for (const st of steps) {
+      if (g.get(x, y) === 'G') g.set(x, y, 't')
+      if (g.get(x, y + 1) === 'G' && st !== 'd') g.set(x, y + 1, 'H')
+      x += st === 'r' ? 1 : 0
+      y += st === 'd' ? 1 : st === 'u' ? -1 : 0
+    }
+  }
+  // pits: a dark dent, lit on its lower-right lip
+  for (let i = 0, tries = 0; i < pits && tries < 40; tries++) {
+    const x = int(r, 2, 12)
+    const y = int(r, 3, 12)
+    if ([[x, y], [x + 1, y], [x + 1, y + 1]].some(([px, py]) => g.get(px ?? 0, py ?? 0) !== 'G')) continue
+    g.set(x, y, 't')
+    if (r() < 0.5) g.set(x + 1, y, 't')
+    g.set(x + 1, y + 1, 'H')
     i++
   }
-  for (let x = 0; x < 16; x++) g.set(x, 0, 't')
-  for (const j of joints) {
-    for (let y = 1; y < 16; y++) g.set(j, y, 't')
-    // worn corners where the joint meets the course line above
-    if (r() < 0.6) g.set(j + (r() < 0.5 ? -1 : 1), 1, 't')
-  }
-  if (split && b > 0) for (let x = a + 1; x < b; x++) g.set(x, split[0], 't')
   return sprite(g.rows())
 }
 
@@ -175,8 +197,9 @@ export const FORTRESS_PATCH_SIZES = {
 type PatchKind = keyof typeof FORTRESS_PATCH_SIZES
 
 /**
- * Plank floor laid into the flagstones: boards running left-right, 3 px wood + 1 px dark gap, two close wood tones,
- * butt joints and nail heads, ragged board ends that stop at different lengths.
+ * Plank floor laid into the flagstones: boards running left-right, 3 px wood + 1 px dark gap, one dull grey-brown wood
+ * (no orange, so it sits on the grey stone), stone dust worn into the boards, butt joints and nail heads, ragged board
+ * ends that stop at different lengths.
  */
 function planksPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = FORTRESS_PATCH_SIZES[kind]
@@ -187,7 +210,7 @@ function planksPatch(kind: PatchKind, seed: number): Sprite {
     const y0 = 1 + i * 4
     const x0 = int(r, 0, 4)
     const x1 = w - 1 - int(r, 0, 4)
-    const tone = r() < 0.7 ? 'n' : 'd'
+    const tone = 'n'
     const butt = int(r, x0 + 6, x1 - 6)
     for (let x = x0; x <= x1; x++) {
       g.set(x, y0 - 1, 'q')
@@ -202,7 +225,14 @@ function planksPatch(kind: PatchKind, seed: number): Sprite {
       g.set(gx, gy, 'q')
       g.set(gx + 1, gy, 'q')
     }
-    if (r() < 0.6) g.set(int(r, x0 + 2, x1 - 2), y0, 'T')
+    // grey stone dust trodden into the boards
+    for (let k = 0; k < (x1 - x0) / 9; k++) {
+      const gx = int(r, x0 + 1, x1 - 3)
+      const gy = y0 + int(r, 0, 2)
+      if (Math.abs(gx - butt) < 2) continue
+      g.set(gx, gy, 't')
+      if (r() < 0.5) g.set(gx + 1, gy, 't')
+    }
     // nail heads either side of the butt joint
     for (const nx of [butt - 2, butt + 2]) g.set(nx, y0 + 1, 's')
   }
@@ -242,8 +272,8 @@ function mossPatch(kind: PatchKind, seed: number): Sprite {
 }
 
 /**
- * Broken flagstones: one stone shattered into shards (crack lines between them, a slightly different tone each),
- * one shard missing and showing dark earth with crumbs, the patch's rim fraying into the joints.
+ * Cracked flagstones: stones split by dark cracks, one stone knocked out. Where it was lies loose gravel around a small
+ * sunken hole (shadowed far edge, lit near lip), so the patch reads as broken floor, not a dark blob.
  */
 function brokenPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = FORTRESS_PATCH_SIZES[kind]
@@ -261,27 +291,35 @@ function brokenPatch(kind: PatchKind, seed: number): Sprite {
     return best
   }
   const tones: string[] = seeds.map(() => (r() < 0.4 ? 'H' : r() < 0.7 ? 'G' : 't'))
-  const missing = owner(Math.floor(w / 2), Math.floor(h / 2))
-  tones[missing] = 'p'
+  const cx = Math.floor(w / 2)
+  const cy = Math.floor(h / 2)
+  const missing = owner(cx, cy)
+  // the hole: a small ellipse in the middle of the missing stone
+  const hrx = kind === 'broken_l' ? 3.5 : 2.5
+  const hry = kind === 'broken_l' ? 2.2 : 1.6
+  const hole = (x: number, y: number): boolean => ((x + 0.5 - cx) / hrx) ** 2 + ((y + 0.5 - cy) / hry) ** 2 < 1
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) continue
       const k = owner(x, y)
       const crack = owner(x + 1, y) !== k || owner(x, y + 1) !== k
       if (n4(m, x, y) < 4) {
-        if (r() < 0.55) g.set(x, y, crack ? 'r' : 'u')
+        if (r() < 0.55) g.set(x, y, crack ? 's' : 'u')
         continue
       }
-      g.set(x, y, crack ? (k === missing ? 'V' : 'r') : (tones[k] ?? 'G'))
+      if (k !== missing) g.set(x, y, crack ? 'r' : (tones[k] ?? 'G'))
+      else if (hole(x, y)) g.set(x, y, hole(x, y - 1) ? 'r' : 'p')
+      else if (hole(x, y - 1)) g.set(x, y, 'H')
+      // loose gravel where the stone was
+      else g.set(x, y, r() < 0.35 ? 'u' : r() < 0.5 ? 's' : r() < 0.6 ? 'H' : 't')
     }
   }
-  // crumbs in the hole, chips knocked onto the stones
-  for (let i = 0; i < (w * h) / 50; i++) {
+  // chips knocked onto the stones
+  for (let i = 0; i < (w * h) / 60; i++) {
     const x = int(r, 1, w - 2)
     const y = int(r, 1, h - 2)
     const ch = g.get(x, y)
-    if (ch === 'p') g.set(x, y, r() < 0.5 ? 'u' : 'n')
-    else if (ch === 'G' || ch === 'H') g.set(x, y, 'u')
+    if ((ch === 'G' || ch === 'H') && owner(x, y) !== missing) g.set(x, y, 'u')
   }
   return sprite(g.rows())
 }
@@ -923,7 +961,8 @@ type SpikeState = 'down' | 'rattle0' | 'rattle1' | 'up'
 
 /**
  * The plate: far edge a stained line then a 2 px shadow band (the recess's far wall), side walls dark, near edge a dark
- * line then the lit stone lip outermost; the blue-grey iron body in four panels with rivets, 4×4 slots. Retracted: dark
+ * line then the lit stone lip outermost; the blue-grey iron body in four panels (each lit along its top edge)
+ * with rivets, 4×4 slots. Retracted: dark
  * slots, dull tips deep inside. Rattle: the body jolts 1 px and steel tips glint in the slots. Up: outlined steel spikes,
  * a white glint at each tip, blood on a few.
  */
@@ -937,7 +976,9 @@ function spikePlate(state: SpikeState): Sprite {
     for (let x = 1; x <= 30; x++) {
       const bx = x - shift
       const seam = bx === 15 || y === 16
-      g.set(x, oy + y, seam ? 'J' : y === 3 || bx === 1 ? 'J' : 'I')
+      // each panel's top edge catches the light, so the iron reads as four panels instead of one dark slab
+      const lit = (y === 4 || y === 17) && bx > 2 && bx !== 16 && bx < 30
+      g.set(x, oy + y, seam ? 'J' : y === 3 || bx === 1 ? 'J' : lit ? 'P' : 'I')
     }
   }
   for (const [rx, ry] of [[3, 2], [12, 2], [19, 2], [28, 2]] as const) {
