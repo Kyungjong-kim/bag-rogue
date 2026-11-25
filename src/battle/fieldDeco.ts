@@ -377,7 +377,7 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     grove: { kinds: { tombstone: 3, coffin: 2, sarcophagus: 2, statue: 1 }, chance: 0.6, trees: [3, 4], around: true },
     runs: { kinds: { pillar: 3, pillar_stump: 2 }, chance: 0.3, pieces: [2, 3], mix: true, spacing: [44, 52], aisle: 64 },
     scatter: { kinds: { bones: 3, tombstone: 2, coffin: 1, pillar_stump: 1, statue: 1 }, count: [1, 3, 3, 1] },
-    // dungeon gimmicks spec §1-§3: rare chests, candle rings, living tombs (≈1.9 tombstones and coffins per chunk → 0.3)
+    // dungeon spec §1-§3: rare chests, candle rings, living tombs (≈1.9 tombstones and coffins per chunk → 0.3)
     chests: true,
     candleRings: true,
     livingTombs: { kinds: ['tombstone', 'coffin'], chance: 0.16, safe: 200 },
@@ -908,7 +908,7 @@ export interface LivingTomb {
 
 const tombCache = new Map<string, LivingTomb[]>()
 
-/** The dungeon's living tombs (dungeon gimmicks spec §2) whose pivot lies in `rect` (world px); chunks cached. */
+/** The dungeon's living tombs (dungeon spec §2) whose pivot lies in `rect` (world px); chunks cached. */
 export function tombsIn(rect: { x: number; y: number; w: number; h: number }, seed: number): LivingTomb[] {
   const out: LivingTomb[] = []
   for (let cy = Math.floor(rect.y / FIELD_CHUNK); cy <= Math.floor((rect.y + rect.h) / FIELD_CHUNK); cy++) {

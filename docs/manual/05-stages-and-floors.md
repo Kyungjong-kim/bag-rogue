@@ -287,7 +287,7 @@ ellipse. A burial corner (`grove` with `around`: tombstones and coffins round a 
 cobwebs at the tombs and statues, bones by the coffins and bone piles, rubble and cobwebs by the pillars; a little
 open-floor rubble and bones.
 
-Dungeon gimmick placement (dungeon gimmicks spec §1–§3; the gimmick logic is the battle's):
+Dungeon gimmick placement (dungeon spec §1–§3; the gimmick logic is the battle's):
 
 - **Candle rings** (`src/battle/dungeon.ts`, `candlesIn(rect, seed)`): `CANDLE_CELL = 160` squares, `CANDLE_CHANCE =
   0.15`, centre ≥ `CANDLE_SAFE_RADIUS = 150` from the start, the ring (`RING_RADIUS` 48, clear area `RING_CLEAR` 56)

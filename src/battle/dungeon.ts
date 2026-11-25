@@ -4,7 +4,7 @@ import { FIELD_CHUNK, PROP_GAP, latticeHash, shapesClash, type Shape } from './f
 import type { Point } from './geometry'
 
 /**
- * Dungeon gimmick placement (dungeon gimmicks spec §1, §3), pure and seeded: cursed candle rings per field cell, treasure
+ * Dungeon gimmick placement (dungeon spec §1, §3), pure and seeded: cursed candle rings per field cell, treasure
  * chests per floor chunk. Rings come first (nothing else decides them); chests and the floor's props keep off them.
  * The living tombs are marked among the floor's own tombstones and coffins (`tombsIn` in `fieldDeco.ts`).
  */

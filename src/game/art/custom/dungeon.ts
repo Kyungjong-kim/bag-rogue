@@ -693,7 +693,7 @@ function bonePile(): Sprite {
   return sprite(g.rows())
 }
 
-// ---------------------------------------------------------------- gimmicks (dungeon gimmicks spec §1–§3)
+// ---------------------------------------------------------------- gimmicks (dungeon spec §1–§3)
 
 /** Violet flame frames over a wick, 3 px wide, 4 rows (tip first): flicker by leaning the tip. */
 const CURSED_FLAME: readonly (readonly string[])[] = [
