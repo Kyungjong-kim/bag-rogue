@@ -90,7 +90,11 @@ mkdirSync(outDir, { recursive: true })
 const allFrames = readdirSync(frames).filter((f) => f.endsWith('.png')).sort().map((f) => join(frames, f))
 const chars0x72 = paletteOf(allFrames)
 const palette0x72: Palette = Object.fromEntries([...chars0x72].map(([hex, ch]) => [ch, hex]))
-const wanted0x72 = [...ANIMATIONS.flatMap((name) => [0, 1, 2, 3].map((f) => `${name}_f${f}`)), ...IMAGES]
+// most animations have 4 frames (`_f0..f3`); a few (the chests) only 3: take the frames that exist
+const wanted0x72 = [
+  ...ANIMATIONS.flatMap((name) => [0, 1, 2, 3].map((f) => `${name}_f${f}`).filter((key, f) => f < 3 || existsSync(join(frames, `${key}.png`)))),
+  ...IMAGES,
+]
 const sprites0x72 = wanted0x72.map((key): [string, string[]] => {
   const file = join(frames, `${key}.png`)
   const rows = rowsOf(file, chars0x72)

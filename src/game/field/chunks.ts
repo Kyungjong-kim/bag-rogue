@@ -37,7 +37,10 @@ export class ChunkFloor {
     private readonly scene: Phaser.Scene,
     private readonly set: FloorSet,
     private readonly seed: number,
-    /** Draw the camp's tents and drums and the fortress's towers here (false when the battle's gimmicks own their art; colliders stay either way). */
+    /**
+     * Draw the camp's tents and drums, the fortress's towers and the dungeon's chests, living tombs and candle rings here
+     * (false when the battle's gimmicks own their art; colliders stay either way, except the chests', which go with the art).
+     */
     private readonly gimmickArt = true,
   ) {
     this.stamp = scene.make.image({ add: false }, false).setOrigin(0, 0)
@@ -100,7 +103,7 @@ export class ChunkFloor {
     // dungeon candle rings whose centre is in this chunk: the floor candles stand round the candelabrum
     const rings = layout.candles.length > 0 ? candlesIn({ x: ox, y: oy, w: FIELD_CHUNK - 1, h: FIELD_CHUNK - 1 }, seed).filter((q) => q.x >= ox && q.x < ox + FIELD_CHUNK && q.y >= oy && q.y < oy + FIELD_CHUNK) : []
     const at = (x: number, y: number, key: string): Phaser.GameObjects.Image => this.scene.add.image(x, y, key).setOrigin(0.5, 1).setDepth(entityDepth(y))
-    // the chest frames come from the 0x72 set once converted; until then nothing is drawn (the collider stays)
+    // a closed chest (training room; in battle the dungeon gimmicks draw the round's few chests)
     const chestKey = 'chest_full_open_anim_f0'
     const props = [
       // living tombs stand glowing (first frame) until the tomb gimmick takes their art over
@@ -113,7 +116,8 @@ export class ChunkFloor {
       ...(this.gimmickArt ? layout.candles.map((p) => image(p, `${set}_candelabrum_0`)) : []),
       ...(this.gimmickArt ? rings.flatMap((q) => q.candles.map((c) => at(c.x, c.y, `${set}_ring_candle_0`))) : []),
     ]
-    return { rt, props, colliders: propColliders(set, cx, cy, seed) }
+    // when the battle's gimmicks own the art they also own the chests (only the round's first few are placed)
+    return { rt, props, colliders: propColliders(set, cx, cy, seed, this.gimmickArt) }
   }
 
   /** Layers 1-3: base tiles, lush patches, dirt, decals. */

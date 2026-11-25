@@ -221,6 +221,37 @@ zone. Enemies unaffected. If a standing tower is within `OIL_TOWER_RANGE` 260 of
 throws the oil: the `fortress_oil_glob` loop (4 frames) flies from its muzzle along `oilArc` during the warning;
 otherwise only the pour plays (it falls from above).
 
+**Dungeon gimmicks** (`src/battle/dungeon.ts` + `tombsIn` in `fieldDeco.ts` placement, `src/battle/dungeonGimmicks.ts`
+rules, `src/game/combat/dungeon.ts` `DungeonGimmicks` wiring; dungeon spec §1–§3). In battle (not the training room,
+which keeps chests, tombs and rings as chunk floor art) `DungeonGimmicks` owns their art (`ChunkFloor(…, gimmickArt =
+false)`, which also leaves the chest colliders out: `propColliders(…, chests = false)`). `BattleScene` calls `update`,
+`broken` (routed by `structure.kind` `tomb` / `candelabrum`), `chestColliders` (added to `obstaclesNear`, which also feeds
+the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end).
+
+- **Chests**: at most `CHEST_PER_ROUND` 2 per round: candidates from `chestsIn` are placed in the order their collider
+  comes within 24 px of the view (`admitChests`); later candidates are never drawn and have no collider. None in the
+  boss round. A placed chest is `chest_full_open_anim_f0` (pivot bottom centre) with its rect collider (16×10,
+  `DUNGEON_CHEST`) for the whole round. It opens when the player's feet (`footPoint`) come within `CHEST_OPEN_RANGE` 36
+  of the box centre: `CHEST_OPEN_TIME` 0.4 s open animation, outcome `chestOutcome(key, seed)` (`CHEST_ODDS`):
+  65% gold (`chest_full_open_anim`, then `CHEST_GOLD_COINS` 3 coins hop out and it stays as `chest_empty_open_anim_f2`),
+  30% mimic (`chest_mimic_open`, then the chest and its collider go and enemy `mimic` hops off from the box), 5% gem
+  (like gold, but one twinkling `dungeon_gem` pickup worth `CHEST_GEM_VALUE` 10, via `BattleWorld.dropLoot`). Opened
+  state lasts the round. `dungeon_gem` is a placeholder drawn in code (no gem icon converted yet) unless a sprite with
+  that key exists.
+- **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
+  (`STRUCTURE_HP.tomb` 70 × `hpMult` × `hpScale`, target radius 8 tombstone / 12 coffin), drawn with the
+  `dungeon_tomb_{kind}` glow loop; HP, broken state and clock per key. While the player is within `TOMB_RANGE` 160 of
+  the footprint centre and the tomb has fewer than `TOMB_MAX_ALIVE` 3 raised skeletons alive, `stepTomb` runs: every
+  `TOMB_EVERY` 6 s a `TOMB_WARN` 0.6 s warning (placeholder Graphics: a ground crack with bone tips pushing up, just
+  below the footprint), then one `skeleton` rises there. Boss round: glow art only, no target, no rising. Destroyed: 2
+  coins, `dungeon_tomb_{kind}_broken`; the prop collider stays.
+- **Cursed candles**: rings within 192 of the view: the candelabrum is a structure target of kind `candelabrum`
+  (`STRUCTURE_HP.candelabrum` 40 × `hpMult` × `hpScale`, radius 8; boss round too) playing `dungeon_candelabrum`, the
+  floor candles `dungeon_ring_candle`. While it stands, enemies (not structures) within `CURSE_RADIUS` 80 of the ring
+  centre take × `CURSE_DAMAGE_MULT` 0.7 of every hit (`curseMult`, applied in `BattleWorld.damage` before the shield) and
+  wear a purple film (`curseGlow`, alpha `CURSE_FILM_ALPHA` 0.3). Destroyed: 1 coin, `dungeon_candelabrum_out` and
+  `dungeon_ring_candle_out`, effect off for the round.
+
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see
 [06](06-combat-content.md#spit-and-poison-pools). Both hazards are soft zones for the bot.
 
@@ -295,8 +326,9 @@ Dungeon gimmick placement (dungeon spec §1–§3; the gimmick logic is the batt
   candelabrum (circle r5) is an obstacle in `ChunkLayout.candles` of the chunk holding the centre. `ChunkFloor` bakes the
   glyph into every chunk it overlaps and, unless the battle's gimmicks draw them, stands the candelabrum and candles.
 - **Chests** (`chestsIn`, `chunkChests`): `CHEST_COUNT` weights [9, 1] = 0.1 per chunk, collider ≥ `CHEST_SAFE_RADIUS
-  = 200` from the start, off the rings; rect footprint `DUNGEON_CHEST`, in `ChunkLayout.chests`. Drawn (static
-  `chest_full_open_anim_f0`) only once that 0x72 frame is converted.
+  = 200` from the start, off the rings; rect footprint `DUNGEON_CHEST`, in `ChunkLayout.chests`. `ChunkFloor` draws
+  every candidate closed (`chest_full_open_anim_f0`) only in the training room; in battle the gimmicks place the first
+  two (see Dungeon gimmicks above).
 - **Living tombs** (`tombsIn(rect, seed)` in `fieldDeco.ts`, cached per chunk): `livingTombs` marks tombstones and coffins
   with chance 0.16 (≈ 0.3 per chunk), footprint ≥ 200 from the start, by a per-prop hash (`PlacedProp.living`). They
   keep their prop collider; `ChunkFloor` draws `dungeon_tomb_{kind}_0` unless the battle's gimmicks draw them.

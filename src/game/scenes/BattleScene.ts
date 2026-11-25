@@ -27,9 +27,10 @@ import { CHARACTER_ANIMS } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
-import { BattleWorld } from '../combat/world'
+import { BattleWorld, type Enemy } from '../combat/world'
 import { CampGimmicks } from '../combat/camp'
 import { FortressGimmicks } from '../combat/fortress'
+import { DungeonGimmicks } from '../combat/dungeon'
 import { ChunkFloor } from '../field/chunks'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -96,6 +97,8 @@ export class BattleScene extends Phaser.Scene {
   private camp: CampGimmicks | null = null
   /** Fortress: arrow towers, spike cycle, boiling oil (not in the training room). */
   private fortress: FortressGimmicks | null = null
+  /** Dungeon: treasure chests, living tombs, cursed candle rings (not in the training room). */
+  private dungeon: DungeonGimmicks | null = null
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
@@ -131,6 +134,7 @@ export class BattleScene extends Phaser.Scene {
     this.spikeImages = new Map()
     this.camp = null
     this.fortress = null
+    this.dungeon = null
     this.floor = null
     this.field = null
     this.bossPending = false
@@ -158,14 +162,16 @@ export class BattleScene extends Phaser.Scene {
       onPlayerHit: (damage) => this.onPlayerHit(damage),
       onPlayerPull: (to) => (this.pull = { from: { x: this.player.x, y: this.player.y }, to, t: 0 }),
       onPlayerKnock: (knock) => (this.knock = knock),
-      obstacles: (x, y, range) => this.field?.near(x, y, range) ?? [],
+      obstacles: (x, y, range) => this.obstaclesNear(x, y, range),
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
-      onStructureBroken: (e) => (e.structure?.kind === 'tower' ? this.fortress?.broken(e) : this.camp?.broken(e)),
+      onStructureBroken: (e) => this.structureBroken(e),
+      damageTakenMult: (e) => this.dungeon?.damageMult(e) ?? 1,
     })
     if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))
     if (this.fortressGimmicks()) this.fortress = new FortressGimmicks(this, this.world, seed, stageId, round, (x, y, range) => this.field?.near(x, y, range) ?? [], (raw) => this.hitPlayer(raw))
+    if (this.dungeonGimmicks()) this.dungeon = new DungeonGimmicks(this, this.world, seed, stageId, round)
     if (this.config.training) this.debugInvincible()
 
     const stage = stageDef(stageId)
@@ -212,7 +218,7 @@ export class BattleScene extends Phaser.Scene {
   private drawFloor(): void {
     const layers = stageDef(this.config.stageId).theme.layers
     if (layers) {
-      this.field = new ChunkFloor(this, layers, this.config.seed, !this.campGimmicks() && !this.fortressGimmicks())
+      this.field = new ChunkFloor(this, layers, this.config.seed, !this.campGimmicks() && !this.fortressGimmicks() && !this.dungeonGimmicks())
       this.field.update({ x: -VIEW_W / CAMERA_ZOOM / 2, y: -VIEW_H / CAMERA_ZOOM / 2, width: VIEW_W / CAMERA_ZOOM, height: VIEW_H / CAMERA_ZOOM }, true)
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.field?.destroy()
@@ -252,6 +258,19 @@ export class BattleScene extends Phaser.Scene {
     return stageDef(this.config.stageId).theme.layers === 'fortress' && !this.config.training
   }
 
+  /** Chests and mimics, living tombs and cursed candle rings on the dungeon floor (the training room keeps them as plain art). */
+  private dungeonGimmicks(): boolean {
+    return stageDef(this.config.stageId).theme.layers === 'dungeon' && !this.config.training
+  }
+
+  /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck). */
+  private structureBroken(e: Enemy): void {
+    const kind = e.structure?.kind
+    if (kind === 'tower') this.fortress?.broken(e)
+    else if (kind === 'tomb' || kind === 'candelabrum') this.dungeon?.broken(e)
+    else this.camp?.broken(e)
+  }
+
   /** Obstacle props near the player as soft zones for the dev bot: a circle round each footprint (a rect's corners too), 8 px wider. */
   private propZones(): { x: number; y: number; r: number }[] {
     const zone = (c: Obstacle): number => {
@@ -261,9 +280,11 @@ export class BattleScene extends Phaser.Scene {
     return this.obstaclesNear(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) }))
   }
 
-  /** Floor props near a point (they block the player). */
+  /** Floor props near a point, and the dungeon's placed chests (they block the player and enemies). */
   private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
-    return this.field?.near(x, y, range) ?? []
+    const near = this.field?.near(x, y, range) ?? []
+    const chests = this.dungeon?.chestColliders(x, y, range)
+    return chests && chests.length > 0 ? [...near, ...chests] : near
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -362,6 +383,7 @@ export class BattleScene extends Phaser.Scene {
     })
     this.camp?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
     this.fortress?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
+    this.dungeon?.update(dt, this.player, this.cameras.main.worldView)
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
     this.player.setAlpha(!this.config.training && this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
@@ -557,6 +579,7 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.timeScale = 1
     this.world.clear()
     this.fortress?.clear()
+    this.dungeon?.clear()
     if (timedOut) {
       this.cameras.main.shake(600, 0.01)
       this.cameras.main.flash(300, 177, 62, 83)

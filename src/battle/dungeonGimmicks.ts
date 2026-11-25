@@ -1,0 +1,102 @@
+import type { Point } from './geometry'
+
+/**
+ * Dungeon gimmick rules (dungeon spec §1-§3), pure: treasure chest admission, opening and seeded outcome, the living
+ * tomb's rising clock, the cursed candle ring's damage cut. Placement lives in `dungeon.ts` (`chestsIn`, `candlesIn`)
+ * and `fieldDeco.ts` (`tombsIn`); the battle wiring in `game/combat/dungeon.ts`. Tomb and candelabrum HP and coins go
+ * through the shared structure rules (`STRUCTURE_HP`, `STRUCTURE_COINS` in `camp.ts`); the mimic is an enemy in the
+ * dungeon's stage table (HP 80 × wave `hpMult` × `hpScale`, speed 60, damage 9, 6 coins).
+ */
+
+/** FNV-1a of a key mixed with the seed, in [0, 1). */
+function keyUnit(key: string, seed: number): number {
+  let h = (0x811c9dc5 ^ seed) >>> 0
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0
+  return h / 4294967296
+}
+
+// ---------------------------------------------------------------- treasure chests (§1)
+
+/** At most this many chests are placed in a round: the first candidates to come into view (none in the boss round). */
+export const CHEST_PER_ROUND = 2
+/** A chest opens when the player's feet come this close to its box centre (world px). */
+export const CHEST_OPEN_RANGE = 36
+/** Seconds of the opening animation before the outcome shows. */
+export const CHEST_OPEN_TIME = 0.4
+/** Outcome odds: gold, mimic, gem (they sum to 1). */
+export const CHEST_ODDS = { gold: 0.65, mimic: 0.3, gem: 0.05 } as const
+/** Gold: this many coins pop out; the chest stays, open and empty. */
+export const CHEST_GOLD_COINS = 3
+/** Gem: one pickup worth this many coins. */
+export const CHEST_GEM_VALUE = 10
+
+export type ChestOutcome = 'gold' | 'mimic' | 'gem'
+
+/** What a chest holds, from its key and the battle's seed. */
+export function chestOutcome(key: string, seed: number): ChestOutcome {
+  const u = keyUnit(key, seed ^ 0xc4e5)
+  return u < CHEST_ODDS.gold ? 'gold' : u < CHEST_ODDS.gold + CHEST_ODDS.mimic ? 'mimic' : 'gem'
+}
+
+/**
+ * The round's chests after new candidates came into view: the ones already placed, then new candidates in the order
+ * they were seen, up to CHEST_PER_ROUND. Later candidates are never placed.
+ */
+export function admitChests(placed: readonly string[], seen: readonly string[]): string[] {
+  const out = [...placed]
+  for (const key of seen) {
+    if (out.length >= CHEST_PER_ROUND) break
+    if (!out.includes(key)) out.push(key)
+  }
+  return out
+}
+
+/** Do the player's feet open the chest whose box centre is `box`? */
+export function chestOpens(feet: Point, box: Point): boolean {
+  return Math.hypot(feet.x - box.x, feet.y - box.y) <= CHEST_OPEN_RANGE
+}
+
+// ---------------------------------------------------------------- rising tombs (§2)
+
+/** A standing living tomb raises skeletons while the player is this close to its footprint centre (world px). */
+export const TOMB_RANGE = 160
+/** One skeleton every TOMB_EVERY s; the bone warning shows for the last TOMB_WARN s before it. */
+export const TOMB_EVERY = 6
+export const TOMB_WARN = 0.6
+/** Skeletons one tomb has raised that may be alive at once. */
+export const TOMB_MAX_ALIVE = 3
+
+export interface TombClock {
+  timer: number
+  warning: boolean
+}
+
+export const TOMB_CLOCK: TombClock = { timer: 0, warning: false }
+
+/**
+ * Tomb rising clock: runs while the player is near and the tomb has room for another skeleton; once the warning has
+ * started it runs on regardless. `warn`: the warning starts this step; `raise`: a skeleton rises this step.
+ */
+export function stepTomb(clock: TombClock, dt: number, near: boolean, alive: number): { clock: TombClock; warn: boolean; raise: boolean } {
+  if (!clock.warning && (!near || alive >= TOMB_MAX_ALIVE)) return { clock, warn: false, raise: false }
+  const timer = clock.timer + dt
+  if (!clock.warning) {
+    const warn = timer >= TOMB_EVERY - TOMB_WARN
+    return { clock: { timer, warning: warn }, warn, raise: false }
+  }
+  if (timer >= TOMB_EVERY) return { clock: { timer: timer - TOMB_EVERY, warning: false }, warn: false, raise: alive < TOMB_MAX_ALIVE }
+  return { clock: { timer, warning: true }, warn: false, raise: false }
+}
+
+// ---------------------------------------------------------------- cursed candles (§3)
+
+/** While a ring's candelabrum stands, enemies within CURSE_RADIUS of the ring centre take CURSE_DAMAGE_MULT of each hit. */
+export const CURSE_RADIUS = 80
+export const CURSE_DAMAGE_MULT = 0.7
+/** The purple film laid over a cursed enemy. */
+export const CURSE_FILM_ALPHA = 0.3
+
+/** Damage multiplier for an enemy at `p` given the centres of the lit rings (the cut does not stack). */
+export function curseMult(p: Point, litRings: readonly Point[]): number {
+  return litRings.some((r) => Math.hypot(p.x - r.x, p.y - r.y) <= CURSE_RADIUS) ? CURSE_DAMAGE_MULT : 1
+}

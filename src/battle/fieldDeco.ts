@@ -872,8 +872,12 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   }
 }
 
-/** Obstacle colliders of chunk (cx, cy) in world px: props (circles, ellipses or rects), tents, drums, towers, then pool water ellipses. */
-export function propColliders(set: FloorSet, cx: number, cy: number, seed: number): WorldCollider[] {
+/**
+ * Obstacle colliders of chunk (cx, cy) in world px: props (circles, ellipses or rects), tents, drums, towers, chests,
+ * candelabrums, then pool water ellipses. `chests: false` leaves the chests out (the battle places only a few and
+ * owns their colliders).
+ */
+export function propColliders(set: FloorSet, cx: number, cy: number, seed: number, chests = true): WorldCollider[] {
   const layout = chunkLayout(set, cx, cy, seed)
   const ox = cx * FIELD_CHUNK
   const oy = cy * FIELD_CHUNK
@@ -891,7 +895,7 @@ export function propColliders(set: FloorSet, cx: number, cy: number, seed: numbe
       : { x: ox + x + c.dx, y: oy + y + c.dy, r: c.r, ...(c.ry === undefined ? {} : { ry: c.ry }) }
   return [
     ...layout.props.map(solid), ...layout.tents.map(solid), ...layout.drums.map(solid), ...layout.towers.map(solid),
-    ...layout.chests.map(solid), ...layout.candles.map(solid), ...pools,
+    ...(chests ? layout.chests.map(solid) : []), ...layout.candles.map(solid), ...pools,
   ]
 }
 
