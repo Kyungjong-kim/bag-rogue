@@ -225,15 +225,16 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     tents: true,
   },
   fortress: {
-    base: [5, 3, 2, 2],
+    base: [5, 2, 3, 3],
     patches: {
       kinds: {
-        planks_m: { size: [30, 13], weight: 2 }, planks_l: { size: [46, 21], weight: 2 },
+        planks_m: { size: [30, 13], weight: 1 }, planks_l: { size: [46, 21], weight: 2 },
         moss_m: { size: [28, 14], weight: 2 }, moss_l: { size: [44, 20], weight: 1 },
         broken_m: { size: [22, 16], weight: 2 }, broken_l: { size: [34, 22], weight: 1 },
         dust_m: { size: [32, 16], weight: 2 }, dust_l: { size: [48, 22], weight: 1 },
       },
-      count: [1, 3, 3, 2],
+      // a little more floor cover than the camp, so the flagstones are broken up (0–4 per chunk)
+      count: [0, 1, 3, 3, 2],
     },
     trails: null,
     clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
@@ -241,18 +242,18 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       straw_a: [8, 6], straw_b: [12, 5], arrows: [13, 7], arrow_stuck: [9, 11], bones: [12, 8], skull: [8, 8],
       banner_scrap: [13, 7], helmet: [10, 8], rubble_s: [11, 6], rubble_l: [15, 8], pebbles: [10, 6], chain: [18, 6],
     },
-    // a little open-floor debris; most decals cluster at the props and towers (propDecals)
+    // very little open-floor debris (the dressed flagstones are busy enough); the litter clusters at the props and
+    // towers (propDecals): straw by the supplies, arrows by racks and towers, bones by the walls
     clusters: [
-      { kinds: ['pebbles', 'rubble_s', 'pebbles'], count: [1, 2], weight: 3, onDirt: 1, spread: 10 },
-      { kinds: ['arrows', 'arrow_stuck', 'banner_scrap'], count: [1, 2], weight: 1, onDirt: 1, spread: 10 },
-      { kinds: ['straw_a', 'straw_b'], count: [1, 2], weight: 1, onDirt: 1, spread: 8 },
+      { kinds: ['pebbles', 'rubble_s', 'pebbles'], count: [1, 2], weight: 3, onDirt: 1, spread: 8 },
+      { kinds: ['arrows', 'arrow_stuck'], count: [1, 2], weight: 1, onDirt: 1, spread: 8 },
     ],
-    decalCount: [8, 14],
+    decalCount: [2, 4],
     clumpOnly: { kinds: [], group: [], radius: 0 },
     edgeTufts: { kinds: [], count: [0, 0] },
     propDecals: {
       kinds: ['pebbles'],
-      perProp: [1, 3],
+      perProp: [2, 4],
       twigs: [],
       twigNear: [],
       byProp: {
