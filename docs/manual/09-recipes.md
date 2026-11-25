@@ -1,0 +1,134 @@
+# 09 — Recipes
+
+Every recipe ends with the per-change check: the listed tests + `npm run typecheck` + `npm run lint`.
+Full suite, e2e and build wait for the end of the phase ([08](08-testing-and-tools.md#verification-policy)).
+New art always goes **assets → catalog review by the user → layout/wiring**.
+
+## 1. Add an enemy
+
+Details: [06 Enemies](06-combat-content.md#enemies).
+
+1. `src/core/data/stages.ts`: add the id to `EnemyId`; add `enemy(...)` / `elite(...)` to the stage's `enemies`;
+   add `SpawnRule`s to the waves (and `boss.minions` if it should escort the boss).
+2. Art: 0x72 animation → `ANIMATIONS` in `src/game/art/sources.ts` + converter; or hand-drawn `${name}_f0..f3` in
+   `src/game/art/custom/<theme>.ts` ([7](#7-add-a-sprite-from-a-code-grid)).
+3. `src/game/assets.ts`: `ENEMY_ART[id] = { anim, scale, radius, color }` (the `Record<EnemyId, …>` type forces it).
+4. Special movement: reuse `ranged` or add a flag on `EnemyDef` + a pure helper in `src/battle/` + a branch in
+   `BattleWorld.moveEnemies` / `tickEnemyStatus`.
+5. Tests: `tests/battle/enemies.test.ts` (stats), `tests/core/data.test.ts`, `tests/game/art.test.ts`, the stage's
+   balance cases in `tests/core/balance.test.ts`.
+
+Done: typecheck forces every map entry; data and art tests pass; balance targets still hold.
+
+## 2. Add a boss
+
+Details: [06 Bosses](06-combat-content.md#bosses).
+
+1. Enemy entry with `boss(id, name, 1, speed, damage)` in the stage's `enemies`; set `StageDef.boss`
+   (`enemyId`, `hp`, `minionHpMult`, `minions`).
+2. `BOSS_ATTACKS[id]` in `src/battle/bossAi.ts` (existing attacks, or recipe 3 first).
+3. `ENEMY_ART[id]`: scaled-up art (giant slime/frog use scale 3, radius 18; big demon scale 2, radius 22);
+   `ENEMY_LASH_FRAME` if it opens its mouth.
+4. Tests: `tests/battle/bossAi.test.ts` (attack cycle), `tests/battle/enemies.test.ts`, balance cases; tune boss HP
+   ([07 Tuning](07-meta-save-balance.md#tuning-method)).
+
+Done: cycle test passes; stage balance targets hold.
+
+## 3. Add a boss attack
+
+Details: [06 Adding a boss attack](06-combat-content.md#adding-a-boss-attack-end-to-end).
+
+1. Pure: `BossAttack`, `BOSS_TIMING` (+ enraged), `telegraphTime` branch, hit-test/geometry helpers in
+   `src/battle/bossAi.ts` or `src/battle/<attack>.ts`; add to `BOSS_ATTACKS`.
+2. Tests first: `tests/battle/bossAi.test.ts` or `tests/battle/<attack>.test.ts` (timings normal/enraged, cycle,
+   hit edges, any schedule).
+3. World: `warn()` and `fire()` branches in `src/game/combat/world.ts`; per-boss state on `Enemy` stepped in
+   `tickBosses`; cleanup in `dropTelegraph` and `clear`.
+4. Effect: baked fx (recipe 6) or `Graphics`; depth per [01 Depth](01-architecture.md#depth-layers).
+5. Bot: `e.zones` for the warned area; soft zones in `BattleScene.step` for lasting hazards.
+
+Done: pure tests pass; no Phaser import in the pure file (lint).
+
+## 4. Add a weapon
+
+Details: [06 Weapons](06-combat-content.md#weapons).
+
+1. `src/core/types.ts`: `WeaponId`. `src/core/data/items.ts`: `WEAPONS` entry (`hits`/`strikes` for the model).
+2. Art: sprite (0x72 `IMAGES` or custom grid); `WEAPON_ART[id]` in `src/game/assets.ts`.
+3. Behaviour: an existing `WeaponPattern`, or a new one → `FIRE` entry in `src/game/combat/weapons.ts`,
+   `PATTERN_TEXT` in `src/prep/describe.ts`, `siblingGap` in `src/battle/volley.ts` if copies should not alternate.
+   Put geometry in `src/battle/geometry.ts` (tested).
+4. Locked at first? `UnlockId` + `LOCKED_ITEMS` + `UNLOCKS` + rule in `unlocksFor` (and a save migration if old
+   saves must be treated specially).
+5. Tests: update the count in `tests/core/data.test.ts`; `tests/core/loadout.test.ts`, `tests/prep/describe.test.ts`;
+   balance mono-weapon cases (new weapon must land at 0.5–1.5× greedy average on every stage).
+
+Done: weapon fires in the training room panel (it lists `WEAPONS` automatically) — check only if the user asks.
+
+## 5. Add an item / accessory
+
+1. `AccessoryId` (`src/core/types.ts`), `ACCESSORIES` entry with an existing `AccessoryEffect`.
+2. Icon: `ITEM_ICON_SOURCES` (Alex pack) + converter, or a custom grid keyed `icon-${id}`.
+3. New effect kind only: `AccessoryEffect` union, `computeLoadout` (`src/core/bag/loadout.ts`), `effectText`
+   (`src/prep/describe.ts`), the balance model in `src/core/balance.ts`, `loadoutSummary` if it shows in prep.
+4. Locked at first: as in recipe 4 step 4.
+5. Tests: `tests/core/data.test.ts` count, `tests/core/loadout.test.ts`, `tests/prep/describe.test.ts`,
+   `tests/game/art.test.ts` (icon exists).
+
+## 6. Add an fx effect
+
+Details: [03 pixelfx effects](03-art-pipeline.md#pixelfx-effects).
+
+1. In `/Users/gimgyeongjong/projects/pixelfx`: `node tools/new.mjs bagrogue/<name> [--loop]`, author with
+   `_lib.js` helpers and 0x72 colours, `node tools/render.mjs bagrogue/<name>` → show the contact sheet to the user.
+2. After approval: `node tools/check.mjs bagrogue/<name>`, `node tools/render.mjs bagrogue/<name> --sheet`.
+3. `FX_SOURCES` += `{ name, key: 'fx_<snake>' }`; run the converter with 4 args
+   ([03 Regenerate](03-art-pipeline.md#regenerate)); keep the gen diff to your effect.
+4. Play: one-shot `playFx(key, x, y, depth)` in `BattleWorld`; looping → a sprite with pivot origin and `play(key)`.
+5. Tests: `tests/game/art.test.ts` (looping list and sizes if it loops).
+
+## 7. Add a sprite from a code grid
+
+1. Draw in `src/game/art/custom/<theme>.ts`, palette chars from `PALETTE_0X72`; `#222222` outline for things
+   that stand (enemies, props), none for walkable decals.
+2. Keys: animation `${name}_f0..f3` (`bobFrames` for a bob), still image without `_f0`.
+3. New file → spread into `SPRITES` (`src/game/art/index.ts`) and add to the count in `tests/game/art.test.ts`.
+4. Tests: decode, 0x72 colours, outline rule, expected size. Catalog to the user before use.
+
+## 8. Add a stage
+
+Details: [05](05-stages-and-floors.md), [07](07-meta-save-balance.md#adding-a-version).
+
+1. `src/core/types.ts`: `StageId` (+ `UnlockId` for its unlock). `src/core/meta.ts`: `createMeta().best`,
+   `unlocksFor` (who opens it, what it opens). `src/core/data/meta.ts`: `UNLOCKS` (and the next stage's condition text).
+2. `src/core/data/stages.ts`: `STAGES` entry in chain order (key order = select order): `hpScale`, `enemies`,
+   5 `waves`, `boss`, `unlock`, `theme`.
+3. Enemies and boss: recipes 1–3. Floor: tile pattern (`theme.layers: null`) or a floor set (recipe 9).
+4. Save: recipe 10 (new `best` key; open the stage for saves that already opened the following one).
+5. Dev and sims: stage list in `src/game/dev/devBattle.ts`; `e2e/sim/difficulty.spec.ts` (stage label + `ALL_UNLOCKED`).
+6. Balance: add the stage to the mono-weapon `it.each` and to the order test in `tests/core/balance.test.ts`;
+   tune per [07](07-meta-save-balance.md#tuning-method).
+7. Tests: `tests/core/meta.test.ts` (unlock rules), `tests/menu/select.test.ts`, `tests/core/data.test.ts`,
+   `tests/core/save.test.ts`; e2e select/lock case in `e2e/menus.spec.ts` (run at phase end).
+
+## 9. Add a floor layer set
+
+Follow the checklist in [05 Add a new stage floor set](05-stages-and-floors.md#add-a-new-stage-floor-set-checklist):
+assets file → catalog review → (after approval) `FLOOR_SETS` layout → per-set ground painter in `ChunkFloor` →
+`StageTheme.layers` → tests (`tests/game/<theme>.test.ts`, `tests/battle/fieldDeco.test.ts`, `tests/game/art.test.ts`).
+
+## 10. Bump the save version
+
+Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
+
+1. `SAVE_VERSION`, `version` literals in `MetaState`/`RunState`, `createMeta`, `createRun`.
+2. `metaVnToVn1` chained in `migrateMeta`; `migrateRun` bump.
+3. Fixtures: `tests/core/save.test.ts` (incl. the "unknown version" numbers), `tests/menu/select.test.ts`,
+   `tests/core/balance.test.ts`, `e2e/menus.spec.ts`, `e2e/sim/difficulty.spec.ts`.
+4. Tests: migration from every older version, progress never moves backwards, round trips;
+   run `tests/core/save.test.ts`, `tests/save/storage.test.ts`, `tests/flow/session.test.ts`.
+
+## Related
+
+[README](README.md) · [03](03-art-pipeline.md) · [05](05-stages-and-floors.md) · [06](06-combat-content.md) ·
+[07](07-meta-save-balance.md) · [08](08-testing-and-tools.md)
