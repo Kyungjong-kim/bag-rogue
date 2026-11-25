@@ -3,8 +3,10 @@
 2D top-down survivor-like roguelike for the mobile portrait web: grid-bag prep between timed waves, a boss per stage,
 meta progression between runs. Phaser 3 + React 19 + TypeScript, Vite, Vitest, Playwright.
 
-**Read `docs/manual/README.md` first.** Work is split into role sessions (coordinator, character design, map design, balance) — see `docs/manual/11-team-roles.md` for who owns what. It maps every task to the doc that covers it; `docs/manual/09-recipes.md`
+**Read `docs/manual/README.md` first.** It maps every task to the doc that covers it; `docs/manual/09-recipes.md`
 has the step lists. Code is the source of truth; fix the manual when it drifts.
+Work is split into role sessions (coordinator, character design, map design, balance) — see
+`docs/manual/11-team-roles.md` for who owns what, branches, merging and dev-server ports.
 
 ## Hard rules
 
