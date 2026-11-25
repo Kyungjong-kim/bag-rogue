@@ -43,6 +43,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | [07-meta-save-balance.md](07-meta-save-balance.md) | Meta progression, saves and migrations, balance tests and tuning |
 | [08-testing-and-tools.md](08-testing-and-tools.md) | Commands, test layout, e2e notes, dev server and dev URLs |
 | [09-recipes.md](09-recipes.md) | Copy-able step lists for common jobs |
+| [11-team-roles.md](11-team-roles.md) | Role sessions (coordinator, character design, map design, balance), ownership, branches, ports |
 | [10-character-design.md](10-character-design.md) | Measured character/monster patterns: size classes, 2-tone ramps, faces, run cycles, boss scale, checklist |
 
 Specs: [bag-rogue-design](../specs/2026-11-23-bag-rogue-design.md) ·
