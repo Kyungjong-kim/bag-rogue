@@ -29,8 +29,10 @@ describe('bog floor assets', () => {
       const s = sprite(key)
       expect(size(s)).toEqual([16, 16])
       expect(s.rows.join('')).not.toContain('.')
-      // mostly the plain ground colour
-      expect(s.rows.join('').split('').filter((c) => c === 'J').length).toBeGreaterThan(16 * 16 * 0.9)
+      // mostly the ground checker, which continues across tile edges (16 is even)
+      for (const ch of s.rows.join('')) if (ch !== 'Z' && ch !== 'w') expect(['h', 'I']).toContain(ch)
+      expect(s.rows.join('').split('').filter((c) => c === 'Z' || c === 'w').length).toBeGreaterThan(16 * 16 * 0.9)
+      expect(s.rows[0]?.[0]).toBe('Z')
     }
   })
 

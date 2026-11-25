@@ -7,7 +7,7 @@ import { Grid, at, blobMask, int, n4, type Mask } from './draw'
  * 늪지대 (bog) floor assets, by layer (spec §8), 0x72 palette only. Assets for review: nothing places them yet.
  * The ground is a calm cool slate so the brown mud puddles, the green poison pool and the green enemies stay clear.
  *
- * a outline · J ground · w/I/R/d cool darks · Z/h/g/l murky olive (no vivid forest greens) · m dried tan tips ·
+ * a outline · Z+w ground checker · w/I/R/d cool darks · G grey · Z/h/g/l murky olive (no vivid forest greens) · m dried tan tips ·
  * X/W/q/n/o/D muck and dead wood · x violet-brown ·
  * L/v/z/M rotten wood and cattail browns · s/c/j stone · u/k water light · p/e/y lily flower
  */
@@ -16,7 +16,7 @@ const P: Palette = {
   Z: C.Z, h: C.Y, g: C.Z, l: C.Y, m: C['%'], d: C.w,
   X: C.X, W: C.W, q: C.q, n: C.n, o: C.o, D: C.D,
   L: C.L, v: C['$'], z: C.z, M: C.M, x: C.x,
-  s: C.P, c: C.S, j: C['#'],
+  s: C.P, c: C.S, j: C['#'], G: C.r,
   u: C['7'], T: C.v, k: C.g, p: C.C, e: C.c, y: C.b,
 }
 
@@ -27,9 +27,15 @@ const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...row
 /** Faint marks: a moss speck, a moss speck over a wet dark, a lone wet dark. All 1 px inside the tile, so tiles are seamless. */
 const BASE_MARKS: readonly (readonly string[])[] = [['Z'], ['Z', 'w'], ['ZZ', 'wJ'], ['w'], ['I']]
 
+/** Ground: a fine checker of dark olive and dark teal (reads as one murky green-grey at 1×, darker and greyer than the forest's grass). */
+const ground = (x: number, y: number): string => ((x + y) % 2 === 0 ? 'Z' : 'w')
+/** Marks retoned for the murky ground: moss specks a lighter olive, wet specks darker. */
+const MARK_TONE: Readonly<Record<string, string>> = { Z: 'h', w: 'I', I: 'I' }
+
 function baseTile(n: number): Sprite {
   const r = createRandom(0xb0c + n * 7919)
-  const g = new Grid(16, 16, 'J')
+  const g = new Grid(16, 16)
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) g.set(x, y, ground(x, y))
   const marks = [5, 4, 3, 2][n] ?? 3
   const used: [number, number][] = []
   for (let i = 0, tries = 0; i < marks && tries < 60; tries++) {
@@ -39,7 +45,7 @@ function baseTile(n: number): Sprite {
     const y = int(r, 1, 15 - art.length)
     if (used.some(([ux, uy]) => Math.abs(ux - x) < 4 && Math.abs(uy - y) < 4)) continue
     used.push([x, y])
-    art.forEach((row, dy) => [...row].forEach((ch, dx) => g.set(x + dx, y + dy, ch)))
+    art.forEach((row, dy) => [...row].forEach((ch, dx) => g.set(x + dx, y + dy, ch === 'J' ? ground(x + dx, y + dy) : (MARK_TONE[ch] ?? ch))))
     i++
   }
   return sprite(g.rows())
@@ -151,7 +157,7 @@ function muckPatch(kind: PatchKind, seed: number): Sprite {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) continue
       const edge = n4(m, x, y) < 4
-      g.set(x, y, !at(m, x, y - 1) ? 'I' : edge ? (r() < 0.35 ? 'Z' : 'W') : 'X')
+      g.set(x, y, !at(m, x, y - 1) ? 'X' : edge ? (r() < 0.35 ? 'Z' : 'G') : 'W')
     }
   }
   // glints: short horizontal runs; dull ones lead with a cool grey (never the mud puddle's browns), some catch the sky
@@ -161,7 +167,7 @@ function muckPatch(kind: PatchKind, seed: number): Sprite {
     const len = int(r, 2, 3)
     if (![...Array(len).keys()].every((k) => n4(m, x + k, y) === 4 && n4(m, x + k, y - 1) === 4)) continue
     const sky = r() < 0.35
-    for (let k = 0; k < len; k++) g.set(x + k, y, sky ? (k === 0 ? 'u' : 'w') : k === 0 ? 'j' : 'W')
+    for (let k = 0; k < len; k++) g.set(x + k, y, sky ? (k === 0 ? 'u' : 'w') : k === 0 ? 'j' : 'G')
   }
   // moss crumbs just outside the rim, in pairs
   for (let y = 1; y < h - 1; y++) {
