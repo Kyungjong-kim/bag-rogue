@@ -5,7 +5,7 @@ import type { Point } from './geometry'
  * tomb's rising clock, the cursed candle ring's damage cut. Placement lives in `dungeon.ts` (`chestsIn`, `candlesIn`)
  * and `fieldDeco.ts` (`tombsIn`); the battle wiring in `game/combat/dungeon.ts`. Tomb and candelabrum HP and coins go
  * through the shared structure rules (`STRUCTURE_HP`, `STRUCTURE_COINS` in `camp.ts`); the mimic is an enemy in the
- * dungeon's stage table (HP 80 × wave `hpMult` × `hpScale`, speed 60, damage 9, 6 coins).
+ * dungeon's stage table (HP 80 × wave `hpMult` × `hpScale`, speed 60, damage 9, 5 coins).
  */
 
 /** FNV-1a of a key mixed with the seed, in [0, 1). */
@@ -26,7 +26,7 @@ export const CHEST_OPEN_TIME = 0.4
 /** Outcome odds: gold, mimic, gem (they sum to 1). */
 export const CHEST_ODDS = { gold: 0.65, mimic: 0.3, gem: 0.05 } as const
 /** Gold: this many coins pop out; the chest stays, open and empty. */
-export const CHEST_GOLD_COINS = 3
+export const CHEST_GOLD_COINS = 2
 /** Gem: one pickup worth this many coins. */
 export const CHEST_GEM_VALUE = 10
 

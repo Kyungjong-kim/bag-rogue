@@ -38,7 +38,7 @@ shaman to target on cast. Enemies farther than one view diagonal are
 moved ahead of the player (`isFarFromView`, `relocateStragglers`), except while telegraphing.
 
 **Mimic** (dungeon, `mimic`): only from treasure chests (`DungeonGimmicks`), never in a wave. Stage table
-`{ ...elite('mimic', '미믹', 80, 60, 9), coinAmount: 6 }` (HP × wave `hpMult` × `hpScale`, always 6 coins); art
+`elite('mimic', '미믹', 80, 60, 9)` (HP × wave `hpMult` × `hpScale`, 5 coins like every elite); art
 `ENEMY_ART.mimic` = the 0x72 `chest_mimic_open_anim` frames looped f0-f1-f2-f1 as its hop, radius 8.
 
 **Damage taken multiplier**: `BattleWorld` option `damageTakenMult(enemy)` scales every hit (after the boss-hunter
