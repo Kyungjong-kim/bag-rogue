@@ -58,6 +58,8 @@ export interface Enemy {
   pose: string | null
   /** Speed buffs (warcry, war drum) and when they run out. */
   haste: Haste
+  /** Charging bosses: seconds until the next dust puff at their feet. */
+  dustTimer: number
   /** Camp tents and war drums: static targets (no movement, no contact damage, not counted as enemies). */
   structure: { kind: StructureKind; key: string } | null
 }
@@ -124,6 +126,9 @@ const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; p
 }
 /** Separation push on a mob overlapping a charging boss (normal neighbours push with 8), so the lane clears. */
 const CHARGE_SHOVE = 40
+/** Bosses that kick up dust while charging: a puff (`fx_death_poof`) behind their feet every CHARGE_DUST_GAP s. */
+const CHARGE_DUST: ReadonlySet<EnemyId> = new Set<EnemyId>(['orc-chief'])
+const CHARGE_DUST_GAP = 0.06
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
 /** Burn damage numbers: fire orange, lighter than the big-hit orange, so a burn reads apart from hits. */
@@ -245,7 +250,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
       haste: NO_HASTE, structure: null,
     }
     this.enemies.push(enemy)
@@ -261,7 +266,7 @@ export class BattleWorld {
     const enemy: Enemy = {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
-      ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null,
+      ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
       haste: NO_HASTE, structure: { kind, key },
     }
     this.enemies.push(enemy)
@@ -674,6 +679,13 @@ export class BattleWorld {
       const cleaving = !!e.ai && e.ai.attack === 'cleave' && e.ai.mode !== 'chase' && !!e.aim
       s.setFlipX(charging && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
       s.setDepth(entityDepth(e.jump ? e.jump.shadow.y - e.radius : s.y))
+      if (charging && e.aim && CHARGE_DUST.has(e.stats.id)) {
+        e.dustTimer -= dt
+        if (e.dustTimer <= 0) {
+          e.dustTimer = CHARGE_DUST_GAP
+          this.playFx('fx_death_poof', s.x - e.aim.x * e.radius * 0.8, s.y + e.radius - e.aim.y * e.radius * 0.8, DEPTH.coin - 2)
+        }
+      } else e.dustTimer = 0
       if (!e.jump && dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
         const taken = hurt(this.player, e.stats.damage)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
@@ -961,6 +973,7 @@ export class BattleWorld {
     }
     if (attack === 'cleave' && e.aim) {
       const area = { x: e.aim.x, y: e.aim.y, r: CLEAVE_RADIUS }
+      this.playFx('fx_slam_land', area.x, area.y, DEPTH.coin - 2)
       this.scene.cameras.main.shake(160, 0.01)
       if (cleaveHits(area, player, PLAYER_RADIUS)) {
         const taken = hurt(this.player, e.stats.damage * CLEAVE_DAMAGE)

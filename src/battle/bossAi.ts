@@ -70,7 +70,7 @@ export const WARCRY_HASTE = 1.3
 export const WARCRY_HASTE_TIME = 4
 
 /** Cleave: the hit circle sits this far in front of the boss (along the locked direction), with this radius. */
-export const CLEAVE_OFFSET = 44
+export const CLEAVE_OFFSET = 64
 export const CLEAVE_RADIUS = 48
 /** Cleave damage relative to the boss's contact damage. */
 export const CLEAVE_DAMAGE = 1.2

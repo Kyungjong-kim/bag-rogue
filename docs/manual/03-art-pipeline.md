@@ -137,8 +137,8 @@ effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the 
 
 | Key (record) | Size, pivot | Plays | Used by |
 |---|---|---|---|
-| `fx_slam_land` (`slam-land`) | 96×64, [48, 34] | once | boss slam landing, `DEPTH.coin - 2` |
-| `fx_death_poof` (`death-poof`) | 28×28, [14, 17] | once | enemy and structure deaths, `DEPTH.weaponFx` |
+| `fx_slam_land` (`slam-land`) | 96×64, [48, 34] | once | boss slam landing, orc chief cleave chop (at the circle centre), `DEPTH.coin - 2` |
+| `fx_death_poof` (`death-poof`) | 28×28, [14, 17] | once | enemy and structure deaths, `DEPTH.weaponFx`; orc chief charge dust (behind the feet every `CHARGE_DUST_GAP` 0.06 s, `DEPTH.coin - 2`) |
 | `fx_fire_burst` (`fire-burst`) | 72×48, [36, 28] | once | fire-staff explosion |
 | `fx_poison_splash` (`mud-splash`) | 64×40, [32, 23] | once | giant frog spit landing |
 | `fx_mud_s/m/l` (`mud-s/m/l`) | 24×12 / 32×16 / 48×24 | loop | mud puddles, `DEPTH.puddle` |
