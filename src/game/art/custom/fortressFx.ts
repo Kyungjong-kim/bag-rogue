@@ -2,8 +2,8 @@ import type { Sprite } from '../grid'
 import { PALETTE_0X72 as P } from '../gen/0x72'
 
 /**
- * 요새 (fortress) effect and projectile grids for the fortress units, for review only: not in SPRITES yet.
- * 0x72 palette. Animated ones use fx-style keys `${key}_${i}` (never `_f0`), so they need their own frame counts when wired:
+ * 요새 (fortress) effect and projectile grids for the fortress units (in SPRITES; animations made in `createAnimations`).
+ * 0x72 palette. Animated ones use fx-style keys `${key}_${i}` (never `_f0`), with their own frame counts:
  * arrow hit 3 frames once, shield film 3 frames loop, boulder crumble 4 frames once, oil glob 4 frames loop.
  * The ground rings (quake band, hammer swing shockwave, boulder impact dust) are pixelfx effects in the pixelfx clone
  * (src/fx/bagrogue/quake-band-*.js, hammer-swing.js, boulder-impact.js).

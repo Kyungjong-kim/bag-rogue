@@ -1,4 +1,5 @@
 import { createRandom, hashSeed } from '../core/rng'
+import { FORTRESS_TOWER } from '../game/art/custom/fortress'
 import { FIELD_CHUNK, PROP_GAP, ellipsesClash, latticeHash, shapesClash, type Ellipse, type Shape } from './fieldGrid'
 import type { Point } from './geometry'
 
@@ -76,9 +77,9 @@ export function spikesIn(rect: { x: number; y: number; w: number; h: number }, s
 
 // ---------------------------------------------------------------- arrow towers
 
-/** Tower footprint collider and muzzle relative to its pivot (bottom centre); match `FORTRESS_TOWER` in the art file. */
-export const TOWER_COLLIDER = { dx: 0, dy: -6.5, rx: 11, ry: 5 } as const
-export const TOWER_MUZZLE = { dx: 0, dy: -38 } as const
+/** Tower footprint collider and muzzle relative to its pivot (bottom centre), read from the art (`FORTRESS_TOWER`). */
+export const TOWER_COLLIDER = FORTRESS_TOWER.collider
+export const TOWER_MUZZLE = FORTRESS_TOWER.muzzle
 /** No tower collider reaches within this distance of the start. */
 export const TOWER_SAFE_RADIUS = 250
 /** Weights of 0, 1, 2 towers per chunk: 0.3 per chunk on average. */

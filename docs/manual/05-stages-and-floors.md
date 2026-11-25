@@ -197,7 +197,8 @@ square) takes `SPIKE_DAMAGE` 8 once per contact (`spikeHits`: when the spikes ri
 spikes; tracked per group). Enemies unaffected. Bot danger zones (r `SPIKE_ZONE_R` 23) only while rattling or raised.
 
 **Arrow towers**: `chunkTowers` per floor chunk (`TOWER_COUNT` weights, 0.3 per chunk), `towersIn(rect, seed)` →
-`Tower { key, x, y, collider, muzzle }` (`TOWER_COLLIDER` / `TOWER_MUZZLE` match `FORTRESS_TOWER`). Colliders stay in
+`Tower { key, x, y, collider, muzzle }` (`TOWER_COLLIDER` / `TOWER_MUZZLE` are `FORTRESS_TOWER.collider` / `.muzzle`
+from the art file, muzzle `{ dx: 0, dy: -38 }`). Colliders stay in
 the chunk floor (intact or broken). Towers within `SYNC_MARGIN` 192 px of the view are structure targets
 ([06](06-combat-content.md#structures-camp-tents-and-war-drums)) of kind `tower`, HP `structureMaxHp('tower')` =
 `STRUCTURE_HP.tower` 100 × wave `hpMult` (boss round: `minionHpMult`) × `hpScale`, target radius 12. HP, broken state
@@ -205,10 +206,10 @@ and firing clock are kept per key for the round. While the player is within `TOW
 `stepTower` runs the clock: every `TOWER_EVERY` 2.5 s a `TOWER_AIM` 0.6 s thin red aim line from the muzzle to the
 player's position (locked when it starts; the first aim 0–1 s after the player comes in range, `towerClock`), then an
 arrow from the muzzle along it (`TOWER_ARROW_SPEED` 260, `TOWER_ARROW_DAMAGE` 6, range 320). Arrows stop on any
-obstacle except their own tower's stone. Towers shoot in the boss round too. Destroyed: 3 coins
+obstacle except their own tower's stone; hitting the player or an obstacle plays the `fortress_arrow_hit` spark
+(`ARROW_HIT_FX`, `DEPTH.weaponFx`), running out of range does not. Towers shoot in the boss round too. Destroyed: 3 coins
 (`STRUCTURE_COINS.tower`), `fortress_tower_broken`. Arrow art: texture key `TOWER_ARROW_TEXTURE`
-(`fortress_arrow`), drawn pointing right and turned to its heading; until the arrow sprite exists a red bolt like the
-enemy bullet is generated under that key.
+(`fortress_arrow`, `custom/fortressFx.ts`), drawn pointing right and turned to its heading.
 
 **Boiling oil**: every `OIL_EVERY` 12 s of the round clock (`oilDue`, first at 12 s; boss round too) 1 or 2 pours at
 random points within `OIL_SPREAD` 120 of the player (`oilTargets`, seeded per round). Each: a red warning circle
@@ -217,8 +218,8 @@ circle takes `OIL_POUR_DAMAGE` 5. A puddle (`oilPool`: ellipse `OIL_POOL_RX` 20 
 loop at `DEPTH.puddle`, shown once the splash ends, fades over its last 0.5 s) lasts `OIL_POOL_TIME` 6 s from the
 pour: on it the player burns `OIL_TICK_DAMAGE` 1.5 every 0.5 s (`stepFireBurn`) and moves × `OIL_SLOW` 0.8; bot soft
 zone. Enemies unaffected. If a standing tower is within `OIL_TOWER_RANGE` 260 of the landing point, the nearest
-throws the oil: a placeholder Graphics glob flies from its muzzle along `oilArc` during the warning (dedicated glob art
-later); otherwise only the pour plays (it falls from above).
+throws the oil: the `fortress_oil_glob` loop (4 frames) flies from its muzzle along `oilArc` during the warning;
+otherwise only the pour plays (it falls from above).
 
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see
 [06](06-combat-content.md#spit-and-poison-pools). Both hazards are soft zones for the bot.
