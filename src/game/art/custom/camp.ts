@@ -9,7 +9,7 @@ import { Grid, at, blobMask, int, n4, valueNoise, type Mask } from './draw'
  * greens and the bog's green-grey; props are wood, hide, bone and cool stone; the campfire owns the hot colours.
  *
  * a outline · B ground · K damp earth · q/W/X/L earth and wood darks · n/v/o light earths · t/M/N/h straw, wood, hide ·
- * z rust hide · D/c bone · y/k/x dull crimson cloth and paint · P/j/S/J cool stone and iron · s/r/u/T/p ash greys ·
+ * D/c bone · y/k/x dull crimson cloth and paint · P/j/S/J cool stone and iron · s/r/u/T/p ash greys ·
  * Y/Z dried olive · campfire only: E charcoal, G/F/R embers, O/A/e/f/b/w flame
  */
 /**
@@ -27,7 +27,7 @@ const P: Palette = {
   a: C.a, B: CAMP_GROUND, K: CAMP_DAMP,
   q: C.q, W: C.W, X: C.X, L: C.L,
   n: C.n, v: C['$'], o: C.o, D: C.D, c: C.c,
-  t: C['%'], M: C.M, N: C.N, h: C.h, z: C.z,
+  t: C['%'], M: C.M, N: C.N, h: C.h,
   y: C.y, k: C.k, x: C.x,
   P: C.P, j: C['#'], S: C.S, J: C.J, s: C.s, r: C.r, u: C.u, T: C.t, p: C.p,
   Y: C.Y, Z: C.Z,
@@ -94,7 +94,7 @@ function baseTile(n: number): Sprite {
 
 export const CAMP_PATCH_SIZES = {
   ruts_m: [48, 14], ruts_l: [80, 16],
-  prints: [44, 16],
+  prints: [52, 15],
   straw_m: [36, 20], straw_l: [56, 28],
   ash_m: [28, 16], ash_l: [44, 22],
   damp_m: [36, 20], damp_l: [56, 28],
@@ -131,17 +131,18 @@ function rutsPatch(kind: PatchKind, seed: number): Sprite {
   return sprite(g.rows())
 }
 
-/** A trail of boot prints: pairs of short damp ovals with a darker heel, walking left to right. */
+/** One orc boot print pointing right: heel, gap, broad toe, pressed dark into the earth with a damp rim. */
+const BOOT = ['qq.qqqK', 'qqKqqqq', 'Kq..qqK'] as const
+
+/** A trail of boot prints walking left to right, left and right feet staggered, fading at the ends. */
 function printsPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = CAMP_PATCH_SIZES[kind]
   const r = createRandom(seed)
   const g = new Grid(w, h)
-  for (let i = 0, x = 2; x < w - 4; i++, x += int(r, 5, 7)) {
-    const y = (i % 2 === 0 ? 3 : 9) + int(r, 0, 1)
-    if (r() > fade(x, w) + 0.25) continue
-    for (const [dx, dy, ch] of [[0, 0, 'K'], [1, 0, 'K'], [2, 0, 'K'], [0, 1, 'q'], [1, 1, 'K'], [2, 1, 'K'], [3, 1, 'K'], [1, 2, 'K'], [2, 2, 'K']] as const) {
-      g.set(x + dx, y + dy, ch)
-    }
+  for (let i = 0, x = 1; x < w - 8; i++, x += int(r, 9, 11)) {
+    const y = (i % 2 === 0 ? 3 : 10) + int(r, 0, 1)
+    if (r() > fade(x, w) + 0.45) continue
+    BOOT.forEach((row, dy) => [...row].forEach((ch, dx) => ch !== '.' && g.set(x + dx, y + dy, ch)))
   }
   return sprite(g.rows())
 }
@@ -172,7 +173,10 @@ function strawPatch(kind: PatchKind, seed: number): Sprite {
   return sprite(g.rows())
 }
 
-/** An old burnt spot: grey ash fading into the earth through damp, a few soot clusters; no embers, no ring (that is the fire pit). */
+/**
+ * An old burnt spot: warm-dark soot fading through damp earth into the ground, charcoal bits, a few pale ash flecks.
+ * Kept off the fire pit's greys (its ring and bed own them) and with no embers or ring.
+ */
 function ashPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = CAMP_PATCH_SIZES[kind]
   const r = createRandom(seed)
@@ -183,24 +187,24 @@ function ashPatch(kind: PatchKind, seed: number): Sprite {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) continue
-      const edge = n4(m, x, y) < 4
-      if (edge) {
+      if (n4(m, x, y) < 4) {
         if (r() < 0.6) g.set(x, y, 'K')
         continue
       }
-      // ash lies in drifts: grey where the noise is high, burnt earth between them
-      const v = noise(x, y) + (at(core, x, y) ? 0.35 : -0.2)
-      g.set(x, y, v > 0.25 ? 'T' : v > -0.05 ? 'u' : 'K')
+      // soot lies in drifts: darkest where the noise is high, damp earth between them
+      const v = noise(x, y) + (at(core, x, y) ? 0.35 : -0.25)
+      g.set(x, y, v > 0.3 ? 'W' : v > 0 ? 'q' : 'K')
     }
   }
-  // soot clusters inside the core
-  for (let i = 0; i < (w * h) / 60; i++) {
+  // charcoal bits and pale ash flecks in the core
+  for (let i = 0; i < (w * h) / 40; i++) {
     const x = int(r, 2, w - 4)
     const y = int(r, 2, h - 3)
     if (!at(core, x, y) || !at(core, x + 1, y)) continue
-    g.set(x, y, 's')
-    g.set(x + 1, y, 's')
-    if (r() < 0.5) g.set(x, y + 1, 's')
+    if (r() < 0.65) {
+      g.set(x, y, 'X')
+      if (r() < 0.5) g.set(x + 1, y, 'X')
+    } else g.set(x, y, 'o')
   }
   return sprite(g.rows())
 }
@@ -285,13 +289,17 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
     '...qqqqqqqqq.',
   ],
   arrow_stuck: [
-    'c....',
-    '.D...',
-    'o.N..',
-    '...t.',
-    '....t',
-    '....t',
-    '...qj',
+    'c.c......',
+    'DcDo.....',
+    '.DDo.....',
+    '..oNt....',
+    '...Nt....',
+    '....Nt...',
+    '....Nt...',
+    '.....Nt..',
+    '.....Nt..',
+    '....qWtqq',
+    '.....qqq.',
   ],
   straw_a: [
     '..h..N..',
@@ -370,27 +378,45 @@ function fenceH(): Sprite {
   return sprite(g.rows())
 }
 
-/** Palisade running away from the camera: a column of stakes, each nearer one hiding the foot of the one behind. */
+/** Stakes in the run of the fence going away from the camera, and the rows between their tips (foreshortened). */
+const FENCE_V_STAKES = 7
+const FENCE_V_STEP = 5
+
+/**
+ * The same palisade turned to run away from the camera: a narrow strip of sharpened tips seen from above, each nearer
+ * stake hiding the one behind; the stakes' shaded east faces form a dark band down the right side with a lit cut at
+ * each tip, the nearest stake shows its full front face and lashing, and a ground shadow runs along the right.
+ */
 function fenceV(): Sprite {
-  const n = 6
-  const g = new Grid(10, 5 * (n - 1) + 22)
-  const tops = [1, 5, 11, 15, 21, 25]
-  const offs = [0, 0.5, -0.5, 0.5, 0, -0.5]
-  tops.forEach((top, i) => {
-    // the stake behind falls into this one's shadow just above its tip
-    for (let y = top - 2; y < top + 3; y++) {
-      for (let x = 0; x < g.w; x++) {
-        const ch = g.get(x, y)
-        if ('Mt'.includes(ch)) g.set(x, y, 'v')
-        else if (ch === 'N' || ch === 'v') g.set(x, y, 'q')
-      }
+  const g = new Grid(14, 1 + FENCE_V_STEP * (FENCE_V_STAKES - 1) + 19)
+  const cx = 6
+  for (let i = 0; i < FENCE_V_STAKES; i++) {
+    const top = 1 + i * FENCE_V_STEP
+    // the gap between this stake and the one behind shows beside its tip: a notch in the silhouette, as along the
+    // top edge of the horizontal piece; the last row of the stake behind falls into shadow
+    for (let x = cx - 2; x <= cx + 2; x++) {
+      for (let y = top; y < top + 2; y++) g.set(x, y, '.')
+      const ch = g.get(x, top - 1)
+      if (ch === 'M' || ch === 't') g.set(x, top - 1, 'v')
     }
-    stake(g, 5 + (offs[i] ?? 0), top, top + 17, 6, 3, i % 2 === 0 ? 0.6 : -0.5)
-    // twine lashing round each stake
-    if (i < n - 1) for (let x = 2; x < 8; x++) g.set(x + Math.round(offs[i] ?? 0), top + 5, x % 3 === 0 ? 't' : 'N')
-  })
+    // east face: two columns in shade, its top edge (the tip's side facet) catching a little light, the lashing
+    // running along it
+    for (let y = top + 2; y <= top + 16; y++) {
+      const rope = y === top + 4
+      g.set(cx + 3, y, rope ? 'N' : y === top + 2 ? 't' : 'v')
+      g.set(cx + 4, y, rope ? 't' : y <= top + 3 ? 'v' : 'q')
+    }
+    stake(g, cx + 0.5, top, top + 15, 5, 3, i % 2 === 0 ? 0.6 : -0.4)
+  }
+  // lashing across the nearest stake, at the horizontal piece's height, running on along the east face
+  const near = 1 + (FENCE_V_STAKES - 1) * FENCE_V_STEP
+  for (let x = cx - 2; x <= cx + 4; x++) g.set(x, near + 9, x === cx + 1 ? 't' : 'N')
+  for (let x = cx - 2; x <= cx + 2; x++) g.set(x, near + 10, 'q')
   outline(g)
-  groundShadow(g, 5, g.h - 2.5, 4.5, (5 * (n - 1)) / 2 + 3)
+  // the shadow falls down-right of the run, and pools at the nearest stake's foot
+  const feet = [1 + 15, near + 15]
+  groundShadow(g, cx + 6, (feet[0]! + feet[1]!) / 2, 2.6, (feet[1]! - feet[0]!) / 2 + 1)
+  groundShadow(g, cx + 1.5, near + 16.5, 5.5, 1.6)
   return sprite(g.rows())
 }
 
@@ -419,7 +445,7 @@ function logPile(): Sprite {
     for (let y = Math.floor(cy - 6.5); y < cy; y++) {
       for (let x = Math.floor(cx - 3.5); x < cx + 3.5; x++) {
         const u = (x + 0.5 - cx) / 3.5
-        g.set(x, y, ['t', 'v', 'z', 'q'][cyl(u)] ?? 'q')
+        g.set(x, y, ['t', 'v', 'q', 'W'][cyl(u)] ?? 'q')
       }
     }
   }
@@ -458,92 +484,112 @@ function shaft(g: Grid, x0: number, y0: number, x1: number, y1: number, lit: str
   line(g, x0 + 1, y0, x1 + 1, y1, shade)
 }
 
-/** Weapon rack: a dark trestle (two crossed legs and a bar), two spears and an axe leaning on it, a painted shield in front. */
+/**
+ * Weapon rack: a dark trestle (two crossed legs and a bar) with a spear, an axe and a spear leaning on it, evenly
+ * spaced, iron heads above the bar; a painted round shield leans against the right leg, beside the rack, not over it.
+ */
 function weaponRack(): Sprite {
-  const g = new Grid(26, 28)
+  const g = new Grid(36, 28)
   // trestle legs and bar in dark wood
-  for (const x of [2, 20]) {
+  for (const x of [1, 21]) {
     shaft(g, x, 26, x + 3, 9, 'v', 'q')
     shaft(g, x + 3, 26, x, 9, 'v', 'q')
   }
-  for (let x = 1; x < 25; x++) {
+  for (let x = 0; x < 26; x++) {
     g.set(x, 9, 'v')
     g.set(x, 10, 'q')
   }
-  // spears and an axe in pale wood, iron heads above the bar
+  // spear, axe, spear in pale wood, well apart
   const head = [[0, 0, 'S'], [0, 1, 'S'], [1, 1, 'P'], [-1, 2, 'S'], [0, 2, 'P'], [1, 2, 'j'], [0, 3, 'P'], [1, 3, 'j']] as const
-  for (const [x0, y0, x1] of [[9, 1, 8], [14, 0, 13]] as const) {
-    shaft(g, x0, y0 + 4, x1, 26, 'N', 't')
+  for (const [x0, y0] of [[8, 1], [20, 0]] as const) {
+    shaft(g, x0, y0 + 4, x0 - 1, 26, 'N', 't')
     for (const [dx, dy, ch] of head) g.set(x0 + dx, y0 + dy, ch)
   }
-  shaft(g, 18, 4, 17, 26, 'N', 't')
-  for (const [x, y, ch] of [[20, 3, 'S'], [21, 3, 'P'], [20, 4, 'P'], [21, 4, 'P'], [22, 4, 'j'], [20, 5, 'P'], [21, 5, 'j'], [22, 5, 'j'], [20, 6, 'j'], [22, 6, 'j']] as const) g.set(x, y, ch)
-  // round shield leaning in front: pale wood face lit left, dark rim, a crimson band and an iron boss
-  for (let y = 15; y < 27; y++) {
-    for (let x = 1; x < 13; x++) {
-      const dx = x + 0.5 - 6.5
-      const dy = y + 0.5 - 21
-      const d = Math.hypot(dx / 5.2, dy / 5.6)
+  shaft(g, 13, 4, 12, 26, 'N', 't')
+  for (const [x, y, ch] of [[15, 3, 'S'], [16, 3, 'P'], [15, 4, 'P'], [16, 4, 'P'], [17, 4, 'j'], [15, 5, 'P'], [16, 5, 'j'], [17, 5, 'j'], [15, 6, 'j'], [17, 6, 'j']] as const) g.set(x, y, ch)
+  // round shield beside the rack: pale wood face lit left, dark rim, a crimson band and an iron boss
+  const [sx, sy] = [30.5, 20.5]
+  for (let y = 14; y < 27; y++) {
+    for (let x = 25; x < 36; x++) {
+      const dx = x + 0.5 - sx
+      const dy = y + 0.5 - sy
+      const d = Math.hypot(dx / 4.8, dy / 5.6)
       if (d >= 1) continue
-      const band = Math.abs(dx + dy * 0.6) < 1.2
-      g.set(x, y, d > 0.8 ? (dx + dy < -2 ? 'v' : 'q') : band ? (dx < 0 ? 'k' : 'y') : dx + dy < -1.5 ? 'M' : 't')
+      const band = Math.abs(dx + dy * 0.6) < 1.1
+      g.set(x, y, d > 0.78 ? (dx + dy < -2 ? 'v' : 'q') : band ? (dx < 0 ? 'k' : 'y') : dx + dy < -1.5 ? 'M' : 't')
     }
   }
-  for (const [x, y, ch] of [[6, 20, 'S'], [7, 20, 'P'], [6, 21, 'P'], [7, 21, 'j']] as const) g.set(x, y, ch)
+  for (const [x, y, ch] of [[30, 20, 'S'], [31, 20, 'P'], [30, 21, 'P'], [31, 21, 'j']] as const) g.set(x, y, ch)
   outline(g)
-  groundShadow(g, 13, 25.8, 12.5, 2)
+  groundShadow(g, 18, 25.8, 17.5, 2)
   return sprite(g.rows())
 }
 
-/** Skull totem: a pole with a horned skull on top, a crossbar hung with small skulls and a crimson rag, bones at its foot. */
+/**
+ * Skull totem: a tall pole crowned with one big horned skull, a crimson banner with a bone-white tusk mark hung from
+ * the crossbar, a feather strand at each bar end, bones at its foot.
+ */
 function skullTotem(): Sprite {
-  const g = new Grid(18, 36)
-  stake(g, 9, 8, 33, 4, 1, 0.5)
-  for (let x = 2; x < 16; x++) {
-    g.set(x, 13, 't')
-    g.set(x, 14, 'v')
+  const g = new Grid(20, 40)
+  stake(g, 10, 10, 37, 4, 1, 0.5)
+  for (let x = 2; x < 18; x++) {
+    g.set(x, 15, 't')
+    g.set(x, 16, 'v')
   }
   const art: [number, number, readonly string[]][] = [
-    // horned skull on top
+    // big horned skull on top: horns darker bone, curling up and out
     [2, 0, [
-      'o............o',
-      'Do..........Do',
-      '.Do..cDDD..Dq.',
-      '..DocDDDDDoDq.',
-      '...cDDDDDDDo..',
-      '...DXXDDXXDo..',
-      '...DXLDoXLDo..',
-      '....DDDXDDo...',
-      '....oDoDoDo...',
+      'n..............n',
+      'on............on',
+      'Do............Do',
+      '.Do...cDDD...Do.',
+      '.oDo.cDDDDDo.Do.',
+      '..oDcDDDDDDDoo..',
+      '...cDDDDDDDDo...',
+      '...DXXXDDXXXo...',
+      '...DXXLDoXXLo...',
+      '....DDDXXDDo....',
+      '....oDoDoDoo....',
+      '.....oooooo.....',
     ]],
-    // two small skulls hung from the bar ends
-    [1, 15, ['..D..', '.cDD.', 'cDDDo', 'DXDXo', '.DoD.', '.o.o.']],
-    [12, 15, ['..D..', '.cDD.', 'cDDDo', 'DXDXo', '.DoD.', '.o.o.']],
-    // a torn crimson rag down the pole's front
-    [7, 15, ['kkyk', 'kyyk', '.kyy', '.ky.', '..y.']],
+    // feather strands from the bar ends: a cord, then a pale feather with a dark tip
+    [2, 17, ['q.', 'q.', 'cD', 'DD', 'Do', 'Do', '.p']],
+    [16, 17, ['.q', '.q', 'cD', 'DD', 'Do', 'Do', '.p']],
+    // the banner: crimson cloth lit on the left, folds, a bone-white tusk mark, a torn hem
+    [6, 17, [
+      'kkkkyyyy',
+      'kkkkkyyy',
+      'kkDkkDyy',
+      'kkDkkDyy',
+      'kkkDDyyy',
+      'kkkkkyyx',
+      'kkxkkyxy',
+      'k.kk.yy.',
+      '..k...y.',
+    ]],
     // bones at the foot
-    [3, 30, ['cDo.......Dc', '.oDDo..oDDo.', '...........']],
+    [3, 34, ['cDo........Dc.', '.oDDo...oDDo..']],
   ]
   for (const [x0, y0, rows] of art) rows.forEach((row, dy) => [...row].forEach((ch, dx) => ch !== '.' && g.set(x0 + dx, y0 + dy, ch)))
   outline(g)
-  groundShadow(g, 9, 33.5, 7, 1.8)
+  groundShadow(g, 10, 37.5, 8, 1.8)
   return sprite(g.rows())
 }
 
 /** Footprint colliders, relative to the pivot (the sprite's bottom centre): circles `r` or ellipses `rx`/`ry`. */
 export const CAMP_PROPS = {
   fence_h: { size: [34, 22], collider: { dx: 0, dy: -4, rx: 16, ry: 3 } },
-  fence_v: { size: [10, 47], collider: { dx: 0, dy: -17, rx: 4, ry: 13 } },
+  fence_v: { size: [14, 50], collider: { dx: 0, dy: -19, rx: 4, ry: 15 } },
   logpile: { size: [26, 22], collider: { dx: 0, dy: -6, rx: 11, ry: 5 } },
   boulder: { size: [16, 13], collider: { dx: 0, dy: -6, r: 7 } },
-  rack: { size: [26, 28], collider: { dx: 0, dy: -3, rx: 11, ry: 3 } },
-  totem: { size: [18, 36], collider: { dx: 0, dy: -3, r: 4 } },
+  rack: { size: [36, 28], collider: { dx: 0, dy: -3, rx: 16, ry: 3 } },
+  totem: { size: [20, 40], collider: { dx: 0, dy: -3, r: 4 } },
 } as const
 
 // ---------------------------------------------------------------- gimmick: tent
 
 /** Hide ramp for the tent, lit → deep shade. */
-const HIDE = ['h', 'M', 't', 'v', 'z'] as const
+const HIDE = ['h', 'M', 't', 'v', 'q'] as const
 
 /**
  * Orc tent: a hide cone on crossed poles, lit from the left, stitched panels and one patch of greyer hide, a crimson
@@ -567,7 +613,7 @@ function tent(): Sprite {
       if (y > base && ((dx / rx) ** 2 + ((y - base) / 3.5) ** 2 >= 1)) continue
       const u = dx / Math.max(1, hw)
       const v = u * 1.1 + (y - apex) / (base - apex) * 0.25
-      g.set(x, y, HIDE[v < -0.6 ? 0 : v < -0.1 ? 1 : v < 0.45 ? 2 : v < 0.85 ? 3 : 4] ?? 'z')
+      g.set(x, y, HIDE[v < -0.6 ? 0 : v < -0.1 ? 1 : v < 0.45 ? 2 : v < 0.85 ? 3 : 4] ?? 'q')
     }
   }
   // seams radiating from the apex, with stitches
@@ -575,7 +621,7 @@ function tent(): Sprite {
     for (let y = apex + 3; y <= base + 1; y++) {
       const x = Math.round(cx + s * half(Math.min(y, base)) - 0.5)
       if (g.get(x, y) === '.' || g.get(x, y) === 'K' || g.get(x, y) === 'q') continue
-      g.set(x, y, (y + Math.round(s * 10)) % 3 === 0 ? 'N' : s < 0 ? 't' : 'z')
+      g.set(x, y, (y + Math.round(s * 10)) % 3 === 0 ? 'N' : s < 0 ? 't' : 'q')
     }
   }
   // a patch of greyer hide on the lit side, stitched round
@@ -615,58 +661,116 @@ function tent(): Sprite {
   return sprite(g.rows())
 }
 
+/** Is (px, py) inside the polygon? (even-odd rule) */
+function inPoly(poly: readonly (readonly [number, number])[], px: number, py: number): boolean {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!
+    const [xj, yj] = poly[j]!
+    if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+/** A collapsed-tent hide sheet lying on the ground: its outline, base tone and fold lines (crest lit, shade under). */
+interface Sheet {
+  poly: readonly (readonly [number, number])[]
+  tone: string
+  folds: readonly (readonly [number, number, number, number])[]
+}
+
+const BROKEN_SHEETS: readonly Sheet[] = [
+  { poly: [[7, 12], [20, 8], [33, 9], [41, 14], [31, 18.5], [13, 18.5]], tone: 't', folds: [[10, 13, 24, 10], [19, 16, 36, 13]] },
+  { poly: [[1.5, 15], [11, 11], [17, 17.5], [5, 19.5]], tone: 'M', folds: [[4, 16, 13, 13]] },
+  { poly: [[34, 13], [44.5, 12], [46.5, 17], [37, 19.5]], tone: 'n', folds: [[36, 15, 44, 14]] },
+]
+
 /**
- * The tent after it is destroyed: the cone torn down to a ragged ring of hide on the same base, the dark inside showing
- * over the front wall, a flap fallen outward, snapped poles leaning across. Pivot = bottom centre, same base as the tent.
+ * The tent after it is destroyed: torn hide sheets lying flat on a scorched patch (a few folds, a thin dark edge, no
+ * height), three snapped poles sticking out at angles with lit splintered tops and shadows on the ground, pegs and
+ * rope left in the earth. Lower and wider than the standing tent; pivot = bottom centre, same footprint collider.
  */
 function tentBroken(): Sprite {
-  const W = 40
-  const H = 24
+  const W = 48
+  const H = 22
   const g = new Grid(W, H)
   const r = createRandom(0x7e47)
-  const cx = 20
-  const base = 19
-  const rx = 17
-  const ry = 3.6
-  const noise = valueNoise(r, W, 1, 3)
-  // torn wall height per column: ragged, lowest at the front middle where the doorway was
-  const wall = (x: number, back: boolean): number => {
-    const dx = (x + 0.5 - cx) / rx
-    return Math.max(1, (back ? 7 : 5) + noise(x, 0) * 3 - (back ? 0 : 2.5 * Math.exp(-((dx / 0.25) ** 2))) - Math.abs(dx) * 2)
+  const noise = valueNoise(r, W, H, 3)
+  // scorched ground under it: flat, warm-dark, fraying into the earth
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const d = Math.hypot((x + 0.5 - 24) / 22, (y + 0.5 - 15.5) / 5.4) + noise(x, y) * 0.2
+      if (d < 0.7) g.set(x, y, noise(x, y) > 0.35 ? 'X' : 'W')
+      else if (d < 0.92 || (d < 1.02 && (x + y) % 2 === 0)) g.set(x, y, 'q')
+    }
   }
-  for (let x = 0; x < W; x++) {
-    const dx = (x + 0.5 - cx) / rx
-    if (Math.abs(dx) >= 1) continue
-    const s = Math.sqrt(1 - dx * dx) * ry
-    const near = Math.round(base + s)
-    const far = Math.round(base - s)
-    // the inside face of the back wall: in shade on the left, catching light on the right
-    for (let y = Math.round(far - wall(x, true)); y <= near; y++) g.set(x, y, dx > 0.25 ? 'v' : 'z')
-    // the floor inside, in deep shadow right behind the front wall
-    for (let y = far + 1; y <= near; y++) g.set(x, y, 'X')
-    // the front wall: the cone's hide, lit from the left; its torn top edge catches the light
-    const top = Math.round(near - wall(x, false))
-    for (let y = top; y <= near; y++) g.set(x, y, HIDE[cyl(dx * 1.1) + (y === near ? 1 : 0)] ?? 'z')
-    g.set(x, top, dx < 0.3 ? 'h' : 'M')
+  // hide sheets, back to front; ragged torn edges
+  const owner = new Int8Array(W * H).fill(-1)
+  BROKEN_SHEETS.forEach((s, k) => {
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (!inPoly(s.poly, x + 0.5, y + 0.5)) continue
+        const edge = !inPoly(s.poly, x - 0.5, y + 0.5) || !inPoly(s.poly, x + 1.5, y + 0.5) || !inPoly(s.poly, x + 0.5, y + 1.5)
+        if (edge && noise(x, y) > 0.3) continue
+        owner[y * W + x] = k
+        g.set(x, y, s.tone)
+      }
+    }
+    for (const [x0, y0, x1, y1] of s.folds) {
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
+      for (let i = 0; i <= n; i++) {
+        const x = Math.round(x0 + ((x1 - x0) * i) / n)
+        const y = Math.round(y0 + ((y1 - y0) * i) / n)
+        if (owner[y * W + x] !== k) continue
+        g.set(x, y, s.tone === 'M' ? 'h' : 'M')
+        if (owner[(y + 1) * W + x] === k) g.set(x, y + 1, 'v')
+      }
+    }
+  })
+  const sheet = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H && (owner[y * W + x] ?? -1) >= 0
+  // each sheet's lower and right edge in shade (cloth thickness), a darker seam where a nearer sheet overlaps
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const k = owner[y * W + x] ?? -1
+      if (k < 0) continue
+      const below = owner[(y + 1) * W + x] ?? -1
+      const right = x + 1 < W ? (owner[y * W + x + 1] ?? -1) : -1
+      if (below !== k || right !== k) g.set(x, y, below > k || right > k ? 'q' : 'v')
+    }
   }
-  // stitched seams down the front wall
-  for (const sx of [-0.62, -0.2, 0.3, 0.72]) {
-    const x = Math.round(cx + sx * rx)
-    const near = Math.round(base + Math.sqrt(1 - sx * sx) * ry)
-    for (let y = Math.round(near - wall(x, false)) + 1; y < near; y++) g.set(x, y, y % 2 === 0 ? 'N' : sx < 0 ? 't' : 'z')
+  // a torn hole showing the scorch, the crimson tusk mark on the main sheet
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (owner[y * W + x] === 0 && Math.hypot((x + 0.5 - 17) / 2.6, (y + 0.5 - 14.5) / 1.2) < 1) g.set(x, y, 'X')
+  for (const [x, y, ch] of [[25, 11, 'k'], [26, 11, 'k'], [24, 12, 'k'], [27, 12, 'k'], [25, 12, 'y'], [26, 12, 'y'], [25, 13, 'k'], [26, 13, 'k']] as const) g.set(x, y, ch)
+  // a thin dark edge round the cloth where it meets the ground
+  const edge: [number, number][] = []
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (sheet(x, y)) continue
+      if (sheet(x - 1, y) || sheet(x + 1, y) || sheet(x, y - 1) || sheet(x, y + 1)) edge.push([x, y])
+    }
   }
-  // the crimson tusk mark, torn in half on the front wall
-  for (const [x, y, ch] of [[28, 19, 'k'], [29, 19, 'k'], [27, 20, 'k'], [30, 20, 'y'], [28, 21, 'k'], [29, 21, 'k']] as const) g.set(x, y, ch)
-  // a flap fallen outward on the left, lying flat, lit along its fold
-  for (const [x, y, ch] of [[1, 18, 'h'], [2, 18, 'M'], [3, 18, 'M'], [0, 19, 'M'], [1, 19, 't'], [2, 19, 't'], [3, 19, 'v'], [1, 20, 't'], [2, 20, 'v']] as const) g.set(x, y, ch)
-  // snapped poles leaning out of the ring, pale splintered tops
-  for (const [x0, y0, x1, y1] of [[13, 18, 8, 2], [25, 17, 31, 3]] as const) {
-    shaft(g, x0, y0, x1, y1, 'n', 'q')
-    g.set(x1, y1, 'N')
-    g.set(x1 + 1, y1, 'h')
+  for (const [x, y] of edge) g.set(x, y, 'q')
+  // pegs left in the earth with a bit of rope trailing to the cloth
+  for (const [px, py, rx, ry] of [[0, 11, 3, 13], [46, 10, 43, 12], [3, 20, 6, 19], [44, 20, 41, 19]] as const) {
+    line(g, px, py, rx, ry, 'N')
+    g.set(px, py, 'o')
+    g.set(px, py + 1, 'n')
+    g.set(px + 1, py + 1, 'q')
   }
-  outline(g)
-  groundShadow(g, cx, base + ry + 0.8, rx + 2, 2.2)
+  // snapped poles stand out of the heap: shadows thrown down-right on the ground first, then the black-outlined poles
+  const poles = [[15, 14, 10, 3], [27, 12, 32, 1], [39, 16, 44.5, 8]] as const
+  for (const [x0, y0, x1, y1] of poles) {
+    const len = Math.hypot(x1 - x0, y1 - y0)
+    line(g, x0 + 1, y0 + 1, Math.round(x0 + 1 + len * 0.55), y0 + 2, 'W')
+  }
+  const p = new Grid(W, H)
+  for (const [x0, y0, x1, y1] of poles) {
+    shaft(p, x0, y0, Math.round(x1), y1, 'n', 'q')
+    p.set(Math.round(x1), y1, 'h')
+    p.set(Math.round(x1) + 1, y1, 'N')
+  }
+  outline(p)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (p.get(x, y) !== '.') g.set(x, y, p.get(x, y))
   return sprite(g.rows())
 }
 
@@ -676,7 +780,7 @@ function tentBroken(): Sprite {
  */
 export const CAMP_TENT = {
   intact: { key: 'camp_tent', size: [40, 36] },
-  broken: { key: 'camp_tent_broken', size: [40, 24] },
+  broken: { key: 'camp_tent_broken', size: [48, 22] },
   collider: { dx: 0, dy: -6, rx: 16, ry: 5 },
   entrance: { dx: 1, dy: 3 },
 } as const
@@ -685,20 +789,34 @@ export const CAMP_TENT = {
 
 /**
  * Campfire hazard sizes (spec §4.3): the hit ellipse is `rx`×`ry` round `center` (sprite pixels); the sprite's outer
- * ash ring sits on it. Flames rise above it. Pivot = the ellipse centre. Frames `camp_fire_{s,l}_f0..f3` loop.
+ * ash ring sits on it. Flames rise above it. Pivot = the ellipse centre. Frames `camp_fire_{s,l}_{0..5}` loop at `fps`;
+ * fx-style keys, not `_f0`, because the boot `_f0` rule builds exactly 4 frames at 8 fps.
  */
 export const CAMP_FIRE = {
-  s: { size: [14, 18], center: [7, 14], rx: 7, ry: 4 },
-  l: { size: [20, 22], center: [10, 17], rx: 10, ry: 5 },
+  s: { size: [14, 17], center: [7, 12], rx: 7, ry: 4, frames: 6, fps: 10 },
+  l: { size: [20, 21], center: [10, 15], rx: 10, ry: 5, frames: 6, fps: 10 },
 } as const
+
+/** Flame tongues: x offset from the pit centre, length, half width, phase, cycles per loop (1 or 2, so the loop closes). */
+type Tongue = readonly [ox: number, len: number, wd: number, ph: number, freq: number]
+const TONGUES: Readonly<Record<keyof typeof CAMP_FIRE, readonly Tongue[]>> = {
+  s: [[-2, 4.2, 1.5, 0.3, 1], [-0.2, 6.4, 2.1, 2.0, 2], [1.8, 4.8, 1.5, 4.1, 1]],
+  l: [[-3.2, 5, 1.7, 0, 1], [-1.2, 8.6, 2.3, 1.7, 2], [1.2, 7.4, 2.2, 3.4, 1], [3.3, 4.6, 1.5, 5.1, 2]],
+}
+/** Rising embers: x offset, frame offset; each climbs over the loop, cooling from yellow to red, gone on its last frame. */
+const EMBERS: Readonly<Record<keyof typeof CAMP_FIRE, readonly (readonly [number, number])[]>> = {
+  s: [[-2, 0], [1, 2], [2, 4]],
+  l: [[-3, 0], [2, 2], [0, 3], [4, 5]],
+}
 
 /**
  * A fire pit sunk into the ground with flames on it. Ring (the hit ellipse's edge), far side: grey ash, a 1-2 px
  * charcoal shadow band; near side: the lit earth lip outermost, a dark line inside it. Bed: charcoal with glowing
- * embers and two charred logs crossed. Flames: tongues swaying with the frame, deep red edge, orange, yellow, a pale core.
+ * embers and two charred logs crossed. Flames: short tongues rooted in the bed, narrow where they pass the far rim so
+ * the ring stays readable all round, swaying and stretching over the loop; embers rising above.
  */
 function campfire(size: keyof typeof CAMP_FIRE, frame: number): Sprite {
-  const { size: [w, h], center: [cx, cy], rx, ry } = CAMP_FIRE[size]
+  const { size: [w, h], center: [cx, cy], rx, ry, frames } = CAMP_FIRE[size]
   const g = new Grid(w, h)
   const r = createRandom(0xf1e + (size === 's' ? 0 : 99))
   // the pit
@@ -716,7 +834,7 @@ function campfire(size: keyof typeof CAMP_FIRE, frame: number): Sprite {
       else g.set(x, y, r() < 0.3 ? 'E' : 'p')
     }
   }
-  // embers in the bed
+  // embers in the bed, flickering frame to frame
   const embers = size === 's' ? 4 : 7
   for (let i = 0, made = 0; i < 40 && made < embers; i++) {
     const x = int(r, cx - rx + 2, cx + rx - 3)
@@ -730,31 +848,26 @@ function campfire(size: keyof typeof CAMP_FIRE, frame: number): Sprite {
   for (const [x0, y0, x1, y1] of [[cx - lx, cy + 1, cx + lx - 1, cy - 1], [cx - lx, cy - 1, cx + lx - 1, cy + 1]] as const) {
     line(g, x0, y0, x1, y1, 'W')
     line(g, x0, y0 + 1, x1, y1 + 1, 'E')
-    g.set(x0, y0, frame % 2 === 0 ? 'R' : 'O')
-    g.set(x1, y1, frame % 2 === 0 ? 'O' : 'R')
+    g.set(x0, y0, frame % 3 === 0 ? 'O' : 'R')
+    g.set(x1, y1, frame % 3 === 1 ? 'O' : 'R')
   }
-  // flames: a few tongues whose height and sway cycle over the 4 frames
-  const t = (frame / 4) * Math.PI * 2
-  const big = size === 'l'
-  const tongues: [number, number, number, number][] = big
-    ? [[-3.2, 6, 1.8, 0], [-0.8, 11, 2.6, 1.7], [1.8, 9, 2.3, 3.4], [3.8, 5.5, 1.6, 5.1]]
-    : [[-2, 5, 1.6, 0.4], [0, 8, 2.2, 2.1], [2, 5.5, 1.5, 4]]
+  // flames: tongues whose length and sway cycle once or twice per loop
+  const t = (frame / frames) * Math.PI * 2
   const heat = new Float32Array(w * h)
   const fy = cy + 0.5
-  for (const [ox, len, wd, ph] of tongues) {
-    const L = len * (1 + 0.18 * Math.sin(t + ph))
-    const sway = 0.9 * Math.sin(t * 1 + ph * 1.3)
+  for (const [ox, len, wd, ph, freq] of TONGUES[size]) {
+    const L = len * (1 + 0.22 * Math.sin(t * freq + ph))
+    const sway = 0.8 * Math.sin(t + ph * 1.3)
     for (let y = 0; y < h; y++) {
       const k = (fy - (y + 0.5)) / L
       if (k < -0.05 || k > 1) continue
       const xc = cx + ox + sway * k * k * 1.6
-      const hw = wd * (1 - k) ** 0.8 * (k < 0.15 ? 0.8 + k : 1)
+      const hw = wd * (1 - k) ** 1.1 * (k < 0.15 ? 0.85 + k : 1)
       for (let x = 0; x < w; x++) {
         const q = Math.abs(x + 0.5 - xc) / Math.max(0.35, hw)
         if (q > 1) continue
-        const v = (1 - q) * (1 - k * 0.75)
         const i = y * w + x
-        heat[i] = Math.max(heat[i] ?? 0, v + 0.15 * (1 - k))
+        heat[i] = Math.max(heat[i] ?? 0, (1 - q) * (1 - k * 0.75) + 0.15 * (1 - k))
       }
     }
   }
@@ -766,7 +879,7 @@ function campfire(size: keyof typeof CAMP_FIRE, frame: number): Sprite {
     }
   }
   // a dark red rim round the flame tongues above the pit so they hold up on the earth
-  const flame = (x: number, y: number): boolean => 'wbfeOR'.includes(g.get(x, y)) && heat[y * w + x]! > 0.02
+  const flame = (x: number, y: number): boolean => 'wbfeOR'.includes(g.get(x, y)) && (heat[y * w + x] ?? 0) > 0.02
   const rim: [number, number][] = []
   for (let y = 0; y < cy - ry + 1; y++) {
     for (let x = 0; x < w; x++) {
@@ -775,13 +888,13 @@ function campfire(size: keyof typeof CAMP_FIRE, frame: number): Sprite {
     }
   }
   for (const [x, y] of rim) g.set(x, y, 'F')
-  // sparks drifting up: one or two per frame, rising frame to frame
-  const sparks = big ? [[-3, 0], [3, 2], [0, 1]] : [[-2, 0], [2, 2]]
-  for (const [sx, s0] of sparks) {
-    const k = (frame + (s0 ?? 0)) % 4
-    const y = Math.round(cy - ry - (big ? 9 : 6) - k * 1.5)
-    const x = Math.round(cx + (sx ?? 0) + (k % 2))
-    if (y >= 0 && g.get(x, y) === '.') g.set(x, y, k < 2 ? 'b' : 'e')
+  // embers rising: each climbs over the loop, cooling as it goes, gone on its last frame
+  for (const [ex, e0] of EMBERS[size]) {
+    const age = (frame + e0) % frames
+    if (age === frames - 1) continue
+    const y = Math.round(cy - ry - 1 - age * 1.7)
+    const x = Math.round(cx + ex + Math.sin(age * 1.3 + e0) * 0.9)
+    if (y >= 0 && g.get(x, y) === '.') g.set(x, y, age < 2 ? 'b' : age < 4 ? 'e' : 'R')
   }
   return sprite(g.rows())
 }
@@ -797,7 +910,7 @@ const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = 
 
 /**
  * Texture keys: `camp_base_{0..3}`, `camp_patch_{kind}`, `camp_decal_{kind}`, `camp_prop_{kind}`, `camp_tent`,
- * `camp_tent_broken`, `camp_fire_{s,l}_f{0..3}` (4-frame loops).
+ * `camp_tent_broken`, `camp_fire_{s,l}_{0..5}` (6-frame loops, see `CAMP_FIRE`).
  */
 export const SPRITES_CAMP: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`camp_base_${n}`, baseTile(n)])),
@@ -811,5 +924,7 @@ export const SPRITES_CAMP: Readonly<Record<string, Sprite>> = {
   camp_prop_totem: skullTotem(),
   camp_tent: tent(),
   camp_tent_broken: tentBroken(),
-  ...Object.fromEntries((['s', 'l'] as const).flatMap((s) => [0, 1, 2, 3].map((f) => [`camp_fire_${s}_f${f}`, campfire(s, f)]))),
+  ...Object.fromEntries(
+    (['s', 'l'] as const).flatMap((s) => Array.from({ length: CAMP_FIRE[s].frames }, (_, f) => [`camp_fire_${s}_${f}`, campfire(s, f)])),
+  ),
 }
