@@ -671,14 +671,16 @@ export class BattleWorld {
       e.knock = pushed.knock
       s.x += dx * dt + pushed.dx
       s.y += dy * dt + pushed.dy
-      if (this.obstacles && !e.stats.boss) {
+      // props block everyone, bosses too (a charge slides along the edge instead of passing through); not mid-jump
+      if (this.obstacles && !e.jump) {
         const out = pushOut(s, e.radius, this.obstacles(s.x, s.y, e.radius))
         s.setPosition(out.x, out.y)
       }
       // a charging boss faces its lane (it may run past the player); a cleaving one faces its locked circle
       const cleaving = !!e.ai && e.ai.attack === 'cleave' && e.ai.mode !== 'chase' && !!e.aim
       s.setFlipX(charging && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
-      s.setDepth(entityDepth(e.jump ? e.jump.shadow.y - e.radius : s.y))
+      // bosses are drawn big around their centre: sort them by their feet, like props sort by their base
+      s.setDepth(entityDepth(e.jump ? e.jump.shadow.y : s.y + (e.stats.boss ? e.radius : 0)))
       if (charging && e.aim && CHARGE_DUST.has(e.stats.id)) {
         e.dustTimer -= dt
         if (e.dustTimer <= 0) {
@@ -797,7 +799,7 @@ export class BattleWorld {
     const sx = 1 - stretch * 0.7 + (CROUCH_SCALE.x - 1) * crouch
     s.setScale(e.baseScale * sx, e.baseScale * sy)
     e.jump.shadow.setPosition(pose.x, pose.y + e.radius).setScale(pose.shadowScale)
-    s.setDepth(entityDepth(pose.y))
+    s.setDepth(entityDepth(pose.y + e.radius))
   }
 
   /** Warcry warning: the chief swells up (back to size when it fires, via endPose). */
