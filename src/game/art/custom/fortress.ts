@@ -154,7 +154,7 @@ interface Course {
 export const FORTRESS_OPEN_SPAN = [4, 11] as const
 /** Top and bottom edge of each base tile (`fortress_base_{i}`), for the layout. */
 export const FORTRESS_BASE_EDGES: readonly (readonly [top: 0 | 1, bottom: 0 | 1])[] = [
-  [0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1],
+  [0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0],
 ]
 const BASE_COURSES: readonly Course[] = [
   { top: 0, bottom: 0, v: [[9, 1, 15]], h: [], cracks: [], pits: 2, chips: [[10, 1]] },
@@ -167,6 +167,9 @@ const BASE_COURSES: readonly Course[] = [
   { top: 0, bottom: 1, v: [[3, 10, 15], [12, 1, 15]], h: [[9, 4, 11]], cracks: [[5, 4, 'rrdr']], pits: 1, chips: [] },
   // one tall stone ends, the next begins
   { top: 1, bottom: 1, v: [[3, 0, 15], [12, 0, 15]], h: [[7, 4, 11]], cracks: [], pits: 1, chips: [[11, 8]] },
+  // more closed tiles, so the same crack does not repeat across the field
+  { top: 0, bottom: 0, v: [[11, 1, 15]], h: [], cracks: [[2, 11, 'rrurr']], pits: 1, chips: [[12, 15]] },
+  { top: 0, bottom: 0, v: [[5, 1, 15]], h: [], cracks: [], pits: 3, chips: [[4, 1], [6, 15]] },
 ]
 
 function baseTile(n: number): Sprite {
@@ -1036,7 +1039,8 @@ function spikePlate(state: SpikeState): Sprite {
       const seam = bx === 15 || y === 16
       // each panel's top edge catches the light, so the iron reads as four panels instead of one dark slab
       const lit = (y === 4 || y === 17) && bx > 2 && bx !== 16 && bx < 30
-      g.set(x, oy + y, seam ? 'J' : y === 3 || bx === 1 ? 'J' : lit ? 'P' : 'I')
+      const lit2 = (y === 5 || y === 18) && bx > 3 && bx !== 16 && bx !== 17 && bx < 29 && (bx + y) % 3 !== 0
+      g.set(x, oy + y, seam ? 'J' : y === 3 || bx === 1 ? 'J' : lit ? 'P' : lit2 ? 'P' : 'I')
     }
   }
   for (const [rx, ry] of [[3, 2], [12, 2], [19, 2], [28, 2]] as const) {
@@ -1044,8 +1048,9 @@ function spikePlate(state: SpikeState): Sprite {
   }
   for (const [sy, xs] of SLOTS) {
     for (const sx of xs) {
+      // slots: navy iron shadow over a dark row, not black, so the plate is not the darkest thing on screen
       for (let k = 0; k < 3; k++) {
-        g.set(sx + k + shift, oy + sy, 'V')
+        g.set(sx + k + shift, oy + sy, 'J')
         g.set(sx + k + shift, oy + sy + 1, 'p')
       }
       if (state === 'down') g.set(sx + 1 + shift, oy + sy + 1, 's')
@@ -1228,7 +1233,7 @@ const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = 
 }
 
 /**
- * Texture keys: `fortress_base_{0..6}`, `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
+ * Texture keys: `fortress_base_{0..8}`, `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
  * `fortress_tower`, `fortress_tower_broken`, `fortress_spikes_{down,rattle_0,rattle_1,up}`, `fortress_oil_{0..5}`
  * (loop), `fortress_oil_pour_{0..5}` (one-shot). Merged into `SPRITES`; the animations are registered in `createAnimations`.
  */
