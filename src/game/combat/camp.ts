@@ -7,10 +7,13 @@ import { CAMP_DRUM, CAMP_TENT } from '../art/custom/camp'
 import { DEPTH, entityDepth } from '../depth'
 import type { BattleWorld, Enemy } from './world'
 
+/** The camp's own structures (towers belong to the fortress gimmicks). */
+type CampKind = Exclude<StructureKind, 'tower'>
+
 /** Tents and drums this far outside the view are live (spawning, beating, targetable); farther ones are dropped. */
 const SYNC_MARGIN = 192
 /** Body radius of a structure as a target (projectile hit range). */
-const STRUCTURE_RADIUS: Readonly<Record<StructureKind, number>> = { tent: 16, drum: 10 }
+const STRUCTURE_RADIUS: Readonly<Record<CampKind, number>> = { tent: 16, drum: 10 }
 /** Goblins stepping out of one tent together stand this far apart (px), just below the doorway. */
 const GOBLIN_STEP = 6
 const GOBLIN_DROP = 4
@@ -27,7 +30,7 @@ interface SiteState {
 
 /** A tent or drum near the view. */
 interface Site {
-  kind: StructureKind
+  kind: CampKind
   key: string
   /** Bottom centre of the sprite. */
   pivot: Point
