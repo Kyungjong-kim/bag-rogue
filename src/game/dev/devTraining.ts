@@ -4,12 +4,13 @@ import { defaultTraining, trainingBag, trainingEnemyOptions, type TrainingAccess
 import { computeLoadout } from '../../core/bag/loadout'
 import { ACCESSORIES, WEAPONS } from '../../core/data/items'
 import { NO_MODS } from '../../core/data/meta'
-import { STAGES, type EnemyId } from '../../core/data/stages'
+import { stageDef, type EnemyId } from '../../core/data/stages'
 import type { StageId, Star, WeaponId } from '../../core/types'
+import { availableOrder } from '../../core/unlocks'
 import type { BattleScene } from '../scenes/BattleScene'
 
 const ENEMY_COUNTS = [1, 5, 15] as const
-const STAGE_IDS = Object.keys(STAGES) as StageId[]
+const STAGE_IDS: StageId[] = availableOrder()
 const TRAINING_ACCESSORIES: readonly TrainingAccessory[] = ['whetstone', 'feather', 'fire-charm']
 
 const STYLE = `
@@ -62,7 +63,7 @@ export function startDevTraining(game: Phaser.Game): void {
     const accessories = TRAINING_ACCESSORIES.map(
       (id) => `<label class="row"><input type="checkbox" data-accessory="${id}"${setup.accessories[id] ? ' checked' : ''}><span>${ACCESSORIES[id].name}</span></label>`,
     ).join('')
-    const stages = choices(STAGE_IDS.map((id) => ({ value: id, label: STAGES[id].name })), stageId)
+    const stages = choices(STAGE_IDS.map((id) => ({ value: id, label: stageDef(id).name })), stageId)
     const kinds = choices([{ value: '', label: '무작위 (1웨이브)' }, ...trainingEnemyOptions(stageId).map((e) => ({ value: e.id, label: e.name }))], setup.enemyId ?? '')
     const modes = choices([{ value: 'wave', label: '웨이브' }, { value: 'boss', label: '보스' }], setup.mode)
     panel.innerHTML = `<h3>스테이지</h3><div class="row"><select data-stage>${stages}</select></div>

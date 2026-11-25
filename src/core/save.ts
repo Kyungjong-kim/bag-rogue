@@ -2,31 +2,34 @@ import { BOARD_H, BOARD_W, STAGING_SLOTS, STAGING_SLOTS_MAX } from './constants'
 import { CHARACTERS } from './data/characters'
 import { isItemId } from './data/items'
 import { GROWTH_CAPS, GROWTH_MAX, NO_MODS, PERKS, UNLOCKS, V1_UPGRADE_KEYS, V1_UPGRADE_MAX, growthCap, perkDef, refundV1Upgrades } from './data/meta'
-import { STAGES } from './data/stages'
-import type { MetaState, PerkId, RunState, UnlockId } from './types'
+import { STAGE_ORDER, isAvailable } from './data/stages'
+import type { MetaState, PerkId, RunState, StageId, UnlockId } from './types'
+import { unlockedStages } from './unlocks'
 
-/** Current layout of both saves; v1 and v2 saves are converted on load. */
-export const SAVE_VERSION = 3
+/** Current layout of both saves; v1-v3 saves are converted on load. */
+export const SAVE_VERSION = 4
 export type ParseError = 'invalidJson' | 'unsupportedVersion' | 'invalidShape'
 export type Parsed<T> = { ok: true; data: T } | { ok: false; error: ParseError }
 
 const UNLOCK_IDS: readonly UnlockId[] = UNLOCKS.map((u) => u.id)
 const PERK_IDS: readonly PerkId[] = PERKS.map((p) => p.id)
+const isStageId = (v: unknown): v is StageId => typeof v === 'string' && (STAGE_ORDER as readonly string[]).includes(v)
 
 export function serialize(data: MetaState | RunState): string {
   return JSON.stringify(data)
 }
 
 /**
- * Older meta saves step up one version at a time: v1 → v2 (refund removed upgrades), v2 → v3 (swamp stage).
- * Anything not shaped like its version is returned unchanged for the shape check to judge.
+ * Older meta saves step up one version at a time: v1 → v2 (refund removed upgrades), v2 → v3 (swamp stage),
+ * v3 → v4 (theme ids). Anything not shaped like its version is returned unchanged for the shape check to judge.
  */
 export function migrateMeta(raw: unknown): unknown | null {
   if (!isRecord(raw)) return null
   if (raw.version === SAVE_VERSION) return raw
-  if (raw.version !== 1 && raw.version !== 2) return null
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) return null
   const v2 = raw.version === 1 ? metaV1ToV2(raw) : raw
-  return isRecord(v2) && v2.version === 2 ? metaV2ToV3(v2) : v2
+  const v3 = isRecord(v2) && v2.version === 2 ? metaV2ToV3(v2) : v2
+  return isRecord(v3) && v3.version === 3 ? metaV3ToV4(v3) : v3
 }
 
 function metaV1ToV2(raw: Record<string, unknown>): unknown {
@@ -44,13 +47,29 @@ function metaV2ToV3(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, version: 3, best, unlocked }
 }
 
-/** v1 run → v3 (no modifiers before meta progress); v2 run → v3 (nothing else changed). */
+/**
+ * v3 → v4: stage ids become theme ids (crypt → dungeon). Stage unlocks move from `unlocked` to `stages`; an opened
+ * crypt also opens the themes before the dungeon. Nothing re-locks: the result is merged with the computed unlocks.
+ */
+function metaV3ToV4(raw: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(raw.best) || !Array.isArray(raw.unlocked)) return raw
+  const { forest, swamp, crypt } = raw.best
+  const best = Object.fromEntries(Object.entries({ forest, swamp, dungeon: crypt }).filter(([, v]) => v !== undefined))
+  const old: unknown[] = raw.unlocked
+  const stages: StageId[] = ['forest']
+  if (old.includes('swamp')) stages.push('swamp')
+  if (old.includes('crypt')) stages.push('camp', 'fortress', 'dungeon')
+  const unlocked = old.filter((id) => id !== 'swamp' && id !== 'crypt')
+  return { ...raw, version: 4, best, stages: unlockedStages({ best: best as MetaState['best'], stages }), unlocked }
+}
+
+/** v1 run → v3 (no modifiers before meta progress); v2 run → v3 (nothing else changed); v3 → v4 (crypt → dungeon). */
 export function migrateRun(raw: unknown): unknown | null {
   if (!isRecord(raw)) return null
   if (raw.version === SAVE_VERSION) return raw
-  if (raw.version === 1) return { ...raw, version: SAVE_VERSION, mods: NO_MODS, startValue: 0 }
-  if (raw.version === 2) return { ...raw, version: SAVE_VERSION }
-  return null
+  const v3 = raw.version === 1 ? { ...raw, version: 3, mods: NO_MODS, startValue: 0 } : raw.version === 2 ? { ...raw, version: 3 } : raw
+  if (v3.version !== 3) return null
+  return { ...v3, version: 4, stageId: v3.stageId === 'crypt' ? 'dungeon' : v3.stageId }
 }
 
 export function parseMeta(text: string): Parsed<MetaState> {
@@ -104,7 +123,7 @@ function isPhase(v: unknown): boolean {
 
 export function isMetaState(v: unknown): v is MetaState {
   if (!isRecord(v)) return false
-  const { perks, best, tutorial, unlocked } = v
+  const { perks, best, tutorial, unlocked, stages } = v
   return (
     v.version === SAVE_VERSION &&
     isInt(v.stars) &&
@@ -121,7 +140,9 @@ export function isMetaState(v: unknown): v is MetaState {
     Array.isArray(unlocked) &&
     unlocked.every((id) => UNLOCK_IDS.includes(id)) &&
     isRecord(best) &&
-    Object.keys(STAGES).every((k) => inRange(best[k], 0, 7)) &&
+    Object.entries(best).every(([k, n]) => isStageId(k) && inRange(n, 0, 7)) &&
+    Array.isArray(stages) &&
+    stages.every(isStageId) &&
     isRecord(tutorial) &&
     typeof tutorial.firstPrep === 'boolean' &&
     typeof tutorial.firstAccessory === 'boolean'
@@ -136,8 +157,8 @@ export function isRunState(v: unknown): v is RunState {
     isInt(v.seed) &&
     typeof v.characterId === 'string' &&
     Object.hasOwn(CHARACTERS, v.characterId) &&
-    typeof v.stageId === 'string' &&
-    Object.hasOwn(STAGES, v.stageId) &&
+    isStageId(v.stageId) &&
+    isAvailable(v.stageId) &&
     Array.isArray(pool) &&
     pool.every((id) => typeof id === 'string' && isItemId(id)) &&
     isPhase(v.phase) &&

@@ -138,7 +138,7 @@ describe('GameSession', () => {
       s.nextWave()
     }
     const step = s.reportBattle({ kind: 'cleared', coins: 7 })
-    expect(step.kind === 'result' && step.outcome).toMatchObject({ summary: { won: true, reached: 6 }, starsGained: 16, unlocked: ['hunter', 'swamp', 'lightning-orb'] })
+    expect(step.kind === 'result' && step.outcome).toMatchObject({ summary: { won: true, reached: 6 }, starsGained: 16, unlocked: ['hunter', 'lightning-orb'], stagesUnlocked: ['swamp'] })
   })
 
   it('resumes a run saved in prep', () => {
@@ -183,8 +183,8 @@ describe('GameSession', () => {
 
   it('remembers the last character and stage choice', () => {
     const { s } = session()
-    s.startRun({ characterId: 'hunter', stageId: 'crypt' })
-    expect(s.lastChoice).toEqual({ characterId: 'hunter', stageId: 'crypt' })
+    s.startRun({ characterId: 'hunter', stageId: 'dungeon' })
+    expect(s.lastChoice).toEqual({ characterId: 'hunter', stageId: 'dungeon' })
   })
 
   it('resets progress: drops the run and the saved meta', () => {

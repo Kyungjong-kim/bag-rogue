@@ -1,12 +1,14 @@
 /** Source lists of the PNGs that `scripts/png-to-grid.ts` converts into the code grids in `./gen`. */
 import type { AccessoryId } from '../../core/types'
 
-/** 0x72 animations: texture keys are `${name}_f0..f3`, animation key is `name`. */
+/** 0x72 animations: texture keys are `${name}_f0..f3` (the chests `_f0..f2`), animation key is `name`. */
 export const ANIMATIONS = [
   'knight_m_idle_anim', 'knight_m_run_anim', 'elf_m_idle_anim', 'elf_m_run_anim',
   'swampy_anim', 'imp_run_anim', 'goblin_run_anim', 'orc_warrior_run_anim', 'skelet_run_anim',
   'tiny_zombie_run_anim', 'necromancer_anim', 'big_zombie_run_anim', 'big_demon_run_anim', 'coin_anim',
-  'slug_anim', 'tiny_slug_anim', 'muddy_anim',
+  'slug_anim', 'tiny_slug_anim', 'muddy_anim', 'orc_shaman_run_anim', 'masked_orc_run_anim',
+  // dungeon chests (3 frames each, `_f0..f2`): gold, empty, mimic
+  'chest_full_open_anim', 'chest_empty_open_anim', 'chest_mimic_open_anim',
 ] as const
 
 export const IMAGES = [
@@ -45,4 +47,13 @@ export const FX_SOURCES = [
   { name: 'mud-m', key: 'fx_mud_m' },
   { name: 'mud-l', key: 'fx_mud_l' },
   { name: 'poison-pool', key: 'fx_poison_pool' },
+  { name: 'shaman-fireball', key: 'fx_shaman_fireball' },
+  { name: 'shaman-fireball-hit', key: 'fx_shaman_fireball_hit' },
+  { name: 'warcry-shout', key: 'fx_warcry_shout' },
+  { name: 'drum-beat', key: 'fx_drum_beat' },
+  { name: 'quake-band-1', key: 'fx_quake_band_1' },
+  { name: 'quake-band-2', key: 'fx_quake_band_2' },
+  { name: 'quake-band-3', key: 'fx_quake_band_3' },
+  { name: 'hammer-swing', key: 'fx_hammer_swing' },
+  { name: 'boulder-impact', key: 'fx_boulder_impact' },
 ] as const

@@ -108,13 +108,11 @@ export interface UnlockRule {
 }
 
 export const UNLOCKS: readonly UnlockRule[] = [
-  { id: 'hunter', name: '사냥꾼', condition: '숲길 클리어' },
-  { id: 'swamp', name: '늪지대', condition: '숲길 클리어' },
-  { id: 'crypt', name: '지하묘지', condition: '늪지대 클리어' },
+  { id: 'hunter', name: '사냥꾼', condition: '숲 클리어' },
   { id: 'lightning-orb', name: '번개 오브', condition: '웨이브 5 도달' },
   { id: 'throwing-axe', name: '던지는 도끼', condition: '한 판에 코인 100개 획득' },
   { id: 'fire-charm', name: '화염 부적', condition: '무기 ★3 만들기' },
-  { id: 'lucky-pendant', name: '행운의 펜던트', condition: '지하묘지 클리어' },
+  { id: 'lucky-pendant', name: '행운의 펜던트', condition: '던전 클리어' },
 ]
 
 /** The upgrades of v1 saves (each 0..5) — removed in v2. */

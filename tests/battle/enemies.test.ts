@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { coinDrop, crossedThresholds, enemyStats } from '../../src/battle/enemies'
-import { STAGES } from '../../src/core/data/stages'
+import { stageDef } from '../../src/core/data/stages'
 
 describe('enemyStats', () => {
   it('scales HP by wave and stage', () => {
     expect(enemyStats('forest', { kind: 'wave', index: 1 }, 'goblin').maxHp).toBe(14)
     expect(enemyStats('forest', { kind: 'wave', index: 3 }, 'goblin').maxHp).toBe(21)
-    expect(enemyStats('crypt', { kind: 'wave', index: 1 }, 'skeleton').maxHp).toBe(27)
+    expect(enemyStats('dungeon', { kind: 'wave', index: 1 }, 'skeleton').maxHp).toBe(27)
   })
 
   it('uses boss HP for the boss and the minion multiplier for its minions', () => {
     const boss = enemyStats('forest', { kind: 'boss' }, 'giant-slime')
-    expect(boss).toMatchObject({ maxHp: STAGES.forest.boss.hp, boss: true })
+    expect(boss).toMatchObject({ maxHp: stageDef('forest').boss.hp, boss: true })
     expect(enemyStats('forest', { kind: 'boss' }, 'goblin')).toMatchObject({ maxHp: 28, boss: false })
   })
 

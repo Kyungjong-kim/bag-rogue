@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createScreenStore, screenFor } from '../../src/flow/screen'
 import type { RunOutcome } from '../../src/flow/session'
 
-const outcome: RunOutcome = { summary: { stageId: 'forest', won: false, reached: 2, coinsEarned: 9, bestStar: 1, gold: 0 }, starsGained: 2, unlocked: [] }
+const outcome: RunOutcome = { summary: { stageId: 'forest', won: false, reached: 2, coinsEarned: 9, bestStar: 1, gold: 0 }, starsGained: 2, unlocked: [], stagesUnlocked: [] }
 
 describe('screens', () => {
   it('maps flow steps to screens', () => {

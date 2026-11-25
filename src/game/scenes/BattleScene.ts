@@ -2,27 +2,35 @@ import Phaser from 'phaser'
 import { autopilotMove } from '../../battle/autopilot'
 import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
 import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
-import type { Point } from '../../battle/geometry'
+import { footPoint, type Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { pointOutside } from '../../battle/field'
-import { pushOut } from '../../battle/obstacles'
+import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
+import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
+import { FIRE_TICK_DAMAGE, firesIn, stepFireBurn, type Campfire } from '../../battle/camp'
+import { CAMP_FIRE } from '../art/custom/camp'
+import { spikesIn } from '../../battle/fortress'
+import { FORTRESS_SPIKES } from '../art/custom/fortress'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
-import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
+import { createPlayerState, hurt, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../battle/training'
 import type { Loadout } from '../../core/bag/loadout'
 import { copySlots, createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
-import { STAGES, type EnemyId } from '../../core/data/stages'
+import { stageDef, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
-import { BattleWorld } from '../combat/world'
+import { BattleWorld, type Enemy } from '../combat/world'
+import { CampGimmicks } from '../combat/camp'
+import { FortressGimmicks } from '../combat/fortress'
+import { DungeonGimmicks } from '../combat/dungeon'
 import { ChunkFloor } from '../field/chunks'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -78,11 +86,26 @@ export class BattleScene extends Phaser.Scene {
   private hitStop: HitStopState = NO_HIT_STOP
   private puddles: Puddle[] = []
   private puddleImages = new Map<string, Phaser.GameObjects.Sprite>()
+  /** Camp: campfires around the view (burn the player, avoided by the bot). */
+  private fires: Campfire[] = []
+  private fireImages = new Map<string, Phaser.GameObjects.Sprite>()
+  /** Seconds the player has stood in a campfire since the last burn tick. */
+  private fireTimer = 0
+  /** Fortress: spike plates around the view (retracted art only for now). */
+  private spikeImages = new Map<string, Phaser.GameObjects.Image>()
+  /** Camp: tents and war drums (not in the training room). */
+  private camp: CampGimmicks | null = null
+  /** Fortress: arrow towers, spike cycle, boiling oil (not in the training room). */
+  private fortress: FortressGimmicks | null = null
+  /** Dungeon: treasure chests, living tombs, cursed candle rings (not in the training room). */
+  private dungeon: DungeonGimmicks | null = null
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
   /** Tongue pull in progress: the player slides to `to` and cannot steer. */
   private pull: { from: Point; to: Point; t: number } | null = null
+  /** Push on the player from a boss hit (ogre hammer swing), decaying like enemy knockback. */
+  private knock: Knock = NO_KNOCK
   private lastStandShown = false
   /** Dev training room: damage over the last few seconds. */
   private dps: DpsMeter = createDpsMeter(TRAINING_DPS_WINDOW)
@@ -99,11 +122,19 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed = 0
     this.over = false
     this.pull = null
+    this.knock = NO_KNOCK
     this.paused = false
     this.move = { x: 0, y: 0 }
     this.hitStop = NO_HIT_STOP
     this.puddles = []
     this.puddleImages = new Map()
+    this.fires = []
+    this.fireImages = new Map()
+    this.fireTimer = 0
+    this.spikeImages = new Map()
+    this.camp = null
+    this.fortress = null
+    this.dungeon = null
     this.floor = null
     this.field = null
     this.bossPending = false
@@ -130,14 +161,20 @@ export class BattleScene extends Phaser.Scene {
       magnetRadius: loadout.player.magnetRadius,
       onPlayerHit: (damage) => this.onPlayerHit(damage),
       onPlayerPull: (to) => (this.pull = { from: { x: this.player.x, y: this.player.y }, to, t: 0 }),
-      obstacles: (x, y, range) => this.field?.near(x, y, range) ?? [],
+      onPlayerKnock: (knock) => (this.knock = knock),
+      obstacles: (x, y, range) => this.obstaclesNear(x, y, range),
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
+      onStructureBroken: (e) => this.structureBroken(e),
+      damageTakenMult: (e) => this.dungeon?.damageMult(e) ?? 1,
     })
+    if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))
+    if (this.fortressGimmicks()) this.fortress = new FortressGimmicks(this, this.world, seed, stageId, round, (x, y, range) => this.field?.near(x, y, range) ?? [], (raw) => this.hitPlayer(raw))
+    if (this.dungeonGimmicks()) this.dungeon = new DungeonGimmicks(this, this.world, seed, stageId, round)
     if (this.config.training) this.debugInvincible()
 
-    const stage = STAGES[stageId]
+    const stage = stageDef(stageId)
     const lastWave = stage.waves[WAVE_COUNT - 1]
     if (round.kind === 'boss') {
       this.spawner = createSpawner(stage.boss.minions, lastWave?.maxAlive ?? 200)
@@ -179,9 +216,9 @@ export class BattleScene extends Phaser.Scene {
    * offset equals its world position, so tiles stay put.
    */
   private drawFloor(): void {
-    const layers = STAGES[this.config.stageId].theme.layers
+    const layers = stageDef(this.config.stageId).theme.layers
     if (layers) {
-      this.field = new ChunkFloor(this, layers, this.config.seed)
+      this.field = new ChunkFloor(this, layers, this.config.seed, !this.campGimmicks() && !this.fortressGimmicks() && !this.dungeonGimmicks())
       this.field.update({ x: -VIEW_W / CAMERA_ZOOM / 2, y: -VIEW_H / CAMERA_ZOOM / 2, width: VIEW_W / CAMERA_ZOOM, height: VIEW_H / CAMERA_ZOOM }, true)
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.field?.destroy()
@@ -211,9 +248,43 @@ export class BattleScene extends Phaser.Scene {
     this.floor = this.add.tileSprite(-w / 2, -h / 2, w, h, key).setOrigin(0).setDepth(DEPTH.floor).setTilePosition(-w / 2, -h / 2)
   }
 
-  /** Obstacle props near the player as soft zones for the dev bot. */
+  /** Tents and war drums fight on the camp floor (the training room keeps them as plain art). */
+  private campGimmicks(): boolean {
+    return stageDef(this.config.stageId).theme.layers === 'camp' && !this.config.training
+  }
+
+  /** Arrow towers, spike cycles and boiling oil on the fortress floor (the training room keeps towers and plates as plain art). */
+  private fortressGimmicks(): boolean {
+    return stageDef(this.config.stageId).theme.layers === 'fortress' && !this.config.training
+  }
+
+  /** Chests and mimics, living tombs and cursed candle rings on the dungeon floor (the training room keeps them as plain art). */
+  private dungeonGimmicks(): boolean {
+    return stageDef(this.config.stageId).theme.layers === 'dungeon' && !this.config.training
+  }
+
+  /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck). */
+  private structureBroken(e: Enemy): void {
+    const kind = e.structure?.kind
+    if (kind === 'tower') this.fortress?.broken(e)
+    else if (kind === 'tomb' || kind === 'candelabrum') this.dungeon?.broken(e)
+    else this.camp?.broken(e)
+  }
+
+  /** Obstacle props near the player as soft zones for the dev bot: a circle round each footprint (a rect's corners too), 8 px wider. */
   private propZones(): { x: number; y: number; r: number }[] {
-    return this.field ? this.field.near(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: c.r + 8 })) : []
+    const zone = (c: Obstacle): number => {
+      const { hx, hy } = obstacleExtent(c)
+      return (c.kind === 'rect' ? Math.hypot(hx, hy) : Math.max(hx, hy)) + 8
+    }
+    return this.obstaclesNear(this.player.x, this.player.y, AUTOPILOT_PROP_RANGE).map((c) => ({ x: c.x, y: c.y, r: zone(c) }))
+  }
+
+  /** Floor props near a point, and the dungeon's placed chests (they block the player and enemies). */
+  private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
+    const near = this.field?.near(x, y, range) ?? []
+    const chests = this.dungeon?.chestColliders(x, y, range)
+    return chests && chests.length > 0 ? [...near, ...chests] : near
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -254,7 +325,7 @@ export class BattleScene extends Phaser.Scene {
 
   hudState(): HudState {
     const round = this.config.round
-    const stage = STAGES[this.config.stageId]
+    const stage = stageDef(this.config.stageId)
     const duration = stage.waves[round.kind === 'wave' ? round.index - 1 : 0]?.duration ?? 0
     const boss = this.world.enemies.find((e) => e.stats.boss)
     return {
@@ -284,14 +355,21 @@ export class BattleScene extends Phaser.Scene {
     this.tweens.timeScale = 1
     this.elapsed += dt
     this.syncPuddles()
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
+    this.syncFires()
+    this.syncSpikes()
+    if (this.autopilot) {
+      const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [])
+      const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [])
+      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft)
+    }
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
+    this.burnInFire(dt)
 
     if (this.bossPending && bossIntroLeft(this.elapsed) <= 0) this.spawnBoss()
     if (this.config.training) this.refillTraining()
     else if (!this.bossPending) {
-      for (const id of this.spawner.tick(dt, this.world.enemies.length)) {
+      for (const id of this.spawner.tick(dt, this.world.mobCount())) {
         const p = this.world.spawnPoint(this.cameras.main.worldView)
         this.world.spawnEnemy(id, p.x, p.y)
       }
@@ -303,6 +381,9 @@ export class BattleScene extends Phaser.Scene {
       const w = weapons[i]
       return w ? fireWeapon(ctx, w, slots[i] ?? { index: 0, count: 1 }) : false
     })
+    this.camp?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
+    this.fortress?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
+    this.dungeon?.update(dt, this.player, this.cameras.main.worldView)
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
     this.player.setAlpha(!this.config.training && this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
@@ -314,8 +395,8 @@ export class BattleScene extends Phaser.Scene {
   private refillTraining(): void {
     const target = this.config.training?.enemies ?? 0
     const only = this.config.training?.enemyId ?? null
-    const kinds = STAGES[this.config.stageId].waves[0]?.spawns ?? []
-    for (let i = 0; i < TRAINING_SPAWNS_PER_STEP && this.world.enemies.length < target; i++) {
+    const kinds = stageDef(this.config.stageId).waves[0]?.spawns ?? []
+    for (let i = 0; i < TRAINING_SPAWNS_PER_STEP && this.world.mobCount() < target; i++) {
       const enemyId = only ?? kinds[Math.floor(Math.random() * kinds.length)]?.enemyId
       if (!enemyId) return
       const p = this.world.spawnPoint(this.cameras.main.worldView)
@@ -350,7 +431,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Swamp only: keeps puddle sprites for the area around the view and the list used for mud slow. */
   private syncPuddles(): void {
-    if (!STAGES[this.config.stageId].theme.puddles) return
+    if (!stageDef(this.config.stageId).theme.puddles) return
     const v = this.cameras.main.worldView
     this.puddles = puddlesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
     const live = new Set(this.puddles.map((p) => p.key))
@@ -372,6 +453,66 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /** Camp only: keeps looping campfire sprites around the view (start frame and flip from the fire's key), like the mud. */
+  private syncFires(): void {
+    if (!stageDef(this.config.stageId).theme.campfires) return
+    const v = this.cameras.main.worldView
+    this.fires = firesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
+    const live = new Set(this.fires.map((f) => f.key))
+    for (const [key, img] of this.fireImages) {
+      if (live.has(key)) continue
+      img.destroy()
+      this.fireImages.delete(key)
+    }
+    for (const f of this.fires) {
+      if (this.fireImages.has(f.key)) continue
+      const size = f.variant === 0 ? 's' : 'l'
+      const spec = CAMP_FIRE[size]
+      const key = `camp_fire_${size}`
+      const h = keyHash(f.key)
+      this.fireImages.set(
+        f.key,
+        this.add.sprite(f.x, f.y, `${key}_0`).setOrigin(spec.center[0] / spec.size[0], spec.center[1] / spec.size[1]).setDepth(DEPTH.puddle).setFlipX((h & 1) === 1).play({ key, startFrame: (h >>> 1) % spec.frames }),
+      )
+    }
+  }
+
+  /** Fortress training room: keeps the spike plates around the view, drawn retracted (in battle the fortress gimmicks own them). */
+  private syncSpikes(): void {
+    if (!stageDef(this.config.stageId).theme.spikes || this.fortress) return
+    const v = this.cameras.main.worldView
+    const plates = spikesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
+    const live = new Set(plates.map((p) => p.key))
+    for (const [key, img] of this.spikeImages) {
+      if (live.has(key)) continue
+      img.destroy()
+      this.spikeImages.delete(key)
+    }
+    const [w, h] = FORTRESS_SPIKES.size
+    const [px, py] = FORTRESS_SPIKES.pivot
+    for (const p of plates) {
+      if (this.spikeImages.has(p.key)) continue
+      this.spikeImages.set(p.key, this.add.image(p.x, p.y, FORTRESS_SPIKES.down).setOrigin(px / w, py / h).setDepth(DEPTH.puddle))
+    }
+  }
+
+  /** Camp: standing in a campfire burns every FIRE_TICK s (like poison: through `hurt`, no slow; enemies are unaffected). */
+  private burnInFire(dt: number): void {
+    if (this.fires.length === 0) {
+      this.fireTimer = 0
+      return
+    }
+    const step = stepFireBurn(this.fireTimer, dt, inPuddle(footPoint(this.player), this.fires))
+    this.fireTimer = step.timer
+    for (let i = 0; i < step.ticks; i++) this.hitPlayer(FIRE_TICK_DAMAGE * stageDef(this.config.stageId).hpScale)
+  }
+
+  /** A hazard hit on the player through `hurt` (armor, i-frames) with the usual feedback. */
+  private hitPlayer(raw: number): void {
+    const taken = hurt(this.state, raw)
+    if (taken > 0) this.onPlayerHit(taken)
+  }
+
   private movePlayer(dt: number): void {
     if (this.pull) {
       this.pull.t = Math.min(1, this.pull.t + dt / TONGUE_PULL_TIME)
@@ -388,11 +529,14 @@ export class BattleScene extends Phaser.Scene {
       x /= len
       y /= len
     }
-    const speed = this.config.loadout.player.moveSpeed * (inPuddle(this.player, this.puddles) ? MUD_SLOW : 1)
-    this.player.x += x * speed * dt
-    this.player.y += y * speed * dt
-    if (this.field) {
-      const out = pushOut(this.player, PLAYER_RADIUS, this.field.near(this.player.x, this.player.y, PLAYER_RADIUS))
+    const speed = this.config.loadout.player.moveSpeed * (inPuddle(footPoint(this.player), this.puddles) ? MUD_SLOW : 1) * (this.fortress?.speedMult(this.player) ?? 1)
+    const pushed = stepKnock(this.knock, dt)
+    this.knock = pushed.knock
+    this.player.x += x * speed * dt + pushed.dx
+    this.player.y += y * speed * dt + pushed.dy
+    const near = this.obstaclesNear(this.player.x, this.player.y, PLAYER_RADIUS)
+    if (near.length > 0) {
+      const out = pushOut(this.player, PLAYER_RADIUS, near)
       this.player.setPosition(out.x, out.y)
     }
     this.player.setDepth(entityDepth(this.player.y))
@@ -407,7 +551,7 @@ export class BattleScene extends Phaser.Scene {
   private spawnBoss(): void {
     this.bossPending = false
     const p = pointOutside(this.cameras.main.worldView, 2, 0.5, BOSS_ENTRY_MARGIN)
-    this.world.spawnEnemy(STAGES[this.config.stageId].boss.enemyId, p.x, p.y)
+    this.world.spawnEnemy(stageDef(this.config.stageId).boss.enemyId, p.x, p.y)
     this.cameras.main.shake(300, 0.006)
   }
 
@@ -422,7 +566,7 @@ export class BattleScene extends Phaser.Scene {
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
       return
     }
-    const duration = STAGES[this.config.stageId].waves[round.index - 1]?.duration ?? 0
+    const duration = stageDef(this.config.stageId).waves[round.index - 1]?.duration ?? 0
     if (this.elapsed >= duration) {
       this.world.collectAll()
       this.finish({ kind: 'cleared', coins: this.world.collected, lastStandUsed: this.state.lastStandUsed })
@@ -434,6 +578,8 @@ export class BattleScene extends Phaser.Scene {
     this.over = true
     this.tweens.timeScale = 1
     this.world.clear()
+    this.fortress?.clear()
+    this.dungeon?.clear()
     if (timedOut) {
       this.cameras.main.shake(600, 0.01)
       this.cameras.main.flash(300, 177, 62, 83)
@@ -444,11 +590,11 @@ export class BattleScene extends Phaser.Scene {
 
   /** Dev/test hooks. */
   debugState(): { elapsed: number; enemies: number; hp: number; coins: number; over: boolean } {
-    return { elapsed: this.elapsed, enemies: this.world.enemies.length, hp: this.state.hp, coins: this.world.collected, over: this.over }
+    return { elapsed: this.elapsed, enemies: this.world.mobCount(), hp: this.state.hp, coins: this.world.collected, over: this.over }
   }
 
   debugSpawn(count: number): void {
-    const ids = this.config.round.kind === 'boss' ? STAGES[this.config.stageId].boss.minions : (STAGES[this.config.stageId].waves[this.config.round.index - 1]?.spawns ?? [])
+    const ids = this.config.round.kind === 'boss' ? stageDef(this.config.stageId).boss.minions : (stageDef(this.config.stageId).waves[this.config.round.index - 1]?.spawns ?? [])
     for (let i = 0; i < count; i++) {
       const rule = ids[i % ids.length]
       if (!rule) return

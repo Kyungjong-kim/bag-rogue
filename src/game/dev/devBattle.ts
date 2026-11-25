@@ -6,6 +6,7 @@ import { computeLoadout } from '../../core/bag/loadout'
 import type { CharacterId, ItemId, PlacedItem, Star, StageId } from '../../core/types'
 import { CHARACTERS } from '../../core/data/characters'
 import { NO_MODS } from '../../core/data/meta'
+import { availableOrder } from '../../core/unlocks'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 
 type Build = 'start' | 'mid' | 'strong'
@@ -20,10 +21,11 @@ const BUILDS: Readonly<Record<Exclude<Build, 'start'>, PlacedItem[]>> = {
   ],
 }
 
-/** Builds a battle from URL params: ?stage=forest|swamp|crypt&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N */
+/** Builds a battle from URL params: ?stage=<available stage id; crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N */
 export function configFromUrl(search: string): BattleConfig {
   const q = new URLSearchParams(search)
-  const stageId: StageId = (['forest', 'swamp', 'crypt'] as const).find((s) => s === q.get('stage')) ?? 'forest'
+  const wanted = q.get('stage') === 'crypt' ? 'dungeon' : q.get('stage')
+  const stageId: StageId = availableOrder().find((s) => s === wanted) ?? 'forest'
   const r = q.get('round') ?? '1'
   const round: Round = r === 'boss' ? { kind: 'boss' } : { kind: 'wave', index: Math.min(5, Math.max(1, Number(r) || 1)) }
   const characterId: CharacterId = q.get('char') === 'hunter' ? 'hunter' : 'squire'

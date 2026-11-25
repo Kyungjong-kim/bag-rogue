@@ -23,6 +23,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | How work is planned, branched, verified and committed | [02-dev-process.md](02-dev-process.md) |
 | Add or regenerate a sprite, animation or baked effect | [03-art-pipeline.md](03-art-pipeline.md) |
 | Decide how new art should look (palette, outline, shading) | [04-art-style-guide.md](04-art-style-guide.md) |
+| Draw a new character, enemy, elite or boss (sizes, ramps, faces, frames) | [10-character-design.md](10-character-design.md) |
 | Add a stage, a floor layer set, obstacles, hazards | [05-stages-and-floors.md](05-stages-and-floors.md) |
 | Add an enemy, boss, boss attack, weapon, accessory | [06-combat-content.md](06-combat-content.md) |
 | Unlocks, perks, save format and migrations, balance tuning | [07-meta-save-balance.md](07-meta-save-balance.md) |
@@ -37,15 +38,18 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | [02-dev-process.md](02-dev-process.md) | Pipeline, subagents, verification policy, art review workflow, git rules |
 | [03-art-pipeline.md](03-art-pipeline.md) | Code-grid sprites, converter, boot, palette rule, pixelfx, licences |
 | [04-art-style-guide.md](04-art-style-guide.md) | Camera and pixel scale, shading, height classes, hazards vs decoration, stage colour, palette, effects |
-| [05-stages-and-floors.md](05-stages-and-floors.md) | Stage data, unlock chain, layered floors, chunks, obstacles, puddles |
+| [05-stages-and-floors.md](05-stages-and-floors.md) | Stage data, unlock rule, layered floors, chunks, obstacles, puddles |
 | [06-combat-content.md](06-combat-content.md) | Enemies, waves, bosses and attacks, weapons, statuses, feedback caps |
 | [07-meta-save-balance.md](07-meta-save-balance.md) | Meta progression, saves and migrations, balance tests and tuning |
 | [08-testing-and-tools.md](08-testing-and-tools.md) | Commands, test layout, e2e notes, dev server and dev URLs |
 | [09-recipes.md](09-recipes.md) | Copy-able step lists for common jobs |
+| [11-team-roles.md](11-team-roles.md) | Role sessions (coordinator, character design, map design, balance), ownership, branches, ports |
+| [10-character-design.md](10-character-design.md) | Measured character/monster patterns: size classes, 2-tone ramps, faces, run cycles, boss scale, checklist |
 
 Specs: [bag-rogue-design](../specs/2026-11-23-bag-rogue-design.md) ·
 [meta-progression-design](../specs/2026-11-23-meta-progression-design.md) ·
-[theme-stages-design](../specs/2026-11-24-theme-stages-design.md).
+[theme-stages-design](../specs/2026-11-24-theme-stages-design.md) ·
+[stage-structure-design](../specs/2026-11-25-stage-structure-design.md).
 Repo rules for agents: [CLAUDE.md](../../CLAUDE.md).
 
 ## Glossary
@@ -54,7 +58,7 @@ Repo rules for agents: [CLAUDE.md](../../CLAUDE.md).
 |---|---|
 | Run | One play of one stage, from wave 1 to win/loss (`RunState`, `src/core/run.ts`) |
 | Meta | Progress kept between runs: stars, gold, level, perks, unlocks, best records (`MetaState`, `src/core/meta.ts`) |
-| Stage | A themed level with its own enemies, waves, boss and floor (`StageDef` in `src/core/data/stages.ts`) |
+| Stage / theme | One of seven themes (`StageId`: forest, swamp, camp, fortress, dungeon, hell, abyss; `STAGE_ORDER`); those with content have their own enemies, waves, boss and floor (`StageDef` via `stageDef(id)` in `src/core/data/stages.ts`). The old 지하묘지 `crypt` is now 던전 `dungeon` |
 | Round | One battle: a wave or the boss (`Round` in `src/battle/enemies.ts`) |
 | Wave | Timed round with spawn rules (`WaveDef`); `WAVE_COUNT = 5` per stage |
 | Prep | The shop + bag screen between rounds (`PrepScene`, logic in `src/prep/`) |
@@ -83,7 +87,7 @@ Repo rules for agents: [CLAUDE.md](../../CLAUDE.md).
 Specs vs code on `main` (code is right unless noted):
 
 1. Theme spec §8 names the floor-set field `StageTheme.floor`; code calls it `layers` (`'meadow' | 'bog' | null`).
-   The recolor path is gone as the spec says (forest `meadow`, swamp `bog`, crypt the 0x72 tile floor).
+   The recolor path is gone as the spec says (forest `meadow`, swamp `bog`, dungeon the 0x72 tile floor).
 2. Plan 6B task 1 (`src/game/art/custom/floors.ts`, keys `floor_meadow_1..8`) was not built; the forest instead
    uses the layered `meadow` set in `src/game/art/custom/forest.ts` (`meadow_base_0..3`, patches, decals, props).
 3. Main spec §2.5 says hammer copies use a 0.3 s hit cooldown and stagger by `0.3 × rank ÷ copies`; code uses
@@ -92,7 +96,7 @@ Specs vs code on `main` (code is right unless noted):
 5. Main spec §3.2 lists `core/bag/shape.ts` and `ui/screens/ProgressScreen`; shapes live in `src/core/bag/grid.ts`
    and the screen is `src/ui/screens/GrowthScreen.tsx`.
 6. Main spec §6.5 lists the purity dirs without `src/game/art/**`; ESLint also covers it.
-7. Save keys are still named `bagrogue.meta.v1` / `bagrogue.run.v1` while the format is v3. Intentional: the
+7. Save keys are still named `bagrogue.meta.v1` / `bagrogue.run.v1` while the format is v4. Intentional: the
    key name is not the version; `version` inside the JSON is.
 8. `THIRD_PARTY_NOTICES.md` lists 4 pixelfx effects; 8 are shipped (`FX_SOURCES`).
 9. Plan 6B task 2 tunes `hpScale` (step 0.05) before boss HP; the method that produced current numbers (swamp)
@@ -101,6 +105,9 @@ Specs vs code on `main` (code is right unless noted):
     floor on the forest, which now draws `ChunkFloor` render textures; the test falls back to depth 0.
 11. The pixelfx clone's `records/bagrogue/` currently differs from the committed `gen/fx.ts` for the mud and
     poison-pool effects: a fresh converter run rewrites those frames. See [03](03-art-pipeline.md#regenerate).
+12. Older specs and plans say 지하묘지 / `crypt` (and 숲길 for the forest); code calls it 던전 / `dungeon` (forest 숲).
+    The stage-structure spec §6 stores records per `StageKey` (`theme:difficulty`); step 1 (Plan 7) keys them per
+    theme id (`best`, `stages`), difficulties come later.
 
 ## Related
 

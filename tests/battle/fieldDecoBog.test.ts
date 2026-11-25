@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FIELD_CHUNK, FLOOR_SETS, PROP_GAP, PROP_SAFE_RADIUS, chunkLayout, propColliders, type ChunkLayout, type WorldCollider } from '../../src/battle/fieldDeco'
 import { PLAYER_RADIUS } from '../../src/battle/constants'
-import { blockedBy } from '../../src/battle/obstacles'
+import { blockedBy, obstacleExtent } from '../../src/battle/obstacles'
 import { puddlesIn } from '../../src/battle/puddles'
 
 const CHUNKS: [number, number][] = []
@@ -16,9 +16,17 @@ const poolEllipses = (l: ChunkLayout): Ellipse[] =>
     return { x: p.x + w / 2, y: p.y + h / 2, rx: w / 2, ry: h / 2 }
   })
 const inside = (e: Ellipse, x: number, y: number, k = 1): boolean => ((x - e.x) / (e.rx * k)) ** 2 + ((y - e.y) / (e.ry * k)) ** 2 < 1
-/** Points along an obstacle's edge (circle or ellipse). */
+/** Points along an obstacle's edge (circle, ellipse or rect). */
 const edge = (c: WorldCollider): [number, number][] =>
   Array.from({ length: 180 }, (_, k) => {
+    if (c.kind === 'rect') {
+      // walk the perimeter: top, right, bottom, left
+      const t = (k / 180) * 4
+      const side = Math.floor(t)
+      const u = (t - side) * 2 - 1
+      const [sx, sy] = side === 0 ? [u, -1] : side === 1 ? [1, u] : side === 2 ? [-u, 1] : [-1, -u]
+      return [c.x + sx * c.hw, c.y + sy * c.hh] as [number, number]
+    }
     const a = (k / 180) * Math.PI * 2
     return [c.x + Math.cos(a) * c.r, c.y + Math.sin(a) * (c.ry ?? c.r)] as [number, number]
   })
@@ -107,7 +115,7 @@ describe('bog floor set', () => {
     for (const [cx, cy] of CHUNKS.slice(0, 30)) {
       const l = chunkLayout('bog', cx, cy, 5)
       const pools = l.patches.filter((p) => water?.kinds[p.kind])
-      const ellipses = propColliders('bog', cx, cy, 5).filter((c) => c.ry !== undefined)
+      const ellipses = propColliders('bog', cx, cy, 5).flatMap((c) => (c.kind !== 'rect' && c.ry !== undefined ? [c] : []))
       expect(ellipses).toHaveLength(pools.length)
       pools.forEach((p, i) => {
         const spec = water?.kinds[p.kind]
@@ -125,13 +133,13 @@ describe('bog floor set', () => {
     for (const seed of [1, 2, 3]) {
       const all = CHUNKS.flatMap(([cx, cy]) => propColliders('bog', cx, cy, seed).map((c) => ({ ...c, cx, cy })))
       for (const c of all) {
-        const ry = c.ry ?? c.r
+        const { hx, hy } = obstacleExtent(c)
         const lx = c.x - c.cx * FIELD_CHUNK
         const ly = c.y - c.cy * FIELD_CHUNK
-        expect(lx - c.r >= PROP_GAP / 2 && ly - ry >= PROP_GAP / 2 && lx + c.r <= FIELD_CHUNK - PROP_GAP / 2 && ly + ry <= FIELD_CHUNK - PROP_GAP / 2).toBe(true)
+        expect(lx - hx >= PROP_GAP / 2 && ly - hy >= PROP_GAP / 2 && lx + hx <= FIELD_CHUNK - PROP_GAP / 2 && ly + hy <= FIELD_CHUNK - PROP_GAP / 2).toBe(true)
         expect(Math.min(...edge(c).map(([x, y]) => Math.hypot(x, y)))).toBeGreaterThanOrEqual(PROP_SAFE_RADIUS - 0.01)
         for (const q of puddlesIn({ x: c.x - 64, y: c.y - 64, w: 128, h: 128 }, seed)) {
-          expect(((c.x - q.x) / (q.rx + c.r)) ** 2 + ((c.y - q.y) / (q.ry + ry)) ** 2).toBeGreaterThanOrEqual(1)
+          expect(((c.x - q.x) / (q.rx + hx)) ** 2 + ((c.y - q.y) / (q.ry + hy)) ** 2).toBeGreaterThanOrEqual(1)
         }
       }
       // the free space between any two obstacles (props or pools) is at least the gap: no pinch a player half fits
@@ -139,7 +147,7 @@ describe('bog floor set', () => {
         for (let j = i + 1; j < all.length; j++) {
           const a = all[i]
           const b = all[j]
-          if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > a.r + b.r + 80) continue
+          if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) > 160) continue
           expect(gapBetween(a, b), `${a.x},${a.y} / ${b.x},${b.y}`).toBeGreaterThanOrEqual(PROP_GAP - 0.5)
         }
       }

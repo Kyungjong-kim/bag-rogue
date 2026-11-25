@@ -5,7 +5,14 @@ import { FX_ANIMS, SPRITES_FX } from '../../src/game/art/gen/fx'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
 import { FX_SOURCES } from '../../src/game/art/sources'
 import { SPRITES_BOG } from '../../src/game/art/custom/bog'
+import { SPRITES_CAMP } from '../../src/game/art/custom/camp'
 import { SPRITES_FOREST } from '../../src/game/art/custom/forest'
+import { SPRITES_FORTRESS } from '../../src/game/art/custom/fortress'
+import { SPRITES_FORTRESS_FX } from '../../src/game/art/custom/fortressFx'
+import { SPRITES_DUNGEON } from '../../src/game/art/custom/dungeon'
+import { SPRITES_DUNGEON_UNITS } from '../../src/game/art/custom/dungeonUnits'
+import { SPRITES_FORTRESS_UNITS } from '../../src/game/art/custom/fortressUnits'
+import { SPRITES_ORC_CHIEF } from '../../src/game/art/custom/orcChief'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
 import { SPRITES } from '../../src/game/art'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from '../../src/game/assets'
@@ -38,7 +45,8 @@ describe('sprite grids', () => {
 
 describe('generated grids', () => {
   it('cover every listed animation frame, image and icon, and all decode', () => {
-    for (const name of ANIMATIONS) for (const f of [0, 1, 2, 3]) expect(SPRITES_0X72[`${name}_f${f}`], `${name}_f${f}`).toBeDefined()
+    // the 0x72 chests have 3 frames, the rest 4
+    for (const name of ANIMATIONS) for (const f of name.startsWith('chest_') ? [0, 1, 2] : [0, 1, 2, 3]) expect(SPRITES_0X72[`${name}_f${f}`], `${name}_f${f}`).toBeDefined()
     for (const name of IMAGES) expect(SPRITES_0X72[name], name).toBeDefined()
     for (const id of Object.keys(ITEM_ICON_SOURCES)) expect(SPRITES_ITEMS[`icon-${id}`], id).toBeDefined()
     for (const s of [...Object.values(SPRITES_0X72), ...Object.values(SPRITES_ITEMS)]) expect(() => gridToRgba(s)).not.toThrow()
@@ -49,7 +57,7 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length + Object.keys(SPRITES_FORTRESS).length + Object.keys(SPRITES_FORTRESS_UNITS).length + Object.keys(SPRITES_FORTRESS_FX).length + Object.keys(SPRITES_DUNGEON).length + Object.keys(SPRITES_DUNGEON_UNITS).length)
   })
 })
 
@@ -75,7 +83,7 @@ describe('pixelfx effects', () => {
 
   it('loops the mud puddles and the poison pool, plays the one-shot effects once', () => {
     const looping = Object.entries(FX_ANIMS).filter(([, fx]) => fx.loop).map(([k]) => k).sort()
-    expect(looping).toEqual(['fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool'])
+    expect(looping).toEqual(['fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool', 'fx_shaman_fireball'])
     expect(FX_ANIMS['fx_mud_s']?.size).toEqual([24, 12])
     expect(FX_ANIMS['fx_mud_m']?.size).toEqual([32, 16])
     expect(FX_ANIMS['fx_mud_l']?.size).toEqual([48, 24])

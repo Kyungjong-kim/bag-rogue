@@ -1,13 +1,18 @@
 import Phaser from 'phaser'
-import { COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN, ARROW_PIERCE } from '../../battle/constants'
-import { coinDrop, crossedThresholds, enemyStats, type EnemyStats, type Round } from '../../battle/enemies'
+import { ARCHER_AIM_TIME, COIN_MAGNET_SPEED, COIN_PICKUP_RADIUS, ENEMY_BULLET_SPEED, ENEMY_RADIUS, ENEMY_SEPARATION, EXPLOSION_RADIUS, NECROMANCER_FIRE_EVERY, NECROMANCER_KEEP_DISTANCE, PLAYER_RADIUS, SLIME_SPLIT_COUNT, SPAWN_MARGIN, SLIME_SPLIT_THRESHOLDS, SPIN_HIT_COOLDOWN, ARROW_PIERCE } from '../../battle/constants'
+import { coinDrop, crossedThresholds, enemyStats, roundHpMult, type EnemyStats, type Round } from '../../battle/enemies'
 import { spinLayout } from '../../battle/spin'
 import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongue'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
-import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
-import { blockedBy, pushOut, type Circle } from '../../battle/obstacles'
+import { chainTargets, dist2, footPoint, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
+import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
-import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
+import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
+import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
+import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
+import { BONE_SPIKE_DAMAGE, BONE_SPIKE_RADIUS, LEGION_HAND_RADIUS, SPIN_SLASH_DAMAGE, SPIN_SLASH_RADIUS, SPIN_SLASH_SPEED, boneSpikeCells, boneSpikeHits, boneSpikeSchedule, boneSpikeZones, legionPoints, legionRoster, legionZones, spinSlashHits, spinSlashTicks, spinSlashZone } from '../../battle/skeletonKing'
+import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
@@ -16,7 +21,7 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { ENEMY_ART, ENEMY_LASH_FRAME } from '../assets'
+import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -29,6 +34,8 @@ export interface Enemy {
   burnNumber: BurnNumber
   /** Red see-through copy of the sprite laid over it while burning (a tint only darkens green enemies). */
   burnGlow: Phaser.GameObjects.Sprite | null
+  /** Purple see-through copy while a cursed candle ring cuts the damage it takes (dungeon). */
+  curseGlow: Phaser.GameObjects.Sprite | null
   radius: number
   fireTimer: number
   knock: Knock
@@ -53,6 +60,45 @@ export interface Enemy {
   jump: { from: Point; to: Point; shadow: Phaser.GameObjects.Ellipse } | null
   /** The sprite's scale is being driven by a crouch or jump (restore it afterwards). */
   posed: boolean
+  /** Boss pose frame (ENEMY_POSE_FRAMES) or rush loop (ENEMY_RUSH_ANIM) on show instead of the run animation, or null. */
+  pose: string | null
+  /** Speed buffs (warcry, war drum) and when they run out. */
+  haste: Haste
+  /** Charging bosses: seconds until the next dust puff at their feet. */
+  dustTimer: number
+  /** Camp tents, war drums and other structures: static targets (no movement, no contact damage, not counted as enemies). */
+  structure: { kind: StructureKind; key: string } | null
+  /** Shaman shield left to soak damage (0 = none), and its looping shield film (`shield_film_s/m`) centred on the body. */
+  shield: number
+  /** World time (s) when the shield fades. */
+  shieldUntil: number
+  shieldGlow: Phaser.GameObjects.Sprite | null
+  /** Ogre quake after it fired: centre, seconds since, bands already detonated, and the pending bands' drawing. */
+  quake: { center: Point; t: number; done: number; g: Phaser.GameObjects.Graphics } | null
+  /** Ogre boulder: landing spot locked when the warning starts. */
+  boulderAt: Point | null
+  /** Aimed shooters (orc archer): the locked direction, seconds until the shot, and the aim line. */
+  aimShot: AimShot | null
+  /** Skeleton king skill state (created on its first warning), null for everyone else. */
+  king: KingState | null
+}
+
+interface KingState {
+  /** Bone spikes: the cell line locked at the warning, then the eruption under way (pending cells drawn on `g`). */
+  spikeCells: Point[] | null
+  spikes: { cells: Point[]; t: number; done: number; hit: boolean; g: Phaser.GameObjects.Graphics } | null
+  /** Spin slash under way: seconds since it fired, hit checks done, and the ring drawn round the moving king. */
+  spin: { t: number; ticks: number; ring: Phaser.GameObjects.Graphics } | null
+  /** Legion: summon points locked at the warning, the bone hands clawing up there, and casts so far. */
+  legionAt: Point[] | null
+  hands: Phaser.GameObjects.Sprite[]
+  legionCasts: number
+}
+
+interface AimShot {
+  dir: Point
+  left: number
+  line: Phaser.GameObjects.Graphics
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -67,7 +113,7 @@ export interface HitStyle {
 export type ProjectileKind = 'arrow' | 'axe' | 'fireball' | 'bullet'
 
 export interface Projectile {
-  sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Arc
+  sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite | Phaser.GameObjects.Arc
   kind: ProjectileKind
   vx: number
   vy: number
@@ -79,6 +125,8 @@ export interface Projectile {
   hit: Set<Enemy>
   /** Spark colour for its hits. */
   color?: number
+  /** Baked effect played where an enemy bullet hits the player. */
+  hitFx?: string
 }
 
 interface Coin {
@@ -107,12 +155,19 @@ const ENRAGED_TINT = 0xff9a7a
 const TONGUE_COLORS = { outline: 0x222222, body: 0xdc4a7b, light: 0xf78697 } as const
 /** Burning enemies wear a see-through red-orange film of their own shape until the burn runs out. */
 const BURN_GLOW = { color: 0xff4a2a, alpha: 0.35 }
+/** Enemies in a lit cursed candle ring wear a faint purple film (dungeon spec §3). */
+const CURSE_GLOW = { color: 0x8a4fbf, alpha: CURSE_FILM_ALPHA }
 /** Enemy damage numbers by tier: bigger and warmer for big hits; the top tier pops in. */
 const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; pop: boolean }>> = {
   0: { size: 8, color: '#ffffff', pop: false },
   1: { size: 10, color: '#ffcd75', pop: false },
   2: { size: 12, color: '#ef7d57', pop: true },
 }
+/** Separation push on a mob overlapping a charging boss (normal neighbours push with 8), so the lane clears. */
+const CHARGE_SHOVE = 40
+/** Bosses that kick up dust while charging: a puff (`fx_death_poof`) behind their feet every CHARGE_DUST_GAP s. */
+const CHARGE_DUST: ReadonlySet<EnemyId> = new Set<EnemyId>(['orc-chief'])
+const CHARGE_DUST_GAP = 0.06
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
 /** Burn damage numbers: fire orange, lighter than the big-hit orange, so a burn reads apart from hits. */
@@ -123,6 +178,53 @@ const BOSS_DEATH_PARTICLES = 48
 const MAX_DEATH_BURSTS_PER_FRAME = 5
 /** Baked pixel effects alive at once; new ones are skipped beyond this so mass deaths stay cheap. */
 const MAX_LIVE_FX = 40
+/** Warcry: the chief swells this much while warning; summoned goblins stand this far out from his body. */
+const WARCRY_SWELL = 0.15
+const WARCRY_SUMMON_GAP = 14
+/** Enemies whose bullets are a baked effect (flying loop turned to its heading, burst on hitting the player) instead of the plain bolt. */
+const ENEMY_BULLET_FX: Readonly<Partial<Record<EnemyId, { fly: string; hit: string }>>> = {
+  'orc-shaman': { fly: 'fx_shaman_fireball', hit: 'fx_shaman_fireball_hit' },
+}
+/** Hand-drawn one-shot effects (`${key}_${i}` frames, not in FX_ANIMS): their origin in the frame (bone spike: pivot 11, 25 of 22×30). */
+const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
+  fortress_arrow_hit: [0.5, 0.5],
+  bone_arrow_hit: [0.5, 0.5],
+  bone_spikes: [11 / 22, 25 / 30],
+}
+/**
+ * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
+ * arrow (faces +x, turned to its heading) and its spark where it hits the player.
+ */
+const ENEMY_AIMED_SHOT: Readonly<Partial<Record<EnemyId, { frame: string; arrow: string; hitFx: string }>>> = {
+  'orc-archer': { frame: 'orc_archer_shoot', arrow: 'fortress_arrow', hitFx: 'fortress_arrow_hit' },
+  'skeleton-archer': { frame: 'skeleton_archer_shoot', arrow: 'bone_arrow', hitFx: 'bone_arrow_hit' },
+}
+/** Bone hands (18×22, pivot 9, 19) stand this far below a legion point, so the soldier raised there has its feet on them. */
+const BONE_HAND = { origin: [9 / 18, 19 / 22], drop: 10 } as const
+/** Skeleton king stagger after the spin: the body rocks this many degrees at this rate (rad/s of the recover timer). */
+const STAGGER_WOBBLE = { deg: 6, rate: 28 } as const
+/** Aim line length (world px) and how long the shooting frame stays after the shot. */
+const AIM_LINE_LENGTH = 200
+const SHOOT_FRAME_HOLD = 0.15
+/** Shield film loops by body size class (`custom/fortressFx.ts`): small 16×16 bodies get the 20×20 film, taller ones the 20×27. */
+const SHIELD_FILM = { small: 'shield_film_s', medium: 'shield_film_m', smallHeight: 16 } as const
+/** The shaman's cast line and flash to a shielded ally. */
+const SHIELD_LINE = 0x73eff7
+/** A shaman with nobody to shield looks again after this many seconds. */
+const SHIELD_RETRY = 0.25
+/**
+ * Ogre boulder (`custom/fortressFx.ts`) at the ogre's scale 2. `liftY`: rock centre row in the `ogre_lift` pose (about 70
+ * world px above the feet), where the throw starts. In flight `tilt_0..4` (centred on the rock), turned toward the throw;
+ * landed, `embedded` (then the crumble frames on the same canvas) with its crater centre `pivot` on the landing point.
+ * The flight's ground shadow grows from `shadow.from` to full size at the landing point.
+ */
+const BOULDER_ART = {
+  tilt: 'ogre_boulder_tilt', embedded: 'ogre_boulder_embedded', crumble: 'ogre_boulder_crumble', scale: 2, liftY: 9,
+  pivot: [19, 26], size: [36, 32],
+  shadow: { w: 40, h: 14, dy: 10, color: 0x222222, alpha: 0.4, from: 0.25 },
+} as const
+/** Ogre quake: the baked burst of each band (inside → out), played at the quake centre when that band detonates. */
+const QUAKE_BAND_FX = ['fx_quake_band_1', 'fx_quake_band_2', 'fx_quake_band_3'] as const
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -140,6 +242,14 @@ export class BattleWorld {
   private readonly poolSprites: Phaser.GameObjects.Sprite[] = []
   /** Poison globs in flight. */
   private readonly globs: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween }[] = []
+  /** Landed ogre boulders (pictures only: stuck in the crater, shattering, fading), destroyed when done or on clear. */
+  private readonly rubble = new Set<Phaser.GameObjects.Sprite>()
+  /** Boulders in the air: sprite, flight tween, the landing mark kept drawn, its growing shadow, and its bot zone. */
+  private readonly flights: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween; mark: Phaser.GameObjects.Graphics; shadow: Phaser.GameObjects.Graphics; zone: DangerZone }[] = []
+  /** Short-lived drawings (shield cast lines, swing shockwaves, quake bursts), destroyed by their tweens or on clear. */
+  private readonly flashes = new Set<Phaser.GameObjects.Graphics>()
+  /** HP multiplier of this round's non-boss enemies (shaman shield absorb). */
+  private readonly hpMult: number
   private damageTexts = 0
   /** Baked pixel effects that are playing right now. */
   private readonly fxSprites = new Set<Phaser.GameObjects.Sprite>()
@@ -162,11 +272,18 @@ export class BattleWorld {
   /** Called with the damage actually taken (after armor; i-frame blocks are skipped) and where it came from. */
   private readonly onPlayerHit: (damage: number, from: Point) => void
   private readonly onPlayerPull: (to: Point) => void
+  private readonly onPlayerKnock: (knock: Knock) => void
   private readonly onImpact: (seconds: number, force: boolean) => void
   private readonly bossDamagePct: number
   private readonly onDamage: (amount: number) => void
+  /** A tent or war drum was destroyed (it has left `enemies`; the owner swaps its sprite for the wreck). */
+  private readonly onStructureBroken: (structure: Enemy) => void
+  /** Multiplier on the damage an enemy takes before its shield (dungeon cursed candles); 1 elsewhere. */
+  private readonly damageTakenMult: (enemy: Enemy) => number
+  /** Round clock from the last update (buff expiry). */
+  private now = 0
   /** Prop colliders within a range of a point (layered floors); null on stages without obstacles. */
-  private readonly obstacles: ((x: number, y: number, range: number) => readonly Circle[]) | null
+  private readonly obstacles: ((x: number, y: number, range: number) => readonly Obstacle[]) | null
 
   constructor(options: {
     scene: Phaser.Scene
@@ -178,6 +295,8 @@ export class BattleWorld {
     onPlayerHit?: (damage: number, from: Point) => void
     /** The boss's tongue caught the player: pull them to `to` (the scene animates it). */
     onPlayerPull?: (to: Point) => void
+    /** A hit pushes the player (the ogre's hammer swing); the scene moves them along it. */
+    onPlayerKnock?: (knock: Knock) => void
     /** Asks for a short freeze (hit-stop); `force` skips the cooldown. */
     onImpact?: (seconds: number, force: boolean) => void
     /** Extra damage against the boss (%), from the "보스 사냥꾼" perk. */
@@ -185,8 +304,12 @@ export class BattleWorld {
     /** Called with the HP each hit actually removed (dev training DPS meter). */
     onDamage?: (amount: number) => void
     /** Where obstacles stand (layered floors). */
-    obstacles?: (x: number, y: number, range: number) => readonly Circle[]
+    obstacles?: (x: number, y: number, range: number) => readonly Obstacle[]
+    onStructureBroken?: (structure: Enemy) => void
+    damageTakenMult?: (enemy: Enemy) => number
   }) {
+    this.onStructureBroken = options.onStructureBroken ?? (() => undefined)
+    this.damageTakenMult = options.damageTakenMult ?? (() => 1)
     this.obstacles = options.obstacles ?? null
     this.scene = options.scene
     this.stageId = options.stageId
@@ -196,6 +319,8 @@ export class BattleWorld {
     this.magnetRadius = options.magnetRadius
     this.onPlayerHit = options.onPlayerHit ?? (() => undefined)
     this.onPlayerPull = options.onPlayerPull ?? (() => undefined)
+    this.onPlayerKnock = options.onPlayerKnock ?? (() => undefined)
+    this.hpMult = roundHpMult(options.stageId, options.round)
     this.onImpact = options.onImpact ?? (() => undefined)
     this.bossDamagePct = options.bossDamagePct ?? 0
     this.onDamage = options.onDamage ?? (() => undefined)
@@ -219,19 +344,64 @@ export class BattleWorld {
     const art = ENEMY_ART[enemyId]
     const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
     const enemy: Enemy = {
-      sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
+      sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
-      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false,
+      ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
+      haste: NO_HASTE, structure: null, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
     }
     this.enemies.push(enemy)
     return enemy
+  }
+
+  /**
+   * A camp tent or war drum as a static target: `sprite` is already placed (the caller owns its art); weapons pick it
+   * like an enemy. It drops `coins` when destroyed. Its `stats.id` is a placeholder (structures have no enemy entry).
+   */
+  addStructure(kind: StructureKind, key: string, sprite: Phaser.GameObjects.Sprite, hp: number, maxHp: number, radius: number, coins: number): Enemy {
+    const stats: EnemyStats = { id: 'goblin', maxHp, speed: 0, damage: 0, coinChance: 1, coinAmount: coins, ranged: false, boss: false, elite: false }
+    const enemy: Enemy = {
+      sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
+      knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
+      ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
+      haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
+    }
+    this.enemies.push(enemy)
+    return enemy
+  }
+
+  /** Takes an enemy off the field without rewards (a structure scrolled out of range); its sprite is destroyed. */
+  removeEnemy(enemy: Enemy): void {
+    const index = this.enemies.indexOf(enemy)
+    if (index < 0) return
+    this.enemies.splice(index, 1)
+    this.dropTelegraph(enemy)
+    this.dropFilms(enemy)
+    this.scene.tweens.killTweensOf(enemy.sprite)
+    enemy.sprite.destroy()
+  }
+
+  /** Enemies within `radius` of `center` move faster until `until` (the same kind refreshes; warcry and drum multiply). */
+  hasteAround(center: Point, radius: number, kind: keyof Haste, until: number): void {
+    for (const e of this.enemies) {
+      if (e.structure || dist2(e.sprite, center) > radius * radius) continue
+      e.haste = { ...e.haste, [kind]: until }
+    }
+  }
+
+  /** Enemies that move and fight (tents and drums left out): spawn caps, the dev bot. */
+  mobCount(): number {
+    return this.enemies.reduce((n, e) => (e.structure ? n : n + 1), 0)
+  }
+
+  mobPositions(): Point[] {
+    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y }))
   }
 
   /** A point just outside the camera view, on the given side or a random one (the field has no edges). */
   spawnPoint(view: ViewRect, side: Side | null = null): Point {
     let p = pointOutside(view, side ?? (Math.floor(this.rand() * 4) as Side), this.rand(), SPAWN_MARGIN)
     // a few retries so nobody spawns inside a tree or rock
-    for (let i = 0; i < SPAWN_RETRIES && this.obstacles && blockedBy(p, SPAWN_CLEARANCE, this.obstacles(p.x, p.y, SPAWN_CLEARANCE)); i++) {
+    for (let i = 0; i < SPAWN_RETRIES && blockedBy(p, SPAWN_CLEARANCE, this.obstaclesNear(p.x, p.y, SPAWN_CLEARANCE)); i++) {
       p = pointOutside(view, side ?? (Math.floor(this.rand() * 4) as Side), this.rand(), SPAWN_MARGIN)
     }
     return p
@@ -250,7 +420,12 @@ export class BattleWorld {
 
   /** Active boss warning zones (the dev bot steps out of them). */
   dangerZones(): DangerZone[] {
-    return this.enemies.flatMap((e) => e.zones)
+    return this.enemies.flatMap((e) => e.zones).concat(this.flights.map((f) => f.zone))
+  }
+
+  /** Floor props near a point. */
+  private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
+    return this.obstacles?.(x, y, range) ?? []
   }
 
   positions(): Point[] {
@@ -286,16 +461,26 @@ export class BattleWorld {
   damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null, feedback = true, style: HitStyle = {}): void {
     if (enemy.hp <= 0) return
     if (enemy.stats.boss) amount *= 1 + this.bossDamagePct / 100
+    amount *= this.damageTakenMult(enemy)
     const before = enemy.hp / enemy.stats.maxHp
-    this.onDamage(Math.min(amount, enemy.hp))
-    enemy.hp -= amount
+    // a shaman's shield soaks the hit first; the number still shows the whole hit, the DPS meter only the HP lost
+    let lost = amount
+    if (enemy.shield > 0) {
+      const soak = absorb(enemy.shield, amount)
+      enemy.shield = soak.shield
+      lost = soak.rest
+    }
+    this.onDamage(Math.min(lost, enemy.hp))
+    enemy.hp -= lost
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
       this.flash(enemy)
       this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
-      enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
-      this.squash(enemy)
+      if (!enemy.structure) {
+        enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
+        this.squash(enemy)
+      }
     }
     if (enemy.stats.boss && enemy.stats.id === 'giant-slime') {
       const splits = crossedThresholds(before, Math.max(0, enemy.hp) / enemy.stats.maxHp, SLIME_SPLIT_THRESHOLDS)
@@ -314,14 +499,21 @@ export class BattleWorld {
 
   private kill(enemy: Enemy): void {
     // Burn gathered since the last number would otherwise vanish with a quickly killed enemy.
-    enemy.burnGlow?.destroy()
-    enemy.burnGlow = null
+    this.dropFilms(enemy)
     if (enemy.burnNumber.pending >= 0.5) this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale - 8, enemy.burnNumber.pending, BURN_NUMBER_STYLE)
     const index = this.enemies.indexOf(enemy)
     if (index >= 0) this.enemies.splice(index, 1)
     const coins = coinDrop(enemy.stats, this.rand())
     if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
     if (enemy.stats.boss) this.bossDefeated = true
+    if (enemy.structure) {
+      // the wreck stays: the owner swaps the art; only a puff of dust here
+      this.dropTelegraph(enemy)
+      enemy.sprite.clearTint()
+      this.playFx('fx_death_poof', enemy.sprite.x, enemy.sprite.y, DEPTH.weaponFx)
+      this.onStructureBroken(enemy)
+      return
+    }
     this.deathEffect(enemy)
   }
 
@@ -352,17 +544,22 @@ export class BattleWorld {
     })
   }
 
-  /** Plays a baked pixel effect once at (x, y), its pivot on that point, then removes it. Skipped when too many are alive. */
-  private playFx(key: string, x: number, y: number, depth: number): void {
+  /**
+   * Plays a one-shot effect at (x, y), its pivot on that point, then removes it: a baked pixelfx effect (`FX_ANIMS`) or a
+   * hand-drawn one in `GRID_FX_ORIGIN`. Skipped when too many are alive; returns the sprite when it plays.
+   */
+  playFx(key: string, x: number, y: number, depth: number, scale = 1): Phaser.GameObjects.Sprite | null {
     const fx = FX_ANIMS[key]
-    if (!fx || this.fxSprites.size >= MAX_LIVE_FX) return
-    const sprite = this.scene.add.sprite(x, y, `${key}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setDepth(depth)
+    const origin = fx ? [fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]] : GRID_FX_ORIGIN[key]
+    if (!origin || this.fxSprites.size >= MAX_LIVE_FX) return null
+    const sprite = this.scene.add.sprite(x, y, `${key}_0`).setOrigin(origin[0], origin[1]).setScale(scale).setDepth(depth)
     this.fxSprites.add(sprite)
     sprite.once('animationcomplete', () => {
       this.fxSprites.delete(sprite)
       sprite.destroy()
     })
     sprite.play(key)
+    return sprite
   }
 
   private spark(x: number, y: number, color: number, count: number): void {
@@ -404,16 +601,51 @@ export class BattleWorld {
     else enemy.sprite.clearTint()
   }
 
-  /** Shows the burn film while burning (following the sprite's frame, flip and squash) and drops it after. */
-  private syncBurnGlow(enemy: Enemy): void {
+  /** Shows the burn film while burning and the shield film while shielded (following the sprite), dropping each after. */
+  private syncFilms(enemy: Enemy): void {
+    if (enemy.shield > 0 && this.now >= enemy.shieldUntil) enemy.shield = 0
+    enemy.burnGlow = this.film(enemy, enemy.burnGlow, enemy.burn !== null, BURN_GLOW, 0.001)
+    enemy.curseGlow = this.film(enemy, enemy.curseGlow, !enemy.structure && this.damageTakenMult(enemy) < 1, CURSE_GLOW, 0.0015)
+    enemy.shieldGlow = this.shieldFilm(enemy, enemy.shieldGlow)
+  }
+
+  /** The looping shield film, centred on the body at the enemy's scale (size class from its frame height), or null. */
+  private shieldFilm(enemy: Enemy, film: Phaser.GameObjects.Sprite | null): Phaser.GameObjects.Sprite | null {
     const s = enemy.sprite
-    if (!enemy.burn || enemy.hp <= 0 || !s.active) {
-      enemy.burnGlow?.destroy()
-      enemy.burnGlow = null
-      return
+    if (enemy.shield <= 0 || enemy.hp <= 0 || !s.active) {
+      film?.destroy()
+      return null
     }
-    const glow = (enemy.burnGlow ??= this.scene.add.sprite(s.x, s.y, s.texture.key).setTintFill(BURN_GLOW.color).setAlpha(BURN_GLOW.alpha))
-    glow.setFrame(s.frame.name).setPosition(s.x, s.y).setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY).setFlipX(s.flipX).setDepth(s.depth + 0.001)
+    let f = film
+    if (!f) {
+      const key = s.frame.height > SHIELD_FILM.smallHeight ? SHIELD_FILM.medium : SHIELD_FILM.small
+      f = this.scene.add.sprite(s.x, s.y, `${key}_0`).play(key)
+    }
+    const cx = s.x + (0.5 - s.originX) * s.displayWidth
+    const cy = s.y + (0.5 - s.originY) * s.displayHeight
+    return f.setPosition(cx, cy).setScale(enemy.baseScale).setDepth(s.depth + 0.002)
+  }
+
+  /** A see-through tint-filled copy of the sprite (its texture, frame, flip and squash), or null when `on` is false. */
+  private film(enemy: Enemy, glow: Phaser.GameObjects.Sprite | null, on: boolean, look: { color: number; alpha: number }, lift: number): Phaser.GameObjects.Sprite | null {
+    const s = enemy.sprite
+    if (!on || enemy.hp <= 0 || !s.active) {
+      glow?.destroy()
+      return null
+    }
+    const g = glow ?? this.scene.add.sprite(s.x, s.y, s.texture.key).setTintFill(look.color).setAlpha(look.alpha)
+    if (g.texture.key !== s.texture.key) g.setTexture(s.texture.key)
+    g.setFrame(s.frame.name).setPosition(s.x, s.y).setOrigin(s.originX, s.originY).setScale(s.scaleX, s.scaleY).setFlipX(s.flipX).setDepth(s.depth + lift)
+    return g
+  }
+
+  private dropFilms(enemy: Enemy): void {
+    enemy.burnGlow?.destroy()
+    enemy.burnGlow = null
+    enemy.curseGlow?.destroy()
+    enemy.curseGlow = null
+    enemy.shieldGlow?.destroy()
+    enemy.shieldGlow = null
   }
 
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
@@ -467,10 +699,27 @@ export class BattleWorld {
     this.coins.push({ sprite, value })
   }
 
+  /**
+   * A pickup worth `value` coins at (x, y), picked up and pulled in like a coin (dungeon chests): a spinning coin, or
+   * a still image of `texture` (the chest's gem). Returns its sprite for extra show (a twinkle tween is killed on pickup).
+   */
+  dropLoot(x: number, y: number, value: number, texture: string | null = null): Phaser.GameObjects.Sprite {
+    if (!texture) {
+      this.dropCoin(x, y, value)
+      const last = this.coins[this.coins.length - 1]
+      if (!last) throw new Error('coin not dropped')
+      return last.sprite
+    }
+    const sprite = this.scene.add.sprite(x, y, texture).setDepth(DEPTH.coin)
+    this.coins.push({ sprite, value })
+    return sprite
+  }
+
   /** Picks up every coin left on the field (end of a cleared round). */
   collectAll(): void {
     for (const c of this.coins) {
       this.collected += c.value
+      this.scene.tweens.killTweensOf(c.sprite)
       c.sprite.destroy()
     }
     this.coins.length = 0
@@ -480,7 +729,7 @@ export class BattleWorld {
   clear(): void {
     for (const e of this.enemies) {
       this.dropTelegraph(e)
-      e.burnGlow?.destroy()
+      this.dropFilms(e)
       e.sprite.destroy()
     }
     this.enemies.length = 0
@@ -496,6 +745,20 @@ export class BattleWorld {
     for (const sp of this.poolSprites) sp.destroy()
     this.poolSprites.length = 0
     this.pools = []
+    for (const f of this.flights) {
+      f.tween.stop()
+      f.sprite.destroy()
+      f.mark.destroy()
+      f.shadow.destroy()
+    }
+    this.flights.length = 0
+    for (const r of this.rubble) {
+      this.scene.tweens.killTweensOf(r)
+      r.destroy()
+    }
+    this.rubble.clear()
+    for (const g of this.flashes) g.destroy()
+    this.flashes.clear()
     for (const fx of this.fxSprites) fx.destroy()
     this.fxSprites.clear()
   }
@@ -505,6 +768,7 @@ export class BattleWorld {
   /** `view` is the camera's world view; `heading` the player's move vector (enemies left behind reappear ahead). */
   update(dt: number, now: number, player: Point, view: ViewRect, heading: Point): void {
     this.lastPlayer = { x: player.x, y: player.y }
+    this.now = now
     this.updatePools(dt)
     this.sparksThisFrame = 0
     this.deathsThisFrame = 0
@@ -520,7 +784,7 @@ export class BattleWorld {
   private relocateStragglers(view: ViewRect, heading: Point): void {
     for (const e of this.enemies) {
       if (!isFarFromView(e.sprite, view)) continue
-      if (e.telegraph) continue // its warning is drawn where it stands
+      if (e.telegraph || e.structure) continue // its warning is drawn where it stands; structures stay put
       const p = this.spawnPoint(view, sideAhead(heading))
       e.sprite.setPosition(p.x, p.y)
     }
@@ -530,48 +794,54 @@ export class BattleWorld {
     const cell = 16
     const buckets = new Map<string, Enemy[]>()
     const key = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`
-    for (const e of this.enemies) {
+    const mobs = this.enemies.filter((e) => !e.structure)
+    for (const e of mobs) {
       const k = key(e.sprite.x, e.sprite.y)
       const list = buckets.get(k)
       if (list) list.push(e)
       else buckets.set(k, [e])
     }
-    for (const e of this.enemies) {
+    for (const e of mobs) {
       const s = e.sprite
       let dx = player.x - s.x
       let dy = player.y - s.y
       const d = Math.hypot(dx, dy) || 1
       let dir = 1
-      if (e.stats.ranged && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
-      let speed = e.stats.speed
+      if ((e.stats.ranged || e.stats.support) && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
+      const charging = !!e.ai && isCharging(e.ai) && !!e.aim
+      // warcry and war drum haste; a charge keeps its warned lane length
+      let speed = e.stats.speed * (charging ? 1 : hasteMult(e.haste, this.now))
       if (e.ai) {
         // Bosses stand still while warning and recovering, rush during a charge, and move faster when enraged.
         if (e.ai.mode === 'telegraph' || e.ai.mode === 'recover') speed = 0
-        else if (e.ai.mode === 'act' && e.ai.attack === 'charge' && e.aim) {
+        else if (spinning(e)) speed = SPIN_SLASH_SPEED
+        else if (charging && e.aim) {
           dx = e.aim.x
           dy = e.aim.y
           speed = BOSS_CHARGE_SPEED
         }
         if (e.ai.enraged) speed *= BOSS_ENRAGED_SPEED
       }
-      const len = e.ai?.mode === 'act' && e.ai.attack === 'charge' && e.aim ? 1 : d
+      const len = charging ? 1 : d
       dx = (dx / len) * speed * dir
       dy = (dy / len) * speed * dir
       const planted = !!e.ai && (e.ai.mode === 'telegraph' || e.ai.mode === 'recover')
-      // soft separation from neighbours in the 3x3 bucket block
+      // soft separation from neighbours in the 3x3 bucket block; a charging boss ploughs through
+      // (it is never pushed back) and mobs in its lane are shoved aside harder
       const cx = Math.floor(s.x / cell)
       const cy = Math.floor(s.y / cell)
       for (let ox = -1; ox <= 1; ox++) {
         for (let oy = -1; oy <= 1; oy++) {
           for (const o of buckets.get(`${cx + ox},${cy + oy}`) ?? []) {
-            if (o === e || planted) continue
+            if (o === e || planted || charging) continue
             const sx = s.x - o.sprite.x
             const sy = s.y - o.sprite.y
             const sd = Math.hypot(sx, sy)
             const min = ENEMY_SEPARATION * Math.max(1, (e.radius + o.radius) / (2 * ENEMY_RADIUS))
             if (sd > 0 && sd < min) {
-              dx += (sx / sd) * (min - sd) * 8
-              dy += (sy / sd) * (min - sd) * 8
+              const shove = o.ai && isCharging(o.ai) ? CHARGE_SHOVE : 8
+              dx += (sx / sd) * (min - sd) * shove
+              dy += (sy / sd) * (min - sd) * shove
             }
           }
         }
@@ -580,12 +850,29 @@ export class BattleWorld {
       e.knock = pushed.knock
       s.x += dx * dt + pushed.dx
       s.y += dy * dt + pushed.dy
-      if (this.obstacles && !e.stats.boss) {
-        const out = pushOut(s, e.radius, this.obstacles(s.x, s.y, e.radius))
-        s.setPosition(out.x, out.y)
+      // props block everyone, bosses too (a charge slides along the edge instead of passing through); not mid-jump
+      if (!e.jump) {
+        const near = this.obstaclesNear(s.x, s.y, e.radius)
+        if (near.length > 0) {
+          const out = pushOut(s, e.radius, near)
+          s.setPosition(out.x, out.y)
+        }
       }
-      s.setFlipX(player.x < s.x)
-      s.setDepth(entityDepth(e.jump ? e.jump.shadow.y - e.radius : s.y))
+      // a charging boss faces its lane (it may run past the player); a cleaving one faces its locked circle
+      const cleaving = !!e.ai && e.ai.attack === 'cleave' && e.ai.mode !== 'chase' && !!e.aim
+      // the skeleton king faces his locked spike line; the spin frames turn on their own (never mirrored)
+      const spiking = !!e.ai && e.ai.attack === 'boneSpikes' && e.ai.mode !== 'chase' && !!e.aim
+      if (spinning(e)) s.setFlipX(false)
+      else s.setFlipX((charging || spiking) && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
+      // bosses are drawn big around their centre: sort them by their feet, like props sort by their base
+      s.setDepth(entityDepth(e.jump ? e.jump.shadow.y : s.y + (e.stats.boss ? e.radius : 0)))
+      if (charging && e.aim && CHARGE_DUST.has(e.stats.id)) {
+        e.dustTimer -= dt
+        if (e.dustTimer <= 0) {
+          e.dustTimer = CHARGE_DUST_GAP
+          this.playFx('fx_death_poof', s.x - e.aim.x * e.radius * 0.8, s.y + e.radius - e.aim.y * e.radius * 0.8, DEPTH.coin - 2)
+        }
+      } else e.dustTimer = 0
       if (!e.jump && dist2(s, player) < (PLAYER_RADIUS + e.radius) ** 2) {
         const taken = hurt(this.player, e.stats.damage)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
@@ -607,14 +894,102 @@ export class BattleWorld {
         if (r.damage > 0) this.damage(e, r.damage, null, false)
         if (e.hp <= 0) continue
       }
-      this.syncBurnGlow(e)
+      this.syncFilms(e)
+      if (e.stats.support) {
+        this.castShield(e, dt)
+        continue
+      }
       if (!e.stats.ranged) continue
+      if (e.aimShot) {
+        this.tickAim(e, e.aimShot, dt)
+        continue
+      }
       e.fireTimer -= dt
       if (e.fireTimer > 0) continue
       e.fireTimer = NECROMANCER_FIRE_EVERY
       const d = Math.hypot(player.x - e.sprite.x, player.y - e.sprite.y) || 1
-      this.enemyBullet(e, (player.x - e.sprite.x) / d, (player.y - e.sprite.y) / d)
+      const ux = (player.x - e.sprite.x) / d
+      const uy = (player.y - e.sprite.y) / d
+      if (ENEMY_AIMED_SHOT[e.stats.id]) this.startAim(e, ux, uy)
+      else this.enemyBullet(e, ux, uy)
     }
+  }
+
+  /** Support shaman: every SHIELD_EVERY s it shields the nearest unshielded allies around it (waits while nobody is in reach). */
+  private castShield(e: Enemy, dt: number): void {
+    e.fireTimer -= dt
+    if (e.fireTimer > 0) return
+    const mobs = this.enemies.filter((o) => !o.structure && o.hp > 0)
+    const cands = mobs.map((o) => ({ x: o.sprite.x, y: o.sprite.y, shielded: o.shield > 0, boss: o.stats.boss }))
+    const self = cands[mobs.indexOf(e)]
+    const picks = self ? pickShieldTargets(self, cands, SHIELD_TARGETS, SHIELD_RADIUS) : []
+    if (picks.length === 0) {
+      e.fireTimer = SHIELD_RETRY
+      return
+    }
+    e.fireTimer = SHIELD_EVERY
+    const amount = SHIELD_ABSORB * this.hpMult
+    for (const i of picks) {
+      const t = mobs[i]
+      if (!t) continue
+      t.shield = amount
+      t.shieldUntil = this.now + SHIELD_DURATION
+      this.shieldLine(e.sprite, t.sprite)
+    }
+  }
+
+  /** A short cyan line and flash from the shaman to a shielded ally. */
+  private shieldLine(from: Point, to: Point): void {
+    const g = this.scene.add.graphics().setDepth(DEPTH.weaponFx)
+    g.lineStyle(1, SHIELD_LINE, 0.9).lineBetween(from.x, from.y, to.x, to.y).fillStyle(SHIELD_LINE, 0.6).fillCircle(to.x, to.y, 5)
+    this.fadeOut(g, 220)
+  }
+
+  /** Fades a short-lived drawing out over `ms` and destroys it. */
+  private fadeOut(g: Phaser.GameObjects.Graphics, ms: number): void {
+    this.flashes.add(g)
+    this.scene.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration: ms,
+      onComplete: () => {
+        this.flashes.delete(g)
+        g.destroy()
+      },
+    })
+  }
+
+  /** Aimed shot: the shooting frame and a thin red line along the locked direction. */
+  private startAim(e: Enemy, ux: number, uy: number): void {
+    const aim: AimShot = { dir: { x: ux, y: uy }, left: ARCHER_AIM_TIME, line: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+    e.aimShot = aim
+    const frame = ENEMY_AIMED_SHOT[e.stats.id]?.frame
+    if (frame && this.scene.textures.exists(frame)) e.sprite.stop().setTexture(frame)
+    this.drawAim(e, aim)
+  }
+
+  private drawAim(e: Enemy, aim: AimShot): void {
+    const s = e.sprite
+    aim.line.clear().lineStyle(1, 0xe43b44, 0.85).lineBetween(s.x, s.y, s.x + aim.dir.x * AIM_LINE_LENGTH, s.y + aim.dir.y * AIM_LINE_LENGTH)
+  }
+
+  /** The line follows the shooter (direction locked); when the aim runs out the arrow flies along it. */
+  private tickAim(e: Enemy, aim: AimShot, dt: number): void {
+    aim.left -= dt
+    if (aim.left > 0) {
+      this.drawAim(e, aim)
+      return
+    }
+    this.dropAim(e)
+    this.enemyArrow(e, aim.dir.x, aim.dir.y)
+    this.scene.time.delayedCall(SHOOT_FRAME_HOLD * 1000, () => {
+      if (e.sprite.active && e.hp > 0 && !e.aimShot) e.sprite.play(ENEMY_ART[e.stats.id].anim)
+    })
+  }
+
+  private dropAim(e: Enemy): void {
+    e.aimShot?.line.destroy()
+    e.aimShot = null
   }
 
   // --- boss attacks ------------------------------------------------------------
@@ -629,14 +1004,40 @@ export class BattleWorld {
         e.spiral = sp.state
         if (sp.fire !== null) for (const a of bulletAngles('spiral', 0, sp.fire)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
       }
+      if (e.quake) this.stepQuake(e, e.quake, dt, player)
+      if (e.king?.spikes) this.stepSpikes(e, e.king, e.king.spikes, dt, player)
+      if (e.king?.spin) this.stepSpin(e, e.king, e.king.spin, dt, player)
       if (step.enraged) this.enrage(e)
       if (step.warn) this.warn(e, step.warn, player)
       else if (e.ai.mode === 'telegraph' && e.ai.attack === 'slam') {
         this.trackSlam(e, player)
         this.poseSlam(e)
-      }
+      } else if (e.ai.mode === 'telegraph' && e.ai.attack === 'warcry') this.poseWarcry(e)
       if (step.fire) this.fire(e, step.fire, player)
+      this.syncPose(e)
     }
+  }
+
+  /** Holds the boss's pose frame for its attack state (slam, jump, charge, roar, cleave), back to the run animation after. */
+  private syncPose(e: Enemy): void {
+    const frames = ENEMY_POSE_FRAMES[e.stats.id]
+    if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
+    const pose = bossPose(e.ai)
+    // the skeleton king rocks while he staggers after the spin
+    const angle = pose === 'stagger' ? Math.sin(e.ai.timer * STAGGER_WOBBLE.rate) * STAGGER_WOBBLE.deg : 0
+    if (e.sprite.angle !== angle) e.sprite.setAngle(angle)
+    // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame. Pose
+    // loops (the king's spin) play the same way, on the default origin.
+    const rush = (pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined) ?? (pose ? ENEMY_POSE_ANIMS[e.stats.id]?.[pose] : undefined)
+    const frame = rush ?? (pose ? (frames[pose] ?? (pose === 'jump' ? frames.slam : null) ?? null) : null)
+    if (frame === e.pose) return
+    e.pose = frame
+    // pose frames on a bigger canvas keep the body's centre and feet in place; everything else uses the default origin
+    const origin = (frame && !rush && POSE_FRAME_ORIGIN[frame]) || [0.5, 0.5]
+    if (rush) e.sprite.play(rush)
+    else if (frame) e.sprite.stop().setTexture(frame)
+    else e.sprite.play(ENEMY_ART[e.stats.id].anim)
+    e.sprite.setOrigin(origin[0], origin[1])
   }
 
   /** Slam warning: the mark follows the player, then locks in place with a stronger look. */
@@ -681,7 +1082,16 @@ export class BattleWorld {
     const sx = 1 - stretch * 0.7 + (CROUCH_SCALE.x - 1) * crouch
     s.setScale(e.baseScale * sx, e.baseScale * sy)
     e.jump.shadow.setPosition(pose.x, pose.y + e.radius).setScale(pose.shadowScale)
-    s.setDepth(entityDepth(pose.y))
+    s.setDepth(entityDepth(pose.y + e.radius))
+  }
+
+  /** Warcry warning: the chief swells up (back to size when it fires, via endPose). */
+  private poseWarcry(e: Enemy): void {
+    const ai = e.ai
+    if (!ai || e.jump) return
+    const k = Math.min(1, Math.max(0, 1 - ai.timer / telegraphTime('warcry', ai.enraged)))
+    e.posed = true
+    e.sprite.setScale(e.baseScale * (1 + WARCRY_SWELL * k))
   }
 
   private endPose(e: Enemy): void {
@@ -707,6 +1117,12 @@ export class BattleWorld {
   private dropTelegraph(e: Enemy): void {
     e.zones = []
     this.endPose(e)
+    this.dropAim(e)
+    if (e.quake) {
+      e.quake.g.destroy()
+      e.quake = null
+    }
+    if (e.king) this.dropKingFx(e.king)
     if (!e.telegraph) return
     this.scene.tweens.killTweensOf(e.telegraph)
     e.telegraph.destroy()
@@ -724,7 +1140,8 @@ export class BattleWorld {
     this.dropTelegraph(e)
     const g = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
     const s = e.sprite
-    if (attack === 'charge') {
+    if (attack === 'charge' || attack === 'chargeChain') {
+      // a chained charge re-aims at the player before every leg, each with its own lane
       const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
       e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
       const len = BOSS_CHARGE_SPEED * (e.ai?.enraged ? BOSS_ENRAGED_SPEED : 1) * BOSS_TIMING.charge + e.radius
@@ -751,6 +1168,61 @@ export class BattleWorld {
       g.setPosition(player.x, player.y)
       g.fillStyle(0x3e5442, 0.3).fillEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2).lineStyle(2, 0x97da3f, 0.9).strokeEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2)
       e.zones.push({ x: player.x, y: player.y, r: SPIT_POOL.rx + PLAYER_RADIUS })
+    } else if (attack === 'cleave') {
+      // a circle in front of the chief, locked toward the player now; drawn like the locked slam mark
+      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
+      const area = cleaveArea(s, { x: (player.x - s.x) / d, y: (player.y - s.y) / d })
+      e.aim = { x: area.x, y: area.y }
+      g.fillStyle(0xe43b44, 0.4).fillCircle(area.x, area.y, area.r).lineStyle(3, 0xff5b5b, 1).strokeCircle(area.x, area.y, area.r)
+      e.zones.push({ x: area.x, y: area.y, r: area.r + PLAYER_RADIUS })
+    } else if (attack === 'warcry') {
+      // ring warning around the chief, drawn like the slam mark
+      e.aim = null
+      g.fillStyle(0xe43b44, 0.15).fillCircle(s.x, s.y, WARCRY_RADIUS).lineStyle(2, 0xe43b44, 0.8).strokeCircle(s.x, s.y, WARCRY_RADIUS)
+      e.zones.push({ x: s.x, y: s.y, r: WARCRY_RADIUS })
+    } else if (attack === 'quake') {
+      // three faint ground bands around the ogre's feet; they go off inside → out once it fires (stepQuake)
+      e.aim = { x: s.x, y: s.y + e.radius }
+      this.drawQuake(g, e.aim, 0, 0.12, 0.6)
+      e.zones = quakeZones(e.aim, 0, PLAYER_RADIUS)
+    } else if (attack === 'hammerSwing') {
+      // the circle the hammer sweeps round the ogre's feet
+      e.aim = { x: s.x, y: s.y + e.radius }
+      g.fillStyle(0xe43b44, 0.25).fillCircle(e.aim.x, e.aim.y, HAMMER_SWING_RADIUS).lineStyle(2, 0xff5b5b, 0.9).strokeCircle(e.aim.x, e.aim.y, HAMMER_SWING_RADIUS)
+      e.zones.push({ x: e.aim.x, y: e.aim.y, r: HAMMER_SWING_RADIUS + PLAYER_RADIUS })
+    } else if (attack === 'boulder') {
+      // the landing circle is locked on the player now
+      e.aim = null
+      e.boulderAt = { x: player.x, y: player.y }
+      this.markBoulder(g, e.boulderAt)
+      e.zones.push({ x: player.x, y: player.y, r: BOULDER_RADIUS + PLAYER_RADIUS })
+    } else if (attack === 'boneSpikes') {
+      // a line of cells from the king toward the player (direction locked now), drawn on the ground
+      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
+      e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
+      const cells = boneSpikeCells(s, e.aim)
+      this.kingOf(e).spikeCells = cells
+      this.drawSpikeCells(g, cells, 0, 0.25, 0.9)
+      e.zones = boneSpikeZones(cells, 0, PLAYER_RADIUS)
+    } else if (attack === 'spinSlash') {
+      // the circle the spinning blade sweeps, round the king (it follows him once he spins)
+      e.aim = null
+      g.fillStyle(0xe43b44, 0.2).fillCircle(s.x, s.y, SPIN_SLASH_RADIUS).lineStyle(2, 0xff5b5b, 0.9).strokeCircle(s.x, s.y, SPIN_SLASH_RADIUS)
+      e.zones = [spinSlashZone(s, PLAYER_RADIUS)]
+    } else if (attack === 'legion') {
+      // bone hands claw up at the summon points round the king; soldiers stand there when it fires
+      e.aim = null
+      const king = this.kingOf(e)
+      const at = legionPoints(s, this.rand() * Math.PI * 2)
+      king.legionAt = at
+      for (const p of at) {
+        const y = p.y + BONE_HAND.drop
+        g.fillStyle(0xe43b44, 0.2).fillCircle(p.x, y, LEGION_HAND_RADIUS)
+        const hand = this.scene.add.sprite(p.x, y, 'bone_hand_0').setOrigin(BONE_HAND.origin[0], BONE_HAND.origin[1]).setDepth(entityDepth(y)).play('bone_hand')
+        hand.chain('bone_hand_loop')
+        king.hands.push(hand)
+      }
+      e.zones = legionZones(at, PLAYER_RADIUS)
     } else {
       e.aim = null
       g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)
@@ -829,6 +1301,60 @@ export class BattleWorld {
       this.spitPoison(e, target)
       return
     }
+    if (attack === 'warcry') {
+      this.warcry(e)
+      return
+    }
+    if (attack === 'cleave' && e.aim) {
+      const area = { x: e.aim.x, y: e.aim.y, r: CLEAVE_RADIUS }
+      this.playFx('fx_slam_land', area.x, area.y, DEPTH.coin - 2)
+      this.scene.cameras.main.shake(160, 0.01)
+      if (cleaveHits(area, player, PLAYER_RADIUS)) {
+        const taken = hurt(this.player, e.stats.damage * CLEAVE_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
+      }
+      return
+    }
+    if (attack === 'quake' && e.aim) {
+      e.quake = { center: e.aim, t: 0, done: 0, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      this.stepQuake(e, e.quake, 0, player)
+      return
+    }
+    if (attack === 'hammerSwing' && e.aim) {
+      const c = e.aim
+      this.playFx('fx_hammer_swing', c.x, c.y, DEPTH.coin - 2)
+      this.scene.cameras.main.shake(140, 0.01)
+      if (hammerSwingHits(c, player, PLAYER_RADIUS)) {
+        const taken = hurt(this.player, e.stats.damage * HAMMER_SWING_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, c)
+        this.onPlayerKnock(knockFrom(c, player, HAMMER_SWING_KNOCK, false))
+      }
+      return
+    }
+    if (attack === 'boulder' && e.boulderAt) {
+      const at = e.boulderAt
+      e.boulderAt = null
+      this.throwBoulder(e, at)
+      return
+    }
+    if (attack === 'boneSpikes' && e.king?.spikeCells) {
+      const cells = e.king.spikeCells
+      e.king.spikeCells = null
+      e.king.spikes = { cells, t: 0, done: 0, hit: false, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      this.stepSpikes(e, e.king, e.king.spikes, 0, player)
+      return
+    }
+    if (attack === 'spinSlash') {
+      const king = this.kingOf(e)
+      king.spin = { t: 0, ticks: 0, ring: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      this.stepSpin(e, king, king.spin, 0, player)
+      return
+    }
+    if (attack === 'legion' && e.king?.legionAt) {
+      this.raiseLegion(e.king, e.king.legionAt)
+      e.king.legionAt = null
+      return
+    }
     if (attack === 'ring') for (const a of bulletAngles('ring', 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
     else if (attack === 'fan') {
       const aim = Math.atan2(player.y - s.y, player.x - s.x)
@@ -836,6 +1362,214 @@ export class BattleWorld {
     } else if (attack === 'spiral') {
       for (const a of bulletAngles('spiral', 0, 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
       e.spiral = startSpiral()
+    }
+  }
+
+  /** Warcry: goblins step out around the chief, then every enemy inside the ring (the new goblins too) speeds up. */
+  private warcry(e: Enemy): void {
+    const s = e.sprite
+    const r = e.radius + WARCRY_SUMMON_GAP
+    const turn = this.rand() * Math.PI * 2
+    for (let i = 0; i < WARCRY_SUMMONS; i++) {
+      const a = turn + (i / WARCRY_SUMMONS) * Math.PI * 2
+      this.spawnEnemy('goblin', s.x + Math.cos(a) * r, s.y + Math.sin(a) * r)
+    }
+    this.hasteAround(s, WARCRY_RADIUS, 'warcry', this.now + WARCRY_HASTE_TIME)
+    this.playFx('fx_warcry_shout', s.x, s.y, DEPTH.coin - 2)
+    this.scene.cameras.main.shake(220, 0.008)
+  }
+
+  /** Quake bands from `from` outward as ground ellipse rings (filled, outer edge stroked). */
+  private drawQuake(g: Phaser.GameObjects.Graphics, c: Point, from: number, fill: number, line: number): void {
+    for (let i = from; i < QUAKE_BANDS.length; i++) {
+      const { inner, outer } = quakeBand(i)
+      g.fillStyle(0xe43b44, fill)
+      this.fillBand(g, c, inner, outer)
+      g.lineStyle(1, 0xe43b44, line).strokeEllipse(c.x, c.y, outer * 2, outer * 2 * QUAKE_SQUASH)
+    }
+  }
+
+  /** Fills the ground ring between two radii (an ellipse when `inner` is 0). */
+  private fillBand(g: Phaser.GameObjects.Graphics, c: Point, inner: number, outer: number): void {
+    if (inner <= 0) {
+      g.fillEllipse(c.x, c.y, outer * 2, outer * 2 * QUAKE_SQUASH)
+      return
+    }
+    const n = 32
+    const ring = (r: number, k: number) => ({ x: c.x + Math.cos((k / n) * Math.PI * 2) * r, y: c.y + Math.sin((k / n) * Math.PI * 2) * r * QUAKE_SQUASH })
+    const points = [...Array.from({ length: n + 1 }, (_, k) => ring(outer, k)), ...Array.from({ length: n + 1 }, (_, k) => ring(inner, n - k))]
+    g.fillPoints(points, true)
+  }
+
+  /** Detonates the quake's bands as they come due (a player inside a detonating band is hit), then redraws the rest. */
+  private stepQuake(e: Enemy, q: NonNullable<Enemy['quake']>, dt: number, player: Point): void {
+    q.t += dt
+    const due = quakeSchedule(q.t)
+    if (q.done >= due) return
+    for (; q.done < due; q.done++) {
+      const i = q.done
+      this.playFx(QUAKE_BAND_FX[i] ?? '', q.center.x, q.center.y, DEPTH.coin - 2)
+      this.scene.cameras.main.shake(110, 0.007)
+      if (quakeBandAt(q.center, player) === i) {
+        const taken = hurt(this.player, e.stats.damage * QUAKE_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, q.center)
+      }
+    }
+    q.g.clear()
+    this.drawQuake(q.g, q.center, q.done, 0.2, 0.8)
+    e.zones = quakeZones(q.center, q.done, PLAYER_RADIUS)
+    if (q.done >= QUAKE_BANDS.length) {
+      q.g.destroy()
+      e.quake = null
+      e.zones = []
+    }
+  }
+
+  // --- skeleton king -----------------------------------------------------------
+
+  private kingOf(e: Enemy): KingState {
+    e.king ??= { spikeCells: null, spikes: null, spin: null, legionAt: null, hands: [], legionCasts: 0 }
+    return e.king
+  }
+
+  /** Ends the king's running skill drawings (spike line, spin ring, bone hands); locked targets stay for `fire`. */
+  private dropKingFx(king: KingState): void {
+    king.spikes?.g.destroy()
+    king.spikes = null
+    king.spin?.ring.destroy()
+    king.spin = null
+    for (const h of king.hands) h.destroy()
+    king.hands = []
+  }
+
+  /** The spike cells from `from` on: filled circles with a stroked rim. */
+  private drawSpikeCells(g: Phaser.GameObjects.Graphics, cells: readonly Point[], from: number, fill: number, line: number): void {
+    for (const c of cells.slice(from)) g.fillStyle(0xe43b44, fill).fillCircle(c.x, c.y, BONE_SPIKE_RADIUS).lineStyle(1, 0xff5b5b, line).strokeCircle(c.x, c.y, BONE_SPIKE_RADIUS)
+  }
+
+  /** Erupts the spike cells as they come due, nearest first (one spear each; the cast hits at most once), then redraws the rest. */
+  private stepSpikes(e: Enemy, king: KingState, sp: NonNullable<KingState['spikes']>, dt: number, player: Point): void {
+    sp.t += dt
+    const due = boneSpikeSchedule(sp.t)
+    if (sp.done >= due) return
+    for (; sp.done < due; sp.done++) {
+      const c = sp.cells[sp.done]
+      if (!c) continue
+      this.playFx('bone_spikes', c.x, c.y, entityDepth(c.y))
+      if (!sp.hit && boneSpikeHits(c, player, PLAYER_RADIUS)) {
+        sp.hit = true
+        const taken = hurt(this.player, e.stats.damage * BONE_SPIKE_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, c)
+      }
+    }
+    this.scene.cameras.main.shake(60, 0.004)
+    sp.g.clear()
+    this.drawSpikeCells(sp.g, sp.cells, sp.done, 0.35, 1)
+    e.zones = boneSpikeZones(sp.cells, sp.done, PLAYER_RADIUS)
+    if (sp.done >= sp.cells.length) {
+      sp.g.destroy()
+      king.spikes = null
+      e.zones = []
+    }
+  }
+
+  /** While the king spins (moving at the player, `moveEnemies`): a hit check every SPIN_SLASH_TICK s, the ring follows him. */
+  private stepSpin(e: Enemy, king: KingState, spin: NonNullable<KingState['spin']>, dt: number, player: Point): void {
+    if (!spinning(e)) {
+      spin.ring.destroy()
+      king.spin = null
+      e.zones = []
+      return
+    }
+    const s = e.sprite
+    spin.t += dt
+    const due = spinSlashTicks(spin.t)
+    for (; spin.ticks < due; spin.ticks++) {
+      if (!spinSlashHits(s, player, PLAYER_RADIUS)) continue
+      const taken = hurt(this.player, e.stats.damage * SPIN_SLASH_DAMAGE)
+      if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
+    }
+    spin.ring.clear().fillStyle(0xe43b44, 0.12).fillCircle(s.x, s.y, SPIN_SLASH_RADIUS).lineStyle(1, 0xff5b5b, 0.7).strokeCircle(s.x, s.y, SPIN_SLASH_RADIUS)
+    e.zones = [spinSlashZone(s, PLAYER_RADIUS)]
+  }
+
+  /** Legion: a skeleton soldier stands at every point (the round's minion HP); from the second cast some are archers. */
+  private raiseLegion(king: KingState, at: readonly Point[]): void {
+    const roster = legionRoster(king.legionCasts)
+    king.legionCasts += 1
+    at.forEach((p, i) => {
+      this.playFx('fx_death_poof', p.x, p.y, DEPTH.weaponFx)
+      this.spawnEnemy(roster[i] ?? 'skeleton-soldier', p.x, p.y)
+    })
+    this.scene.cameras.main.shake(180, 0.006)
+  }
+
+  private markBoulder(g: Phaser.GameObjects.Graphics, at: Point): void {
+    g.fillStyle(0xe43b44, 0.4).fillCircle(at.x, at.y, BOULDER_RADIUS).lineStyle(3, 0xff5b5b, 1).strokeCircle(at.x, at.y, BOULDER_RADIUS)
+  }
+
+  /**
+   * The boulder flies in a straight line from where the `ogre_lift` pose holds it above the head to its locked circle (kept
+   * drawn) in BOULDER_FLIGHT s, on the tilt frame nearest its flight angle (mirrored when thrown left), its shadow growing on
+   * the landing point, then lands.
+   */
+  private throwBoulder(e: Enemy, at: Point): void {
+    const s = e.sprite
+    const from = { x: s.x, y: s.y + (BOULDER_ART.liftY - s.frame.height * s.originY) * s.scaleY }
+    const mark = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
+    this.markBoulder(mark, at)
+    const { shadow: sh } = BOULDER_ART
+    const shadow = this.scene.add.graphics().setDepth(DEPTH.coin - 1).setPosition(at.x, at.y + sh.dy).setScale(sh.from)
+    shadow.fillStyle(sh.color, sh.alpha).fillEllipse(0, 0, sh.w, sh.h)
+    const tilt = boulderTilt(at.x - from.x, at.y - from.y)
+    const sprite = this.scene.add.image(from.x, from.y, `${BOULDER_ART.tilt}_${tilt.frame}`)
+      .setScale(BOULDER_ART.scale).setFlipX(tilt.flipX).setDepth(DEPTH.projectile)
+    // the tween is assigned right below; its onComplete needs the record (same pattern as the spit glob)
+    const flight = { sprite, mark, shadow, zone: { x: at.x, y: at.y, r: BOULDER_RADIUS + PLAYER_RADIUS }, tween: null as unknown as Phaser.Tweens.Tween }
+    flight.tween = this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: BOULDER_FLIGHT * 1000,
+      onUpdate: (t) => {
+        const k = t.getValue() ?? 0
+        sprite.setPosition(from.x + (at.x - from.x) * k, from.y + (at.y - from.y) * k)
+        shadow.setScale(sh.from + (1 - sh.from) * k)
+      },
+      onComplete: () => {
+        sprite.destroy()
+        mark.destroy()
+        shadow.destroy()
+        this.flights.splice(this.flights.indexOf(flight), 1)
+        this.landBoulder(e, at)
+      },
+    })
+    this.flights.push(flight)
+  }
+
+  /**
+   * Landing: impact, a hit on a player inside the circle, and the boulder sticks in its crater for BOULDER_EMBED_HOLD s,
+   * shatters (`ogre_boulder_crumble` once) and fades out. It never blocks anything.
+   */
+  private landBoulder(e: Enemy, at: Point): void {
+    const { pivot, size } = BOULDER_ART
+    const rock = this.scene.add.sprite(at.x, at.y, BOULDER_ART.embedded)
+      .setOrigin(pivot[0] / size[0], pivot[1] / size[1]).setScale(BOULDER_ART.scale).setDepth(entityDepth(at.y))
+    this.rubble.add(rock)
+    const done = (): void => {
+      this.rubble.delete(rock)
+      rock.destroy()
+    }
+    rock.once('animationcomplete', () => {
+      this.scene.tweens.add({ targets: rock, alpha: 0, duration: BOULDER_FADE * 1000, onComplete: done })
+    })
+    this.scene.time.delayedCall(BOULDER_EMBED_HOLD * 1000, () => {
+      if (rock.active) rock.play(BOULDER_ART.crumble)
+    })
+    this.playFx('fx_boulder_impact', at.x, at.y, DEPTH.coin - 2)
+    this.scene.cameras.main.shake(150, 0.01)
+    if (boulderHits(at, this.lastPlayer, PLAYER_RADIUS)) {
+      const taken = hurt(this.player, e.stats.damage * BOULDER_DAMAGE)
+      if (taken > 0) this.onPlayerHit(taken, at)
     }
   }
 
@@ -873,7 +1607,8 @@ export class BattleWorld {
     }
     this.trimPoolSprites()
     this.playFx('fx_poison_splash', target.x, target.y, DEPTH.coin - 2)
-    const inside = ((this.lastPlayer.x - target.x) / SPIT_POOL.rx) ** 2 + ((this.lastPlayer.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
+    const feet = footPoint(this.lastPlayer)
+    const inside = ((feet.x - target.x) / SPIT_POOL.rx) ** 2 + ((feet.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
     if (inside) {
       const taken = hurt(this.player, e.stats.damage * SPIT_DAMAGE)
       if (taken > 0) this.onPlayerHit(taken, target)
@@ -898,7 +1633,7 @@ export class BattleWorld {
 
   /** Poison damage over time: one tick per POISON_TICK s inside any pool (the strongest one), through the normal hit path. */
   private poisonTick(dt: number): void {
-    const dmg = poisonDamageAt(this.lastPlayer, this.pools)
+    const dmg = poisonDamageAt(footPoint(this.lastPlayer), this.pools)
     const step = stepPoison(this.poisonTimer, dt, dmg > 0)
     this.poisonTimer = step.timer
     for (let i = 0; i < step.ticks; i++) {
@@ -908,10 +1643,25 @@ export class BattleWorld {
   }
 
   private enemyBullet(from: Enemy, ux: number, uy: number): void {
-    const sprite = this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(DEPTH.projectile)
+    const look = ENEMY_BULLET_FX[from.stats.id]
+    const fx = look ? FX_ANIMS[look.fly] : undefined
+    const sprite = look && fx
+      ? this.scene.add.sprite(from.sprite.x, from.sprite.y, `${look.fly}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile).play(look.fly)
+      : this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
-      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(),
+      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look?.hit,
+    })
+  }
+
+  /** An aimed enemy arrow (orc archer, skeleton archer): an enemy bullet with its arrow look, turned to its heading. */
+  private enemyArrow(from: Enemy, ux: number, uy: number): void {
+    const look = ENEMY_AIMED_SHOT[from.stats.id]
+    if (!look) return
+    const sprite = this.scene.add.image(from.sprite.x, from.sprite.y, look.arrow).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile)
+    this.projectiles.push({
+      sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
+      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look.hitFx,
     })
   }
 
@@ -936,6 +1686,7 @@ export class BattleWorld {
         if (dist2(p.sprite, player) < (PLAYER_RADIUS + 3) ** 2) {
           const taken = hurt(this.player, p.damage)
           if (taken > 0) this.onPlayerHit(taken, { x: p.sprite.x, y: p.sprite.y })
+          if (p.hitFx) this.playFx(p.hitFx, p.sprite.x, p.sprite.y, DEPTH.weaponFx)
           this.removeProjectile(p)
         } else if (p.traveled >= p.range) this.removeProjectile(p)
         continue
@@ -998,6 +1749,7 @@ export class BattleWorld {
       const d2 = dist2(c.sprite, player)
       if (d2 <= COIN_PICKUP_RADIUS ** 2) {
         this.collected += c.value
+        this.scene.tweens.killTweensOf(c.sprite)
         c.sprite.destroy()
         this.coins.splice(this.coins.indexOf(c), 1)
       } else if (d2 <= this.magnetRadius ** 2) {
@@ -1007,4 +1759,9 @@ export class BattleWorld {
       }
     }
   }
+}
+
+/** The skeleton king is spinning (the act phase of his spin slash). */
+function spinning(e: Enemy): boolean {
+  return !!e.ai && e.ai.mode === 'act' && e.ai.attack === 'spinSlash'
 }

@@ -4,8 +4,8 @@
 
 | Path | Owns | Engine? |
 |---|---|---|
-| `src/core/` | Game rules: types, data tables, bag grid, loadout, shop, run reducer, meta reducer, save parse/migrate, balance model, RNG | pure |
-| `src/core/data/` | `items.ts` (WEAPONS, ACCESSORIES, BAG_PIECES), `characters.ts`, `stages.ts` (STAGES, enemies, waves, bosses), `meta.ts` (growth, perks, unlocks) | pure |
+| `src/core/` | Game rules: types, data tables, bag grid, loadout, shop, run reducer, meta reducer, stage unlock rule (`unlocks.ts`), save parse/migrate, balance model, RNG | pure |
+| `src/core/data/` | `items.ts` (WEAPONS, ACCESSORIES, BAG_PIECES), `characters.ts`, `stages.ts` (`STAGE_ORDER`, `STAGE_INFO`, `STAGES` + `stageDef`, enemies, waves, bosses), `meta.ts` (growth, perks, unlocks) | pure |
 | `src/core/bag/` | `grid.ts` (cells, shapes, placement, adjacency), `loadout.ts` (`computeLoadout`) | pure |
 | `src/battle/` | Engine-free battle rules: config contract, enemy stats, spawner, boss AI, geometry, statuses, knockback, impact, volley, spin, puddles, spit, obstacles, field decoration layout, autopilot, training helpers | pure |
 | `src/store/store.ts` | `Store<S, C, E>`: reducer state + listeners (`dispatch`, `replace`, `subscribe`) | pure |
@@ -98,7 +98,7 @@ prep          PrepScene → session.dispatchPrep(cmd) (buy/sell/reroll/place/unp
 5. `tickPlayer` (i-frames, regen); boss entry after `BOSS_INTRO_SECONDS`; spawner tick or training refill.
 6. Weapons: `copySlots` + `tickWeapons` → `fireWeapon` per due attack.
 7. `world.update(dt, elapsed, player, worldView, move)`: pools → relocate stragglers → boss AI → move enemies
-   (separation, knockback, obstacle push, contact damage) → burn ticks + ranged fire → projectiles → spins → coins.
+   (separation, knockback, obstacle push — bosses too, except mid-jump; bosses sort by their feet `y + radius` — contact damage) → burn ticks + ranged fire → projectiles → spins → coins.
 8. Player blink during i-frames, `followFloor()`, `checkEnd()` (death, wave timer, boss defeated / timeout).
 
 `finish()` clears the world, emits `'battle-finishing'` for the UI banner and `BATTLE_ENDED` 1.2 s later.

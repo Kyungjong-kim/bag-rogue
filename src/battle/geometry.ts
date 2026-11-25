@@ -1,6 +1,13 @@
+import { PLAYER_FOOT_OFFSET } from './constants'
+
 export interface Point {
   x: number
   y: number
+}
+
+/** The player's feet (sprite bottom-centre) for a player position (sprite centre): what ground hazards test. */
+export function footPoint(p: Point): Point {
+  return { x: p.x, y: p.y + PLAYER_FOOT_OFFSET }
 }
 
 export function dist2(a: Point, b: Point): number {

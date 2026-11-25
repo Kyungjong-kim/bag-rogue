@@ -3,6 +3,12 @@
 export const PLAYER_IFRAMES = 0.5
 /** Player and enemy bodies are circles; contact happens when centers are closer than the sum. */
 export const PLAYER_RADIUS = 6
+/**
+ * The player's position is the sprite centre (origin 0.5, scale 1); hero frames are 16×28 (0x72 `knight_m` / `elf_m`)
+ * with the feet on the bottom row, so the feet are half the frame height below it. Ground hazards test this point.
+ */
+export const PLAYER_SPRITE_HEIGHT = 28
+export const PLAYER_FOOT_OFFSET = PLAYER_SPRITE_HEIGHT / 2
 export const ENEMY_RADIUS = 6
 /** Enemies keep at least this distance from each other (soft push). */
 export const ENEMY_SEPARATION = 10
@@ -14,6 +20,8 @@ export const ENEMY_BULLET_SPEED = 110
 export const ENEMY_BULLET_DAMAGE_SCALE = 1
 export const NECROMANCER_FIRE_EVERY = 2.5
 export const NECROMANCER_KEEP_DISTANCE = 90
+/** Orc archer: a locked red aim line shows this long before each shot (fortress spec §2). */
+export const ARCHER_AIM_TIME = 0.4
 /** Hit cooldown per enemy for each spinning hammer: about once per turn (it spins 10 rad/s), 2 hits per spin. */
 export const SPIN_HIT_COOLDOWN = 0.6
 /** Extra enemies an arrow flies through after its first hit. */

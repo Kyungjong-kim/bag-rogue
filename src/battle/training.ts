@@ -1,5 +1,5 @@
 import { createBag } from '../core/bag/grid'
-import { STAGES, type EnemyId } from '../core/data/stages'
+import { stageDef, type EnemyId } from '../core/data/stages'
 import type { BagState, PlacedItem, StageId, Star, WeaponId } from '../core/types'
 
 /** Adjacent accessories the training panel can switch on for every weapon. */
@@ -26,7 +26,7 @@ export const defaultTraining = (): TrainingSetup => ({
 
 /** The stage's non-boss enemies (elites included), in data order, for the training room's enemy select. */
 export function trainingEnemyOptions(stageId: StageId): { id: EnemyId; name: string }[] {
-  const stage = STAGES[stageId]
+  const stage = stageDef(stageId)
   return (Object.keys(stage.enemies) as EnemyId[]).filter((id) => id !== stage.boss.enemyId).map((id) => ({ id, name: stage.enemies[id]?.name ?? id }))
 }
 

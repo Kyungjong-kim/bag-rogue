@@ -30,7 +30,7 @@ from `.claude/worktrees/<name>/`); `vite.config.ts` already allows serving from 
 | Area | Files | Covers |
 |---|---|---|
 | Core rules | `tests/core/grid`, `loadout`, `shop`, `run`, `meta`, `rng`, `data` | Shapes and placement, adjacency and ★, shop rolls and prices, run state machine and settlement, meta commands and unlocks, data invariants (8 weapons + 8 accessories, 5 waves per stage, known enemies, start bags fit) |
-| Saves | `tests/core/save`, `tests/save/storage` | Round trips, migrations v1→v3, shape rejection, backups, debouncer |
+| Saves | `tests/core/save`, `tests/save/storage` | Round trips, migrations v1→v4, shape rejection, backups, debouncer |
 | Balance | `tests/core/balance` | Model targets ([07](07-meta-save-balance.md#balance-tests)) |
 | Battle rules | `tests/battle/*` | Boss AI, tongue, jump pose, spit/poison, puddles, obstacles, field layout, spawner, volley, spin, status, burn numbers, impact, knockback, player, geometry, field relocation, autopilot, training bag, result mapping, HUD ghost, boss clock |
 | Flow | `tests/flow/session`, `screen`, `tests/store/store` | Steps, saves at the right moments, settling, resume, reset |
@@ -78,7 +78,7 @@ Dev-only (ignored in production builds, `import.meta.env.DEV`), parsed in `src/m
 
 | URL | Does |
 |---|---|
-| `/?dev=battle&stage=forest\|swamp\|crypt&round=1..5\|boss&char=squire\|hunter&build=start\|mid\|strong&seed=N` | Battle only (`configFromUrl` in `src/game/dev/devBattle.ts`); result in the `#dev-result` overlay, click to replay |
+| `/?dev=battle&stage=forest\|swamp\|dungeon&round=1..5\|boss&char=squire\|hunter&build=start\|mid\|strong&seed=N` | Battle only (`configFromUrl` in `src/game/dev/devBattle.ts`); result in the `#dev-result` overlay, click to replay |
 | `/?dev=training[&stage=<id>]` | Training room (`devTraining.ts`): endless, invincible, no timer; panel for stage, enemy kind (all or one), count 1/5/15, wave or boss mode, every weapon ×0–3 and ★1–3, adjacent whetstone/feather/fire charm on all weapons; HUD shows DPS over the last 5 s (HP actually removed) |
 | `&bot=1` | Bot moves in battle (`autopilotMove`) and shops in prep (`greedyStrategy` via `session.autoPrep`); with `dev=battle` it replays battles hands-free |
 | `&speed=N` | N simulation steps per frame (1–8) |

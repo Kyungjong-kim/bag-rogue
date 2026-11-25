@@ -1,11 +1,16 @@
 import Phaser from 'phaser'
-import { DIRT_SPAN, FIELD_CHUNK, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type WorldCollider } from '../../battle/fieldDeco'
+import { candlesIn } from '../../battle/dungeon'
+import { DIRT_SPAN, FIELD_CHUNK, FLOOR_SETS, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type PlacedProp, type WorldCollider } from '../../battle/fieldDeco'
 import { gridToRgba, type Sprite } from '../art/grid'
 import { paintMeadowDirt } from '../art/custom/forest'
 import { DEPTH, entityDepth } from '../depth'
 
 interface Chunk {
   rt: Phaser.GameObjects.RenderTexture
+  /**
+   * Props, then the camp's tents and war drums (unless the battle's camp gimmicks draw those), then the fortress's arrow
+   * towers, then the dungeon's chests, living tombs and candle rings (the same: unless the battle's gimmicks draw them).
+   */
   props: Phaser.GameObjects.Image[]
   colliders: WorldCollider[]
 }
@@ -13,8 +18,8 @@ interface Chunk {
 /** Chunks kept around the view, and new chunks built per frame once the field is up (dirt painting is the costly part). */
 const MARGIN_CHUNKS = 1
 const BUILDS_PER_FRAME = 1
-/** Largest collider reach from its centre (props r ≤ 8, bog pool water up to rx 25.5 + offset), so a lookup finds colliders whose centre lies just outside the range. */
-const MAX_COLLIDER_R = 30
+/** Largest collider half-extent on either axis (camp double fence rect hw 33, bog pool water up to rx 25.5 + offset), so a lookup finds colliders whose centre lies just outside the range. */
+const MAX_COLLIDER_R = 36
 
 const keyOf = (cx: number, cy: number): string => `${cx},${cy}`
 
@@ -32,6 +37,11 @@ export class ChunkFloor {
     private readonly scene: Phaser.Scene,
     private readonly set: FloorSet,
     private readonly seed: number,
+    /**
+     * Draw the camp's tents and drums, the fortress's towers and the dungeon's chests, living tombs and candle rings here
+     * (false when the battle's gimmicks own their art; colliders stay either way, except the chests', which go with the art).
+     */
+    private readonly gimmickArt = true,
   ) {
     this.stamp = scene.make.image({ add: false }, false).setOrigin(0, 0)
   }
@@ -88,11 +98,26 @@ export class ChunkFloor {
     const oy = cy * FIELD_CHUNK
     const rt = this.scene.add.renderTexture(ox, oy, FIELD_CHUNK, FIELD_CHUNK).setOrigin(0, 0).setDepth(DEPTH.floor)
     this.paint(rt, layout, cx, cy)
-    const props = layout.props.map((p) => {
-      const wy = oy + p.y
-      return this.scene.add.image(ox + p.x, wy, `${set}_prop_${p.kind}`).setOrigin(0.5, 1).setDepth(entityDepth(wy))
-    })
-    return { rt, props, colliders: propColliders(set, cx, cy, seed) }
+    const image = (p: PlacedProp, key: string): Phaser.GameObjects.Image =>
+      this.scene.add.image(ox + p.x, oy + p.y, key).setOrigin(0.5, 1).setDepth(entityDepth(oy + p.y))
+    // dungeon candle rings whose centre is in this chunk: the floor candles stand round the candelabrum
+    const rings = layout.candles.length > 0 ? candlesIn({ x: ox, y: oy, w: FIELD_CHUNK - 1, h: FIELD_CHUNK - 1 }, seed).filter((q) => q.x >= ox && q.x < ox + FIELD_CHUNK && q.y >= oy && q.y < oy + FIELD_CHUNK) : []
+    const at = (x: number, y: number, key: string): Phaser.GameObjects.Image => this.scene.add.image(x, y, key).setOrigin(0.5, 1).setDepth(entityDepth(y))
+    // a closed chest (training room; in battle the dungeon gimmicks draw the round's few chests)
+    const chestKey = 'chest_full_open_anim_f0'
+    const props = [
+      // living tombs stand glowing (first frame) until the tomb gimmick takes their art over
+      ...layout.props.filter((p) => !p.living || this.gimmickArt).map((p) => image(p, p.living ? `${set}_tomb_${p.kind}_0` : `${set}_prop_${p.kind}`)),
+      ...(this.gimmickArt ? layout.tents.map((p) => image(p, `${set}_tent`)) : []),
+      ...(this.gimmickArt ? layout.drums.map((p) => image(p, `${set}_drum`)) : []),
+      // arrow towers stand intact until the tower gimmick takes their art over
+      ...(this.gimmickArt ? layout.towers.map((p) => image(p, `${set}_tower`)) : []),
+      ...(this.gimmickArt && this.scene.textures.exists(chestKey) ? layout.chests.map((p) => image(p, chestKey)) : []),
+      ...(this.gimmickArt ? layout.candles.map((p) => image(p, `${set}_candelabrum_0`)) : []),
+      ...(this.gimmickArt ? rings.flatMap((q) => q.candles.map((c) => at(c.x, c.y, `${set}_ring_candle_0`))) : []),
+    ]
+    // when the battle's gimmicks own the art they also own the chests (only the round's first few are placed)
+    return { rt, props, colliders: propColliders(set, cx, cy, seed, this.gimmickArt) }
   }
 
   /** Layers 1-3: base tiles, lush patches, dirt, decals. */
@@ -119,6 +144,14 @@ export class ChunkFloor {
     layout.base.forEach((tile, i) => put(`${set}_base_${tile}`, (i % FIELD_TILES) * FIELD_TILE, Math.floor(i / FIELD_TILES) * FIELD_TILE))
     for (const p of layout.patches) put(`${set}_patch_${p.kind}`, p.x, p.y, p.flip)
     if (painter) put(dirtKey, 0, 0)
+    // the cursed rings' faint glyph, on the floor of every chunk it overlaps
+    if (FLOOR_SETS[set].candleRings) {
+      const glyph = `${set}_glyph_ring`
+      const size = this.scene.textures.get(glyph).getSourceImage().width
+      for (const q of candlesIn({ x: cx * FIELD_CHUNK, y: cy * FIELD_CHUNK, w: FIELD_CHUNK, h: FIELD_CHUNK }, this.seed)) {
+        put(glyph, q.x - cx * FIELD_CHUNK - size / 2, q.y - cy * FIELD_CHUNK - size / 2)
+      }
+    }
     for (const d of layout.decals) put(`${set}_decal_${d.kind}`, d.x, d.y, d.flip)
     rt.endDraw()
     if (painter) this.scene.textures.remove(dirtKey)

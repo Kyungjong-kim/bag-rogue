@@ -10,7 +10,7 @@ import { newRun } from './helpers'
 const SEEDS = Array.from({ length: 50 }, (_, i) => i + 1)
 const ALL_UNLOCKED: MetaState = {
   ...createMeta(),
-  unlocked: ['hunter', 'swamp', 'crypt', 'lightning-orb', 'throwing-axe', 'fire-charm', 'lucky-pendant'],
+  unlocked: ['hunter', 'lightning-orb', 'throwing-axe', 'fire-charm', 'lucky-pendant'],
 }
 
 // Yield to the event loop after each run so vitest's worker RPC is not starved by long synchronous loops.
@@ -58,7 +58,7 @@ describe('balance targets (spec 2.12)', () => {
     }
   })
 
-  it.each(['forest', 'swamp', 'crypt'] as const)(
+  it.each(['forest', 'swamp', 'dungeon'] as const)(
     'no single weapon build is below 0.5x or above 1.5x of the greedy average (%s)',
     async (stageId) => {
       const greedy = await greedyRuns(stageId, ALL_UNLOCKED)
@@ -74,20 +74,20 @@ describe('balance targets (spec 2.12)', () => {
     120_000,
   )
 
-  it('the swamp sits between: greedy wins fewer runs than the forest and more than the crypt', async () => {
+  it('the swamp sits between: greedy wins fewer runs than the forest and more than the dungeon', async () => {
     const wins = async (stageId: StageId) => (await greedyRuns(stageId, ALL_UNLOCKED)).filter((r) => r.won).length
     const forest = await wins('forest')
     const swamp = await wins('swamp')
-    const crypt = await wins('crypt')
+    const dungeon = await wins('dungeon')
     expect(swamp).toBeLessThan(forest)
-    expect(swamp).toBeGreaterThan(crypt)
+    expect(swamp).toBeGreaterThan(dungeon)
     // design §5: the swamp's model clear rate is ~60–70% of 50 seeds
     expect(swamp).toBeGreaterThanOrEqual(30)
     expect(swamp).toBeLessThanOrEqual(35)
   }, 120_000)
 
-  it('growth never hurts: crypt wins rise with the growth level and perks (design §8)', async () => {
-    const wins = async (level: number, perks: MetaState['perks']) => (await greedyRuns('crypt', { ...ALL_UNLOCKED, level, perks })).filter((r) => r.won).length
+  it('growth never hurts: dungeon wins rise with the growth level and perks (design §8)', async () => {
+    const wins = async (level: number, perks: MetaState['perks']) => (await greedyRuns('dungeon', { ...ALL_UNLOCKED, level, perks })).filter((r) => r.won).length
     const base = await wins(0, [])
     const mid = await wins(10, ['startCoins'])
     const high = await wins(20, ['startCoins', 'bossDamage'])
@@ -96,8 +96,8 @@ describe('balance targets (spec 2.12)', () => {
     expect(high).toBeGreaterThan(base)
   }, 60_000)
 
-  it('the crypt is harder: greedy bot wins 15-60% with everything unlocked', async () => {
-    const wins = (await greedyRuns('crypt', ALL_UNLOCKED)).filter((r) => r.won).length
+  it('the dungeon is harder: greedy bot wins 15-60% with everything unlocked', async () => {
+    const wins = (await greedyRuns('dungeon', ALL_UNLOCKED)).filter((r) => r.won).length
     expect(wins).toBeGreaterThanOrEqual(8)
     expect(wins).toBeLessThanOrEqual(30)
   }, 60_000)

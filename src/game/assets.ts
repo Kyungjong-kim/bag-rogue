@@ -2,10 +2,20 @@ import type Phaser from 'phaser'
 import { isBagPiece } from '../core/data/items'
 import type { CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
+import type { BossPose } from '../battle/bossAi'
+import { BOULDER_CRUMBLE_FRAME } from '../battle/ogre'
+import { BONE_SPIKE_FPS, BONE_HAND_FPS, SPIN_SLASH_FPS } from '../battle/skeletonKing'
+import { CHEST_OPEN_TIME } from '../battle/dungeonGimmicks'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 
 import { SPRITES } from './art'
 import { FX_ANIMS } from './art/gen/fx'
+import { CAMP_DRUM, CAMP_FIRE } from './art/custom/camp'
+import { DUNGEON_CANDLES, DUNGEON_TOMBS } from './art/custom/dungeon'
+import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
+import { DUNGEON_FX_FRAMES } from './art/custom/dungeonUnits'
+import { FORTRESS_FX_FRAMES } from './art/custom/fortressFx'
+import { OGRE_LIFT_SIZE, OGRE_SIZE, OGRE_SWING_SIZE } from './art/custom/fortressUnits'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -36,10 +46,78 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   necromancer: { anim: 'necromancer_anim', scale: 1, radius: 6, color: 0x8a5fbf },
   'big-zombie': { anim: 'big_zombie_run_anim', scale: 1, radius: 12, color: 0x6daa2c },
   'big-demon': { anim: 'big_demon_run_anim', scale: 2, radius: 22, color: 0xd04648 },
+  'orc-shaman': { anim: 'orc_shaman_run_anim', scale: 1, radius: 6, color: 0x7a9e3c },
+  'masked-orc': { anim: 'masked_orc_run_anim', scale: 1.25, radius: 8, color: 0x7a9e3c },
+  'orc-chief': { anim: 'orc_chief_run', scale: 3, radius: 18, color: 0x7a9e3c },
+  'orc-soldier': { anim: 'orc_soldier_run', scale: 1, radius: 7, color: 0x7b8994 },
+  'orc-archer': { anim: 'orc_archer_run', scale: 1, radius: 7, color: 0x7b8994 },
+  ogre: { anim: 'ogre_run', scale: 2, radius: 20, color: 0x7b8994 },
+  // the 0x72 mimic chest's open frames loop as its hop (`createAnimations`)
+  mimic: { anim: 'chest_mimic_open_anim', scale: 1, radius: 8, color: 0x8f563b },
+  'skeleton-soldier': { anim: 'skeleton_soldier_run', scale: 1, radius: 7, color: 0xdeeed6 },
+  'skeleton-archer': { anim: 'skeleton_archer_run', scale: 1, radius: 6, color: 0xdeeed6 },
+  // 30x34 base at scale 2 (the top 6 rows are the greatsword)
+  'skeleton-king': { anim: 'skeleton_king_run', scale: 2, radius: 18, color: 0xdeeed6 },
 }
 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
 export const ENEMY_LASH_FRAME: Readonly<Partial<Record<EnemyId, string>>> = { 'giant-frog': 'frog_open' }
+
+/**
+ * Still frames a boss holds during its attacks (`bossPose`). Every pose is optional: no `jump` frame → it keeps its
+ * `slam` frame in the air; any other missing pose → its run animation plays.
+ */
+type PoseFrames = Readonly<Partial<Record<BossPose, string>>>
+export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, PoseFrames>>> = {
+  'orc-chief': {
+    slam: 'orc_chief_slam',
+    jump: 'orc_chief_run_f0',
+    charge: 'orc_chief_charge_f0',
+    roar: 'orc_chief_roar',
+    cleave: 'orc_chief_cleave_up',
+    cleaveStrike: 'orc_chief_cleave_down',
+  },
+  ogre: {
+    slam: 'ogre_slam',
+    jump: 'ogre_run_f0',
+    quake: 'ogre_quake',
+    swingUp: 'ogre_swing_up',
+    swing: 'ogre_swing',
+    swingEnd: 'ogre_swing_end',
+    lift: 'ogre_lift',
+  },
+  // no dedicated raised-sword frame: the run frame (sword held up) is held still for the spin warning and the stagger
+  'skeleton-king': {
+    spikes: 'skeleton_king_spikes',
+    summon: 'skeleton_king_summon',
+    spinUp: 'skeleton_king_run_f0',
+    stagger: 'skeleton_king_run_f2',
+  },
+}
+
+/** Loops a boss plays during a pose instead of holding a frame (skeleton king spin: 62x34 on the same centre and feet → origin 0.5). */
+export const ENEMY_POSE_ANIMS: Readonly<Partial<Record<EnemyId, Readonly<Partial<Record<BossPose, string>>>>>> = {
+  'skeleton-king': { spin: 'skeleton_king_spin' },
+}
+
+/**
+ * Origin of a pose frame drawn on a bigger canvas than the run frames (`base`, shown at origin 0.5, 0.5), so the body
+ * keeps its centre and feet row when the boss swaps to it: the canvas grew `size - base` px, split evenly left/right
+ * (`ogre_swing*`) and all on top (`ogre_lift`). Frames not listed use the default origin.
+ */
+const poseOrigin = (base: readonly [number, number], size: readonly [number, number]): readonly [number, number] =>
+  [(base[0] / 2 + (size[0] - base[0]) / 2) / size[0], (size[1] - base[1] / 2) / size[1]]
+export const POSE_FRAME_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
+  ogre_lift: poseOrigin(OGRE_SIZE, OGRE_LIFT_SIZE),
+  ogre_swing_up: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
+  ogre_swing: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
+  ogre_swing_end: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
+}
+
+/** Loop a boss plays while it rushes along a charge lane (its `charge` pose frame is held while it aims). */
+export const ENEMY_RUSH_ANIM: Readonly<Partial<Record<EnemyId, { key: string; frames: number; fps: number }>>> = {
+  'orc-chief': { key: 'orc_chief_charge', frames: 2, fps: 12 },
+}
 
 /** Battle sprite of each weapon (lightning orb has none: it draws chain lines). */
 export const WEAPON_ART: Readonly<Record<WeaponId, string | null>> = {
@@ -79,8 +157,47 @@ export function createTextures(textures: Phaser.Textures.TextureManager, sprites
   }
 }
 
+/** Fortress unit effects (hand-drawn, `${key}_${i}` frames): frame counts from the art, rates here. */
+const FORTRESS_FX_ANIMS: readonly { key: string; frames: number; fps: number; repeat: number }[] = [
+  { key: 'fortress_arrow_hit', frames: FORTRESS_FX_FRAMES.arrowHit, fps: 18, repeat: 0 },
+  { key: 'shield_film_s', frames: FORTRESS_FX_FRAMES.shieldFilm, fps: 6, repeat: -1 },
+  { key: 'shield_film_m', frames: FORTRESS_FX_FRAMES.shieldFilm, fps: 6, repeat: -1 },
+  { key: 'ogre_boulder_crumble', frames: FORTRESS_FX_FRAMES.boulderCrumble, fps: 1 / BOULDER_CRUMBLE_FRAME, repeat: 0 },
+  { key: 'fortress_oil_glob', frames: FORTRESS_FX_FRAMES.oilGlob, fps: 12, repeat: -1 },
+]
+
+/**
+ * Dungeon unit effects (`custom/dungeonUnits.ts`, `${key}_${i}` frames): bone arrow hit and one bone spike per cell play
+ * once, the king's spin loops; bone hands claw up (0-2) once, then `bone_hand_loop` (2-3) loops; the chest gem sparkles.
+ */
+const DUNGEON_FX_ANIMS: readonly { key: string; frames: string[]; fps: number; repeat: number }[] = [
+  { key: 'bone_arrow_hit', frames: fxFrames('bone_arrow_hit', DUNGEON_FX_FRAMES.boneArrowHit), fps: 18, repeat: 0 },
+  { key: 'bone_spikes', frames: fxFrames('bone_spikes', DUNGEON_FX_FRAMES.boneSpikes), fps: BONE_SPIKE_FPS, repeat: 0 },
+  { key: 'skeleton_king_spin', frames: fxFrames('skeleton_king_spin', DUNGEON_FX_FRAMES.kingSpin), fps: SPIN_SLASH_FPS, repeat: -1 },
+  { key: 'bone_hand', frames: ['bone_hand_0', 'bone_hand_1', 'bone_hand_2'], fps: BONE_HAND_FPS, repeat: 0 },
+  { key: 'bone_hand_loop', frames: ['bone_hand_2', 'bone_hand_3'], fps: BONE_HAND_FPS, repeat: -1 },
+  { key: 'dungeon_gem_sparkle', frames: ['dungeon_gem', 'dungeon_gem', ...fxFrames('dungeon_gem_sparkle', DUNGEON_FX_FRAMES.gemSparkle)], fps: 8, repeat: -1 },
+]
+
+function fxFrames(key: string, frames: number): string[] {
+  return Array.from({ length: frames }, (_, i) => `${key}_${i}`)
+}
+
 /** One looping animation per `${name}_f0..f3` texture set. */
 export function createAnimations(anims: Phaser.Animations.AnimationManager): void {
+  // Short `_f0..` loops first, so the 4-frame rule below skips their names.
+  for (const { key, frames, fps } of Object.values(ENEMY_RUSH_ANIM)) {
+    if (!anims.exists(key)) anims.create({ key, frames: Array.from({ length: frames }, (_, i) => ({ key: `${key}_f${i}` })), frameRate: fps, repeat: -1 })
+  }
+  // Dungeon chests (3 frames): gold and empty open once in CHEST_OPEN_TIME; the mimic's frames loop as its hop, and
+  // `chest_mimic_open` plays them once when a chest turns out to be one.
+  const chest = (key: string, from: string, frames: number[], repeat: number): void => {
+    if (!anims.exists(key)) anims.create({ key, frames: frames.map((f) => ({ key: `${from}_f${f}` })), frameRate: frames.length / CHEST_OPEN_TIME, repeat })
+  }
+  chest('chest_full_open_anim', 'chest_full_open_anim', [0, 1, 2], 0)
+  chest('chest_empty_open_anim', 'chest_empty_open_anim', [0, 1, 2], 0)
+  chest('chest_mimic_open', 'chest_mimic_open_anim', [0, 1, 2], 0)
+  chest('chest_mimic_open_anim', 'chest_mimic_open_anim', [0, 1, 2, 1], -1)
   for (const key of Object.keys(SPRITES)) {
     const name = key.endsWith('_f0') ? key.slice(0, -3) : null
     if (!name || anims.exists(name)) continue
@@ -90,5 +207,30 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
   for (const [key, fx] of Object.entries(FX_ANIMS)) {
     if (anims.exists(key)) continue
     anims.create({ key, frames: Array.from({ length: fx.frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fx.fps, repeat: fx.loop ? -1 : 0 })
+  }
+  // Camp and dungeon loops with their own frame counts and rates (fx-style keys): campfires, the war drum's beat shake.
+  const loops: [string, number, number][] = [
+    ...Object.entries(CAMP_FIRE).map(([s, f]): [string, number, number] => [`camp_fire_${s}`, f.frames, f.fps]),
+    ['camp_drum_beat', CAMP_DRUM.beat.frames, CAMP_DRUM.beat.fps],
+    // dungeon: living tombs' glow, lit candelabrum and ring candles' flames
+    ...DUNGEON_TOMBS.kinds.map((k): [string, number, number] => [`dungeon_tomb_${k}`, DUNGEON_TOMBS.frames, DUNGEON_TOMBS.fps]),
+    ['dungeon_candelabrum', DUNGEON_CANDLES.frames, DUNGEON_CANDLES.fps],
+    ['dungeon_ring_candle', DUNGEON_CANDLES.frames, DUNGEON_CANDLES.fps],
+  ]
+  for (const [key, frames, fps] of loops) {
+    if (anims.exists(key)) continue
+    anims.create({ key, frames: Array.from({ length: frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fps, repeat: -1 })
+  }
+  // Fortress gimmicks: the boiling-oil pool loops, its pour plays once; the spike plate's warning rattle loops.
+  const fortress: { key: string; frames: string[]; fps: number; repeat: number }[] = [
+    { key: 'fortress_oil', frames: Array.from({ length: FORTRESS_OIL.pool.frames }, (_, i) => `fortress_oil_${i}`), fps: FORTRESS_OIL.pool.fps, repeat: -1 },
+    { key: 'fortress_oil_pour', frames: Array.from({ length: FORTRESS_OIL.pour.frames }, (_, i) => `fortress_oil_pour_${i}`), fps: FORTRESS_OIL.pour.fps, repeat: 0 },
+    { key: 'fortress_spikes_rattle', frames: [...FORTRESS_SPIKES.rattle], fps: FORTRESS_SPIKES.rattleFps, repeat: -1 },
+    // fortress unit effects (custom/fortressFx.ts): arrow hit and boulder crumble once, shield films and the oil glob loop
+    ...FORTRESS_FX_ANIMS.map(({ key, frames, fps, repeat }) => ({ key, frames: Array.from({ length: frames }, (_, i) => `${key}_${i}`), fps, repeat })),
+    ...DUNGEON_FX_ANIMS,
+  ]
+  for (const { key, frames, fps, repeat } of fortress) {
+    if (!anims.exists(key)) anims.create({ key, frames: frames.map((k) => ({ key: k })), frameRate: fps, repeat })
   }
 }

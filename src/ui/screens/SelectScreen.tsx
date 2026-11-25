@@ -45,8 +45,8 @@ export function SelectScreen({ meta, initial, onStart, onBack }: SelectScreenPro
           <RadioGroupItem
             key={s.id}
             value={s.id}
-            label={s.locked ? `${s.name} (잠김)` : s.name}
-            helperText={s.locked ? `해금: ${s.lockHint}` : (s.best ?? undefined)}
+            label={s.locked && s.available ? `${s.name} (잠김)` : s.name}
+            helperText={s.locked ? (s.lockHint ?? undefined) : (s.best ?? undefined)}
             disabled={s.locked}
           />
         ))}
