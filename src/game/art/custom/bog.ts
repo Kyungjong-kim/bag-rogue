@@ -4,7 +4,7 @@ import { PALETTE_0X72 as C } from '../gen/0x72'
 import { Grid, at, blobMask, int, n4, type Mask } from './draw'
 
 /**
- * 늪지대 (bog) floor assets, by layer (spec §8), 0x72 palette plus one ground colour (BOG_GROUND). Assets for review:
+ * 늪지대 (bog) floor assets, by layer (spec §8), 0x72 palette plus two ground colours (BOG_GROUND, BOG_DAMP). Assets for review:
  * nothing places them yet. The ground is a dark murky green-grey under muted olive foliage, so the brown mud puddles,
  * the green poison pool and the green enemies stay clear.
  *
@@ -17,9 +17,11 @@ import { Grid, at, blobMask, int, n4, type Mask } from './draw'
  * is the forest's grass), and a 1 px checker of two palette colours shimmered. Only the ground tiles use it.
  */
 export const BOG_GROUND = '#33493f'
+/** The second and last exception: damp, darkened ground round sunken water, so pools melt into the floor. */
+export const BOG_DAMP = '#283a32'
 
 const P: Palette = {
-  a: C.a, B: BOG_GROUND, J: C.J, w: C.w, I: C.I, R: C.R,
+  a: C.a, B: BOG_GROUND, K: BOG_DAMP, J: C.J, w: C.w, I: C.I, R: C.R,
   Z: C.Z, h: C.Y, g: C.Z, l: C.Y, m: C['%'], d: C.w,
   X: C.X, W: C.W, q: C.q, n: C.n, o: C.o, D: C.D,
   L: C.L, v: C['$'], z: C.z, M: C.M, x: C.x,
@@ -185,28 +187,46 @@ function muckPatch(kind: PatchKind, seed: number): Sprite {
 }
 
 /**
- * Standing water, flat and inset: pale blue-teal shallows at the edge deepening to a dark teal middle (never black),
- * a 1 px light lip along the far edge, a 1 px dark edge along the near one, short glints.
+ * Standing water sunk into the ground: a damp darkened ring that frays 1 px into the floor (no outline), a 2-3 px
+ * shadow along the far bank wall, a thin lit wet bank face along the near edge, murky teal water at or below the
+ * ground's value near the banks, a slightly lighter reflective middle with a few short glints.
  */
 function poolPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = BOG_PATCH_SIZES[kind]
   const r = createRandom(seed)
-  const m = blobMask(r, w, h, 1)
+  const m = blobMask(r, w, h, 2)
   const depth = depthOf(m, w, h)
+  const top: number[] = []
+  const bot: number[] = []
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      if (!at(m, x, y)) continue
+      top[x] ??= y
+      bot[x] = y
+    }
+  }
+  const band = h >= 30 ? 3 : 2
   const g = new Grid(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!at(m, x, y)) continue
+      if (!at(m, x, y)) {
+        // the damp ring frays outward by at most 1 px
+        if (n4(m, x, y) > 0 && r() < 0.3) g.set(x, y, 'K')
+        continue
+      }
       const d = depth[y * w + x] ?? 0
-      g.set(x, y, !at(m, x, y - 1) ? 'j' : !at(m, x, y + 1) ? 'I' : d <= 2 ? 'T' : d <= 4 ? 'u' : 'w')
+      const dt = y - (top[x] ?? y)
+      const db = (bot[x] ?? y) - y
+      g.set(x, y, d === 1 ? 'K' : dt <= band ? 'I' : db === 1 ? 'h' : d <= 3 ? 'w' : 'J')
     }
   }
-  for (let i = 0, made = 0; i < 40 && made < Math.max(2, Math.round(w / 18)); i++) {
-    const x = int(r, 3, w - 6)
+  // reflections in the open middle: short streaks of a lighter teal, a pale glint leading a couple of them
+  for (let i = 0, made = 0; i < 60 && made < Math.max(2, Math.round(w / 16)); i++) {
+    const x = int(r, 3, w - 7)
     const y = int(r, 3, h - 4)
-    const len = int(r, 2, 3)
-    if (![...Array(len).keys()].every((k) => (depth[y * w + x + k] ?? 0) >= 3 && (depth[(y - 1) * w + x + k] ?? 0) >= 2)) continue
-    for (let k = 0; k < len; k++) g.set(x + k, y, k === 0 ? 'c' : 'k')
+    const len = int(r, 3, 5)
+    if (![...Array(len).keys()].every((k) => g.get(x + k, y) === 'J' && g.get(x + k, y - 1) !== 'u' && g.get(x + k, y + 1) !== 'u')) continue
+    for (let k = 0; k < len; k++) g.set(x + k, y, k === 0 && made % 2 === 0 ? 'c' : 'u')
     made++
   }
   return sprite(g.rows())

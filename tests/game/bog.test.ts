@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOG_GROUND, BOG_PATCH_SIZES, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
+import { BOG_DAMP, BOG_GROUND, BOG_PATCH_SIZES, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
 import { PALETTE_0X72 } from '../../src/game/art/gen/0x72'
 import { gridToRgba, type Sprite } from '../../src/game/art/grid'
 
@@ -15,15 +15,16 @@ const size = (s: Sprite): [number, number] => {
 const keys = (prefix: string): string[] => Object.keys(SPRITES_BOG).filter((k) => k.startsWith(prefix))
 
 describe('bog floor assets', () => {
-  it('decodes every sprite, in 0x72 colours only (the ground tiles may also use BOG_GROUND, the one exception)', () => {
+  it('decodes every sprite, in 0x72 colours only (ground tiles may use BOG_GROUND, pools BOG_DAMP: the two exceptions)', () => {
     const colours = new Set(Object.values(PALETTE_0X72))
     expect(colours.has(BOG_GROUND)).toBe(false)
+    expect(colours.has(BOG_DAMP)).toBe(false)
     for (const [key, s] of Object.entries(SPRITES_BOG)) {
       expect(() => gridToRgba(s), key).not.toThrow()
       const used = new Set(s.rows.join('').replace(/\./g, ''))
       for (const ch of used) {
         const hex = s.palette[ch] ?? ''
-        const ok = colours.has(hex) || (key.startsWith('bog_base_') && hex === BOG_GROUND)
+        const ok = colours.has(hex) || (key.startsWith('bog_base_') && hex === BOG_GROUND) || (key.startsWith('bog_patch_pool_') && hex === BOG_DAMP)
         expect(ok, `${key} ${ch} ${hex}`).toBe(true)
       }
     }
