@@ -98,7 +98,7 @@ prep          PrepScene → session.dispatchPrep(cmd) (buy/sell/reroll/place/unp
 5. `tickPlayer` (i-frames, regen); boss entry after `BOSS_INTRO_SECONDS`; spawner tick or training refill.
 6. Weapons: `copySlots` + `tickWeapons` → `fireWeapon` per due attack.
 7. `world.update(dt, elapsed, player, worldView, move)`: pools → relocate stragglers → boss AI → move enemies
-   (separation, knockback, obstacle push, contact damage) → burn ticks + ranged fire → projectiles → spins → coins.
+   (separation, knockback, obstacle push — bosses too, except mid-jump; bosses sort by their feet `y + radius` — contact damage) → burn ticks + ranged fire → projectiles → spins → coins.
 8. Player blink during i-frames, `followFloor()`, `checkEnd()` (death, wave timer, boss defeated / timeout).
 
 `finish()` clears the world, emits `'battle-finishing'` for the UI banner and `BATTLE_ENDED` 1.2 s later.
