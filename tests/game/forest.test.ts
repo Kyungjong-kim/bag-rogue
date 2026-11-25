@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FLOOR_SETS } from '../../src/battle/fieldDeco'
-import { SPRITES_FOREST } from '../../src/game/art/custom/forest'
+import { DIRT_SPAN, FIELD_CHUNK, FLOOR_SETS, dirtMask } from '../../src/battle/fieldDeco'
+import { SPRITES_FOREST, paintMeadowDirt } from '../../src/game/art/custom/forest'
 import { PALETTE_0X72 } from '../../src/game/art/gen/0x72'
 import { gridToRgba, type Sprite } from '../../src/game/art/grid'
 
@@ -13,7 +13,6 @@ const size = (s: Sprite): [number, number] => {
   const { width, height } = gridToRgba(s)
   return [width, height]
 }
-const opaque = (s: Sprite): number => s.rows.join('').replace(/\./g, '').length
 
 describe('forest (meadow) floor art', () => {
   const def = FLOOR_SETS.meadow
@@ -35,32 +34,40 @@ describe('forest (meadow) floor art', () => {
   })
 
   it('has every patch, decal and prop the layout can place, at the layout size', () => {
-    for (const group of Object.values(def.patches)) {
-      for (const [kind, { size: wh }] of Object.entries(group.kinds)) expect(size(sprite(`meadow_patch_${kind}`)), kind).toEqual([...wh])
-    }
+    for (const [kind, { size: wh }] of Object.entries(def.patches.kinds)) expect(size(sprite(`meadow_patch_${kind}`)), kind).toEqual([...wh])
     for (const [kind, wh] of Object.entries(def.decals)) expect(size(sprite(`meadow_decal_${kind}`)), kind).toEqual([...wh])
     for (const [kind, { size: wh }] of Object.entries(def.props)) expect(size(sprite(`meadow_prop_${kind}`)), kind).toEqual([...wh])
     for (const c of def.clusters) for (const kind of c.kinds) expect(def.decals[kind], kind).toBeDefined()
   })
 
-  it('gives every bare-earth patch a fill that lies inside it and leaves its rim out', () => {
-    for (const kind of Object.keys(def.patches.paths.kinds)) {
-      const full = sprite(`meadow_patch_${kind}`)
-      const fill = sprite(`meadow_patch_${kind}_fill`)
-      expect(size(fill)).toEqual(size(full))
-      fill.rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && expect(full.rows[y]?.[x], `${kind} ${x},${y}`).toBe(ch)))
-      expect(opaque(fill)).toBeGreaterThan(opaque(full) * 0.4)
-      expect(opaque(fill)).toBeLessThan(opaque(full))
+  it('keeps patches inside their box (transparent border) with crisp edges (no lone pixels)', () => {
+    for (const kind of Object.keys(def.patches.kinds)) {
+      const { rows } = sprite(`meadow_patch_${kind}`)
+      const border = [rows[0], rows[rows.length - 1], rows.map((r) => r[0]).join(''), rows.map((r) => r[r.length - 1]).join('')].join('')
+      expect(border.replace(/\./g, ''), kind).toBe('')
+      const solid = (x: number, y: number): boolean => (rows[y]?.[x] ?? '.') !== '.'
+      let lone = 0
+      rows.forEach((row, y) => [...row].forEach((_, x) => {
+        if (solid(x, y) && !solid(x - 1, y) && !solid(x + 1, y) && !solid(x, y - 1) && !solid(x, y + 1)) lone++
+      }))
+      expect(lone, kind).toBe(0)
     }
   })
 
-  it('keeps patches soft: transparent along the whole sprite border', () => {
-    for (const group of Object.values(def.patches)) {
-      for (const kind of Object.keys(group.kinds)) {
-        const { rows } = sprite(`meadow_patch_${kind}`)
-        const border = [rows[0], rows[rows.length - 1], rows.map((r) => r[0]).join(''), rows.map((r) => r[r.length - 1]).join('')].join('')
-        expect(border.replace(/\./g, ''), kind).toBe('')
-      }
+  it('leaves the obstacle outline to props: decals never use #222222', () => {
+    for (const kind of Object.keys(def.decals)) expect(sprite(`meadow_decal_${kind}`).rows.join(''), kind).not.toContain('a')
+  })
+
+  it('paints the dirt mask: grass transparent, dirt in earth colours, a shaded far lip', () => {
+    for (const [cx, cy] of [[0, 0], [2, -1], [-3, 4]] as const) {
+      const mask = dirtMask('meadow', cx, cy, 7)
+      const s = paintMeadowDirt(mask, DIRT_SPAN, cx * FIELD_CHUNK, cy * FIELD_CHUNK)
+      expect(size(s)).toEqual([FIELD_CHUNK, FIELD_CHUNK])
+      s.rows.forEach((row, y) => [...row].forEach((ch, x) => {
+        const v = mask[(y + 1) * DIRT_SPAN + x + 1] ?? 0
+        expect(ch === '.', `${x},${y}`).toBe(v === 0)
+        if (v > 0 && (mask[y * DIRT_SPAN + x + 1] ?? 0) === 0) expect(ch).toBe('q')
+      }))
     }
   })
 

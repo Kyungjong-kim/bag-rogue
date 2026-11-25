@@ -5,10 +5,9 @@ import { PALETTE_0X72 as C } from '../gen/0x72'
 /**
  * 숲길 (meadow) floor, drawn in layers (spec §8), 0x72 palette only:
  * 1. base: near-plain 16×16 grass tiles laid at random (seamless: every mark stays 1 px inside its tile)
- * 2. patches: lush-grass swards (under) and bare-earth shapes (paths), edges dissolving in ordered dither; a path's
- *    `_fill` is its solid middle, drawn after all patches so overlapping paths merge instead of showing rims
- * 3. decals: small tufts, sprouts, flowers, pebbles, a twig and a leaf
- * 4. props: tree, stump and rock with the #222222 outline, lit from the top left; pivot = bottom centre
+ * 2. lush-grass patches with crisp rims, then the chunk's dirt (trails and clearings) painted from a world-space mask
+ * 3. decals: tufts, bushes, sprouts, flower clusters, mushrooms, pebbles, twigs, a log (no #222222 outline: walkable)
+ * 4. props (obstacles): tree, stump and rock with the #222222 outline, lit from the top left; pivot = bottom centre
  *
  * a outline · d grass (base) · b grass dark · h grass muted light · g/l/m grass greens · q/n/o/e earth ·
  * y/w/r/k/f flower colours · z/A/t/u/v wood · j/s/c/x stone
@@ -102,17 +101,16 @@ function baseTile(n: number): Sprite {
   return { palette: P, rows: g.rows() }
 }
 
-// ---------------------------------------------------------------- layer 2: earth patches
+// ---------------------------------------------------------------- layer 2: lush grass and dirt
 
-/** Patch kinds and their sizes (must match `FLOOR_SETS.meadow.patches` in battle/fieldDeco). */
-export const MEADOW_PATCH_SIZES = { dirt_s: [24, 16], dirt_m: [36, 22], dirt_l: [48, 30], dirt_xl: [64, 40] } as const
+/** Lush patch sizes (must match `FLOOR_SETS.meadow.patches` in battle/fieldDeco). */
 export const MEADOW_LUSH_SIZES = { lush_m: [56, 32], lush_l: [80, 44], lush_xl: [104, 56] } as const
 
-/** 4×4 ordered-dither thresholds in [0, 1): edges dissolve in the chunky checker steps pixel art uses. */
+/** 4×4 ordered-dither thresholds in [0, 1). */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
-const bayer = (x: number, y: number): number => BAYER[(y % 4) * 4 + (x % 4)] ?? 0.5
+const bayer = (x: number, y: number): number => BAYER[(((y % 4) + 4) % 4) * 4 + (((x % 4) + 4) % 4)] ?? 0.5
 
-/** Distance field of a lumpy flattened blob: 1 at its soft outer edge, which stays inside the box (minus margin). */
+/** Distance field of a lumpy flattened blob: 1 at its outer edge, which stays inside the box (minus margin). */
 function patchField(r: Rand, w: number, h: number, margin: number): (x: number, y: number) => number {
   const W = w / 2 - margin
   const H = h / 2 - margin
@@ -130,91 +128,132 @@ function patchField(r: Rand, w: number, h: number, margin: number): (x: number, 
   }
 }
 
-/** Core (solid) and edge (dithered) masks of a patch: the edge band spans field values [inner, outer). */
-function patchMasks(f: (x: number, y: number) => number, w: number, h: number, inner: number, outer: number): { core: Mask; all: Mask } {
-  const core = tidy(maskOf(w, h, (x, y) => f(x, y) < inner))
-  const all = maskOf(w, h, (x, y) => at(core, x, y) || (f(x, y) < outer && bayer(x, y) < (outer - f(x, y)) / (outer - inner)))
-  return { core, all }
-}
-
-/** Bare earth: solid trodden middle, edge crumbling into the grass in dither steps, shaded far lip, a few stones. */
-function earthPatch(kind: keyof typeof MEADOW_PATCH_SIZES, seed: number): { full: Sprite; fill: Sprite } {
-  const [w, h] = MEADOW_PATCH_SIZES[kind]
-  const r = createRandom(seed)
-  const f = patchField(r, w, h, 1)
-  const { core, all } = patchMasks(f, w, h, 0.82, 1)
-  const tone = valueNoise(r, w, h, 6)
-  const g = new Grid(w, h)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (!at(all, x, y)) continue
-      let ch = 'n'
-      if (at(core, x, y) && !at(core, x, y - 1)) ch = 'q'
-      else if (!at(core, x, y)) ch = r() < 0.3 ? 'q' : 'n'
-      else if (tone(x, y) > 0.3 && r() < 0.12) ch = 'o'
-      else if (r() < 0.025) ch = 'q'
-      g.set(x, y, ch)
-    }
-  }
-  // stones: light top, dark underside
-  const stones = Math.round((w * h) / 450)
-  for (let i = 0; i < stones; i++) {
-    const x = int(r, 2, w - 3)
-    const y = int(r, 2, h - 3)
-    if (n4(core, x, y) < 4 || n4(core, x, y + 1) < 4) continue
-    g.set(x, y, r() < 0.5 ? 'e' : 'o')
-    g.set(x, y + 1, 'q')
-  }
-  const fill = new Grid(w, h)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(core, x, y) && n4(core, x, y) === 4 && at(core, x, y - 2)) fill.set(x, y, g.get(x, y))
-  return { full: { palette: P, rows: g.rows() }, fill: { palette: P, rows: fill.rows() } }
-}
-
-/** Lush grass: a lighter sward that thins out into the base in dither steps, blade marks inside. */
+/** Lush grass: a lighter sward with a crisp darker rim, clumps of blades standing up along its far edge. */
 function lushPatch(kind: keyof typeof MEADOW_LUSH_SIZES, seed: number): Sprite {
   const [w, h] = MEADOW_LUSH_SIZES[kind]
   const r = createRandom(seed)
-  const f = patchField(r, w, h, 2)
-  const { core, all } = patchMasks(f, w, h, 0.6, 1)
+  const f = patchField(r, w, h, 4)
+  const m = tidy(maskOf(w, h, (x, y) => f(x, y) < 0.95), 3)
   const g = new Grid(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!at(all, x, y)) continue
-      g.set(x, y, at(core, x, y) && r() < 0.08 ? 'g' : 'h')
+      if (at(m, x, y)) g.set(x, y, n4(m, x, y) < 4 ? 'g' : r() < 0.012 ? 'g' : 'h')
     }
   }
-  // blades: a light tip over a dark root, here and there inside the sward
-  for (let i = 0; i < (w * h) / 60; i++) {
+  // blades inside: a light tip over a darker root
+  for (let i = 0; i < (w * h) / 70; i++) {
     const x = int(r, 1, w - 2)
     const y = int(r, 2, h - 2)
-    if (!at(core, x, y) || !at(core, x, y - 1)) continue
-    g.set(x, y - 1, 'l')
+    if (n4(m, x, y) < 4 || n4(m, x, y - 1) < 4) continue
+    g.set(x, y - 1, r() < 0.15 ? 'm' : 'l')
     g.set(x, y, 'g')
+  }
+  // clumps of 2–4 blades standing over the far edge, a clustered shadow under the near edge
+  let clump = 0
+  for (let x = 0; x < w; x++) {
+    if (clump === 0 && r() < 0.18) clump = int(r, 2, 4)
+    const top = Array.from({ length: h }, (_, y) => y).find((y) => at(m, x, y))
+    if (top !== undefined && clump > 0) {
+      const tall = clump === 1 ? 1 : int(r, 1, 3)
+      for (let k = 1; k <= tall; k++) g.set(x, top - k, k === tall ? 'l' : 'g')
+      clump--
+    }
+  }
+  let shade = 0
+  for (let x = 0; x < w; x++) {
+    if (shade === 0 && r() < 0.25) shade = int(r, 2, 6)
+    if (shade === 0) continue
+    shade--
+    for (let y = h - 1; y > 0; y--) {
+      if (at(m, x, y - 1) && !at(m, x, y)) {
+        g.set(x, y, 'b')
+        break
+      }
+    }
   }
   return { palette: P, rows: g.rows() }
 }
 
+/** World-pixel hash → [0, 1), so dirt texture continues across chunk edges. */
+function pixelHash(x: number, y: number, salt: number): number {
+  let h = (Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1) ^ Math.imul(salt, 0x85ebca6b)) >>> 0
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) >>> 0
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39) >>> 0
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296
+}
+
+/**
+ * Paints a chunk's dirt mask (battle/fieldDeco `dirtMask`: span × span cells with a 1 px apron; 0 grass · 1 edge ·
+ * 2 dirt · 3 trodden middle) as a chunk-sized sprite: shaded far lip, darker crumbly edge, specks and small stones.
+ */
+export function paintMeadowDirt(mask: Uint8Array, span: number, ox: number, oy: number): Sprite {
+  const size = span - 2
+  const v = (x: number, y: number): number => mask[(y + 1) * span + x + 1] ?? 0
+  const stone = (x: number, y: number): boolean => v(x, y) >= 2 && v(x, y + 1) >= 2 && v(x, y - 1) >= 2 && pixelHash(ox + x, oy + y, 3) < 0.006
+  const rows: string[] = []
+  for (let y = 0; y < size; y++) {
+    let row = ''
+    for (let x = 0; x < size; x++) {
+      const here = v(x, y)
+      const h = pixelHash(ox + x, oy + y, 1)
+      let ch = '.'
+      if (here === 0) ch = '.'
+      else if (v(x, y - 1) === 0) ch = 'q'
+      else if (here === 1) ch = h < 0.45 ? 'q' : 'n'
+      else if (stone(x, y)) ch = h < 0.5 ? 'e' : 'o'
+      else if (stone(x, y - 1)) ch = 'q'
+      else if (here === 3) ch = h < 0.035 ? 'o' : h < 0.045 ? 'q' : 'n'
+      else ch = h < 0.012 ? 'o' : h < 0.025 ? 'q' : 'n'
+      row += ch
+    }
+    rows.push(row)
+  }
+  return { palette: P, rows }
+}
+
 // ---------------------------------------------------------------- layer 3: decals
 
-/** Small scattered sprites; sizes are read from the grids by battle/fieldDeco's tests. */
+/** Small walkable scatter, deliberately without the #222222 outline that marks obstacles. */
 const DECALS: Readonly<Record<string, readonly string[]>> = {
   tuft_a: [
-    '.m...',
-    '.l.m.',
-    'gl.l.',
-    'bglgb',
-  ],
-  tuft_b: [
-    '..m..m.',
-    'm.l.ml.',
-    'l.gl.lm',
-    '.lgggl.',
-    'bbbbbbb',
+    '.m..m.',
+    '.l.ml.',
+    'gl.lg.',
+    'glglgg',
+    '.bbbb.',
   ],
   tuft_c: [
-    'l..',
-    '.gl',
-    'bgb',
+    'm..m',
+    'l.l.',
+    'glgl',
+    'bbb.',
+  ],
+  tuft_big: [
+    '....m....',
+    '.m..l..m.',
+    '.l.mlg.l.',
+    'gl.lgl.lg',
+    'glglgglgg',
+    '.bbbbbbb.',
+  ],
+  bush_a: [
+    '....gglg....',
+    '..gglmlgg...',
+    '.gllmllglgg.',
+    'gglllgllgggd',
+    'ggglgggggggd',
+    'dgggggdgggdd',
+    '.ddgddddddd.',
+    '..bbbbbbbb..',
+  ],
+  bush_b: [
+    '...glg....',
+    '.gglmlgg..',
+    'gllmllglg.',
+    'glllgllggd',
+    'dggglgggdd',
+    '.dgdddddd.',
+    '..bbbbbb..',
   ],
   sprout_a: [
     'mm.mm',
@@ -222,11 +261,11 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
     '..g..',
     '.bbb.',
   ],
-  sprout_b: [
-    '.mm',
-    'ml.',
-    '.g.',
-    'bb.',
+  sprout_clump: [
+    'mm.m..mm',
+    '.ml.mml.',
+    '..g.lg..',
+    '.bbbbbb.',
   ],
   flower_y: [
     '.y...',
@@ -248,29 +287,72 @@ const DECALS: Readonly<Record<string, readonly string[]>> = {
     '.l.lb',
     '.bb..',
   ],
+  flowers_y: [
+    '.y.....y.',
+    'yfy.y.yfy',
+    '.y.yfy.y.',
+    '.l..y..l.',
+    '.g.lg.lg.',
+    '.b.bb.bb.',
+  ],
+  flowers_w: [
+    '.w....w.',
+    'wyw..wyw',
+    '.wl.w.w.',
+    '.l.wyw..',
+    '.g..wl..',
+    '.b..bb..',
+  ],
+  flowers_r: [
+    '.r...r.',
+    'ryr.ryr',
+    '.rl.lr.',
+    '..lgl..',
+    '..bbb..',
+  ],
+  mushroom_r: [
+    '.rrrr.',
+    'rwrrwr',
+    'qrrrrq',
+    '..ee..',
+    '..eo..',
+    '.bbbb.',
+  ],
+  mushrooms_b: [
+    '.tt..tt',
+    'tuutuut',
+    'qqqqqqq',
+    '.e...e.',
+    '.bb.bb.',
+  ],
   pebble_a: [
-    '.aa.',
-    'acsa',
-    'asja',
-    '.aa.',
+    '.cs.',
+    'cssj',
+    'bjjb',
   ],
   pebble_b: [
-    '.aa....',
-    'axsa.a.',
-    'assjaca',
-    '.aaa.a.',
+    '.cs....',
+    'cssj.xs',
+    'sjjjcsj',
+    'bbb.bjb',
   ],
   twig: [
-    '.....aa',
-    'aaaaauA',
-    'auAzza.',
-    '.aaaa..',
+    '.....zA',
+    'zzAzzq.',
+    '.qq....',
   ],
   leaf: [
-    '.aa.',
-    'afAa',
-    'aAza',
-    '.aa.',
+    '.fA.',
+    'fAAz',
+    '.zz.',
+  ],
+  log: [
+    '.qqqqqqqqqqqq.',
+    'qAAAzAAAAAAqtq',
+    'qzzzzzqzzzzqut',
+    'qvvvvvvvvvvqtq',
+    '.qqqqqqqqqqqq.',
+    '..bbbbbbbbbb..',
   ],
 }
 
@@ -291,8 +373,8 @@ function deepest(lobes: readonly Lobe[], x: number, y: number): { d: number; nx:
 }
 
 /** Paints a shaded, outlined blob: `ramp` light → dark by how much each pixel faces the top-left light. */
-function shadedBlob(g: Grid, lobes: readonly Lobe[], ramp: readonly string[], cuts: readonly number[], tilt = 0, clip?: (x: number, y: number) => boolean): void {
-  const m = tidy(maskOf(g.w, g.h, (x, y) => (clip ? clip(x, y) : true) && deepest(lobes, x, y).d < 1), 1)
+function shadedBlob(g: Grid, lobes: readonly Lobe[], ramp: readonly string[], cuts: readonly number[], tilt: number, clip: (x: number, y: number) => boolean): void {
+  const m = tidy(maskOf(g.w, g.h, (x, y) => clip(x, y) && deepest(lobes, x, y).d < 1), 1)
   for (let y = 0; y < g.h; y++) {
     for (let x = 0; x < g.w; x++) {
       if (!at(m, x, y)) continue
@@ -316,12 +398,13 @@ function tree(): Sprite {
   const trunk = maskOf(32, 40, (x, y) => (y >= 24 && y <= 37 && x >= 14 && x <= 18) || (y >= 35 && y <= 37 && x >= 13 && x <= 19) || (y === 37 && (x === 12 || x === 20)))
   for (let y = 0; y < 40; y++) {
     for (let x = 0; x < 32; x++) {
-      if (at(trunk, x, y)) g.set(x, y, x <= 14 ? 'A' : x >= 18 ? 'q' : (x + y * 3) % 7 === 0 ? 'q' : 'z')
+      if (at(trunk, x, y)) g.set(x, y, x <= 14 ? 'z' : x >= 18 ? 'q' : (x + y * 3) % 7 === 0 ? 'q' : 'v')
       else if (n4(trunk, x, y) > 0) g.set(x, y, 'a')
     }
   }
+  // canopy one step darker than the lit grass: #4ba747 lit side, #97da3f only as small glints
   const lobes: Lobe[] = [[16, 14, 11, 9.5], [8.5, 18, 6.5, 6], [23.5, 18, 6.5, 6], [11.5, 8.5, 7, 6.5], [20.5, 8, 7, 6.5], [16, 21.5, 8, 5]]
-  shadedBlob(g, lobes, ['m', 'l', 'g', 'd'], [0.75, 0.15, -0.5], 1.1, (x, y) => x >= 1 && x <= 30 && y >= 1 && y <= 28)
+  shadedBlob(g, lobes, ['m', 'l', 'g', 'd'], [1.05, 0.5, -0.2], 1.1, (x, y) => x >= 1 && x <= 30 && y >= 1 && y <= 28)
   return { palette: P, rows: g.rows() }
 }
 
@@ -340,10 +423,6 @@ const ROCK = [
   '..bbbbbbbbbbbb..',
 ]
 
-function rock(): Sprite {
-  return { palette: P, rows: ROCK }
-}
-
 const STUMP = [
   '...aaaaaaaa...',
   '..auuuuuuuua..',
@@ -357,30 +436,18 @@ const STUMP = [
   '.aa..aaaa..aa.',
 ]
 
-function stump(): Sprite {
-  return { palette: P, rows: STUMP }
-}
-
 // ---------------------------------------------------------------- set
-
-const PATCHES = Object.fromEntries(
-  (Object.keys(MEADOW_PATCH_SIZES) as (keyof typeof MEADOW_PATCH_SIZES)[]).flatMap((kind, i) => {
-    const { full, fill } = earthPatch(kind, 0xd147 + i * 104729)
-    return [[`meadow_patch_${kind}`, full], [`meadow_patch_${kind}_fill`, fill]] as [string, Sprite][]
-  }),
-)
 
 const LUSH = Object.fromEntries(
   (Object.keys(MEADOW_LUSH_SIZES) as (keyof typeof MEADOW_LUSH_SIZES)[]).map((kind, i) => [`meadow_patch_${kind}`, lushPatch(kind, 0x1a5 + i * 7177)]),
 )
 
-/** Texture keys: `meadow_base_{0..3}`, `meadow_patch_{kind}[_fill]`, `meadow_decal_{kind}`, `meadow_prop_{kind}`. */
+/** Texture keys: `meadow_base_{0..3}`, `meadow_patch_{kind}`, `meadow_decal_{kind}`, `meadow_prop_{kind}`. Dirt is painted per chunk. */
 export const SPRITES_FOREST: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`meadow_base_${n}`, baseTile(n)])),
   ...LUSH,
-  ...PATCHES,
   ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`meadow_decal_${k}`, { palette: P, rows: [...rows] }])),
   meadow_prop_tree: tree(),
-  meadow_prop_stump: stump(),
-  meadow_prop_rock: rock(),
+  meadow_prop_stump: { palette: P, rows: STUMP },
+  meadow_prop_rock: { palette: P, rows: ROCK },
 }
