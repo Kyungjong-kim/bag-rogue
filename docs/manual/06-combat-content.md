@@ -37,6 +37,13 @@ whole hit, `onDamage` (DPS meter) only the HP lost. A shielded enemy wears the l
 shaman to target on cast. Enemies farther than one view diagonal are
 moved ahead of the player (`isFarFromView`, `relocateStragglers`), except while telegraphing.
 
+**Mimic** (dungeon, `mimic`): only from treasure chests (`DungeonGimmicks`), never in a wave. Stage table
+`{ ...elite('mimic', '미믹', 80, 60, 9), coinAmount: 6 }` (HP × wave `hpMult` × `hpScale`, always 6 coins); art
+`ENEMY_ART.mimic` = the 0x72 `chest_mimic_open_anim` frames looped f0-f1-f2-f1 as its hop, radius 8.
+
+**Damage taken multiplier**: `BattleWorld` option `damageTakenMult(enemy)` scales every hit (after the boss-hunter
+bonus, before the shield). The dungeon's lit candle rings use it (× 0.7 inside r80, purple `curseGlow` film); 1 elsewhere.
+
 Special case in code: the giant slime splits into `SLIME_SPLIT_COUNT = 4` slimes at each of
 `SLIME_SPLIT_THRESHOLDS = [0.5, 0.25]` (`BattleWorld.damage`, keyed on id `'giant-slime'`).
 
@@ -115,7 +122,10 @@ Pools are cleared with the round.
 (×1.3 × ×1.35), the same kind only refreshes. `BattleWorld.hasteAround(center, r, kind, until)` applies it. Charging
 bosses ignore it (the warned lane length stays true).
 
-## Structures (camp tents and war drums, fortress arrow towers)
+## Structures (camp tents and war drums, fortress arrow towers, dungeon tombs and candelabrums)
+
+The dungeon's living tombs and cursed candelabrums do too (`'tomb'` HP 70, 2 coins; `'candelabrum'` HP 40, 1 coin),
+owned by `DungeonGimmicks` (`src/game/combat/dungeon.ts`, rules in `src/battle/dungeonGimmicks.ts`), see manual 05.
 
 Arrow towers use the same mechanism (`StructureKind` `'tower'`, `STRUCTURE_HP.tower` 100, `STRUCTURE_COINS.tower` 3); their firing and the other fortress gimmicks live in `FortressGimmicks` (`src/game/combat/fortress.ts`, rules in `src/battle/fortressGimmicks.ts`), see manual 05.
 

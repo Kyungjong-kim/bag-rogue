@@ -7,8 +7,8 @@ import { CAMP_DRUM, CAMP_TENT } from '../art/custom/camp'
 import { DEPTH, entityDepth } from '../depth'
 import type { BattleWorld, Enemy } from './world'
 
-/** The camp's own structures (towers belong to the fortress gimmicks). */
-type CampKind = Exclude<StructureKind, 'tower'>
+/** The camp's own structures (towers belong to the fortress gimmicks, tombs and candelabrums to the dungeon's). */
+type CampKind = Extract<StructureKind, 'tent' | 'drum'>
 
 /** Tents and drums this far outside the view are live (spawning, beating, targetable); farther ones are dropped. */
 const SYNC_MARGIN = 192

@@ -9,6 +9,7 @@ import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
+import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
 import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
@@ -32,6 +33,8 @@ export interface Enemy {
   burnNumber: BurnNumber
   /** Red see-through copy of the sprite laid over it while burning (a tint only darkens green enemies). */
   burnGlow: Phaser.GameObjects.Sprite | null
+  /** Purple see-through copy while a cursed candle ring cuts the damage it takes (dungeon). */
+  curseGlow: Phaser.GameObjects.Sprite | null
   radius: number
   fireTimer: number
   knock: Knock
@@ -62,7 +65,7 @@ export interface Enemy {
   haste: Haste
   /** Charging bosses: seconds until the next dust puff at their feet. */
   dustTimer: number
-  /** Camp tents and war drums: static targets (no movement, no contact damage, not counted as enemies). */
+  /** Camp tents, war drums and other structures: static targets (no movement, no contact damage, not counted as enemies). */
   structure: { kind: StructureKind; key: string } | null
   /** Shaman shield left to soak damage (0 = none), and its looping shield film (`shield_film_s/m`) centred on the body. */
   shield: number
@@ -137,6 +140,8 @@ const ENRAGED_TINT = 0xff9a7a
 const TONGUE_COLORS = { outline: 0x222222, body: 0xdc4a7b, light: 0xf78697 } as const
 /** Burning enemies wear a see-through red-orange film of their own shape until the burn runs out. */
 const BURN_GLOW = { color: 0xff4a2a, alpha: 0.35 }
+/** Enemies in a lit cursed candle ring wear a faint purple film (dungeon spec §3). */
+const CURSE_GLOW = { color: 0x8a4fbf, alpha: CURSE_FILM_ALPHA }
 /** Enemy damage numbers by tier: bigger and warmer for big hits; the top tier pops in. */
 const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; pop: boolean }>> = {
   0: { size: 8, color: '#ffffff', pop: false },
@@ -250,6 +255,8 @@ export class BattleWorld {
   private readonly onDamage: (amount: number) => void
   /** A tent or war drum was destroyed (it has left `enemies`; the owner swaps its sprite for the wreck). */
   private readonly onStructureBroken: (structure: Enemy) => void
+  /** Multiplier on the damage an enemy takes before its shield (dungeon cursed candles); 1 elsewhere. */
+  private readonly damageTakenMult: (enemy: Enemy) => number
   /** Round clock from the last update (buff expiry). */
   private now = 0
   /** Prop colliders within a range of a point (layered floors); null on stages without obstacles. */
@@ -276,8 +283,10 @@ export class BattleWorld {
     /** Where obstacles stand (layered floors). */
     obstacles?: (x: number, y: number, range: number) => readonly Obstacle[]
     onStructureBroken?: (structure: Enemy) => void
+    damageTakenMult?: (enemy: Enemy) => number
   }) {
     this.onStructureBroken = options.onStructureBroken ?? (() => undefined)
+    this.damageTakenMult = options.damageTakenMult ?? (() => 1)
     this.obstacles = options.obstacles ?? null
     this.scene = options.scene
     this.stageId = options.stageId
@@ -312,7 +321,7 @@ export class BattleWorld {
     const art = ENEMY_ART[enemyId]
     const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
     const enemy: Enemy = {
-      sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
+      sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
       ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
       haste: NO_HASTE, structure: null, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
@@ -328,7 +337,7 @@ export class BattleWorld {
   addStructure(kind: StructureKind, key: string, sprite: Phaser.GameObjects.Sprite, hp: number, maxHp: number, radius: number, coins: number): Enemy {
     const stats: EnemyStats = { id: 'goblin', maxHp, speed: 0, damage: 0, coinChance: 1, coinAmount: coins, ranged: false, boss: false, elite: false }
     const enemy: Enemy = {
-      sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius, fireTimer: 0,
+      sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
       ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
       haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
@@ -429,6 +438,7 @@ export class BattleWorld {
   damage(enemy: Enemy, amount: number, burn: { dps: number; duration: number } | null, feedback = true, style: HitStyle = {}): void {
     if (enemy.hp <= 0) return
     if (enemy.stats.boss) amount *= 1 + this.bossDamagePct / 100
+    amount *= this.damageTakenMult(enemy)
     const before = enemy.hp / enemy.stats.maxHp
     // a shaman's shield soaks the hit first; the number still shows the whole hit, the DPS meter only the HP lost
     let lost = amount
@@ -572,6 +582,7 @@ export class BattleWorld {
   private syncFilms(enemy: Enemy): void {
     if (enemy.shield > 0 && this.now >= enemy.shieldUntil) enemy.shield = 0
     enemy.burnGlow = this.film(enemy, enemy.burnGlow, enemy.burn !== null, BURN_GLOW, 0.001)
+    enemy.curseGlow = this.film(enemy, enemy.curseGlow, !enemy.structure && this.damageTakenMult(enemy) < 1, CURSE_GLOW, 0.0015)
     enemy.shieldGlow = this.shieldFilm(enemy, enemy.shieldGlow)
   }
 
@@ -608,6 +619,8 @@ export class BattleWorld {
   private dropFilms(enemy: Enemy): void {
     enemy.burnGlow?.destroy()
     enemy.burnGlow = null
+    enemy.curseGlow?.destroy()
+    enemy.curseGlow = null
     enemy.shieldGlow?.destroy()
     enemy.shieldGlow = null
   }
@@ -663,10 +676,27 @@ export class BattleWorld {
     this.coins.push({ sprite, value })
   }
 
+  /**
+   * A pickup worth `value` coins at (x, y), picked up and pulled in like a coin (dungeon chests): a spinning coin, or
+   * a still image of `texture` (the chest's gem). Returns its sprite for extra show (a twinkle tween is killed on pickup).
+   */
+  dropLoot(x: number, y: number, value: number, texture: string | null = null): Phaser.GameObjects.Sprite {
+    if (!texture) {
+      this.dropCoin(x, y, value)
+      const last = this.coins[this.coins.length - 1]
+      if (!last) throw new Error('coin not dropped')
+      return last.sprite
+    }
+    const sprite = this.scene.add.sprite(x, y, texture).setDepth(DEPTH.coin)
+    this.coins.push({ sprite, value })
+    return sprite
+  }
+
   /** Picks up every coin left on the field (end of a cleared round). */
   collectAll(): void {
     for (const c of this.coins) {
       this.collected += c.value
+      this.scene.tweens.killTweensOf(c.sprite)
       c.sprite.destroy()
     }
     this.coins.length = 0
@@ -1559,6 +1589,7 @@ export class BattleWorld {
       const d2 = dist2(c.sprite, player)
       if (d2 <= COIN_PICKUP_RADIUS ** 2) {
         this.collected += c.value
+        this.scene.tweens.killTweensOf(c.sprite)
         c.sprite.destroy()
         this.coins.splice(this.coins.indexOf(c), 1)
       } else if (d2 <= this.magnetRadius ** 2) {

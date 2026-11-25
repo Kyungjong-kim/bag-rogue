@@ -93,6 +93,9 @@ only the sprites you meant to add or change may differ. Before adding an effect,
 2. `createAnimations(this.anims)`:
    - **`_f0` rule:** every key ending in `_f0` creates animation `name` from `name_f0..f3` at 8 fps, looping.
      A 4-frame animation therefore needs exactly the keys `_f0`–`_f3`; a still image must not end in `_f0`.
+     Exception: the 3-frame 0x72 chests (`chest_*_open_anim`, `_f0..f2`; the converter takes only the frames that
+     exist) are created first with their own frames (`chest_full_open_anim` / `chest_empty_open_anim` / `chest_mimic_open`
+     once in 0.4 s, `chest_mimic_open_anim` the mimic's f0-f1-f2-f1 hop loop), so the rule skips them.
    - Every `FX_ANIMS[key]` creates animation `key` from `key_0..key_{frames-1}` at `fx.fps`, `repeat: -1` if
      `fx.loop`, else plays once. fx frame keys never end in `_f0`, so the first loop skips them.
    - Camp loops with their own frame counts: `camp_fire_s` / `camp_fire_l` (`CAMP_FIRE`: 6 frames, 10 fps) and

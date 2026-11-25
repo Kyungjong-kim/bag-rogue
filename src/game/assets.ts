@@ -4,11 +4,13 @@ import type { CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
 import type { BossPose } from '../battle/bossAi'
 import { BOULDER_CRUMBLE_FRAME } from '../battle/ogre'
+import { CHEST_OPEN_TIME } from '../battle/dungeonGimmicks'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 
 import { SPRITES } from './art'
 import { FX_ANIMS } from './art/gen/fx'
 import { CAMP_DRUM, CAMP_FIRE } from './art/custom/camp'
+import { DUNGEON_CANDLES, DUNGEON_TOMBS } from './art/custom/dungeon'
 import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
 import { FORTRESS_FX_FRAMES } from './art/custom/fortressFx'
 import { OGRE_LIFT_SIZE, OGRE_SIZE, OGRE_SWING_SIZE } from './art/custom/fortressUnits'
@@ -48,6 +50,8 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'orc-soldier': { anim: 'orc_soldier_run', scale: 1, radius: 7, color: 0x7b8994 },
   'orc-archer': { anim: 'orc_archer_run', scale: 1, radius: 7, color: 0x7b8994 },
   ogre: { anim: 'ogre_run', scale: 2, radius: 20, color: 0x7b8994 },
+  // the 0x72 mimic chest's open frames loop as its hop (`createAnimations`)
+  mimic: { anim: 'chest_mimic_open_anim', scale: 1, radius: 8, color: 0x8f563b },
 }
 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
@@ -150,6 +154,15 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
   for (const { key, frames, fps } of Object.values(ENEMY_RUSH_ANIM)) {
     if (!anims.exists(key)) anims.create({ key, frames: Array.from({ length: frames }, (_, i) => ({ key: `${key}_f${i}` })), frameRate: fps, repeat: -1 })
   }
+  // Dungeon chests (3 frames): gold and empty open once in CHEST_OPEN_TIME; the mimic's frames loop as its hop, and
+  // `chest_mimic_open` plays them once when a chest turns out to be one.
+  const chest = (key: string, from: string, frames: number[], repeat: number): void => {
+    if (!anims.exists(key)) anims.create({ key, frames: frames.map((f) => ({ key: `${from}_f${f}` })), frameRate: frames.length / CHEST_OPEN_TIME, repeat })
+  }
+  chest('chest_full_open_anim', 'chest_full_open_anim', [0, 1, 2], 0)
+  chest('chest_empty_open_anim', 'chest_empty_open_anim', [0, 1, 2], 0)
+  chest('chest_mimic_open', 'chest_mimic_open_anim', [0, 1, 2], 0)
+  chest('chest_mimic_open_anim', 'chest_mimic_open_anim', [0, 1, 2, 1], -1)
   for (const key of Object.keys(SPRITES)) {
     const name = key.endsWith('_f0') ? key.slice(0, -3) : null
     if (!name || anims.exists(name)) continue
@@ -160,10 +173,14 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
     if (anims.exists(key)) continue
     anims.create({ key, frames: Array.from({ length: fx.frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fx.fps, repeat: fx.loop ? -1 : 0 })
   }
-  // Camp loops with their own frame counts and rates (fx-style keys): campfires, the war drum's beat shake.
+  // Camp and dungeon loops with their own frame counts and rates (fx-style keys): campfires, the war drum's beat shake.
   const loops: [string, number, number][] = [
     ...Object.entries(CAMP_FIRE).map(([s, f]): [string, number, number] => [`camp_fire_${s}`, f.frames, f.fps]),
     ['camp_drum_beat', CAMP_DRUM.beat.frames, CAMP_DRUM.beat.fps],
+    // dungeon: living tombs' glow, lit candelabrum and ring candles' flames
+    ...DUNGEON_TOMBS.kinds.map((k): [string, number, number] => [`dungeon_tomb_${k}`, DUNGEON_TOMBS.frames, DUNGEON_TOMBS.fps]),
+    ['dungeon_candelabrum', DUNGEON_CANDLES.frames, DUNGEON_CANDLES.fps],
+    ['dungeon_ring_candle', DUNGEON_CANDLES.frames, DUNGEON_CANDLES.fps],
   ]
   for (const [key, frames, fps] of loops) {
     if (anims.exists(key)) continue

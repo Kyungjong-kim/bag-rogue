@@ -44,7 +44,8 @@ describe('sprite grids', () => {
 
 describe('generated grids', () => {
   it('cover every listed animation frame, image and icon, and all decode', () => {
-    for (const name of ANIMATIONS) for (const f of [0, 1, 2, 3]) expect(SPRITES_0X72[`${name}_f${f}`], `${name}_f${f}`).toBeDefined()
+    // the 0x72 chests have 3 frames, the rest 4
+    for (const name of ANIMATIONS) for (const f of name.startsWith('chest_') ? [0, 1, 2] : [0, 1, 2, 3]) expect(SPRITES_0X72[`${name}_f${f}`], `${name}_f${f}`).toBeDefined()
     for (const name of IMAGES) expect(SPRITES_0X72[name], name).toBeDefined()
     for (const id of Object.keys(ITEM_ICON_SOURCES)) expect(SPRITES_ITEMS[`icon-${id}`], id).toBeDefined()
     for (const s of [...Object.values(SPRITES_0X72), ...Object.values(SPRITES_ITEMS)]) expect(() => gridToRgba(s)).not.toThrow()
