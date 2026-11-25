@@ -118,53 +118,72 @@ function block(g: Grid, x0: number, y0: number, w: number, top: number, front: n
 // ---------------------------------------------------------------- layer 1: ground
 
 /**
- * Dressed flagstones, one course per tile, each stone bevelled like the 0x72 floor stones: a dark mortar joint
- * (`s`), a lit top and left edge (`H`, broken now and then), a shaded bottom and right edge (`t`), so the floor has
- * depth but stays within four close greys. The course joint runs along the top row of every tile, so the shaded bottom
- * row always sits above the next tile's joint. Vertical joints sit 3–13 px inside the tile (a stone crossing a tile
- * edge is at least 6 px wide); a split (a horizontal joint between two vertical ones) stacks two smaller stones, so
- * courses do not all read as one brick bond. Wear: pits with a lit lower lip, hairline cracks, chipped corners.
+ * Dressed flagstones, bevelled like the 0x72 floor stones: a soft mortar joint (`u`), a lit top and left edge (`H`,
+ * broken now and then), a shaded bottom and right edge (`t`), so the floor has depth but stays within four close greys.
+ *
+ * Courses: a tile's top row is the course joint, except where the edge is "open" — there a tall stone (columns
+ * `OPEN_SPAN`, between joints on columns 3 and 12) crosses from the tile above into this one, so the course lines are
+ * broken. `FLOOR_SETS.fortress.baseEdges` picks, per tile, the variant whose top and bottom edges match a world-space
+ * hash, so open edges line up across tiles and chunks. Vertical joints sit 3–13 px inside the tile (a stone crossing a
+ * tile edge is at least 6 px wide). Wear: pits with a lit lower lip, hairline cracks, chipped corners.
  */
 interface Course {
-  /** x of each vertical joint (full height). */
-  joints: readonly number[]
-  /** A horizontal joint at row `y` between the first two vertical joints. */
-  split?: number
-  /** Hairline cracks: start, then steps (dx, dy) of 1. */
+  /** Edges: 1 = open (a tall stone crosses it in `OPEN_SPAN`), 0 = course joint. */
+  top: 0 | 1
+  bottom: 0 | 1
+  /** Vertical joints: x, from row, to row (inclusive). */
+  v: readonly (readonly [x: number, y0: number, y1: number])[]
+  /** Horizontal joints inside the tile: y, from column, to column (inclusive). */
+  h: readonly (readonly [y: number, x0: number, x1: number])[]
+  /** Hairline cracks: start, then steps (r right, u up, d down) of 1. */
   cracks: readonly (readonly [x: number, y: number, steps: string])[]
   pits: number
   /** Corners knocked off (a joint pixel inside the stone's corner): [x, y] of the stone pixel. */
   chips: readonly (readonly [number, number])[]
 }
+/** Columns of a tall stone crossing an open course edge. */
+export const FORTRESS_OPEN_SPAN = [4, 11] as const
+/** Top and bottom edge of each base tile (`fortress_base_{i}`), for the layout. */
+export const FORTRESS_BASE_EDGES: readonly (readonly [top: 0 | 1, bottom: 0 | 1])[] = [
+  [0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1],
+]
 const BASE_COURSES: readonly Course[] = [
-  { joints: [9], cracks: [], pits: 2, chips: [[10, 1]] },
-  { joints: [4, 12], split: 8, cracks: [], pits: 1, chips: [[5, 9], [11, 7]] },
-  { joints: [6], cracks: [[9, 3, 'rrdrdrrd']], pits: 1, chips: [[5, 15]] },
-  { joints: [], cracks: [[2, 9, 'rurrdr']], pits: 2, chips: [] },
+  { top: 0, bottom: 0, v: [[9, 1, 15]], h: [], cracks: [], pits: 2, chips: [[10, 1]] },
+  { top: 0, bottom: 0, v: [[4, 1, 15], [12, 1, 15]], h: [[8, 5, 11]], cracks: [], pits: 1, chips: [[5, 9], [11, 7]] },
+  { top: 0, bottom: 0, v: [[6, 1, 15]], h: [], cracks: [[9, 3, 'rrdrdrrd']], pits: 1, chips: [[5, 15]] },
+  { top: 0, bottom: 0, v: [], h: [], cracks: [[2, 9, 'rurrdr']], pits: 2, chips: [] },
+  // a tall stone comes down from the tile above and ends on row 8; the stone under it runs on to the right
+  { top: 1, bottom: 0, v: [[3, 0, 15], [12, 0, 8]], h: [[8, 4, 11]], cracks: [], pits: 1, chips: [[4, 9]] },
+  // a tall stone starts on row 10 and runs down into the tile below; the stone over it runs on to the left
+  { top: 0, bottom: 1, v: [[3, 10, 15], [12, 1, 15]], h: [[9, 4, 11]], cracks: [[5, 4, 'rrdr']], pits: 1, chips: [] },
+  // one tall stone ends, the next begins
+  { top: 1, bottom: 1, v: [[3, 0, 15], [12, 0, 15]], h: [[7, 4, 11]], cracks: [], pits: 1, chips: [[11, 8]] },
 ]
 
 function baseTile(n: number): Sprite {
   const r = createRandom(0xf0e + n * 7919)
-  const { joints, split, cracks, pits, chips } = BASE_COURSES[n] ?? { joints: [8], cracks: [], pits: 1, chips: [] }
-  const [ja, jb] = [joints[0] ?? -1, joints[1] ?? -1]
+  const c = BASE_COURSES[n] ?? BASE_COURSES[0]
+  if (!c) throw new Error('no base course')
+  const [o0, o1] = FORTRESS_OPEN_SPAN
+  const open = (x: number): boolean => x >= o0 && x <= o1
   const joint = (x: number, y: number): boolean => {
-    if (y <= 0 || y >= 16) return true // this tile's course joint, and the next tile's below
-    if (x < 0 || x > 15) return false // neighbours' joints never sit on the tile edge
-    if (joints.includes(x)) return true
-    return split !== undefined && y === split && x > ja && x < jb
+    if (y < 0 || x < 0 || x > 15) return false // the row above is stone; neighbours' joints never sit on the tile edge
+    if (y === 0) return !(c.top === 1 && open(x))
+    if (y >= 16) return !(c.bottom === 1 && open(x)) // the next tile's course joint
+    return c.v.some(([jx, y0, y1]) => x === jx && y >= y0 && y <= y1) || c.h.some(([jy, x0, x1]) => y === jy && x >= x0 && x <= x1)
   }
   const g = new Grid(16, 16, 'G')
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      if (joint(x, y)) g.set(x, y, 's')
+      if (joint(x, y)) g.set(x, y, 'u')
       else if (joint(x, y + 1) || joint(x + 1, y)) g.set(x, y, 't')
       // the lit edge is broken in places, like a worn arris
       else if ((joint(x, y - 1) || joint(x - 1, y)) && r() < 0.85) g.set(x, y, 'H')
     }
   }
-  for (const [x, y] of chips) g.set(x, y, 's')
+  for (const [x, y] of c.chips) g.set(x, y, 'u')
   // hairline cracks: dark line with its lit lower lip
-  for (const [x0, y0, steps] of cracks) {
+  for (const [x0, y0, steps] of c.cracks) {
     let [x, y] = [x0, y0]
     for (const st of steps) {
       if (g.get(x, y) === 'G') g.set(x, y, 't')
@@ -174,7 +193,7 @@ function baseTile(n: number): Sprite {
     }
   }
   // pits: a dark dent, lit on its lower-right lip
-  for (let i = 0, tries = 0; i < pits && tries < 40; tries++) {
+  for (let i = 0, tries = 0; i < c.pits && tries < 40; tries++) {
     const x = int(r, 2, 12)
     const y = int(r, 3, 12)
     if ([[x, y], [x + 1, y], [x + 1, y + 1]].some(([px, py]) => g.get(px ?? 0, py ?? 0) !== 'G')) continue
@@ -1165,12 +1184,12 @@ const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = 
 }
 
 /**
- * Texture keys: `fortress_base_{0..3}`, `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
+ * Texture keys: `fortress_base_{0..6}`, `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
  * `fortress_tower`, `fortress_tower_broken`, `fortress_spikes_{down,rattle_0,rattle_1,up}`, `fortress_oil_{0..5}`
  * (loop), `fortress_oil_pour_{0..5}` (one-shot). Merged into `SPRITES`; the animations are registered in `createAnimations`.
  */
 export const SPRITES_FORTRESS: Readonly<Record<string, Sprite>> = {
-  ...Object.fromEntries([0, 1, 2, 3].map((n) => [`fortress_base_${n}`, baseTile(n)])),
+  ...Object.fromEntries(BASE_COURSES.map((_, n) => [`fortress_base_${n}`, baseTile(n)])),
   ...Object.fromEntries((Object.keys(FORTRESS_PATCH_SIZES) as PatchKind[]).map((k, i) => [`fortress_patch_${k}`, PATCH_ART[k](k, 0xf04 + i * 7177)])),
   ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`fortress_decal_${k}`, sprite(rows)])),
   fortress_decal_rubble_s: rubble(false),

@@ -22,6 +22,12 @@ export type Collider = { kind?: undefined; dx: number; dy: number; r: number; ry
 export interface FloorSetDef {
   /** Relative weights of the base tiles `${set}_base_{i}`. */
   base: readonly number[]
+  /**
+   * Base tiles with matching course edges (fortress flagstones): each tile's top and bottom edge, 1 = open (a tall
+   * stone crosses it). Every horizontal tile edge in the world is open with chance `open` (a world-space hash, so
+   * chunks line up), and each tile is drawn from the tiles whose edges match, by `base` weight.
+   */
+  baseEdges?: { open: number; edges: readonly (readonly [top: number, bottom: number])[] }
   /** Ground patches under everything else (lush grass, moss, muck). Texture `${set}_patch_${kind}`. */
   patches: { kinds: Readonly<Record<string, { size: Size; weight: number }>>; count: readonly number[] }
   /** Winding dirt trails in world space: contour of noise on a `cell` lattice, gated on/off by a coarser noise; null = none. */
@@ -225,7 +231,9 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     tents: true,
   },
   fortress: {
-    base: [5, 2, 3, 3],
+    // flagstones (FORTRESS_BASE_EDGES): four closed tiles, then top-open, bottom-open, both
+    base: [5, 2, 3, 3, 1, 1, 1],
+    baseEdges: { open: 0.18, edges: [[0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1]] },
     patches: {
       kinds: {
         planks_m: { size: [30, 13], weight: 1 }, planks_l: { size: [46, 21], weight: 2 },
@@ -460,7 +468,17 @@ export function dirtMask(set: FloorSet, cx: number, cy: number, seed: number): U
 export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number): ChunkLayout {
   const def = FLOOR_SETS[set]
   const r = createRandom(hashSeed(seed, cx, cy, 0xf1e1d))
-  const base = Array.from({ length: FIELD_TILES * FIELD_TILES }, () => weighted(r, def.base))
+  const base = Array.from({ length: FIELD_TILES * FIELD_TILES }, (_, i) => {
+    const be = def.baseEdges
+    if (!be) return weighted(r, def.base)
+    const tx = cx * FIELD_TILES + (i % FIELD_TILES)
+    const ty = cy * FIELD_TILES + Math.floor(i / FIELD_TILES)
+    const edgeOpen = (y: number): number => (latticeHash(tx, y, seed, 0xba5e) < be.open ? 1 : 0)
+    const top = edgeOpen(ty)
+    const bottom = edgeOpen(ty + 1)
+    const fits = def.base.map((w, k) => (be.edges[k]?.[0] === top && be.edges[k]?.[1] === bottom ? w : 0))
+    return weighted(r, fits)
+  })
 
   const patches: Placed[] = []
   const kinds = Object.keys(def.patches.kinds)
