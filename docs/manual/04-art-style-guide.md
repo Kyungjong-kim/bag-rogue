@@ -5,14 +5,14 @@ Rules every sprite, tile and effect must meet. They are the generalised lessons 
 ## 1. Camera and pixel scale
 
 - Top-down, three-quarter view, matching the 0x72 DungeonTileset II characters. Nothing in side view: effects authored for side-scrollers (ground-plane explosions, horizontal dust) do not fit and must be redrawn top-down.
-- One art pixel = one world pixel, the same pixel size as the characters. Never draw with vector shapes (lines, arcs, circles from `Graphics`) where a sprite pixel grid belongs; a vector bar next to pixel art looks foreign. If a shape must scale (a tongue, a beam), build it from pixel blocks at the owner's pixel size.
+- One art pixel = one world pixel, the same pixel size as the characters. **Exception: bosses** are drawn small (≈16–32 px base) and shown at an integer `ENEMY_ART` scale of 2–3, like the existing boss cast; everything else (characters at scale 1, props, floors, effects) stays at native size ([10 §7](10-character-design.md#7-bosses)). Never draw with vector shapes (lines, arcs, circles from `Graphics`) where a sprite pixel grid belongs; a vector bar next to pixel art looks foreign. If a shape must scale (a tongue, a beam), build it from pixel blocks at the owner's pixel size.
 - Effects attached to a body (mouth, hand, weapon tip) start from an anchor point on that body's frame, mirrored with the sprite's flip. The drawing origin and the hit-test origin are the same point.
 
 ## 2. Light and shading
 
 - Light comes from the top-left. Lit side left/top, shade right/bottom.
 - Props and environment objects (trees, rocks, tents, fences): at least 3 tone steps (highlight, mid, shade) plus a dark outline.
-- **Characters (player, enemies, bosses) follow the 0x72 character style instead:** 2 tones per material (base + dark side) plus the black outline, flat fills, few details. A boss built from a 0x72 enemy keeps that enemy's silhouette, proportions and 2-tone shading and only adds a few accents that read at ×1 (a weapon, horns, shoulder pads). More shading steps or many small details make characters look foreign next to the 0x72 cast.
+- **Characters (player, enemies, bosses) follow the 0x72 character style instead:** 2 tones per material (base + dark side) plus the black outline, flat fills, few details. A boss built from a 0x72 enemy keeps that enemy's silhouette, proportions and 2-tone shading and only adds a few accents that read at ×1 (a weapon, horns, shoulder pads). More shading steps or many small details make characters look foreign next to the 0x72 cast. Measured sizes, ramps, faces and run cycles: [10-character-design.md](10-character-design.md); characters shade relative to their facing (back column dark), not the top-left light.
 - Avoid flat, symmetric, "cut-out" shapes. Lean or twist silhouettes slightly, taper branches and blades to their tips, vary lengths, break symmetry (no clean "Y" trees, no identical blades).
 - Depth inside one object: parts behind (back branches) darker and partly hidden; parts in front lighter and overlapping.
 - Clusters over noise: group texture into a few readable masses (canopy clumps, moss cushions) instead of evenly scattered specks.
@@ -75,5 +75,6 @@ Near-edge order matters: the protruding ground lip is what catches light, so the
 
 ## Related
 - [03-art-pipeline.md](03-art-pipeline.md) — building sprites and effects
+- [10-character-design.md](10-character-design.md) — character, enemy and boss design patterns
 - [02-dev-process.md](02-dev-process.md) §4 — assets → catalog → review → layout
 - [05-stages-and-floors.md](05-stages-and-floors.md) — layers, colliders, placement rules
