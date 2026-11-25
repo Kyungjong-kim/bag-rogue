@@ -6,7 +6,8 @@ Work is split across Claude sessions by role. The coordinator is the director: i
 
 | Role | Session | Owns | Does not touch |
 |---|---|---|---|
-| **Coordinator** | main session | architecture, specs (`docs/specs/`), plans (`docs/plans/`), manual upkeep, core systems (`src/core/**`, saves, unlocks, stage structure), gameplay systems (boss attacks, gimmick logic, world wiring) usually via subagents, assigning work, merging role branches, final gates | — |
+| **Coordinator** | main session | architecture, specs (`docs/specs/`), plans (`docs/plans/`), manual upkeep, assigning work, reviewing, merging role branches, final gates, releases | writing gameplay code itself (goes to the developer session) |
+| **Developer** | `developer` | gameplay and systems code: core systems (`src/core/**`, saves, unlocks, stage structure), boss attacks, gimmick logic, world/scene wiring, wiring approved art (sprites, poses, fx, converter runs), bot/autopilot, tooling | art design, numbers tuning (unless asked), layouts |
 | **Character design** | `character-design` | characters, enemies, bosses and their pose frames (`src/game/art/custom/` character files), character/boss effects authored in pixelfx (`src/fx/bagrogue/` in the pixelfx clone), catalogs and GIFs for review | gameplay numbers, layouts, floor sets |
 | **Map design** | `map-design` | floor layer sets (L1–L4 assets, gimmick objects' art), layouts (`src/battle/fieldDeco.ts` `FLOOR_SETS`, placement helpers like `tentsIn`/`towersIn`), hazard placement, colliders, catalogs and layout previews | character art, combat numbers |
 | **QA / test user** | `qa` | play-testing on its own dev server: runs the waves/boss/gimmicks the balance session or coordinator asks about, with the autopilot bot (`&bot=1`), dev URLs and the in-app browser; screenshots, logs and measured outcomes (time alive, HP lost, deaths, coins) in `.superpowers/previews/qa/`; bug reports with repro URLs | code changes (report bugs instead) |
@@ -20,6 +21,7 @@ Overlaps go through the coordinator: if a role needs a change outside its column
 |---|---|
 | Character design | `10-character-design.md`, `04-art-style-guide.md`, `03-art-pipeline.md`, `02-dev-process.md` §4 |
 | Map design | `05-stages-and-floors.md`, `04-art-style-guide.md`, `03-art-pipeline.md`, `02-dev-process.md` §4 |
+| Developer | `01-architecture.md`, `06-combat-content.md`, `05-stages-and-floors.md`, `03-art-pipeline.md`, `09-recipes.md` |
 | QA / test user | `08-testing-and-tools.md` (dev URLs, bot), the theme specs of what it tests |
 | Balance | `06-combat-content.md`, `07-meta-save-balance.md`, `08-testing-and-tools.md` |
 | All | the current theme spec in `docs/specs/` (e.g. `2026-11-25-fortress-design.md`) and `2026-11-25-stage-structure-design.md` |
@@ -30,6 +32,7 @@ Overlaps go through the coordinator: if a role needs a change outside its column
 - Before starting a task: `git merge <integration branch>` so you build on the latest.
 - Commit each finished piece separately (`feat:` / `fix:` / `tune:` / `docs:`), with `git -c user.name=Kyungjong-kim -c user.email=rudwhd4474@naver.com commit`, no trailer, never push.
 - Only the coordinator merges role branches into the integration branch, after checking typecheck and lint.
+- Releases: `main` is the deployed branch (Netlify builds every push to `origin` = github.com/Kyungjong-kim/bag-rogue, private). Only the coordinator merges the integration branch into `main` and pushes, and only when the user asks for a release. Role sessions never push.
 - Keep commits small and inside your column so merges stay clean. Shared hot files (`src/game/combat/world.ts`, `src/game/assets.ts`, `src/battle/bossAi.ts`): change only what your task needs and say so in the report.
 
 ## Art review
@@ -45,6 +48,7 @@ User rule (2026-11-25): no new tests and no test runs until more content exists 
 | Session | Port |
 |---|---|
 | Coordinator | 5199 |
+| Developer | 5204 |
 | Balance | 5200 |
 | Map design | 5201 |
 | Character design | 5202 |

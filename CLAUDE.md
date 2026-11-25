@@ -28,7 +28,7 @@ Work is split into role sessions (coordinator, character design, map design, bal
 ## Git
 
 - Commit with `git -c user.name=Kyungjong-kim -c user.email=rudwhd4474@naver.com commit`.
-- No `Co-Authored-By` trailer. Never push. Never change git config.
+- No `Co-Authored-By` trailer. Never change git config. Never push — except the coordinator pushing `main` for a release the user asked for (remote `origin` = personal GitHub `Kyungjong-kim/bag-rogue`, Netlify deploys `main`; switch `gh` to the personal account for it and back to the work account after).
 - Work on a branch; merge to `main` only when asked.
 
 ## Verification
