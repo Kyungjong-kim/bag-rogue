@@ -3,6 +3,7 @@ import { isBagPiece } from '../core/data/items'
 import type { CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
 import type { BossPose } from '../battle/bossAi'
+import { BOULDER_CRUMBLE_FRAME } from '../battle/ogre'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
 
 import { SPRITES } from './art'
@@ -10,6 +11,7 @@ import { FX_ANIMS } from './art/gen/fx'
 import { CAMP_DRUM, CAMP_FIRE } from './art/custom/camp'
 import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
 import { FORTRESS_FX_FRAMES } from './art/custom/fortressFx'
+import { OGRE_LIFT_SIZE, OGRE_SIZE, OGRE_SWING_SIZE } from './art/custom/fortressUnits'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -76,6 +78,20 @@ export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, PoseFrames>>> =
   },
 }
 
+/**
+ * Origin of a pose frame drawn on a bigger canvas than the run frames (`base`, shown at origin 0.5, 0.5), so the body
+ * keeps its centre and feet row when the boss swaps to it: the canvas grew `size - base` px, split evenly left/right
+ * (`ogre_swing*`) and all on top (`ogre_lift`). Frames not listed use the default origin.
+ */
+const poseOrigin = (base: readonly [number, number], size: readonly [number, number]): readonly [number, number] =>
+  [(base[0] / 2 + (size[0] - base[0]) / 2) / size[0], (size[1] - base[1] / 2) / size[1]]
+export const POSE_FRAME_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
+  ogre_lift: poseOrigin(OGRE_SIZE, OGRE_LIFT_SIZE),
+  ogre_swing_up: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
+  ogre_swing: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
+  ogre_swing_end: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
+}
+
 /** Loop a boss plays while it rushes along a charge lane (its `charge` pose frame is held while it aims). */
 export const ENEMY_RUSH_ANIM: Readonly<Partial<Record<EnemyId, { key: string; frames: number; fps: number }>>> = {
   'orc-chief': { key: 'orc_chief_charge', frames: 2, fps: 12 },
@@ -124,7 +140,7 @@ const FORTRESS_FX_ANIMS: readonly { key: string; frames: number; fps: number; re
   { key: 'fortress_arrow_hit', frames: FORTRESS_FX_FRAMES.arrowHit, fps: 18, repeat: 0 },
   { key: 'shield_film_s', frames: FORTRESS_FX_FRAMES.shieldFilm, fps: 6, repeat: -1 },
   { key: 'shield_film_m', frames: FORTRESS_FX_FRAMES.shieldFilm, fps: 6, repeat: -1 },
-  { key: 'ogre_boulder_crumble', frames: FORTRESS_FX_FRAMES.boulderCrumble, fps: 10, repeat: 0 },
+  { key: 'ogre_boulder_crumble', frames: FORTRESS_FX_FRAMES.boulderCrumble, fps: 1 / BOULDER_CRUMBLE_FRAME, repeat: 0 },
   { key: 'fortress_oil_glob', frames: FORTRESS_FX_FRAMES.oilGlob, fps: 12, repeat: -1 },
 ]
 
