@@ -1,0 +1,13 @@
+# Netlify build for the beta (static Vite build).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Single-page app: unknown paths fall back to the game.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
