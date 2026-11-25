@@ -287,6 +287,20 @@ ellipse. A burial corner (`grove` with `around`: tombstones and coffins round a 
 cobwebs at the tombs and statues, bones by the coffins and bone piles, rubble and cobwebs by the pillars; a little
 open-floor rubble and bones.
 
+Dungeon gimmick placement (dungeon spec §1–§3; the gimmick logic is the battle's):
+
+- **Candle rings** (`src/battle/dungeon.ts`, `candlesIn(rect, seed)`): `CANDLE_CELL = 160` squares, `CANDLE_CHANCE =
+  0.15`, centre ≥ `CANDLE_SAFE_RADIUS = 150` from the start, the ring (`RING_RADIUS` 48, clear area `RING_CLEAR` 56)
+  inside its cell; 4–5 floor candles on the ring. Props keep half a gap off the clear area, decals keep off it; the
+  candelabrum (circle r5) is an obstacle in `ChunkLayout.candles` of the chunk holding the centre. `ChunkFloor` bakes the
+  glyph into every chunk it overlaps and, unless the battle's gimmicks draw them, stands the candelabrum and candles.
+- **Chests** (`chestsIn`, `chunkChests`): `CHEST_COUNT` weights [9, 1] = 0.1 per chunk, collider ≥ `CHEST_SAFE_RADIUS
+  = 200` from the start, off the rings; rect footprint `DUNGEON_CHEST`, in `ChunkLayout.chests`. Drawn (static
+  `chest_full_open_anim_f0`) only once that 0x72 frame is converted.
+- **Living tombs** (`tombsIn(rect, seed)` in `fieldDeco.ts`, cached per chunk): `livingTombs` marks tombstones and coffins
+  with chance 0.16 (≈ 0.3 per chunk), footprint ≥ 200 from the start, by a per-prop hash (`PlacedProp.living`). They
+  keep their prop collider; `ChunkFloor` draws `dungeon_tomb_{kind}_0` unless the battle's gimmicks draw them.
+
 ## Planned (not on main)
 
 - **Fortress gimmicks and skills**: shaman shield, archer arrows, ogre skills, tower shots and HP, spike cycle,

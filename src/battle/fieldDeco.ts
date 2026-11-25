@@ -1,5 +1,6 @@
 import { createRandom, hashSeed } from '../core/rng'
 import { chunkDrums, chunkTents, firesIn } from './camp'
+import { candlesIn, chunkChests, ringShape } from './dungeon'
 import { chunkTowers, plateShape, spikesIn } from './fortress'
 import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
 import type { Obstacle } from './obstacles'
@@ -62,6 +63,15 @@ export interface FloorSetDef {
   tents?: boolean
   /** Place the fortress's arrow towers (`chunkTowers`) as obstacles in `ChunkLayout.towers`, drawn as `${set}_tower`. */
   towers?: boolean
+  /** Dungeon: treasure chests (`chunkChests`) as obstacles in `ChunkLayout.chests`. */
+  chests?: boolean
+  /**
+   * Dungeon: cursed candle rings (`candlesIn`): each candelabrum an obstacle in `ChunkLayout.candles` (in the chunk that
+   * holds the ring's centre), props, chests and decals kept off the ring's clear area.
+   */
+  candleRings?: boolean
+  /** Dungeon: props of these kinds become living tombs (`PlacedProp.living`) with this chance, none within `safe` px of the start. */
+  livingTombs?: { kinds: readonly string[]; chance: number; safe: number }
   /** Keep props, towers and decals off the fortress's spike plates (`spikesIn`, the battle's seed), a full gap from props. */
   avoidSpikes?: boolean
   /**
@@ -342,6 +352,8 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       twigs: [],
       twigNear: [],
       byProp: {
+        chest: [],
+        candelabrum: [],
         sarcophagus: ['candles', 'candle', 'skull', 'cobweb', 'bones'],
         tombstone: ['candle', 'skull', 'bones', 'candle'],
         coffin: ['bones', 'skull', 'candle', 'chain'],
@@ -365,6 +377,10 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     grove: { kinds: { tombstone: 3, coffin: 2, sarcophagus: 2, statue: 1 }, chance: 0.6, trees: [3, 4], around: true },
     runs: { kinds: { pillar: 3, pillar_stump: 2 }, chance: 0.3, pieces: [2, 3], mix: true, spacing: [44, 52], aisle: 64 },
     scatter: { kinds: { bones: 3, tombstone: 2, coffin: 1, pillar_stump: 1, statue: 1 }, count: [1, 3, 3, 1] },
+    // dungeon spec §1-§3: rare chests, candle rings, living tombs (≈1.9 tombstones and coffins per chunk → 0.3)
+    chests: true,
+    candleRings: true,
+    livingTombs: { kinds: ['tombstone', 'coffin'], chance: 0.16, safe: 200 },
   },
 }
 
@@ -381,6 +397,8 @@ export interface PlacedProp {
   x: number
   y: number
   collider: Collider
+  /** Dungeon: a living tomb (a tombstone or coffin that raises skeletons; the gimmick draws it). */
+  living?: boolean
 }
 
 /** A bare clearing: up to three overlapping ellipses (chunk-local px), always inside the chunk. */
@@ -402,6 +420,10 @@ export interface ChunkLayout {
   drums: PlacedProp[]
   /** Fortress arrow towers (kind `tower`), like the tents. */
   towers: PlacedProp[]
+  /** Dungeon treasure chests (kind `chest`, rect footprint), like the tents. */
+  chests: PlacedProp[]
+  /** Dungeon cursed candelabrums (kind `candelabrum`, at their ring's centre), like the tents. */
+  candles: PlacedProp[]
 }
 
 /** An obstacle collider in world px: circle, ellipse (pools, tents) or rectangle (fences, racks, logs). */
@@ -576,6 +598,9 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const fires = def.avoidFires ? puddles : []
   // fortress spike plates (chunk-local hit squares): props keep a full gap, decals keep off
   const plates: Shape[] = def.avoidSpikes ? spikesIn(around, seed).map((p) => plateShape({ x: p.x - ox, y: p.y - oy })) : []
+  // dungeon candle rings (chunk-local): props keep half a gap off the clear area, decals keep off it
+  const ringsHere = def.candleRings ? candlesIn(around, seed) : []
+  const rings: Shape[] = ringsHere.map((q) => ringShape({ x: q.x - ox, y: q.y - oy }))
   // camp tents: placed on their own seed (the fires depend on them), obstacles for everything below
   const local = (kind: string, t: { x: number; y: number; collider: Ellipse }): PlacedProp => ({
     kind, x: t.x - ox, y: t.y - oy, collider: { dx: t.collider.x - t.x, dy: t.collider.y - t.y, r: t.collider.rx, ry: t.collider.ry },
@@ -584,6 +609,14 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const tents: PlacedProp[] = [
     ...(def.tents ? [...chunkTents(cx, cy, seed).map((t) => local('tent', t)), ...chunkDrums(cx, cy, seed).map((d) => local('drum', d))] : []),
     ...(def.towers ? chunkTowers(cx, cy, seed).map((t) => local('tower', t)) : []),
+    ...(def.chests
+      ? chunkChests(cx, cy, seed).map((c): PlacedProp => ({
+          kind: 'chest', x: c.x - ox, y: c.y - oy, collider: { kind: 'rect', dx: c.collider.x - c.x, dy: c.collider.y - c.y, hw: c.collider.hw, hh: c.collider.hh },
+        }))
+      : []),
+    ...ringsHere
+      .filter((q) => q.x >= ox && q.x < ox + FIELD_CHUNK && q.y >= oy && q.y < oy + FIELD_CHUNK)
+      .map((q): PlacedProp => ({ kind: 'candelabrum', x: q.x - ox, y: q.y - oy, collider: { dx: q.collider.x - q.x, dy: q.collider.y - q.y, r: q.collider.r } })),
   ]
   // ellipses (chunk-local) of the pool boxes, for keeping props off and lily pads on; and of their water bodies,
   // which are obstacles under the same rules as props (gap, chunk bounds, clear start)
@@ -656,6 +689,7 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     if (poolBodies.some((e) => shapesClash(e, foot, PROP_GAP + 2))) return false
     if (puddles.some((q) => shapesClash(q, foot, 6))) return false
     if (plates.some((q) => shapesClash(q, foot, PROP_GAP))) return false
+    if (rings.some((q) => shapesClash(q, foot, PROP_GAP / 2))) return false
     const clear = [...tents, ...props].every((p) => Math.hypot(p.x - px, p.y - py) >= PROP_SPACING && !shapesClash(footOf(p), foot, PROP_GAP))
     if (clear) props.push({ kind, x: px, y: py, collider })
     return clear
@@ -712,6 +746,17 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     if (tryProp(kind, int(r, 16, FIELD_CHUNK - 16), int(r, 20, FIELD_CHUNK - 4))) i++
   }
 
+  // living tombs: a seeded share of the tombstones and coffins, away from the start (by prop index, so the rng stream
+  // and everything after it stay as they were)
+  const lt = def.livingTombs
+  if (lt) {
+    props.forEach((p, i) => {
+      if (!lt.kinds.includes(p.kind)) return
+      if (shapeDistance(footOf(p), -ox, -oy) < lt.safe) return
+      if (latticeHash(cx * 64 + i, cy, seed, 0x70b) < lt.chance) p.living = true
+    })
+  }
+
   const decals: Placed[] = []
   const target = int(r, def.decalCount[0], def.decalCount[1])
   const boxes: [number, number, number, number][] = []
@@ -719,7 +764,8 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     boxes.every(([bx, by, bw, bh]) => x > bx + bw || bx > x + w || y > by + bh || by > y + h) &&
     [...tents, ...props].every((p) => !inShape(footOf(p), x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2)) &&
     !fires.some((q) => inEllipse(q, x + w / 2, y + h / 2, Math.max(w, h) / 2)) &&
-    !plates.some((q) => inShape(q, x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2))
+    !plates.some((q) => inShape(q, x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2)) &&
+    !rings.some((q) => inShape(q, x + w / 2, y + h / 2, Math.max(w, h) / 2))
   for (let attempts = 0; decals.length < target && attempts < 160; attempts++) {
     const cluster = def.clusters[weighted(r, def.clusters.map((c) => c.weight))]
     if (!cluster) break
@@ -822,6 +868,7 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   return {
     base, patches, clearings, decals, props,
     tents: tents.filter((t) => t.kind === 'tent'), drums: tents.filter((t) => t.kind === 'drum'), towers: tents.filter((t) => t.kind === 'tower'),
+    chests: tents.filter((t) => t.kind === 'chest'), candles: tents.filter((t) => t.kind === 'candelabrum'),
   }
 }
 
@@ -842,7 +889,49 @@ export function propColliders(set: FloorSet, cx: number, cy: number, seed: numbe
     c.kind === 'rect'
       ? { kind: 'rect', x: ox + x + c.dx, y: oy + y + c.dy, hw: c.hw, hh: c.hh }
       : { x: ox + x + c.dx, y: oy + y + c.dy, r: c.r, ...(c.ry === undefined ? {} : { ry: c.ry }) }
-  return [...layout.props.map(solid), ...layout.tents.map(solid), ...layout.drums.map(solid), ...layout.towers.map(solid), ...pools]
+  return [
+    ...layout.props.map(solid), ...layout.tents.map(solid), ...layout.drums.map(solid), ...layout.towers.map(solid),
+    ...layout.chests.map(solid), ...layout.candles.map(solid), ...pools,
+  ]
+}
+
+export interface LivingTomb {
+  /** Stable id: chunk and prop index. */
+  key: string
+  /** `tombstone` or `coffin`. */
+  kind: string
+  /** Pivot (bottom centre), world px. */
+  x: number
+  y: number
+  collider: WorldCollider
+}
+
+const tombCache = new Map<string, LivingTomb[]>()
+
+/** The dungeon's living tombs (dungeon spec §2) whose pivot lies in `rect` (world px); chunks cached. */
+export function tombsIn(rect: { x: number; y: number; w: number; h: number }, seed: number): LivingTomb[] {
+  const out: LivingTomb[] = []
+  for (let cy = Math.floor(rect.y / FIELD_CHUNK); cy <= Math.floor((rect.y + rect.h) / FIELD_CHUNK); cy++) {
+    for (let cx = Math.floor(rect.x / FIELD_CHUNK); cx <= Math.floor((rect.x + rect.w) / FIELD_CHUNK); cx++) {
+      const key = `${seed},${cx},${cy}`
+      let tombs = tombCache.get(key)
+      if (!tombs) {
+        const ox = cx * FIELD_CHUNK
+        const oy = cy * FIELD_CHUNK
+        tombs = chunkLayout('dungeon', cx, cy, seed).props.flatMap((p, i) => {
+          if (!p.living) return []
+          const c = p.collider
+          const collider: WorldCollider =
+            c.kind === 'rect' ? { kind: 'rect', x: ox + p.x + c.dx, y: oy + p.y + c.dy, hw: c.hw, hh: c.hh } : { x: ox + p.x + c.dx, y: oy + p.y + c.dy, r: c.r, ...(c.ry === undefined ? {} : { ry: c.ry }) }
+          return [{ key: `${cx},${cy},${i}`, kind: p.kind, x: ox + p.x, y: oy + p.y, collider }]
+        })
+        if (tombCache.size > 256) tombCache.clear()
+        tombCache.set(key, tombs)
+      }
+      for (const t of tombs) if (t.x >= rect.x && t.x <= rect.x + rect.w && t.y >= rect.y && t.y <= rect.y + rect.h) out.push(t)
+    }
+  }
+  return out
 }
 
 /** Is a chunk-local point on dirt (trail or clearing)? For tests and later gameplay hints. */
