@@ -216,7 +216,7 @@ random points within `OIL_SPREAD` 120 of the player (`oilTargets`, seeded per ro
 `OIL_RADIUS` 40 for `OIL_WARN` 1.0 s (bot danger zone), then the `fortress_oil_pour` one-shot; a player inside the
 circle takes `OIL_POUR_DAMAGE` 5. A puddle (`oilPool`: ellipse `OIL_POOL_RX` 20 × `OIL_POOL_RY` 10, `fortress_oil`
 loop at `DEPTH.puddle`, shown once the splash ends, fades over its last 0.5 s) lasts `OIL_POOL_TIME` 6 s from the
-pour: on it the player burns `OIL_TICK_DAMAGE` 1.5 every 0.5 s (`stepFireBurn`) and moves × `OIL_SLOW` 0.8; bot soft
+pour: on it the player burns `OIL_TICK_DAMAGE` 1.5 every 0.5 s (`stepFireBurn`) and moves × `OIL_SLOW` 0.6; bot soft
 zone. Enemies unaffected. If a standing tower is within `OIL_TOWER_RANGE` 260 of the landing point, the nearest
 throws the oil: the `fortress_oil_glob` loop (4 frames) flies from its muzzle along `oilArc` during the warning;
 otherwise only the pour plays (it falls from above).

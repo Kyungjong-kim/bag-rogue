@@ -107,7 +107,7 @@ export const OIL_POOL_RY = 10
 export const OIL_POOL_TIME = 6
 /** On a puddle: burn OIL_TICK_DAMAGE × `hpScale` every 0.5 s (the campfire tick, `stepFireBurn`) and move × OIL_SLOW. */
 export const OIL_TICK_DAMAGE = 1.5
-export const OIL_SLOW = 0.8
+export const OIL_SLOW = 0.6
 /** A tower within this distance of a pour throws the glob (arc); otherwise the oil falls from above. */
 export const OIL_TOWER_RANGE = 260
 
