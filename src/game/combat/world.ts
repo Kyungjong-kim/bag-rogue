@@ -6,7 +6,7 @@ import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongu
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, footPoint, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
-import { aimLane, flightLane, type DangerLane, type DangerZone, type Mob } from '../../battle/autopilot'
+import { aimLane, flightLane, kiteHold, type DangerLane, type DangerZone, type Kite, type Mob } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
@@ -397,9 +397,14 @@ export class BattleWorld {
     return this.enemies.reduce((n, e) => (e.structure ? n : n + 1), 0)
   }
 
-  /** Mob centres and body radii (structures left out). */
+  /** Mob centres and body radii, bosses flagged (structures left out). */
   mobPositions(): Mob[] {
-    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y, r: e.radius }))
+    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y, r: e.radius, boss: e.stats.boss }))
+  }
+
+  /** Living bosses for the dev bot to kite, holding `kiteHold` from each with the bot's main weapon `reach`. */
+  bossKites(reach: number): Kite[] {
+    return this.enemies.filter((e) => e.stats.boss && e.hp > 0 && !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y, hold: kiteHold(e.radius, reach) }))
   }
 
   /** A point just outside the camera view, on the given side or a random one (the field has no edges). */
