@@ -4,14 +4,14 @@ import { PALETTE_0X72 as C } from '../gen/0x72'
 import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
 
 /**
- * 던전 (dungeon) floor assets, by layer, 0x72 palette plus one stone colour (DUNGEON_STONE). Assets for review: nothing
- * places them yet. The ground is the 0x72 dungeon floor's own dark purple-brown (#483b3a), darker and warmer than the
- * fortress's neutral grey and greyer than the camp's warm earth: old worn slabs in a square grid (the fortress is
- * staggered ashlar), rounded worn corners, a few sunken darker stones, moss in the joints. Props are dark old wood,
+ * 던전 (dungeon) floor assets, by layer, 0x72 palette plus one stone colour (DUNGEON_STONE). Laid out by
+ * `FLOOR_SETS.dungeon`. The ground is the 0x72 dungeon floor's own dark purple-brown (#483b3a), darker and warmer than the
+ * fortress's neutral grey and greyer than the camp's warm earth: old worn slabs with soft seams
+ * and worn round corners, moss in a seam (the fortress is dressed grey ashlar). Props are dark old wood,
  * pale bone-coloured sandstone, grey grave stone and bone; nothing is saturated except a candle flame, so the
  * skeletons' bone white, the zombies' green and the demon's red stay the brightest things on the floor.
  *
- * a outline · G ground · H lit stone edge · W sunken stone · L shaded edge · X joint · n/o/D/c pale stone and bone ·
+ * a outline · G ground · H lit slab edge · W seam · L/X shade and shadow · n/o/D/c pale stone and bone ·
  * T/d/q wood · P/t/s/r/p grey stone and iron · Y/Z moss and slime · w damp · y/k old blood · b/f/A candle flame
  */
 
@@ -85,81 +85,68 @@ const rectC = (w: number, h: number, x0: number, y0: number, x1: number, y1: num
 // ---------------------------------------------------------------- layer 1: ground
 
 /**
- * Old floor slabs in a square grid: every tile has a joint along its top row and left column (`X`), so slab edges
- * always meet; inside, a tile is one slab or split into two or four. Each slab is bevelled (lit top and left edge `H`,
- * broken here and there, shaded bottom and right edge `L`) and its corners are worn round. Some slabs have sunk and
- * gone darker (`W`). Wear: cracks with a lit lower lip, pits, chipped corners, moss in a joint.
+ * Old floor slabs, laid in courses like the fortress floor so no seam outlines each tile: the top row is the course
+ * seam except where the edge is open (a long slab in `DUNGEON_OPEN_SPAN` crosses it; `FLOOR_SETS.dungeon.baseEdges`
+ * matches edges by a world-space hash), vertical seams sit inside the tile. Seams are one step below the ground (`W`),
+ * the worn top and left edge of each slab one step above (`H`), corners worn round; few cracks, a pit, moss in a seam.
  */
 interface Slabs {
-  /** Inner joints: vertical [x, y0, y1] and horizontal [y, x0, x1], inclusive. */
+  top: 0 | 1
+  bottom: 0 | 1
+  /** Seams: vertical [x, y0, y1] and horizontal [y, x0, x1], inclusive. */
   v: readonly (readonly [number, number, number])[]
   h: readonly (readonly [number, number, number])[]
-  /** Sunken (darker) slabs: a point inside each. */
-  sunk: readonly (readonly [number, number])[]
   cracks: readonly (readonly [x: number, y: number, steps: string])[]
   pits: number
-  /** Moss tufts on joint pixels: [x, y] of the joint. */
+  /** Moss on seam pixels: [x, y]. */
   moss: readonly (readonly [number, number])[]
 }
+/** Columns of a long slab crossing an open course edge. */
+export const DUNGEON_OPEN_SPAN = [5, 12] as const
+/** Top and bottom edge of each base tile (`dungeon_base_{i}`), for the layout: 1 = open. */
+export const DUNGEON_BASE_EDGES: readonly (readonly [0 | 1, 0 | 1])[] = [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1]]
 const BASE_SLABS: readonly Slabs[] = [
-  { v: [], h: [], sunk: [], cracks: [], pits: 2, moss: [] },
-  { v: [], h: [[8, 1, 15]], sunk: [[4, 12]], cracks: [], pits: 1, moss: [] },
-  { v: [[8, 1, 15]], h: [[8, 9, 15]], sunk: [], cracks: [[3, 4, 'rdrdddr']], pits: 1, moss: [[8, 12]] },
-  { v: [[8, 1, 15]], h: [[8, 1, 15]], sunk: [[12, 4]], cracks: [], pits: 1, moss: [] },
-  { v: [], h: [], sunk: [[8, 8]], cracks: [[2, 6, 'rrurrrdrdr'], [9, 7, 'ddrd']], pits: 0, moss: [[0, 9]] },
-  { v: [[6, 1, 15]], h: [], sunk: [], cracks: [[10, 10, 'rurr']], pits: 2, moss: [] },
+  { top: 0, bottom: 0, v: [[10, 1, 15]], h: [], cracks: [], pits: 1, moss: [] },
+  { top: 0, bottom: 0, v: [[4, 1, 15]], h: [], cracks: [[8, 6, 'rrdrr']], pits: 0, moss: [[4, 11]] },
+  { top: 0, bottom: 0, v: [], h: [], cracks: [], pits: 2, moss: [] },
+  // a long slab comes down from the tile above and ends on row 8
+  { top: 1, bottom: 0, v: [[4, 0, 15], [13, 0, 8]], h: [[8, 5, 12]], cracks: [], pits: 1, moss: [] },
+  // a long slab starts on row 9 and runs on into the tile below
+  { top: 0, bottom: 1, v: [[4, 9, 15], [13, 1, 15]], h: [[8, 5, 12]], cracks: [], pits: 1, moss: [] },
+  { top: 1, bottom: 1, v: [[4, 0, 15], [13, 0, 15]], h: [[7, 5, 12]], cracks: [], pits: 0, moss: [[13, 3]] },
 ]
 
 function baseTile(n: number): Sprite {
   const r = createRandom(0xd0e + n * 6151)
   const s = BASE_SLABS[n] ?? BASE_SLABS[0]
   if (!s) throw new Error('no slab layout')
-  const joint = (x: number, y: number): boolean => {
-    if (x < 0 || y < 0) return false // the tile before ends in stone
-    if (x === 0 || y === 0 || x >= 16 || y >= 16) return true // this tile's and the next tiles' edge joints
+  const [o0, o1] = DUNGEON_OPEN_SPAN
+  const open = (x: number): boolean => x >= o0 && x <= o1
+  const seam = (x: number, y: number): boolean => {
+    if (y < 0 || x < 0 || x > 15) return false // the row above is slab; neighbours' seams never sit on the tile edge
+    if (y === 0) return !(s.top === 1 && open(x))
+    if (y >= 16) return !(s.bottom === 1 && open(x)) // the next tile's course seam
     return s.v.some(([jx, y0, y1]) => x === jx && y >= y0 && y <= y1) || s.h.some(([jy, x0, x1]) => y === jy && x >= x0 && x <= x1)
   }
-  // which slab a pixel belongs to: flood regions between joints
-  const region = Array.from({ length: 16 }, () => Array<number>(16).fill(-1))
-  let regions = 0
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      if (joint(x, y) || (region[y]?.[x] ?? 0) >= 0) continue
-      const stack: [number, number][] = [[x, y]]
-      while (stack.length > 0) {
-        const [px, py] = stack.pop() ?? [0, 0]
-        if (px < 0 || py < 0 || px > 15 || py > 15 || joint(px, py) || (region[py]?.[px] ?? 0) >= 0) continue
-        const row = region[py]
-        if (row) row[px] = regions
-        stack.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1])
-      }
-      regions++
-    }
-  }
-  const sunk = new Set(s.sunk.map(([x, y]) => region[y]?.[x] ?? -1))
   const g = new Grid(16, 16, 'G')
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      if (joint(x, y)) {
-        g.set(x, y, 'X')
+      if (seam(x, y)) {
+        g.set(x, y, 'W')
         continue
       }
-      const up = joint(x, y - 1)
-      const left = joint(x - 1, y)
-      const down = joint(x, y + 1)
-      const right = joint(x + 1, y)
-      // worn round corners
-      if ((up || down) && (left || right)) g.set(x, y, 'X')
-      else if (down || right) g.set(x, y, 'L')
-      else if ((up || left) && r() < 0.8) g.set(x, y, sunk.has(region[y]?.[x] ?? -2) ? 'G' : 'H')
-      else g.set(x, y, sunk.has(region[y]?.[x] ?? -2) ? 'W' : 'G')
+      const up = seam(x, y - 1)
+      const left = seam(x - 1, y)
+      // worn round corners where two seams meet
+      if ((up || seam(x, y + 1)) && (left || seam(x + 1, y))) g.set(x, y, 'W')
+      else if ((up || left) && r() < 0.8) g.set(x, y, 'H')
     }
   }
   for (const [x0, y0, steps] of s.cracks) {
     let [x, y] = [x0, y0]
     for (const st of steps) {
-      if (!joint(x, y)) g.set(x, y, 'X')
-      if (st !== 'd' && !joint(x, y + 1) && g.get(x, y + 1) !== 'X') g.set(x, y + 1, 'H')
+      if (g.get(x, y) === 'G') g.set(x, y, 'W')
+      if (st !== 'd' && g.get(x, y + 1) === 'G') g.set(x, y + 1, 'H')
       x += st === 'r' ? 1 : 0
       y += st === 'd' ? 1 : st === 'u' ? -1 : 0
     }
@@ -167,16 +154,14 @@ function baseTile(n: number): Sprite {
   for (let i = 0, tries = 0; i < s.pits && tries < 40; tries++) {
     const x = int(r, 2, 12)
     const y = int(r, 2, 12)
-    if ([[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]].some(([px, py]) => !['G', 'W'].includes(g.get(px ?? 0, py ?? 0)))) continue
-    g.set(x, y, 'L')
-    if (r() < 0.5) g.set(x + 1, y, 'L')
+    if ([[x, y], [x + 1, y], [x + 1, y + 1]].some(([px, py]) => g.get(px ?? 0, py ?? 0) !== 'G')) continue
+    g.set(x, y, 'W')
     g.set(x + 1, y + 1, 'H')
     i++
   }
   for (const [x, y] of s.moss) {
     g.set(x, y, 'Z')
     g.set(x, y + 1, 'Z')
-    g.set(x + (x === 0 ? 1 : -1), y, 'Y')
   }
   return sprite(g.rows())
 }
@@ -428,8 +413,9 @@ function rubble(big: boolean): Sprite {
 const WOOD = ['T', 'd', 'q', 'L'] as const
 
 /**
- * A coffin lying left-right: the lid seen from above (narrow at the feet, widest at the shoulders, lit top-left edge,
- * a pale cross and iron nails), the side planks below it in shade, a ground shadow.
+ * A coffin lying left-right: the lid seen from above (narrow at the feet, widest at the shoulders), bevelled in three
+ * wood tones (lit top edge and feet end, mid face with a board seam, shaded lower edge), a pale cross and iron nails;
+ * the side planks under the lid's overhang in shade; a ground shadow.
  */
 function coffin(): Sprite {
   const W = 26
@@ -441,8 +427,14 @@ function coffin(): Sprite {
     const hh = half(x)
     const top = Math.round(cy - hh)
     const bot = Math.round(cy + hh)
-    for (let y = top; y <= bot; y++) g.set(x, y, y === top ? WOOD[0] : x === W - 2 ? WOOD[2] : WOOD[1])
-    for (let k = 1; k <= FRONT; k++) g.set(x, bot + k, k === FRONT ? WOOD[3] : x % 7 === 3 ? WOOD[3] : WOOD[2])
+    // the lid bevelled: lit top edge and feet end, shaded lower edge and head end, a lid board seam along the middle
+    for (let y = top; y <= bot; y++) {
+      const lit = y === top || x === 1
+      const shade = y === bot || x === W - 2
+      g.set(x, y, lit ? WOOD[0] : shade ? WOOD[2] : y === cy + 1 && x > 2 && x < W - 3 ? WOOD[2] : WOOD[1])
+    }
+    // the side planks under the lid's overhang: a dark line, then the boards
+    for (let k = 1; k <= FRONT; k++) g.set(x, bot + k, k === 1 ? WOOD[3] : k === FRONT ? WOOD[3] : x % 7 === 3 ? WOOD[3] : WOOD[2])
   }
   // pale cross on the lid, nails along its rim
   line(g, 6, cy, 13, cy, 'o')
@@ -541,6 +533,38 @@ function pillar(): Sprite {
   return sprite(g.rows())
 }
 
+/** A broken pillar: the same brick drum snapped off low, a jagged lit top, fallen bricks at its foot. */
+function pillarStump(): Sprite {
+  const W = 20
+  const H = 20
+  const g = new Grid(W, H)
+  const cx = 9
+  const rx = 6.5
+  const base = H - 6
+  const top = (x: number): number => (x < cx - 3 ? 5 : x < cx ? 3 : x < cx + 3 ? 6 : 8)
+  for (let x = 0; x < W; x++) {
+    const dx = x + 0.5 - cx
+    if (Math.abs(dx) > rx) continue
+    const u = dx / rx
+    const ramp = u < -0.5 ? 'o' : u < 0.2 ? 'n' : u < 0.65 ? 'q' : 'L'
+    const arc = Math.sqrt(Math.max(0, 1 - u * u)) * 2
+    for (let y = top(x); y <= base + arc; y++) {
+      const joint = (y - 1) % 4 === 0 || (Math.round(x + Math.floor(y / 4) * 2) % 5 === 0 && y > top(x) + 1)
+      g.set(x, y, y <= top(x) + 1 ? (u < 0 ? 'D' : 'o') : joint ? (u < 0.2 ? 'q' : 'L') : ramp)
+    }
+  }
+  for (const [x, ch] of [[4, 'Z'], [5, 'Y']] as const) g.set(x, base + 1, ch)
+  outline(g)
+  // fallen bricks to the right, outlined with the stump (part of the obstacle)
+  const bricks = new Grid(W, H)
+  stamp(bricks, 15, 11, ['Doo', 'nnL'])
+  stamp(bricks, 16, 14, ['Do', 'nL'])
+  outline(bricks)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (bricks.get(x, y) !== '.' && g.get(x, y) === '.') g.set(x, y, bricks.get(x, y))
+  groundShadow(g, cx + 2, base + 3, rx + 4, 2)
+  return sprite(g.rows())
+}
+
 /**
  * A broken statue on a square plinth: a robed figure snapped off above the waist, one arm stump, grey stone lit from
  * the left; the fallen head lies beside the plinth.
@@ -615,14 +639,15 @@ function bonePile(): Sprite {
 
 /**
  * Footprint colliders, relative to the pivot (the sprite's bottom centre), flush with the base on the ground: boxy
- * things rects (coffin, sarcophagus, tombstone base, statue plinth), round things circles or ellipses (pillar, bone
- * pile). A lying box's footprint is its top face moved down by its front face's height.
+ * things rects (coffin, sarcophagus, tombstone base, statue plinth), round things circles or ellipses (pillar and
+ * its stump, bone pile). A lying box's footprint is its top face moved down by its front face's height.
  */
 export const DUNGEON_PROPS = {
   coffin: { size: [26, 15], collider: rectC(26, 15, 0, 3, 25, 12) },
   sarcophagus: { size: [28, 23], collider: rectC(28, 23, 0, 9, 27, 18) },
   tombstone: { size: [14, 21], collider: rectC(14, 21, 1, 15, 12, 18) },
   pillar: { size: [18, 38], collider: { dx: 0, dy: -5, r: 7 } },
+  pillar_stump: { size: [20, 20], collider: { dx: -1, dy: -5, r: 7 } },
   statue: { size: [22, 32], collider: rectC(22, 32, 2, 21, 17, 27) },
   bones: { size: [22, 15], collider: { dx: 0, dy: -6, r: 9, ry: 4.5 } },
 } as const
@@ -636,12 +661,12 @@ export const DUNGEON_DECAL_SIZES = {
 // ---------------------------------------------------------------- set
 
 const PROP_ART: Record<keyof typeof DUNGEON_PROPS, () => Sprite> = {
-  coffin, sarcophagus, tombstone, pillar, statue, bones: bonePile,
+  coffin, sarcophagus, tombstone, pillar, pillar_stump: pillarStump, statue, bones: bonePile,
 }
 
 /**
  * Texture keys: `dungeon_base_{0..5}`, `dungeon_patch_{kind}`, `dungeon_decal_{kind}`, `dungeon_prop_{kind}`.
- * Not in `SPRITES` yet: registered when the dungeon floor is laid out (after review).
+ * Laid out by `FLOOR_SETS.dungeon`.
  */
 export const SPRITES_DUNGEON: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries(BASE_SLABS.map((_, n) => [`dungeon_base_${n}`, baseTile(n)])),

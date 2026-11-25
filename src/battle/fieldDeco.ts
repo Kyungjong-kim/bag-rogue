@@ -9,7 +9,7 @@ export { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_
 /** The dirt mask carries a 1 px apron around the chunk, so a painter can see its neighbours' edge pixels. */
 export const DIRT_SPAN = FIELD_CHUNK + 2
 
-export type FloorSet = 'meadow' | 'bog' | 'camp' | 'fortress'
+export type FloorSet = 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon'
 
 type Size = readonly [w: number, h: number]
 
@@ -64,8 +64,19 @@ export interface FloorSetDef {
   towers?: boolean
   /** Keep props, towers and decals off the fortress's spike plates (`spikesIn`, the battle's seed), a full gap from props. */
   avoidSpikes?: boolean
-  /** Short runs of one prop kind in a line, a gap between pieces (low wall stretches): kind weights, chance per chunk, pieces. */
-  runs?: { kinds: Readonly<Record<string, number>>; chance: number; pieces: readonly [number, number] }
+  /**
+   * Short runs of one prop kind in a line, a gap between pieces (low wall stretches): kind weights, chance per chunk,
+   * pieces. `mix`: each piece draws its own kind (pillars and broken pillars; give them the same collider size).
+   * `spacing`: pivot distance between pieces instead of end to end. `aisle`: a second, parallel run this far away.
+   */
+  runs?: {
+    kinds: Readonly<Record<string, number>>
+    chance: number
+    pieces: readonly [number, number]
+    mix?: boolean
+    spacing?: readonly [number, number]
+    aisle?: number
+  }
   /** Occasional bare clearings inside one chunk (weights of 0, 1… per chunk, radius ranges in px). */
   clearings: { count: readonly number[]; rx: readonly [number, number]; ry: readonly [number, number] }
   /** Decal kinds → sprite size. Texture `${set}_decal_${kind}`. */
@@ -295,6 +306,65 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     scatter: { kinds: { pillar: 3, rack: 2, banner: 2, barrel: 1, crate: 1, wall_h: 1 }, count: [1, 3, 3, 1] },
     towers: true,
     avoidSpikes: true,
+  },
+  dungeon: {
+    // slabs (DUNGEON_BASE_EDGES in the art file): three closed tiles, top-open, bottom-open, both
+    base: [4, 3, 3, 1, 1, 1],
+    baseEdges: { open: 0.2, edges: [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1]] },
+    patches: {
+      kinds: {
+        cracked_m: { size: [28, 14], weight: 2 }, cracked_l: { size: [44, 20], weight: 1 },
+        damp_m: { size: [32, 16], weight: 2 }, damp_l: { size: [48, 22], weight: 1 },
+        slime_m: { size: [26, 13], weight: 1 }, slime_l: { size: [40, 18], weight: 1 },
+        dirt_m: { size: [32, 16], weight: 2 }, dirt_l: { size: [48, 22], weight: 1 },
+        stain_m: { size: [22, 12], weight: 1 }, stain_l: { size: [34, 16], weight: 1 },
+      },
+      count: [0, 1, 3, 3, 2],
+    },
+    trails: null,
+    clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
+    decals: {
+      bones: [12, 8], skull: [8, 8], ribs: [12, 6], candle: [5, 8], candles: [10, 8], cobweb: [14, 9], pebbles: [10, 6],
+      chain: [18, 6], rubble_s: [11, 6], rubble_l: [15, 8],
+    },
+    // a little open-floor debris; the dead's litter piles at the tombs, coffins, statues and pillars (propDecals)
+    clusters: [
+      { kinds: ['pebbles', 'rubble_s', 'pebbles'], count: [1, 2], weight: 3, onDirt: 1, spread: 8 },
+      { kinds: ['bones', 'skull'], count: [1, 1], weight: 1, onDirt: 1, spread: 8 },
+    ],
+    decalCount: [1, 3],
+    clumpOnly: { kinds: [], group: [], radius: 0 },
+    edgeTufts: { kinds: [], count: [0, 0] },
+    propDecals: {
+      kinds: ['pebbles'],
+      perProp: [2, 4],
+      reach: [6, 12],
+      twigs: [],
+      twigNear: [],
+      byProp: {
+        sarcophagus: ['candles', 'candle', 'skull', 'cobweb', 'bones'],
+        tombstone: ['candle', 'skull', 'bones', 'candle'],
+        coffin: ['bones', 'skull', 'candle', 'chain'],
+        statue: ['cobweb', 'rubble_l', 'candles', 'skull'],
+        bones: ['skull', 'ribs', 'bones', 'skull'],
+        pillar: ['cobweb', 'rubble_s', 'pebbles', 'chain'],
+        pillar_stump: ['rubble_l', 'rubble_s', 'pebbles'],
+      },
+    },
+    // footprints match DUNGEON_PROPS in the art file (rects for boxy things, circles and an ellipse for round ones)
+    props: {
+      coffin: { size: [26, 15], collider: { kind: 'rect', dx: 0, dy: -7, hw: 13, hh: 5 } },
+      sarcophagus: { size: [28, 23], collider: { kind: 'rect', dx: 0, dy: -9, hw: 14, hh: 5 } },
+      tombstone: { size: [14, 21], collider: { kind: 'rect', dx: 0, dy: -4, hw: 6, hh: 2 } },
+      pillar: { size: [18, 38], collider: { dx: 0, dy: -5, r: 7 } },
+      pillar_stump: { size: [20, 20], collider: { dx: -1, dy: -5, r: 7 } },
+      statue: { size: [22, 32], collider: { kind: 'rect', dx: -1, dy: -7.5, hw: 8, hh: 3.5 } },
+      bones: { size: [22, 15], collider: { dx: 0, dy: -6, r: 9, ry: 4.5 } },
+    },
+    // a burial corner (a sarcophagus or statue among tombstones and coffins), a ruined aisle of pillars, single pieces
+    grove: { kinds: { tombstone: 3, coffin: 2, sarcophagus: 2, statue: 1 }, chance: 0.6, trees: [3, 4], around: true },
+    runs: { kinds: { pillar: 3, pillar_stump: 2 }, chance: 0.3, pieces: [2, 3], mix: true, spacing: [44, 52], aisle: 64 },
+    scatter: { kinds: { bones: 3, tombstone: 2, coffin: 1, pillar_stump: 1, statue: 1 }, count: [1, 3, 3, 1] },
   },
 }
 
@@ -616,16 +686,23 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     if (c) {
       const [hx, hy] = c.kind === 'rect' ? [c.hw, c.hh] : [c.r, c.ry ?? c.r]
       const along = hx >= hy ? 'x' : 'y'
-      const step = 2 * (along === 'x' ? hx : hy) + PROP_GAP + int(r, 1, 4)
+      const step = runs.spacing ? int(r, runs.spacing[0], runs.spacing[1]) : 2 * (along === 'x' ? hx : hy) + PROP_GAP + int(r, 1, 4)
       const want = int(r, runs.pieces[0], runs.pieces[1])
-      let x = int(r, 20, FIELD_CHUNK - 20)
-      let y = int(r, 30, FIELD_CHUNK - 6)
-      for (let k = 0, attempts = 0; k < want && attempts < want + 3; attempts++) {
-        if (tryProp(kind, x, y)) k++
-        else if (k > 0) break
-        if (along === 'x') x += step
-        else y += step
+      const x0 = int(r, 20, FIELD_CHUNK - 20)
+      const y0 = int(r, 30, FIELD_CHUNK - 6)
+      const piece = (): string => (runs.mix ? runKinds[weighted(r, runKinds.map((k) => runs.kinds[k] ?? 0))] ?? kind : kind)
+      const line = (sx: number, sy: number): void => {
+        let [x, y] = [sx, sy]
+        for (let k = 0, attempts = 0; k < want && attempts < want + 3; attempts++) {
+          if (tryProp(piece(), x, y)) k++
+          else if (k > 0) break
+          if (along === 'x') x += step
+          else y += step
+        }
       }
+      line(x0, y0)
+      // the other side of the aisle: the same run, offset across the run's direction
+      if (runs.aisle) line(along === 'x' ? x0 : x0 + runs.aisle, along === 'x' ? y0 + runs.aisle : y0)
     }
   }
   const scatterKinds = Object.keys(def.scatter.kinds)
