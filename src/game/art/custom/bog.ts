@@ -1,14 +1,14 @@
 import { createRandom } from '../../../core/rng'
 import type { Palette, Sprite } from '../grid'
 import { PALETTE_0X72 as C } from '../gen/0x72'
-import { Grid, at, blobMask, int, maskOf, n4, type Mask } from './draw'
+import { Grid, at, blobMask, int, maskOf, n4, valueNoise, type Mask } from './draw'
 
 /**
  * 늪지대 (bog) floor assets, by layer (spec §8), 0x72 palette only. Assets for review: nothing places them yet.
  * The ground is a calm cool slate so the brown mud puddles, the green poison pool and the green enemies stay clear.
  *
  * a outline · J ground · w/I/R cool darks · Z/h/g/l/m moss and leaf greens · X/W/q/n/o/D muck and dead wood ·
- * L/v/z/M rotten wood and cattail browns · s/c/j stone · u/k water light · p/e lily flower
+ * L/v/z/M rotten wood and cattail browns · s/c/j stone · u/k water light · p/e/y lily flower
  */
 const P: Palette = {
   a: C.a, J: C.J, w: C.w, I: C.I, R: C.R,
@@ -16,7 +16,7 @@ const P: Palette = {
   X: C.X, W: C.W, q: C.q, n: C.n, o: C.o, D: C.D,
   L: C.L, v: C['$'], z: C.z, M: C.M,
   s: C.P, c: C.S, j: C['#'],
-  u: C['7'], k: C.g, p: C.C, e: C.c,
+  u: C['7'], k: C.g, p: C.C, e: C.c, y: C.b,
 }
 
 const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...rows] })
@@ -53,236 +53,320 @@ export const BOG_PATCH_SIZES = {
 } as const
 type PatchKind = keyof typeof BOG_PATCH_SIZES
 
-/** Moss carpet: a low cushion of moss, bumps lit on their top left with a wet dark under them, a clustered shadow below. */
+/** Steps from each mask pixel to the outside (4-neighbour), 0 outside. */
+function depthOf(m: Mask, w: number, h: number): Int16Array {
+  const d = new Int16Array(w * h)
+  let frontier: [number, number][] = []
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (at(m, x, y) && n4(m, x, y) < 4) {
+        d[y * w + x] = 1
+        frontier.push([x, y])
+      }
+    }
+  }
+  for (let step = 2; frontier.length > 0; step++) {
+    const next: [number, number][] = []
+    for (const [x, y] of frontier) {
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+        if (!at(m, nx, ny) || (d[ny * w + nx] ?? 0) > 0) continue
+        d[ny * w + nx] = step
+        next.push([nx, ny])
+      }
+    }
+    frontier = next
+  }
+  return d
+}
+
+/** Soft fringe into the ground: pairs of pixels just outside the mask (pairs, so no lone specks). */
+function fringe(g: Grid, m: Mask, r: () => number, chance: number, top: string, rest: string): void {
+  for (let y = 1; y < g.h - 1; y++) {
+    for (let x = 1; x < g.w - 2; x++) {
+      if (at(m, x, y) || at(m, x + 1, y) || n4(m, x, y) === 0 || g.get(x, y) !== '.' || g.get(x + 1, y) !== '.' || r() > chance) continue
+      const ch = at(m, x, y + 1) ? top : rest
+      g.set(x, y, ch)
+      g.set(x + 1, y, ch)
+    }
+  }
+}
+
+/** Merges lone pixels into a neighbour colour (prefers `prefer`). */
+function mergeLone(g: Grid, prefer: string): void {
+  for (let y = 0; y < g.h; y++) {
+    for (let x = 0; x < g.w; x++) {
+      const ch = g.get(x, y)
+      if (ch === '.') continue
+      const ns = [g.get(x - 1, y), g.get(x + 1, y), g.get(x, y - 1), g.get(x, y + 1)].filter((c) => c !== '.')
+      if (ns.length > 0 && !ns.includes(ch)) g.set(x, y, ns.includes(prefer) ? prefer : (ns[0] ?? ch))
+    }
+  }
+}
+
+/** Moss carpet: a few soft cushions, each lit on its top-left rim and dark along its underside, fraying into the ground. */
 function mossPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = BOG_PATCH_SIZES[kind]
   const r = createRandom(seed)
   const m = blobMask(r, w, h, 3)
   const g = new Grid(w, h)
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(m, x, y)) g.set(x, y, 'Z')
-  // cushions of mixed sizes, back to front: lit top-left, wet dark tucked under the bottom-right
-  const cushions = Array.from({ length: Math.round((w * h) / 26) }, () => [int(r, 2, w - 3), int(r, 2, h - 3), 1.1 + r() * 1.6] as const)
-  cushions.sort((a, b) => a[1] - b[1])
+  const n = Math.max(4, Math.round((w * h) / 220))
+  const cushions = Array.from({ length: n }, () => {
+    const cr = h * (0.2 + r() * 0.16)
+    return [int(r, Math.ceil(cr), w - 1 - Math.ceil(cr)), int(r, Math.ceil(cr * 0.8), h - 1 - Math.ceil(cr * 0.8)), cr] as const
+  }).sort((a, b) => a[1] - b[1])
   for (const [cx, cy, cr] of cushions) {
-    for (let y = Math.floor(cy - cr); y <= cy + cr + 1; y++) {
-      for (let x = Math.floor(cx - cr); x <= cx + cr + 1; x++) {
-        if (n4(m, x, y) < 4) continue
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (!at(m, x, y)) continue
         const dx = (x + 0.5 - cx) / cr
-        const dy = (y + 0.5 - cy) / cr
+        const dy = (y + 0.5 - cy) / (cr * 0.8)
         const d = Math.hypot(dx, dy)
-        if (d < 1) g.set(x, y, dx * 0.6 + dy * 0.8 < -0.2 ? 'h' : 'Z')
-        else if (d < 1.3 && dx + dy > 1.1) g.set(x, y, 'w')
+        if (d >= 1) continue
+        const facing = -(dx * 0.6 + dy * 0.8)
+        g.set(x, y, d > 0.86 && facing > 0.8 ? 'l' : d > 0.86 && facing < -0.6 ? 'w' : facing > 0.15 ? 'h' : 'Z')
       }
     }
   }
-  // lone pixels join their neighbours
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const ch = g.get(x, y)
-      if (ch === '.') continue
-      const ns = [g.get(x - 1, y), g.get(x + 1, y), g.get(x, y - 1), g.get(x, y + 1)].filter((c) => c !== '.')
-      if (!ns.includes(ch)) g.set(x, y, ns.includes('Z') ? 'Z' : (ns[0] ?? ch))
-    }
-  }
-  // a few raised bumps over the far edge, a clustered wet shadow under the near edge
-  for (let x = 0; x < w; x++) {
-    const top = Array.from({ length: h }, (_, y) => y).find((y) => at(m, x, y))
-    if (top !== undefined && r() < 0.12) {
-      g.set(x, top - 1, 'h')
-      if (x + 1 < w && at(m, x + 1, top)) g.set(x + 1, top - 1, 'h')
-    }
-  }
-  let shade = 0
-  for (let x = 0; x < w; x++) {
-    if (shade === 0 && r() < 0.3) shade = int(r, 2, 6)
-    if (shade === 0) continue
-    shade--
-    for (let y = h - 1; y > 0; y--) {
-      if (at(m, x, y - 1) && !at(m, x, y)) {
-        g.set(x, y, 'w')
-        break
-      }
-    }
-  }
+  mergeLone(g, 'Z')
+  fringe(g, m, r, 0.22, 'h', 'Z')
   return sprite(g.rows())
 }
 
-/** Wet muck: near-black mud with short wet glints, its far lip in shadow and moss crumbs on the rim. */
+/** Wet muck: dark olive-brown mud with lit ridges over damp troughs, glossy specks, small water films, a damp ring. */
 function muckPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = BOG_PATCH_SIZES[kind]
   const r = createRandom(seed)
-  const m = blobMask(r, w, h, 2)
+  const m = blobMask(r, w, h, 3)
+  const depth = depthOf(m, w, h)
+  const ridge = valueNoise(r, w, h, 5)
   const g = new Grid(w, h)
+  const isRidge = (x: number, y: number): boolean => (depth[y * w + x] ?? 0) >= 3 && ridge(x, y) > 0.2 && ridge(x, y) < 0.45
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!at(m, x, y)) continue
-      const edge = n4(m, x, y) < 4
-      g.set(x, y, !at(m, x, y - 1) ? 'I' : edge ? (r() < 0.35 ? 'Z' : 'W') : 'X')
+      const d = depth[y * w + x] ?? 0
+      if (d === 0) continue
+      if (d === 1) g.set(x, y, 'W')
+      else if (isRidge(x, y)) g.set(x, y, !isRidge(x, y - 1) ? 'n' : 'q')
+      else if (isRidge(x, y - 1)) g.set(x, y, 'W')
+      else g.set(x, y, 'q')
     }
   }
-  // glints: short horizontal runs of a lighter wet brown
-  for (let i = 0; i < (w * h) / 35; i++) {
-    const x = int(r, 2, w - 5)
+  // glossy specks on ridge tops, and small water films in the troughs reflecting the sky
+  for (let i = 0; i < (w * h) / 90; i++) {
+    const x = int(r, 2, w - 4)
     const y = int(r, 2, h - 3)
-    const len = int(r, 2, 3)
-    if (![...Array(len).keys()].every((k) => n4(m, x + k, y) === 4 && n4(m, x + k, y - 1) === 4)) continue
-    // most glints are dull wet mud, some catch the sky
-    const sky = r() < 0.35
-    for (let k = 0; k < len; k++) g.set(x + k, y, sky ? (k === 0 ? 'u' : 'w') : k === 0 ? 'q' : 'W')
-  }
-  // moss crumbs just outside the rim, in pairs
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 2; x++) {
-      if (at(m, x, y) || n4(m, x, y) === 0 || at(m, x + 1, y) || r() > 0.18) continue
-      g.set(x, y, 'Z')
-      g.set(x + 1, y, r() < 0.5 ? 'h' : 'Z')
+    if (g.get(x, y) === 'n' && g.get(x + 1, y) === 'n') {
+      g.set(x, y, 'o')
+      if (r() < 0.3) g.set(x + 1, y, 'D')
     }
   }
+  for (let i = 0; i < Math.max(2, (w * h) / 260); i++) {
+    const x = int(r, 3, w - 7)
+    const y = int(r, 3, h - 4)
+    const len = int(r, 3, 5)
+    if (![...Array(len).keys()].every((k) => (depth[y * w + x + k] ?? 0) >= 3 && (depth[(y + 1) * w + x + k] ?? 0) >= 3 && !isRidge(x + k, y))) continue
+    for (let k = 0; k < len; k++) {
+      g.set(x + k, y, k === 0 ? 'u' : 'w')
+      if (k > 0 && k < len - 1) g.set(x + k, y + 1, 'w')
+    }
+    g.set(x + 1, y, 'k')
+  }
+  mergeLone(g, 'q')
+  fringe(g, m, r, 0.25, 'W', 'W')
   return sprite(g.rows())
 }
 
-/** Standing water: a muck bank, the far band of water in the bank's shadow, dark water with horizontal reflections. */
+/** A short reed tuft and a tiny lily pad, stamped at the rim of the bigger pools. */
+const RIM_REED = ['.l..', '.lgl', 'lgZ.', 'gZg.', '.ZZ.']
+const RIM_LILY = ['.ll.', 'lgZg', '.gZ.']
+
+/** Standing water: a lit far bank and a shadowed near one, pale shallows at the rim, darker towards the middle, glints. */
 function poolPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = BOG_PATCH_SIZES[kind]
   const r = createRandom(seed)
-  const bank = blobMask(r, w, h, 1)
-  const water: Mask = maskOf(w, h, (x, y) => at(bank, x, y) && n4(bank, x, y) === 4 && at(bank, x, y - 1) && at(bank, x, y - 2) && at(bank, x - 1, y) && at(bank, x + 1, y) && at(bank, x, y + 1) && at(bank, x - 2, y) && at(bank, x + 2, y))
+  const bank = blobMask(r, w, h, 2)
+  const water: Mask = maskOf(w, h, (x, y) => at(bank, x, y) && at(bank, x, y - 2) && at(bank, x, y + 2) && at(bank, x - 2, y) && at(bank, x + 2, y) && n4(bank, x, y) === 4)
+  const depth = depthOf(water, w, h)
+  const cy = h / 2
   const g = new Grid(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!at(bank, x, y)) continue
-      if (!at(water, x, y)) g.set(x, y, !at(bank, x, y - 1) ? 'I' : r() < 0.25 ? 'Z' : 'X')
-      else g.set(x, y, !at(water, x, y - 1) || !at(water, x, y - 2) ? 'R' : 'w')
+      if (!at(water, x, y)) {
+        // bank: lit lip on the far side, shadowed earth on the near side
+        g.set(x, y, y < cy ? (!at(bank, x, y - 1) ? 'n' : 'q') : !at(bank, x, y + 1) ? 'X' : 'W')
+        continue
+      }
+      const d = depth[y * w + x] ?? 0
+      g.set(x, y, !at(water, x, y - 1) ? 'R' : d <= 1 ? 'u' : d <= 3 ? 'w' : 'R')
     }
   }
-  // reflections: a few horizontal streaks, longer in bigger pools, and a rare bright glint
-  for (let i = 0; i < (w * h) / 110; i++) {
-    const x = int(r, 2, w - 7)
-    const y = int(r, 3, h - 3)
-    const len = int(r, 2, Math.max(3, Math.round(w / 12)))
-    if (![...Array(len).keys()].every((k) => g.get(x + k, y) === 'w' && g.get(x + k, y - 1) !== 'u' && g.get(x + k, y + 1) !== 'u')) continue
-    for (let k = 0; k < len; k++) g.set(x + k, y, 'u')
-    if (len >= 3 && r() < 0.4) g.set(x, y, 'k')
+  // glints: short horizontal streaks, brightest at their left end
+  for (let i = 0, made = 0; i < 40 && made < Math.max(2, Math.round(w / 18)); i++) {
+    const x = int(r, 3, w - 6)
+    const y = int(r, 4, h - 4)
+    const len = int(r, 2, 3)
+    if (![...Array(len).keys()].every((k) => (depth[y * w + x + k] ?? 0) >= 2 && (depth[(y - 1) * w + x + k] ?? 0) >= 2)) continue
+    for (let k = 0; k < len; k++) g.set(x + k, y, k === 0 ? 'c' : 'k')
+    made++
   }
+  if (w >= 48) {
+    const left = Array.from({ length: w }, (_, x) => x).find((x) => at(bank, x, Math.floor(cy))) ?? 2
+    stamp(g, RIM_REED, Math.max(1, left - 1), Math.floor(cy) - 4)
+  }
+  if (w >= 72) stamp(g, RIM_LILY, Math.floor(w * 0.62), Math.floor(cy) + 2)
+  mergeLone(g, 'w')
+  fringe(g, bank, r, 0.2, 'Z', 'Z')
   return sprite(g.rows())
+}
+
+function stamp(g: Grid, rows: readonly string[], ox: number, oy: number): void {
+  rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && g.set(ox + x, oy + y, ch)))
 }
 
 // ---------------------------------------------------------------- layer 3: decals
 
-/** Walkable scatter, without the #222222 outline that marks obstacles. Roots sit in a wet dark. */
+/** Walkable scatter: lit left, shaded right, a 1 px contact shadow; no #222222 outline (that marks obstacles). */
 const DECALS: Readonly<Record<string, readonly string[]>> = {
   reed_a: [
-    '.l...',
-    '.h..l',
-    '.h..h',
-    'lh.hZ',
-    'hZ.hZ',
-    'hZ.hZ',
-    'hZhZ.',
-    '.ZhZ.',
-    '.www.',
+    '..m....',
+    '..l..m.',
+    '..l..l.',
+    '.ml..lg',
+    '.lg..lg',
+    '.lg.lgZ',
+    '.lglgZ.',
+    'lggZgZ.',
+    'lgZgZ..',
+    '.gZZZ..',
+    '.IIII..',
   ],
   reed_b: [
-    '...l...',
-    '...h..l',
-    '..lh.hZ',
-    '..hh.h.',
-    '..hZ.h.',
-    'l.hZ.h.',
-    'h.hZhZ.',
-    'hZhZhZ.',
-    '.hZhZ..',
-    '.ZhZZ..',
-    '.wwww..',
+    '....m....',
+    '....l...m',
+    '.m..l..lg',
+    '.l..lg.l.',
+    '.lg.lg.l.',
+    '..l.lglg.',
+    '..lglgZg.',
+    'm.lgZgZ..',
+    'lg.lgZg..',
+    '.lglgZ...',
+    '.lgZgZ...',
+    '..gZZZ...',
+    '..IIII...',
   ],
   cattail_a: [
-    '..l..',
-    '..h..',
-    '.Mv..',
-    '.vz..',
-    '.vz..',
-    '.zz.l',
-    '..h.h',
-    '..h.h',
-    '.lhhZ',
-    '.hZhZ',
-    '.ZhZ.',
-    '.www.',
+    '..h...',
+    '..h...',
+    '.Mzz..',
+    '.MzL..',
+    '.MzL..',
+    '.zzL..',
+    '..g...',
+    '..l..m',
+    '.ml..l',
+    '.lg.lg',
+    '.lglgZ',
+    '.gZgZ.',
+    '.IIII.',
   ],
   cattail_b: [
-    '.l.....',
-    '.h...l.',
-    'Mv...h.',
-    'vz..Mv.',
-    'vz..vz.',
-    'zz..vz.',
-    '.h..zz.',
-    '.h...h.',
-    '.hl..h.',
-    '.hhlhZ.',
-    '.hZhZ..',
-    '.ZhZZ..',
-    '.wwww..',
+    '.h.......',
+    '.h.....h.',
+    'Mzz....h.',
+    'MzL...Mzz',
+    'MzL...MzL',
+    'zzL...MzL',
+    '.l....zzL',
+    '.l..m..g.',
+    '.lg.l..l.',
+    '.lg.lg.l.',
+    '..lglglg.',
+    '..lgZgZ..',
+    '..gZZZ...',
+    '..IIII...',
   ],
   grass_swamp: [
-    '.h...h.',
-    '.h.h.Zh',
-    'hZ.hZh.',
-    'ZhZhZZ.',
-    '.wwwww.',
+    '.m.....m.',
+    '.l..m..l.',
+    '.lg.l.lg.',
+    '..l.lglg.',
+    'l.lglgZ.m',
+    'lglgZgZlg',
+    '.gZgZZgZ.',
+    '.IIIIIII.',
   ],
   moss_a: [
-    '.hhh...',
-    'hhZhhh.',
-    'ZZhZZhh',
-    '.wwZZw.',
+    '..lhh...',
+    '.lhhhZ..',
+    'lhhhhhZ.',
+    'hhZhhZZw',
+    '.ZZZZZw.',
+    '.IIIIII.',
   ],
   moss_b: [
-    '..hh..hh..',
-    '.hhZhhhZh.',
-    'hZZhZZhZZh',
-    'ZZwZZZZwZZ',
-    '.wwwwwwww.',
+    '...lh..lh...',
+    '..lhhh.hhZ..',
+    '.lhhhhZhhhZ.',
+    'lhhZhhhhZhZw',
+    'hhZZhZZhZZZw',
+    '.ZZwZZZZZww.',
+    '..IIIIIIII..',
   ],
   mushroom_pale: [
-    '.DDD.',
-    'DcDDo',
-    'oooon',
-    '..D..',
-    '.wDw.',
+    '..eDD..',
+    '.eDDDo.',
+    'eDDDDoo',
+    'oooooon',
+    '.nqqqn.',
+    '..Do...',
+    '..Do...',
+    '.IIII..',
   ],
   mushrooms_brown: [
-    '.MM.....',
-    'MvvM.MM.',
-    'zzzz.vvM',
-    '.D..zzzz',
-    '.D...D..',
-    '.ww..ww.',
+    '.MMvv.....',
+    'Mvvvvz....',
+    'vvvvzzL.Mv',
+    'qqqqqqLMvz',
+    '..Do...qqq',
+    '..Do.Mz.D.',
+    '..Do.qq.D.',
+    '.IIIIIIIII',
   ],
   lilypad_a: [
-    '.llm.l.',
-    'lllllgl',
-    'gglgggg',
-    '.ZZZZZ.',
+    '..mllll...',
+    '.lggggg.l.',
+    'lggZgg..gl',
+    'lgggZgggZg',
+    '.gggggZZZ.',
+    '..IIIIII..',
   ],
   lilypad_b: [
-    '...pe....',
-    '.llpplll.',
-    'lllglllgl',
-    'gglgggggg',
-    '.ZZZZZZZ.',
+    '....ee.....',
+    '...epee....',
+    '..epyype...',
+    '.llpppplll.',
+    'lgggZggg.gl',
+    'lggggZgg.gg',
+    '.gggggZZZZ.',
+    '..IIIIIII..',
   ],
   twig_dead: [
-    '......o.',
-    'onnnqnqn',
-    '.qq..q..',
+    '......on..',
+    '.ooooonqo.',
+    'onnnqnnnqn',
+    '.qqLqqLqq.',
+    '..IIIIII..',
   ],
   branch_dead: [
-    '........o..',
-    '..o....on..',
-    '.onnnonnq..',
-    'onqqnqqq.nq',
-    '.qq.....qq.',
+    '..........on..',
+    '..on.....onq..',
+    '.onqoooooonq..',
+    'onnnnnqnnnnnoo',
+    '.qqLqqqLqqqqnq',
+    '..IIIIIIIIIII.',
   ],
 }
 
