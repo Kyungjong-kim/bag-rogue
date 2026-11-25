@@ -1,0 +1,678 @@
+import { createRandom } from '../../../core/rng'
+import type { Palette, Sprite } from '../grid'
+import { PALETTE_0X72 as C } from '../gen/0x72'
+import { Grid, at, blobMask, int, n4, type Mask } from './draw'
+
+/**
+ * 늪지대 (bog) floor assets, by layer (spec §8), 0x72 palette plus two ground colours (BOG_GROUND, BOG_DAMP). Assets for review:
+ * nothing places them yet. The ground is a dark murky green-grey under muted olive foliage, so the brown mud puddles,
+ * the green poison pool and the green enemies stay clear.
+ *
+ * a outline · B ground · w/I/R/d cool darks · G grey · Z/h/g/l murky olive (no vivid forest greens) · m dried tan tips ·
+ * X/W/q/n/o/D muck and dead wood · x violet-brown ·
+ * L/v/z/M rotten wood and cattail browns · s/c/j stone · u/k water light · p/e/y lily flower
+ */
+/**
+ * The one colour outside the 0x72 palette: the bog ground. 0x72 has no dark murky green (its only dark green, #3e5442,
+ * is the forest's grass), and a 1 px checker of two palette colours shimmered. Only the ground tiles use it.
+ */
+export const BOG_GROUND = '#33493f'
+/** The second and last exception: damp, darkened ground round sunken water, so pools melt into the floor. */
+export const BOG_DAMP = '#283a32'
+
+const P: Palette = {
+  a: C.a, B: BOG_GROUND, K: BOG_DAMP, J: C.J, w: C.w, I: C.I, R: C.R,
+  Z: C.Z, h: C.Y, g: C.Z, l: C.Y, m: C['%'], d: C.w,
+  X: C.X, W: C.W, q: C.q, n: C.n, o: C.o, D: C.D,
+  L: C.L, v: C['$'], z: C.z, M: C.M, x: C.x,
+  s: C.P, c: C.S, j: C['#'], G: C.r, N: C.s,
+  u: C['7'], T: C.v, k: C.g, p: C.C, e: C.c, y: C.b,
+}
+
+const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...rows] })
+
+// ---------------------------------------------------------------- layer 1: ground
+
+/** Faint marks: a moss speck, a moss speck over a wet dark, a lone wet dark. All 1 px inside the tile, so tiles are seamless. */
+const BASE_MARKS: readonly (readonly string[])[] = [['Z'], ['Z', 'w'], ['ZZ', 'wJ'], ['w'], ['I']]
+
+/** Marks retoned for the murky ground: moss specks a lighter olive, wet specks darker; 'J' is plain ground. */
+const MARK_TONE: Readonly<Record<string, string>> = { Z: 'h', w: 'I', I: 'I', J: 'B' }
+
+function baseTile(n: number): Sprite {
+  const r = createRandom(0xb0c + n * 7919)
+  const g = new Grid(16, 16, 'B')
+  const marks = [5, 4, 3, 2][n] ?? 3
+  const used: [number, number][] = []
+  for (let i = 0, tries = 0; i < marks && tries < 60; tries++) {
+    const art = BASE_MARKS[int(r, 0, BASE_MARKS.length - 1)] ?? ['w']
+    const w = art[0]?.length ?? 1
+    const x = int(r, 1, 15 - w)
+    const y = int(r, 1, 15 - art.length)
+    if (used.some(([ux, uy]) => Math.abs(ux - x) < 4 && Math.abs(uy - y) < 4)) continue
+    used.push([x, y])
+    art.forEach((row, dy) => [...row].forEach((ch, dx) => g.set(x + dx, y + dy, MARK_TONE[ch] ?? ch)))
+    i++
+  }
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- layer 2: patches (flat ground cover)
+
+export const BOG_PATCH_SIZES = {
+  moss_m: [40, 24], moss_l: [64, 36],
+  muck_m: [36, 20], muck_l: [56, 30],
+  pool_s: [32, 18], pool_m: [48, 26], pool_l: [72, 38],
+} as const
+type PatchKind = keyof typeof BOG_PATCH_SIZES
+
+/** Steps from each mask pixel to the outside (4-neighbour), 0 outside. */
+function depthOf(m: Mask, w: number, h: number): Int16Array {
+  const d = new Int16Array(w * h)
+  let frontier: [number, number][] = []
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (at(m, x, y) && n4(m, x, y) < 4) {
+        d[y * w + x] = 1
+        frontier.push([x, y])
+      }
+    }
+  }
+  for (let step = 2; frontier.length > 0; step++) {
+    const next: [number, number][] = []
+    for (const [x, y] of frontier) {
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+        if (!at(m, nx, ny) || (d[ny * w + nx] ?? 0) > 0) continue
+        d[ny * w + nx] = step
+        next.push([nx, ny])
+      }
+    }
+    frontier = next
+  }
+  return d
+}
+
+/** Moss carpet: a low cushion of moss, bumps lit on their top left with a wet dark under them, a clustered shadow below. */
+function mossPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = BOG_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const m = blobMask(r, w, h, 3)
+  const g = new Grid(w, h)
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(m, x, y)) g.set(x, y, 'Z')
+  // cushions of mixed sizes, back to front: lit top-left, wet dark tucked under the bottom-right
+  const cushions = Array.from({ length: Math.round((w * h) / 26) }, () => [int(r, 2, w - 3), int(r, 2, h - 3), 1.1 + r() * 1.6] as const)
+  cushions.sort((a, b) => a[1] - b[1])
+  for (const [cx, cy, cr] of cushions) {
+    for (let y = Math.floor(cy - cr); y <= cy + cr + 1; y++) {
+      for (let x = Math.floor(cx - cr); x <= cx + cr + 1; x++) {
+        if (n4(m, x, y) < 4) continue
+        const dx = (x + 0.5 - cx) / cr
+        const dy = (y + 0.5 - cy) / cr
+        const d = Math.hypot(dx, dy)
+        if (d < 1) g.set(x, y, dx * 0.6 + dy * 0.8 < -0.2 ? 'h' : 'Z')
+        else if (d < 1.3 && dx + dy > 1.1) g.set(x, y, 'w')
+      }
+    }
+  }
+  // lone pixels join their neighbours
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const ch = g.get(x, y)
+      if (ch === '.') continue
+      const ns = [g.get(x - 1, y), g.get(x + 1, y), g.get(x, y - 1), g.get(x, y + 1)].filter((c) => c !== '.')
+      if (!ns.includes(ch)) g.set(x, y, ns.includes('Z') ? 'Z' : (ns[0] ?? ch))
+    }
+  }
+  // a few raised bumps over the far edge, a clustered wet shadow under the near edge
+  for (let x = 0; x < w; x++) {
+    const top = Array.from({ length: h }, (_, y) => y).find((y) => at(m, x, y))
+    if (top !== undefined && r() < 0.12) {
+      g.set(x, top - 1, 'h')
+      if (x + 1 < w && at(m, x + 1, top)) g.set(x + 1, top - 1, 'h')
+    }
+  }
+  let shade = 0
+  for (let x = 0; x < w; x++) {
+    if (shade === 0 && r() < 0.3) shade = int(r, 2, 6)
+    if (shade === 0) continue
+    shade--
+    for (let y = h - 1; y > 0; y--) {
+      if (at(m, x, y - 1) && !at(m, x, y)) {
+        g.set(x, y, 'w')
+        break
+      }
+    }
+  }
+  // stray dark specks inside the carpet go back to moss
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (g.get(x, y) !== 'w' || !at(m, x, y)) continue
+      if (![g.get(x - 1, y), g.get(x + 1, y), g.get(x, y - 1), g.get(x, y + 1)].includes('w')) g.set(x, y, 'Z')
+    }
+  }
+  return sprite(g.rows())
+}
+
+/** Wet muck: a faint flat stain of damp grey earth near the ground's value (quieter than the mud hazard), a few wet glints, moss crumbs on the rim. */
+function muckPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = BOG_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const m = blobMask(r, w, h, 2)
+  const g = new Grid(w, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!at(m, x, y)) continue
+      const edge = n4(m, x, y) < 4
+      g.set(x, y, edge ? (r() < 0.5 ? 'Z' : 'N') : 'G')
+    }
+  }
+  // glints: short horizontal runs; dull ones lead with a cool grey (never the mud puddle's browns), some catch the sky
+  for (let i = 0; i < (w * h) / 35; i++) {
+    const x = int(r, 2, w - 5)
+    const y = int(r, 2, h - 3)
+    const len = int(r, 2, 3)
+    if (![...Array(len).keys()].every((k) => n4(m, x + k, y) === 4 && n4(m, x + k, y - 1) === 4)) continue
+    const sky = r() < 0.35
+    for (let k = 0; k < len; k++) g.set(x + k, y, sky ? (k === 0 ? 'u' : 'j') : 'N')
+  }
+  // moss crumbs just outside the rim, in pairs
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 2; x++) {
+      if (at(m, x, y) || n4(m, x, y) === 0 || at(m, x + 1, y) || r() > 0.18) continue
+      g.set(x, y, 'Z')
+      g.set(x + 1, y, r() < 0.5 ? 'h' : 'Z')
+    }
+  }
+  return sprite(g.rows())
+}
+
+/**
+ * Standing water sunk into the ground. Far (top) side, outside in: damp darkened ground fraying 1 px into the floor,
+ * then a 2-3 px shadow where the bank wall falls into the water. Near (bottom) side, outside in: the lit lip of the
+ * ground that sticks out, then a dark line of the bank wall in shadow, then water. The sides blend between the two.
+ * Murky teal water at or below the ground's value near the banks, a slightly lighter middle, a few short glints.
+ */
+function poolPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = BOG_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const m = blobMask(r, w, h, 2)
+  const depth = depthOf(m, w, h)
+  const top: number[] = []
+  const bot: number[] = []
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      if (!at(m, x, y)) continue
+      top[x] ??= y
+      bot[x] = y
+    }
+  }
+  const band = h >= 30 ? 3 : 2
+  // how far toward the near (bottom) side a pixel is: below +0.2 it is the near side, above -0.1 the far side,
+  // between them the lit lip and the damp ring alternate so the sides blend
+  const near = (x: number, y: number): boolean => {
+    const v = (y + 0.5 - h / 2) / (h / 2)
+    return v > 0.2 || (v > -0.1 && (x + y) % 2 === 0)
+  }
+  const g = new Grid(w, h)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!at(m, x, y)) {
+        // on the far side the damp ring frays outward by at most 1 px; the near side ends on the lit lip
+        if (n4(m, x, y) > 0 && !near(x, y) && r() < 0.3) g.set(x, y, 'K')
+        continue
+      }
+      const d = depth[y * w + x] ?? 0
+      const dt = y - (top[x] ?? y)
+      // the lip is the bog ground catching the light: #3e5442, the 0x72 colour one step lighter than BOG_GROUND
+      if (d === 1) g.set(x, y, near(x, y) ? 'Z' : 'K')
+      else if (d === 2 && near(x, y)) g.set(x, y, 'I')
+      else g.set(x, y, dt <= band ? 'I' : d <= 3 ? 'w' : 'J')
+    }
+  }
+  // reflections in the open middle: short streaks of a lighter teal, a pale glint leading a couple of them
+  for (let i = 0, made = 0; i < 60 && made < Math.max(2, Math.round(w / 16)); i++) {
+    const x = int(r, 3, w - 7)
+    const y = int(r, 3, h - 4)
+    const len = int(r, 3, 5)
+    if (![...Array(len).keys()].every((k) => g.get(x + k, y) === 'J' && g.get(x + k, y - 1) !== 'u' && g.get(x + k, y + 1) !== 'u')) continue
+    for (let k = 0; k < len; k++) g.set(x + k, y, k === 0 && made % 2 === 0 ? 'c' : 'u')
+    made++
+  }
+  return sprite(g.rows())
+}
+
+// ---------------------------------------------------------------- layer 3: decals
+
+/** Walkable scatter: lit left, shaded right, a 1 px contact shadow; no #222222 outline (that marks obstacles). */
+const DECALS: Readonly<Record<string, readonly string[]>> = {
+  reed_a: [
+    '..m....',
+    '..l..m.',
+    '..l..l.',
+    '.ml..lg',
+    '.lg..lg',
+    '.lg.lgd',
+    '.lglgd.',
+    'lggdgd.',
+    'lgdgd..',
+    '.gddd..',
+    '.IIII..',
+  ],
+  reed_b: [
+    '....m....',
+    '....l...m',
+    '.m..l..lg',
+    '.l..lg.l.',
+    '.lg.lg.l.',
+    '..l.lglg.',
+    '..lglgdg.',
+    'm.lgdgd..',
+    'lg.lgdg..',
+    '.lglgd...',
+    '.lgdgd...',
+    '..gddd...',
+    '..IIII...',
+  ],
+  cattail_a: [
+    '..h...',
+    '..h...',
+    '.Mzz..',
+    '.MzL..',
+    '.MzL..',
+    '.zzL..',
+    '..g...',
+    '..l..m',
+    '.ml..l',
+    '.lg.lg',
+    '.lglgd',
+    '.gdgd.',
+    '.IIII.',
+  ],
+  cattail_b: [
+    '.h.......',
+    '.h.....h.',
+    'Mzz....h.',
+    'MzL...Mzz',
+    'MzL...MzL',
+    'zzL...MzL',
+    '.l....zzL',
+    '.l..m..g.',
+    '.lg.l..l.',
+    '.lg.lg.l.',
+    '..lglglg.',
+    '..lgdgd..',
+    '..gddd...',
+    '..IIII...',
+  ],
+  grass_swamp: [
+    '.m.....m.',
+    '.l..m..l.',
+    '.lg.l.lg.',
+    '..l.lglg.',
+    'l.lglgd.m',
+    'lglgdgdlg',
+    '.gdgddgd.',
+    '.IIIIIII.',
+  ],
+  moss_a: [
+    '..lhh...',
+    '.lhhhd..',
+    'lhhhhhd.',
+    'hhdhhddw',
+    '.dddddw.',
+    '.IIIIII.',
+  ],
+  moss_b: [
+    '...lh..lh...',
+    '..lhhh.hhd..',
+    '.lhhhhdhhhd.',
+    'lhhdhhhhdhdw',
+    'hhddhddhdddw',
+    '.ddwdddddww.',
+    '..IIIIIIII..',
+  ],
+  mushroom_pale: [
+    '..eDD..',
+    '.eDDDo.',
+    'eDDDDoo',
+    'oooooon',
+    '.nqqqn.',
+    '..Do...',
+    '..Do...',
+    '.IIII..',
+  ],
+  mushrooms_brown: [
+    '.MMvv.....',
+    'Mvvvvx....',
+    'vvvvxxL.Mv',
+    'qqqqqqLMvx',
+    '..Do...qqq',
+    '..Do.Mx.D.',
+    '..Do.qq.D.',
+    '.IIIIIIIII',
+  ],
+  lilypad_a: [
+    '..lllll...',
+    '.lggggg.l.',
+    'lggdgg..gl',
+    'lgggdgggdg',
+    '.gggggddd.',
+    '..IIIIII..',
+  ],
+  lilypad_b: [
+    '....ee.....',
+    '...epee....',
+    '..epyype...',
+    '.llpppplll.',
+    'lgggdggg.gl',
+    'lggggdgg.gg',
+    '.gggggdddd.',
+    '..IIIIIII..',
+  ],
+  twig_dead: [
+    '......on..',
+    '.ooooonqo.',
+    'onnnqnnnqn',
+    '.qqLqqLqq.',
+    '..IIIIII..',
+  ],
+  branch_dead: [
+    '..........on..',
+    '..on.....onq..',
+    '.onqoooooonq..',
+    'onnnnnqnnnnnoo',
+    '.qqLqqqLqqqqnq',
+    '..IIIIIIIIIII.',
+  ],
+}
+
+// ---------------------------------------------------------------- layer 4: obstacles
+
+/** A limb from (x0, y0) to (x1, y1), thickness tapering t0 → t1, in a depth layer: 0 behind the trunk, 1 trunk, 2 in front. */
+type Limb = readonly [x0: number, y0: number, x1: number, y1: number, t0: number, t1: number, layer: 0 | 1 | 2]
+
+interface DeadTreeSpec {
+  limbs: readonly Limb[]
+  /** Ground shadow ellipse under the roots. */
+  shadow: readonly [cx: number, cy: number, rx: number, ry: number]
+  /** Knot holes (centre, half sizes) on the trunk. */
+  holes: readonly (readonly [x: number, y: number, rx: number, ry: number])[]
+  /** Broken stub tips: pale cut wood. */
+  stubs: readonly (readonly [x: number, y: number])[]
+  /** Moss hangs only from limbs above this row. */
+  mossAbove: number
+  seed: number
+}
+
+/** Dead wood ramp, light → dark: pale grey-brown, mid, shade, deep shade. */
+const WOOD = ['o', 'n', 'q', 'L'] as const
+
+/**
+ * A dead tree drawn as lit cylinders. Every limb is shaded across its width from the top-left light (highlight
+ * column, mid, two shade steps), back limbs a step darker and hidden by the trunk, front limbs a step lighter and
+ * outlined where they cross it; cracks run along the trunk, knot holes and broken stubs break the silhouette, roots
+ * splay onto a dithered shadow, and two-tone moss hangs from the branches.
+ */
+function deadTree(g: Grid, spec: DeadTreeSpec): void {
+  const r = createRandom(spec.seed)
+  const { w, h } = g
+  // soft ground shadow: a slightly darker wet ring, dithered at the edge, darker right under the roots
+  const [sx, sy, srx, sry] = spec.shadow
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const d = Math.hypot((x + 0.5 - sx) / srx, (y + 0.5 - sy) / sry)
+      if (d < 0.55) g.set(x, y, 'I')
+      else if (d < 0.85 || (d < 1.05 && (x + y) % 2 === 0)) g.set(x, y, 'w')
+    }
+  }
+  const layer = new Int8Array(w * h).fill(-1)
+  const tone = new Float32Array(w * h)
+  const along = new Float32Array(w * h)
+  const across = new Float32Array(w * h)
+  const owner = new Int16Array(w * h).fill(-1)
+  for (const pass of [0, 1, 2] as const) {
+    spec.limbs.forEach(([x0, y0, x1, y1, t0, t1, ly], k) => {
+      if (ly !== pass) return
+      const len = Math.hypot(x1 - x0, y1 - y0) || 1
+      const px = -(y1 - y0) / len
+      const py = (x1 - x0) / len
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const qx = x + 0.5 - x0
+          const qy = y + 0.5 - y0
+          const t = Math.min(1, Math.max(0, (qx * (x1 - x0) + qy * (y1 - y0)) / (len * len)))
+          const rad = Math.max(0.55, (t0 + (t1 - t0) * t) / 2)
+          const u = (qx * px + qy * py) / rad
+          const cx = x0 + (x1 - x0) * t
+          const cy = y0 + (y1 - y0) * t
+          if (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) > rad) continue
+          const i = y * w + x
+          // cylinder normal across the limb, lit from the top left; back limbs darker, front limbs lighter
+          const nx = px * u
+          const ny = py * u
+          tone[i] = -(nx * 0.75 + ny * 0.65) + (pass === 0 ? -0.45 : pass === 2 ? 0.12 : 0)
+          layer[i] = pass
+          owner[i] = k
+          along[i] = t
+          across[i] = u
+        }
+      }
+    })
+  }
+  const lay = (x: number, y: number): number => (x < 0 || y < 0 || x >= w || y >= h ? -1 : (layer[y * w + x] ?? -1))
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      if (lay(x, y) < 0) continue
+      const v = tone[i] ?? 0
+      g.set(x, y, WOOD[v > 0.42 ? 0 : v > -0.12 ? 1 : v > -0.5 ? 2 : 3] ?? 'L')
+    }
+  }
+  // cracks along thick trunk limbs: wavy lines following the limb, in the shade tones
+  spec.limbs.forEach(([, , , , t0], k) => {
+    if (t0 < 3.6) return
+    for (let c = 0; c < 2; c++) {
+      const uc = -0.25 + r() * 0.75
+      const ta = r() * 0.5
+      const tb = ta + 0.25 + r() * 0.3
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x
+          if (owner[i] !== k) continue
+          const t = along[i] ?? 0
+          const u = across[i] ?? 0
+          if (t < ta || t > tb || Math.abs(u - (uc + Math.sin(t * 14 + c * 2) * 0.12)) > 0.2) continue
+          g.set(x, y, (tone[i] ?? 0) > 0.42 ? 'q' : 'L')
+        }
+      }
+    }
+  })
+  // knot holes: deep shadow, the far rim dark, the near lower rim catching light
+  for (const [hx, hy, hrx, hry] of spec.holes) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const d = Math.hypot((x + 0.5 - hx) / hrx, (y + 0.5 - hy) / hry)
+        if (lay(x, y) !== 1) continue
+        if (d < 1) g.set(x, y, 'R')
+        else if (d < 1.6) g.set(x, y, y + 0.5 > hy ? 'o' : 'L')
+      }
+    }
+  }
+  for (const [x, y] of spec.stubs) {
+    g.set(x, y, 'D')
+    g.set(x, y + 1, 'o')
+  }
+  // moss clumps on the upper side of front limbs, catching the light
+  for (let y = 1; y < spec.mossAbove; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      if (lay(x, y) !== 2 || lay(x, y - 1) >= 0 || r() > 0.2) continue
+      g.set(x, y, 'h')
+      if (lay(x + 1, y) === 2 && lay(x + 1, y - 1) < 0) g.set(x + 1, y, 'Z')
+    }
+  }
+  // outline: dark brown on lit outer edges, #222222 elsewhere; a dark line where a nearer layer crosses a farther one
+  const wood = (x: number, y: number): boolean => lay(x, y) >= 0
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const here = lay(x, y)
+      if (here < 0) {
+        if (!(wood(x - 1, y) || wood(x + 1, y) || wood(x, y - 1) || wood(x, y + 1))) continue
+        const litSide = (wood(x + 1, y) || wood(x, y + 1)) && !wood(x - 1, y) && !wood(x, y - 1)
+        g.set(x, y, litSide ? 'L' : 'a')
+        continue
+      }
+      // a farther pixel just right of / below a nearer limb sits in its shadow line
+      const nearer = [lay(x - 1, y), lay(x, y - 1)].some((l) => l > here)
+      if (nearer && g.get(x, y) !== 'R') g.set(x, y, 'a')
+    }
+  }
+  // two-tone moss strands under the branches: lit on top, darker below
+  for (let x = 1; x < w - 1; x++) {
+    for (let y = 2; y < spec.mossAbove; y++) {
+      if (!(wood(x, y - 1) && !wood(x, y) && lay(x, y - 1) !== 1) || r() > 0.38) continue
+      const len = int(r, 2, 5)
+      for (let k = 0; k < len && !wood(x, y + k); k++) g.set(x, y + k, k === 0 || (k === 1 && len > 3) ? 'h' : 'Z')
+      break
+    }
+  }
+}
+
+function deadTreeBig(): Sprite {
+  const g = new Grid(28, 38)
+  deadTree(g, {
+    limbs: [
+      // behind the trunk: thinner, darker
+      [13, 18, 20.5, 10, 2.6, 1.1, 0],
+      [19.2, 11.5, 21.5, 6, 1.2, 0.9, 0],
+      [12.8, 9, 7, 4.5, 1.8, 0.9, 0],
+      // trunk with a slight S-lean
+      [14, 36.5, 13, 27, 6.6, 5.2, 1],
+      [13, 27.5, 12.4, 19, 5.2, 4.2, 1],
+      [12.4, 19.5, 13.4, 12, 4.2, 3.2, 1],
+      [13.4, 12.5, 12, 6, 3.2, 2, 1],
+      [12, 6.5, 10.6, 2, 2, 1.1, 1],
+      // in front: a long branch up-left, a lower one to the right, a broken stub, roots
+      [11, 21.2, 4.5, 14, 3, 1.3, 2],
+      [6.6, 15.6, 3.6, 10, 1.4, 1, 2],
+      [15.6, 24, 22.5, 19.5, 2.8, 1.3, 2],
+      [21, 20.3, 25, 17.6, 1.3, 1, 2],
+      [14.6, 15, 16.8, 13.4, 2.4, 2.2, 2],
+      [13, 35, 7.4, 37.2, 3, 1.2, 2],
+      [15.6, 35.2, 21.2, 37, 2.8, 1.1, 2],
+      [14.4, 35.6, 15.2, 37.6, 2.2, 1.6, 2],
+    ],
+    shadow: [14.5, 36.8, 11, 1.8],
+    holes: [[13.4, 25.5, 1.2, 1.7]],
+    stubs: [[16, 12]],
+    mossAbove: 26,
+    seed: 0xdead,
+  })
+  return sprite(g.rows())
+}
+
+function deadTreeSmall(): Sprite {
+  const g = new Grid(20, 28)
+  deadTree(g, {
+    limbs: [
+      [10, 14, 15, 8, 1.8, 1, 0],
+      [9.7, 9, 6.5, 4.5, 1.4, 0.9, 0],
+      [10, 26.6, 10.6, 19, 4.6, 3.6, 1],
+      [10.6, 19.5, 9.5, 12, 3.6, 2.5, 1],
+      [9.5, 12.5, 10.5, 5, 2.5, 1.4, 1],
+      [10.5, 5.5, 11.6, 2, 1.4, 1, 1],
+      [8.9, 16.6, 4, 11, 2, 1, 2],
+      [5.5, 12.5, 3, 9.5, 1, 0.9, 2],
+      [11.8, 20, 13.8, 18.4, 1.9, 1.8, 2],
+      [9.2, 25.5, 5.2, 27.2, 2.2, 1, 2],
+      [11, 25.6, 15, 27, 2, 1, 2],
+    ],
+    shadow: [10.3, 26.9, 7.5, 1.5],
+    holes: [[10.2, 22.6, 0.9, 1.3]],
+    stubs: [[13, 17]],
+    mossAbove: 19,
+    seed: 0xb06,
+  })
+  return sprite(g.rows())
+}
+
+/** Boulder with a moss cap: moss on the lit top (dark-moss outline there), bare faceted stone below. */
+const ROCK_MOSS = [
+  '................',
+  '......ZZZZZ.....',
+  '....ZZhhhlhZa...',
+  '...ZhhlhhhhcZa..',
+  '..ZhhhhhZccssja.',
+  '.jZhhZZccssssja.',
+  '.asZZssssssjjja.',
+  'asssZsssssjjjJa.',
+  'asssssssjjjjJJa.',
+  'aJssssjjjjjJJa..',
+  '.XaaaaaaaaaaaX..',
+  '..XXXXXXXXXXX...',
+]
+
+/** Rotting log on its side: moss along the top, pale rotten heartwood at the broken end. */
+const LOG_ROT = [
+  '........................',
+  '...ZZZZZ......ZZZ.......',
+  '..ZhhlhhZZZZZZhlhZZZa...',
+  '.ZhhhhhhhhhhhhhhhhhhZqa.',
+  'aZZhZZZZZZhZZZZZZZZZqDqa',
+  'aonnnqnnnnnnqnnnnnnqDoDa',
+  'anqnnnnnqnnnnnqnnnnnqDqa',
+  'aqqqqnqqqqqqnqqqqqqqqqa.',
+  '.aaaaaaaaaaaaaaaaaaaaaa.',
+  '..XXXXXXXXXXXXXXXXXXXX..',
+]
+
+/** Old stump gone soft: moss rim around a pale cut face, moss dripping down the bark, roots in the wet. */
+const STUMP_OLD = [
+  '....ZZZZZZ....',
+  '..ZZhhhlhhZZ..',
+  '.ZhhoDDDDohhZ.',
+  '.ZhoDooooDohZ.',
+  '.aZhoDDDDohqa.',
+  '.aonZZhnnnqqa.',
+  '.aonnZnnqnnqa.',
+  'aoonnnnqnnnqqa',
+  'aonaaonnaanqqa',
+  '.aaXXaaaaXXaa.',
+  '..XXXXXXXXXX..',
+]
+
+/**
+ * Pools are obstacles too: the collider is the water body, an ellipse whose edge sits on the dark bank line
+ * (measured from the sprites), relative to the pool box's centre; mirror `dx` when the patch is flipped.
+ */
+export const BOG_POOLS = {
+  pool_s: { size: [32, 18], collider: { dx: 0, dy: 0, rx: 10, ry: 4 } },
+  pool_m: { size: [48, 26], collider: { dx: 1, dy: 0.5, rx: 18, ry: 7.5 } },
+  pool_l: { size: [72, 38], collider: { dx: 2.5, dy: 0.5, rx: 25.5, ry: 13.5 } },
+} as const
+
+/** Obstacle kinds: sprite size and footprint collider (relative to the pivot, the sprite's bottom centre). */
+export const BOG_PROPS = {
+  deadtree: { size: [28, 38], collider: { dx: 0, dy: -4, r: 5 } },
+  deadtree_s: { size: [20, 28], collider: { dx: 0, dy: -3, r: 4 } },
+  rock_moss: { size: [16, 12], collider: { dx: 0, dy: -6, r: 7 } },
+  log_rot: { size: [24, 10], collider: { dx: 0, dy: -4, r: 6 } },
+  stump_old: { size: [14, 11], collider: { dx: 0, dy: -5, r: 6 } },
+} as const
+
+// ---------------------------------------------------------------- set
+
+const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = {
+  moss_m: mossPatch, moss_l: mossPatch, muck_m: muckPatch, muck_l: muckPatch, pool_s: poolPatch, pool_m: poolPatch, pool_l: poolPatch,
+}
+
+/** Texture keys: `bog_base_{0..3}`, `bog_patch_{kind}`, `bog_decal_{kind}`, `bog_prop_{kind}`. */
+export const SPRITES_BOG: Readonly<Record<string, Sprite>> = {
+  ...Object.fromEntries([0, 1, 2, 3].map((n) => [`bog_base_${n}`, baseTile(n)])),
+  ...Object.fromEntries((Object.keys(BOG_PATCH_SIZES) as PatchKind[]).map((k, i) => [`bog_patch_${k}`, PATCH_ART[k](k, 0xb09 + i * 7177)])),
+  ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`bog_decal_${k}`, sprite(rows)])),
+  bog_prop_deadtree: deadTreeBig(),
+  bog_prop_deadtree_s: deadTreeSmall(),
+  bog_prop_rock_moss: sprite(ROCK_MOSS),
+  bog_prop_log_rot: sprite(LOG_ROT),
+  bog_prop_stump_old: sprite(STUMP_OLD),
+}

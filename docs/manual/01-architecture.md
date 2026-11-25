@@ -13,7 +13,7 @@
 | `src/flow/` | `session.ts` (`GameSession`: run/meta stores, saving, steps, settling), `screen.ts` (`Screen`, `screenFor`) | pure |
 | `src/prep/` | Prep-screen logic: layout rects, drop preview, rotate, item text, summary, first-run hints | pure |
 | `src/menu/` | Menu view models: `select.ts`, `progress.ts`, `result.ts` | pure |
-| `src/game/art/` | Sprite grids (`grid.ts`, `gen/*`, `custom/*`), `sources.ts`, `recolor.ts`, `index.ts` (`SPRITES`) | pure |
+| `src/game/art/` | Sprite grids (`grid.ts`, `gen/*`, `custom/*`), `sources.ts`, `index.ts` (`SPRITES`) | pure |
 | `src/game/scenes/` | Phaser scenes: `BootScene`, `BattleScene`, `BattleUiScene`, `PrepScene` | Phaser |
 | `src/game/combat/` | `world.ts` (`BattleWorld`), `weapons.ts` (`fireWeapon`), drawing helpers `sweep.ts`, `bolt.ts`, `tongue.ts` (no Phaser import, unit-tested) | Phaser |
 | `src/game/field/chunks.ts` | `ChunkFloor`: layered floor chunks, props, collider lookup | Phaser |

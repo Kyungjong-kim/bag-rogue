@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { DIRT_SPAN, FIELD_CHUNK, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type WorldCollider } from '../../battle/fieldDeco'
-import { gridToRgba } from '../art/grid'
+import { gridToRgba, type Sprite } from '../art/grid'
 import { paintMeadowDirt } from '../art/custom/forest'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -13,10 +13,15 @@ interface Chunk {
 /** Chunks kept around the view, and new chunks built per frame once the field is up (dirt painting is the costly part). */
 const MARGIN_CHUNKS = 1
 const BUILDS_PER_FRAME = 1
-/** Largest collider radius of any prop, so a lookup finds colliders whose centre lies just outside the range. */
-const MAX_COLLIDER_R = 8
+/** Largest collider reach from its centre (props r ≤ 8, bog pool water up to rx 25.5 + offset), so a lookup finds colliders whose centre lies just outside the range. */
+const MAX_COLLIDER_R = 30
 
 const keyOf = (cx: number, cy: number): string => `${cx},${cy}`
+
+/** Per-set painter for the dirt layer (trails and clearings); a set without one has no dirt layer. */
+const GROUND_PAINTERS: Partial<Record<FloorSet, (mask: Uint8Array, span: number, ox: number, oy: number) => Sprite>> = {
+  meadow: paintMeadowDirt,
+}
 
 /** Endless layered floor: 256 px chunks (RenderTexture) around the camera, props y-sorted as sprites, colliders per chunk. */
 export class ChunkFloor {
@@ -98,21 +103,24 @@ export class ChunkFloor {
       rt.batchDraw(stamp)
     }
     // the dirt is unique to this chunk: a throwaway texture, gone once drawn
+    const painter = GROUND_PAINTERS[set]
     const dirtKey = `${set}_dirt_${cx}_${cy}`
-    const dirt = paintMeadowDirt(dirtMask(set, cx, cy, this.seed), DIRT_SPAN, cx * FIELD_CHUNK, cy * FIELD_CHUNK)
-    const { width, height, data } = gridToRgba(dirt)
-    const canvas = this.scene.textures.createCanvas(dirtKey, width, height)
-    const ctx = canvas?.getContext()
-    if (!canvas || !ctx) throw new Error(`Cannot create texture ${dirtKey}`)
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0)
-    canvas.refresh()
+    if (painter) {
+      const dirt = painter(dirtMask(set, cx, cy, this.seed), DIRT_SPAN, cx * FIELD_CHUNK, cy * FIELD_CHUNK)
+      const { width, height, data } = gridToRgba(dirt)
+      const canvas = this.scene.textures.createCanvas(dirtKey, width, height)
+      const ctx = canvas?.getContext()
+      if (!canvas || !ctx) throw new Error(`Cannot create texture ${dirtKey}`)
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0)
+      canvas.refresh()
+    }
 
     rt.beginDraw()
     layout.base.forEach((tile, i) => put(`${set}_base_${tile}`, (i % FIELD_TILES) * FIELD_TILE, Math.floor(i / FIELD_TILES) * FIELD_TILE))
     for (const p of layout.patches) put(`${set}_patch_${p.kind}`, p.x, p.y, p.flip)
-    put(dirtKey, 0, 0)
+    if (painter) put(dirtKey, 0, 0)
     for (const d of layout.decals) put(`${set}_decal_${d.kind}`, d.x, d.y, d.flip)
     rt.endDraw()
-    this.scene.textures.remove(dirtKey)
+    if (painter) this.scene.textures.remove(dirtKey)
   }
 }
