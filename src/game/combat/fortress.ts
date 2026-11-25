@@ -4,7 +4,7 @@ import type { Round } from '../../battle/enemies'
 import { spikesIn, towersIn, type SpikePlate } from '../../battle/fortress'
 import {
   OIL_POUR_DAMAGE, OIL_RADIUS, OIL_SLOW, OIL_TICK_DAMAGE, OIL_TOWER_RANGE, OIL_WARN, SPIKE_DAMAGE, SPIKE_ZONE_R, TOWER_AIM, TOWER_ARROW_DAMAGE,
-  TOWER_ARROW_RANGE, TOWER_ARROW_SPEED, TOWER_RANGE, inOilCircle, oilArc, oilDue, oilPool, oilTargets, onPlate, spikeHits, spikeOffset,
+  TOWER_ARROW_RANGE, TOWER_ARROW_SPEED, TOWER_EVERY, TOWER_RANGE, inOilCircle, oilArc, oilDue, oilPool, oilTargets, onPlate, spikeHits, spikeOffset,
   spikePhase, stepTower, towerClock, type OilPool, type SpikePhase, type TowerClock,
 } from '../../battle/fortressGimmicks'
 import { aimLane, flightLane, type DangerLane, type DangerZone } from '../../battle/autopilot'
@@ -142,14 +142,15 @@ export class FortressGimmicks {
     return zones
   }
 
-  /** Bot: step sideways out of tower arrows in flight and of a tower's locked aim line (the arrow's whole path). */
+  /** Bot: tower arrows in flight and a tower's locked aim line (the arrow's whole path, leaving when the aim runs out). */
   dangerLanes(): DangerLane[] {
     const lanes: DangerLane[] = []
     for (const a of this.arrows) lanes.push(flightLane(a.sprite, a.vx, a.vy, TOWER_ARROW_RANGE - a.traveled, ARROW_HIT_RADIUS))
     for (const site of this.towers.values()) {
       if (!site.aimAt) continue
       const d = Math.hypot(site.aimAt.x - site.muzzle.x, site.aimAt.y - site.muzzle.y) || 1
-      lanes.push(aimLane(site.muzzle, { x: (site.aimAt.x - site.muzzle.x) / d, y: (site.aimAt.y - site.muzzle.y) / d }, TOWER_ARROW_RANGE, ARROW_HIT_RADIUS))
+      const left = TOWER_EVERY - this.stateOf(site.key).clock.timer
+      lanes.push(aimLane(site.muzzle, { x: (site.aimAt.x - site.muzzle.x) / d, y: (site.aimAt.y - site.muzzle.y) / d }, TOWER_ARROW_RANGE, TOWER_ARROW_SPEED, left, ARROW_HIT_RADIUS))
     }
     return lanes
   }

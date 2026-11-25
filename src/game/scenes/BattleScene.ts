@@ -361,7 +361,7 @@ export class BattleScene extends Phaser.Scene {
       const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [])
       const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [])
       const lanes = this.world.dangerLanes().concat(this.fortress?.dangerLanes() ?? [])
-      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft, lanes)
+      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft, lanes, this.moveSpeed())
     }
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
@@ -514,6 +514,11 @@ export class BattleScene extends Phaser.Scene {
     if (taken > 0) this.onPlayerHit(taken)
   }
 
+  /** Player move speed here (mud and oil slow it). */
+  private moveSpeed(): number {
+    return this.config.loadout.player.moveSpeed * (inPuddle(footPoint(this.player), this.puddles) ? MUD_SLOW : 1) * (this.fortress?.speedMult(this.player) ?? 1)
+  }
+
   private movePlayer(dt: number): void {
     if (this.pull) {
       this.pull.t = Math.min(1, this.pull.t + dt / TONGUE_PULL_TIME)
@@ -530,7 +535,7 @@ export class BattleScene extends Phaser.Scene {
       x /= len
       y /= len
     }
-    const speed = this.config.loadout.player.moveSpeed * (inPuddle(footPoint(this.player), this.puddles) ? MUD_SLOW : 1) * (this.fortress?.speedMult(this.player) ?? 1)
+    const speed = this.moveSpeed()
     const pushed = stepKnock(this.knock, dt)
     this.knock = pushed.knock
     this.player.x += x * speed * dt + pushed.dx

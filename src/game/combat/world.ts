@@ -6,7 +6,7 @@ import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongu
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, footPoint, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
-import { aimLane, flightLane, type DangerLane, type DangerZone } from '../../battle/autopilot'
+import { aimLane, flightLane, type DangerLane, type DangerZone, type Mob } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
@@ -207,6 +207,8 @@ const STAGGER_WOBBLE = { deg: 6, rate: 28 } as const
 const AIM_LINE_LENGTH = 200
 /** An enemy bullet hits the player within this distance (player radius + bullet 3 px). */
 const ENEMY_BULLET_HIT_RADIUS = PLAYER_RADIUS + 3
+/** How far an enemy bullet or arrow flies (world px). */
+const ENEMY_SHOT_RANGE = 400
 const SHOOT_FRAME_HOLD = 0.15
 /** Shield film loops by body size class (`custom/fortressFx.ts`): small 16×16 bodies get the 20×20 film, taller ones the 20×27. */
 const SHIELD_FILM = { small: 'shield_film_s', medium: 'shield_film_m', smallHeight: 16 } as const
@@ -395,8 +397,9 @@ export class BattleWorld {
     return this.enemies.reduce((n, e) => (e.structure ? n : n + 1), 0)
   }
 
-  mobPositions(): Point[] {
-    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y }))
+  /** Mob centres and body radii (structures left out). */
+  mobPositions(): Mob[] {
+    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y, r: e.radius }))
   }
 
   /** A point just outside the camera view, on the given side or a random one (the field has no edges). */
@@ -425,11 +428,11 @@ export class BattleWorld {
     return this.enemies.flatMap((e) => e.zones).concat(this.flights.map((f) => f.zone))
   }
 
-  /** Enemy bullets and arrows in flight (their path just ahead) and locked aim lines (the dev bot steps sideways out of them). */
+  /** Enemy bullets and arrows in flight and locked aim lines with the time left to aim (the dev bot dodges the ones about to hit). */
   dangerLanes(): DangerLane[] {
     const lanes: DangerLane[] = []
     for (const p of this.projectiles) if (p.kind === 'bullet') lanes.push(flightLane(p.sprite, p.vx, p.vy, p.range - p.traveled, ENEMY_BULLET_HIT_RADIUS))
-    for (const e of this.enemies) if (e.aimShot && e.hp > 0) lanes.push(aimLane(e.sprite, e.aimShot.dir, AIM_LINE_LENGTH, ENEMY_BULLET_HIT_RADIUS))
+    for (const e of this.enemies) if (e.aimShot && e.hp > 0) lanes.push(aimLane(e.sprite, e.aimShot.dir, ENEMY_SHOT_RANGE, ENEMY_BULLET_SPEED, e.aimShot.left, ENEMY_BULLET_HIT_RADIUS))
     return lanes
   }
 
@@ -1660,7 +1663,7 @@ export class BattleWorld {
       : this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
-      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look?.hit,
+      burn: null, traveled: 0, range: ENEMY_SHOT_RANGE, returning: false, hit: new Set(), hitFx: look?.hit,
     })
   }
 
@@ -1671,7 +1674,7 @@ export class BattleWorld {
     const sprite = this.scene.add.image(from.sprite.x, from.sprite.y, look.arrow).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
-      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look.hitFx,
+      burn: null, traveled: 0, range: ENEMY_SHOT_RANGE, returning: false, hit: new Set(), hitFx: look.hitFx,
     })
   }
 
