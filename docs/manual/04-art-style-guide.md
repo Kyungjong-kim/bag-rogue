@@ -11,7 +11,8 @@ Rules every sprite, tile and effect must meet. They are the generalised lessons 
 ## 2. Light and shading
 
 - Light comes from the top-left. Lit side left/top, shade right/bottom.
-- At least 3 tone steps on anything that is not floor (highlight, mid, shade) plus a dark outline.
+- Props and environment objects (trees, rocks, tents, fences): at least 3 tone steps (highlight, mid, shade) plus a dark outline.
+- **Characters (player, enemies, bosses) follow the 0x72 character style instead:** 2 tones per material (base + dark side) plus the black outline, flat fills, few details. A boss built from a 0x72 enemy keeps that enemy's silhouette, proportions and 2-tone shading and only adds a few accents that read at ×1 (a weapon, horns, shoulder pads). More shading steps or many small details make characters look foreign next to the 0x72 cast.
 - Avoid flat, symmetric, "cut-out" shapes. Lean or twist silhouettes slightly, taper branches and blades to their tips, vary lengths, break symmetry (no clean "Y" trees, no identical blades).
 - Depth inside one object: parts behind (back branches) darker and partly hidden; parts in front lighter and overlapping.
 - Clusters over noise: group texture into a few readable masses (canopy clumps, moss cushions) instead of evenly scattered specks.
