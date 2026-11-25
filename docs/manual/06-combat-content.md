@@ -168,7 +168,8 @@ dev bot, `debugState`). On death `kill` drops `coins` (coinChance 1), plays `fx_
    `dropTelegraph` / `clear`. Only charges and `spinSlash` get a non-zero `act` time (`actTime`); a longer stand afterwards goes in `recoverTime`.
 3. **Effect**: a baked fx via `playFx` ([03](03-art-pipeline.md#how-to-add-art)) or a code `Graphics` drawing.
 4. **Bot**: warned areas as circles in `e.zones` (danger zones); lasting ground hazards as soft zones in the
-   `autopilotMove` call in `BattleScene.step`.
+   `autopilotMove` call in `BattleScene.step`. Enemy bullets (kind `'bullet'`, incl. boss ring/spiral/fan) and aim lines
+   are already danger lanes (`BattleWorld.dangerLanes`); a new projectile system adds its own `dangerLanes()` there.
 5. Try it in the training room (`?dev=training`, mode boss) only if the user asks for a visual check.
 
 ## Weapons

@@ -93,7 +93,7 @@ prep          PrepScene → session.dispatchPrep(cmd) (buy/sell/reroll/place/unp
 
 1. Hit-stop: while `hitStop.left > 0` only tick it (tweens at 0.15× speed) and return.
 2. `elapsed += dt`; `syncPuddles()` (swamp only).
-3. Dev bot: `autopilotMove(...)` writes `move` (danger zones, enemies, coins, soft zones = puddles + poison pools + props).
+3. Dev bot: `autopilotMove(...)` writes `move` (danger zones, danger lanes = enemy bullets/arrows in flight + locked aim lines, enemies, coins, soft zones = puddles + poison pools + props).
 4. `movePlayer`: tongue pull overrides input; else keys + joystick, mud slow, `pushOut` against props.
 5. `tickPlayer` (i-frames, regen); boss entry after `BOSS_INTRO_SECONDS`; spawner tick or training refill.
 6. Weapons: `copySlots` + `tickWeapons` → `fireWeapon` per due attack.
