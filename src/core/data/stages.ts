@@ -60,7 +60,7 @@ export interface StageTheme {
   puddles: boolean
   /** Layered floor set (chunked ground with decals and obstacle props), or null for the 0x72 tile-pattern floor. */
   layers: 'meadow' | 'bog' | 'camp' | null
-  /** Campfires on the field (camp): drawn and avoided by the bot; their burn is a later gimmick step. */
+  /** Campfires on the field (camp): burn the player, avoided by the bot. */
   campfires?: boolean
 }
 

@@ -95,13 +95,21 @@ export class BattleUiScene extends Phaser.Scene {
       this.hitEdge.setAlpha(1)
       this.tweens.add({ targets: this.hitEdge, alpha: 0, duration: 350 })
     }
+    // A war drum is about to beat with the player in its ring: the same red edge, pulsing softly twice.
+    const onDrumWarning = () => {
+      this.tweens.killTweensOf(this.hitEdge)
+      this.hitEdge.setAlpha(0)
+      this.tweens.add({ targets: this.hitEdge, alpha: 0.6, duration: 200, yoyo: true, repeat: 1 })
+    }
     this.battle.events.on('player-hit', onPlayerHit)
+    this.battle.events.on('drum-warning', onDrumWarning)
     this.battle.events.on('paused-changed', onPausedChanged)
     this.battle.events.once('battle-finishing', onFinishing)
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.battle.events.off('paused-changed', onPausedChanged)
       this.battle.events.off('battle-finishing', onFinishing)
       this.battle.events.off('player-hit', onPlayerHit)
+      this.battle.events.off('drum-warning', onDrumWarning)
     })
   }
 

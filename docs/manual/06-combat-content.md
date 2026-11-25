@@ -37,11 +37,13 @@ side (`SPAWN_MARGIN = 24`), retried away from props.
 
 Rhythm: `chase` (`BOSS_TIMING.chase` 1.8 s) → `telegraph` (`telegraphTime(attack, enraged)`) → `act`
 (charge lasts `BOSS_TIMING.charge` 0.5 s, everything else is instant) → `recover` (0.4 s, standing) → next attack.
+A `chargeChain` loops `act` → `telegraph` (re-aim, `warn` fires again) for `CHAIN_CHARGES = 3` legs (`BossAiState.leg`);
+`isCharging(state)` is true during any charge leg.
 `stepBossAi(state, dt, hpFraction, attacks)` returns `{ state, warn, fire, enraged }`; the world calls
 `warn(e, attack, player)` on `warn` and `fire(e, attack, player)` on `fire`. Bosses stand still in telegraph and recover.
 
 `BOSS_ATTACKS`: giant-slime `slam, charge, slam, charge` · giant-frog `slam, tongue, spit, charge, tongue, spit` ·
-big-demon `ring, charge, spiral, fan, slam`.
+big-demon `ring, charge, spiral, fan, slam` · orc-chief `chargeChain, slam, warcry, chargeChain, slam`.
 
 **Enrage** once at `hpFraction <= BOSS_ENRAGE_AT` (0.5): speed × `BOSS_ENRAGED_SPEED` (1.3, charges too),
 chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label, shake.
@@ -49,6 +51,8 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | Attack | Telegraph (normal/enraged) | Resolution | Pure helpers / constants |
 |---|---|---|---|
 | `charge` | 0.65 / 0.5 s, lane locked toward the player | moves at `BOSS_CHARGE_SPEED = 230` px/s for 0.5 s; contact damage | lane length = speed × time + radius |
+| `chargeChain` | first leg like `charge`; before legs 2 and 3 a re-aim `chainReaim` 0.45 / 0.35 s with a new lane | 3 charges, each like `charge` | `CHAIN_CHARGES`, `isCharging` |
+| `warcry` | 1.0 / 0.7 s, the boss swells, ring `WARCRY_RADIUS = 160` around it | `WARCRY_SUMMONS = 5` goblins around the boss (round's minion HP); enemies in the ring speed × `WARCRY_HASTE` 1.3 for `WARCRY_HASTE_TIME` 4 s; no player damage | haste: `Enemy.haste`, `hasteMult` (`src/battle/camp.ts`) |
 | `slam` | track 0.35 s (mark follows), then lock 0.65 / 0.55 s | lands on the mark: `fx_slam_land`, shake, `slamHits` → damage × `BOSS_SLAM_DAMAGE` 1.5 | `BOSS_SLAM_RADIUS = 36`, `slamTracking`, `slamLockTime` |
 | `ring` / `spiral` / `fan` | 0.8 / 0.6 s glow | `bulletAngles`: 12 bullets / 8 × `BOSS_SPIRAL_WAVES` 3 waves `BOSS_SPIRAL_GAP` 0.16 s apart / 5 over 50° at the player | `startSpiral`, `stepSpiral` |
 | `tongue` | 0.7 / 0.55 s, lane from `mouthPoint` | `tongueHits` → damage × `TONGUE_DAMAGE` 0.8; `shouldPull` → pull to `pullTarget` over `TONGUE_PULL_TIME` 0.25 s | `TONGUE_LENGTH = 160`, `TONGUE_HALF_WIDTH = 9`, `TONGUE_PULL_GAP = 20`, `pullPosition` |
@@ -65,6 +69,20 @@ ground shadow; airborne bosses deal no contact damage and take no knockback squa
 `poisonDamageAt` (strongest pool only), `stepPoison` (tick every `POISON_TICK = 0.5` s while inside, reset on
 leaving). Tick damage = boss damage × `POISON_TICK_DAMAGE` 0.2, through `hurt` (armor and i-frames apply). No slow.
 Pools are cleared with the round.
+
+**Haste.** `Enemy.haste` holds when the warcry and war-drum buffs run out; `hasteMult(haste, now)` multiplies both
+(×1.3 × ×1.35), the same kind only refreshes. `BattleWorld.hasteAround(center, r, kind, until)` applies it. Charging
+bosses ignore it (the warned lane length stays true).
+
+## Structures (camp tents and war drums)
+
+Static targets in `BattleWorld.enemies`, so every weapon picks them like enemies: `addStructure(kind, key, sprite, hp,
+maxHp, radius, coins)` sets `Enemy.structure`. They never move, are never relocated, take no knockback or squash, deal
+no contact damage and get no haste. `mobCount()` / `mobPositions()` leave them out (spawn caps, training refill, the
+dev bot, `debugState`). On death `kill` drops `coins` (coinChance 1), plays `fx_death_poof` and calls
+`onStructureBroken`; the owner swaps in the wreck sprite. `removeEnemy` takes one off the field without rewards.
+`stats.id` is a placeholder (`goblin`). Owner: `CampGimmicks` (`src/game/combat/camp.ts`), see
+[05](05-stages-and-floors.md#hazards).
 
 ## Adding a boss attack end to end
 

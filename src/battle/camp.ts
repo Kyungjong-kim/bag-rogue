@@ -1,10 +1,15 @@
 import { createRandom, hashSeed } from '../core/rng'
 import { FIELD_CHUNK, PROP_GAP, ellipsesClash, latticeHash, type Ellipse } from './fieldGrid'
 import type { Point } from './geometry'
+import { WARCRY_HASTE } from './bossAi'
+import type { Round } from './enemies'
+import { WAVE_COUNT } from '../core/constants'
+import { stageDef } from '../core/data/stages'
+import type { StageId } from '../core/types'
 
 /**
  * Camp gimmick placement (camp spec §4.1-4.3), pure and seeded: tents and war drums per floor chunk, campfires per
- * field cell. The floor layout keeps its props off all three; the battle reads tents and drums (gimmicks, later) and
+ * field cell. The floor layout keeps its props off all three; the battle reads tents and drums (gimmick structures) and
  * fires (hazard, bot zones).
  */
 
@@ -167,4 +172,88 @@ export function firesIn(rect: { x: number; y: number; w: number; h: number }, se
     }
   }
   return out
+}
+
+// ---------------------------------------------------------------- gimmick rules (camp spec §4)
+
+/**
+ * Tents and war drums fight as static "structures": the battle puts them in its enemy list so weapons target them
+ * like enemies, but they never move, deal no contact damage and do not count toward the spawn cap.
+ */
+export type StructureKind = 'tent' | 'drum'
+
+/** Base HP before the wave's `hpMult` and the stage's `hpScale`. */
+export const STRUCTURE_HP: Readonly<Record<StructureKind, number>> = { tent: 80, drum: 60 }
+/** A structure's HP in a round: base × the wave's `hpMult` (boss round: the minions' multiplier) × the stage's `hpScale`. */
+export function structureMaxHp(kind: StructureKind, stageId: StageId, round: Round): number {
+  const stage = stageDef(stageId)
+  const mult = round.kind === 'boss' ? stage.boss.minionHpMult : (stage.waves[Math.min(round.index, WAVE_COUNT) - 1]?.hpMult ?? 1)
+  return Math.round(STRUCTURE_HP[kind] * mult * stage.hpScale)
+}
+
+/** Coins dropped when destroyed. */
+export const STRUCTURE_COINS: Readonly<Record<StructureKind, number>> = { tent: 3, drum: 2 }
+
+/** Tents send out goblins while the player is this close (world px, from the tent's collider centre). */
+export const TENT_SPAWN_RANGE = 140
+export const TENT_SPAWN_EVERY = 5
+export const TENT_SPAWN_COUNT = 2
+/** Goblins one tent has sent out that may be alive at once. */
+export const TENT_MAX_ALIVE = 6
+
+/** Tent spawn clock: runs only while the player is near; how many goblins step out this step (capped by the alive limit). */
+export function stepTentSpawn(timer: number, dt: number, near: boolean, alive: number): { timer: number; spawn: number } {
+  if (!near) return { timer, spawn: 0 }
+  const t = timer + dt
+  if (t < TENT_SPAWN_EVERY) return { timer: t, spawn: 0 }
+  return { timer: t - TENT_SPAWN_EVERY, spawn: Math.max(0, Math.min(TENT_SPAWN_COUNT, TENT_MAX_ALIVE - alive)) }
+}
+
+/** War drum: beats every DRUM_EVERY s after a DRUM_WARN s warning; enemies within DRUM_RADIUS get DRUM_HASTE for DRUM_HASTE_TIME s. */
+export const DRUM_EVERY = 18
+export const DRUM_WARN = 1.2
+export const DRUM_RADIUS = 220
+export const DRUM_HASTE = 1.35
+export const DRUM_HASTE_TIME = 4
+
+/** Seconds a drum's beat clock is ahead of the round clock, from its key and the seed: the first beat comes 2.2-18 s into the round. */
+export function drumOffset(key: string, seed: number): number {
+  let h = (0x811c9dc5 ^ seed) >>> 0
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0
+  return (h / 4294967296) * (DRUM_EVERY - DRUM_WARN - 1)
+}
+
+/** Seconds of warning left before the drum's next beat at round time `t` (null outside the warning). */
+export function drumWarnLeft(t: number, offset: number): number | null {
+  const left = DRUM_EVERY - ((t + offset) % DRUM_EVERY)
+  return left <= DRUM_WARN ? left : null
+}
+
+/** Did the drum beat between round times `prev` and `t`? */
+export function drumBeat(prev: number, t: number, offset: number): boolean {
+  return Math.floor((t + offset) / DRUM_EVERY) > Math.floor((prev + offset) / DRUM_EVERY)
+}
+
+/** Campfire burn: one tick every FIRE_TICK s while the player stands in a fire, FIRE_TICK_DAMAGE × the stage's hpScale each. */
+export const FIRE_TICK = 0.5
+export const FIRE_TICK_DAMAGE = 2
+
+/** Burn tick timer, like poison: leaving resets it; the first tick comes FIRE_TICK s after stepping in. */
+export function stepFireBurn(timer: number, dt: number, inside: boolean): { timer: number; ticks: number } {
+  if (!inside) return { timer: 0, ticks: 0 }
+  const total = timer + dt
+  const ticks = Math.floor(total / FIRE_TICK + 1e-9)
+  return { timer: Math.max(0, total - ticks * FIRE_TICK), ticks }
+}
+
+/** Speed buffs on an enemy: when each kind runs out (round seconds). The same kind refreshes, different kinds multiply. */
+export interface Haste {
+  warcry: number
+  drum: number
+}
+
+export const NO_HASTE: Haste = { warcry: 0, drum: 0 }
+
+export function hasteMult(haste: Haste, now: number): number {
+  return (now < haste.warcry ? WARCRY_HASTE : 1) * (now < haste.drum ? DRUM_HASTE : 1)
 }

@@ -146,11 +146,24 @@ tests ellipses. Player speed × `MUD_SLOW = 0.6` inside any (once). `BattleScene
 when the fire's centre is within `FIRE_NEAR_TENT = 120` of a tent's, sizes `FIRE_SIZES` (14×8, 20×10 ellipses), none
 within `FIRE_SAFE_RADIUS = 64` of the start, never on a tent or drum. `firesIn(rect, seed)`. `BattleScene.syncFires`
 keeps looping `camp_fire_s/l` sprites (6 frames, 10 fps, `CAMP_FIRE`) at `DEPTH.puddle`, start frame and flip from the
-key hash; they are soft zones for the bot. The burn damage is the camp gimmick step (not yet).
+key hash; they are soft zones for the bot. Standing in one burns the player `FIRE_TICK_DAMAGE` 2 × `hpScale` every
+`FIRE_TICK` 0.5 s (`stepFireBurn`, through `hurt` like poison; no slow; enemies unaffected), in `BattleScene.burnInFire`.
 
 **Tents and war drums** (`src/battle/camp.ts`): `chunkTents` (0.4 per chunk) and `chunkDrums` (0.25 per chunk) per
-floor chunk, `tentsIn` / `drumsIn(rect, seed)` for the gimmick steps (goblin spawning from `Tent.entrance`, drum beats).
-Now they are only art and colliders.
+floor chunk, `tentsIn` / `drumsIn(rect, seed)`. Colliders stay in the chunk floor (intact or wrecked). In battle (not
+the training room) `CampGimmicks` (`src/game/combat/camp.ts`) owns their art (`ChunkFloor(…, gimmickArt = false)`) and
+makes each one within `SYNC_MARGIN` 192 px of the view a structure target
+([06](06-combat-content.md#structures-camp-tents-and-war-drums)), HP `structureMaxHp` = `STRUCTURE_HP` (tent 80, drum
+60) × wave `hpMult` (boss round: `minionHpMult`) × `hpScale`. HP and the wrecked state are kept per key for the round.
+
+- Tent: while the player is within `TENT_SPAWN_RANGE` 140 of its footprint, `stepTentSpawn` sends `TENT_SPAWN_COUNT` 2
+  goblins out of `Tent.entrance` every `TENT_SPAWN_EVERY` 5 s, at most `TENT_MAX_ALIVE` 6 alive per tent. Boss round:
+  art and collider only (not a target, no spawns). Destroyed: 3 coins, `camp_tent_broken`.
+- Drum: beats every `DRUM_EVERY` 18 s on the round clock shifted by `drumOffset(key, seed)` (first beat 2.2–18 s in).
+  `DRUM_WARN` 1.2 s before (`drumWarnLeft`): `camp_drum_beat` loop, a red ring `DRUM_RADIUS` 220, and a `drum-warning`
+  event (the UI pulses the red screen edge) if the player is inside. On the beat (`drumBeat`) enemies in the ring get
+  `DRUM_HASTE` ×1.35 for 4 s (multiplies with warcry). Works in the boss round. Destroyed: 2 coins,
+  `camp_drum_broken`, silent.
 
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see
 [06](06-combat-content.md#spit-and-poison-pools). Both hazards are soft zones for the bot.

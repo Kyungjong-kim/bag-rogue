@@ -7,14 +7,13 @@ import type { EnemyId } from '../core/data/stages'
 
 import type { Point } from './geometry'
 
-export type BossAttack = 'charge' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit'
+export type BossAttack = 'charge' | 'chargeChain' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit' | 'warcry'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
   'giant-frog': ['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
-  // until the chief's own pattern (chained charge, warcry) lands
-  'orc-chief': ['charge', 'slam', 'charge', 'slam'],
+  'orc-chief': ['chargeChain', 'slam', 'warcry', 'chargeChain', 'slam'],
 }
 
 export const BOSS_TIMING = {
@@ -36,7 +35,13 @@ export const BOSS_TIMING = {
   slamTrack: 0.35,
   slamLock: 0.65,
   slamLockEnraged: 0.55,
-  /** Charges last this long; other attacks happen at once. */
+  /** Chained charge: a short re-aim warning (standing, new lane toward the player) before the 2nd and 3rd charge. */
+  chainReaim: 0.45,
+  chainReaimEnraged: 0.35,
+  /** Warcry: the chief swells with a ring warning around him, then summons and hastes. */
+  warcryTelegraph: 1.0,
+  warcryTelegraphEnraged: 0.7,
+  /** Charges (each leg of a chained charge too) last this long; other attacks happen at once. */
   charge: 0.5,
   recover: 0.4,
 } as const
@@ -51,12 +56,24 @@ export const BOSS_CHARGE_SPEED = 230
 export const BOSS_SLAM_RADIUS = 36
 export const BOSS_SLAM_DAMAGE = 1.5
 
-/** How long the warning before `attack` lasts. */
+/** Chained charge: charges in one attack, each like a plain `charge` (same lane, speed and damage). */
+export const CHAIN_CHARGES = 3
+/** Warcry: ring radius (world px), goblins summoned around the boss, and the haste it gives enemies inside the ring. */
+export const WARCRY_RADIUS = 160
+export const WARCRY_SUMMONS = 5
+export const WARCRY_HASTE = 1.3
+export const WARCRY_HASTE_TIME = 4
+
+/** True while a boss is rushing along a charge lane (a plain charge or one leg of a chained charge). */
+export const isCharging = (state: Pick<BossAiState, 'mode' | 'attack'>): boolean => state.mode === 'act' && (state.attack === 'charge' || state.attack === 'chargeChain')
+
+/** How long the warning before `attack` lasts (for a chained charge: the first leg; later legs use `chainReaim`). */
 export function telegraphTime(attack: BossAttack | null, enraged: boolean): number {
-  if (attack === 'charge') return enraged ? BOSS_TIMING.chargeTelegraphEnraged : BOSS_TIMING.chargeTelegraph
+  if (attack === 'charge' || attack === 'chargeChain') return enraged ? BOSS_TIMING.chargeTelegraphEnraged : BOSS_TIMING.chargeTelegraph
   if (attack === 'tongue') return enraged ? BOSS_TIMING.tongueTelegraphEnraged : BOSS_TIMING.tongueTelegraph
   if (attack === 'spit') return enraged ? BOSS_TIMING.spitTelegraphEnraged : BOSS_TIMING.spitTelegraph
   if (attack === 'slam') return BOSS_TIMING.slamTrack + slamLockTime(enraged)
+  if (attack === 'warcry') return enraged ? BOSS_TIMING.warcryTelegraphEnraged : BOSS_TIMING.warcryTelegraph
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
 }
 
@@ -78,9 +95,11 @@ export interface BossAiState {
   /** The attack being telegraphed or performed. */
   attack: BossAttack | null
   enraged: boolean
+  /** Chained charge: index of the current charge (0 for every other attack). */
+  leg: number
 }
 
-export const createBossAi = (): BossAiState => ({ mode: 'chase', timer: BOSS_TIMING.chase, next: 0, attack: null, enraged: false })
+export const createBossAi = (): BossAiState => ({ mode: 'chase', timer: BOSS_TIMING.chase, next: 0, attack: null, enraged: false, leg: 0 })
 
 /** What happened this step, for the world to show and resolve. */
 export interface BossStep {
@@ -113,16 +132,25 @@ export function stepBossAi(prev: BossAiState, dt: number, hpFraction: number, at
     }
     case 'telegraph':
       return {
-        state: { ...state, mode: 'act', timer: state.attack === 'charge' ? BOSS_TIMING.charge : 0 },
+        state: { ...state, mode: 'act', timer: state.attack === 'charge' || state.attack === 'chargeChain' ? BOSS_TIMING.charge : 0 },
         warn: null,
         fire: state.attack,
         enraged,
       }
     case 'act':
+      // a chained charge stops, re-aims (a new warning) and goes again until all its charges are done
+      if (state.attack === 'chargeChain' && state.leg + 1 < CHAIN_CHARGES) {
+        return {
+          state: { ...state, mode: 'telegraph', leg: state.leg + 1, timer: state.enraged ? BOSS_TIMING.chainReaimEnraged : BOSS_TIMING.chainReaim },
+          warn: 'chargeChain',
+          fire: null,
+          enraged,
+        }
+      }
       return { state: { ...state, mode: 'recover', timer: BOSS_TIMING.recover }, warn: null, fire: null, enraged }
     case 'recover':
       return {
-        state: { ...state, mode: 'chase', attack: null, next: state.next + 1, timer: state.enraged ? BOSS_TIMING.chaseEnraged : BOSS_TIMING.chase },
+        state: { ...state, mode: 'chase', attack: null, leg: 0, next: state.next + 1, timer: state.enraged ? BOSS_TIMING.chaseEnraged : BOSS_TIMING.chase },
         warn: null,
         fire: null,
         enraged,

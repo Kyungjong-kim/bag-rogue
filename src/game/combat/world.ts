@@ -7,7 +7,8 @@ import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from
 import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Circle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
-import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack } from '../../battle/bossAi'
+import { CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
+import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
@@ -53,6 +54,10 @@ export interface Enemy {
   jump: { from: Point; to: Point; shadow: Phaser.GameObjects.Ellipse } | null
   /** The sprite's scale is being driven by a crouch or jump (restore it afterwards). */
   posed: boolean
+  /** Speed buffs (warcry, war drum) and when they run out. */
+  haste: Haste
+  /** Camp tents and war drums: static targets (no movement, no contact damage, not counted as enemies). */
+  structure: { kind: StructureKind; key: string } | null
 }
 
 /** How a hit looks: spark colour and count, where it came from (knockback direction) and how hard it pushes. */
@@ -123,6 +128,9 @@ const BOSS_DEATH_PARTICLES = 48
 const MAX_DEATH_BURSTS_PER_FRAME = 5
 /** Baked pixel effects alive at once; new ones are skipped beyond this so mass deaths stay cheap. */
 const MAX_LIVE_FX = 40
+/** Warcry: the chief swells this much while warning; summoned goblins stand this far out from his body. */
+const WARCRY_SWELL = 0.15
+const WARCRY_SUMMON_GAP = 14
 
 /**
  * Everything that lives on the battlefield except the player sprite: enemies, projectiles, coins, spins.
@@ -165,6 +173,10 @@ export class BattleWorld {
   private readonly onImpact: (seconds: number, force: boolean) => void
   private readonly bossDamagePct: number
   private readonly onDamage: (amount: number) => void
+  /** A tent or war drum was destroyed (it has left `enemies`; the owner swaps its sprite for the wreck). */
+  private readonly onStructureBroken: (structure: Enemy) => void
+  /** Round clock from the last update (buff expiry). */
+  private now = 0
   /** Prop colliders within a range of a point (layered floors); null on stages without obstacles. */
   private readonly obstacles: ((x: number, y: number, range: number) => readonly Circle[]) | null
 
@@ -186,7 +198,9 @@ export class BattleWorld {
     onDamage?: (amount: number) => void
     /** Where obstacles stand (layered floors). */
     obstacles?: (x: number, y: number, range: number) => readonly Circle[]
+    onStructureBroken?: (structure: Enemy) => void
   }) {
+    this.onStructureBroken = options.onStructureBroken ?? (() => undefined)
     this.obstacles = options.obstacles ?? null
     this.scene = options.scene
     this.stageId = options.stageId
@@ -222,9 +236,55 @@ export class BattleWorld {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
       ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false,
+      haste: NO_HASTE, structure: null,
     }
     this.enemies.push(enemy)
     return enemy
+  }
+
+  /**
+   * A camp tent or war drum as a static target: `sprite` is already placed (the caller owns its art); weapons pick it
+   * like an enemy. It drops `coins` when destroyed. Its `stats.id` is a placeholder (structures have no enemy entry).
+   */
+  addStructure(kind: StructureKind, key: string, sprite: Phaser.GameObjects.Sprite, hp: number, maxHp: number, radius: number, coins: number): Enemy {
+    const stats: EnemyStats = { id: 'goblin', maxHp, speed: 0, damage: 0, coinChance: 1, coinAmount: coins, ranged: false, boss: false, elite: false }
+    const enemy: Enemy = {
+      sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius, fireTimer: 0,
+      knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
+      ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false,
+      haste: NO_HASTE, structure: { kind, key },
+    }
+    this.enemies.push(enemy)
+    return enemy
+  }
+
+  /** Takes an enemy off the field without rewards (a structure scrolled out of range); its sprite is destroyed. */
+  removeEnemy(enemy: Enemy): void {
+    const index = this.enemies.indexOf(enemy)
+    if (index < 0) return
+    this.enemies.splice(index, 1)
+    this.dropTelegraph(enemy)
+    enemy.burnGlow?.destroy()
+    enemy.burnGlow = null
+    this.scene.tweens.killTweensOf(enemy.sprite)
+    enemy.sprite.destroy()
+  }
+
+  /** Enemies within `radius` of `center` move faster until `until` (the same kind refreshes; warcry and drum multiply). */
+  hasteAround(center: Point, radius: number, kind: keyof Haste, until: number): void {
+    for (const e of this.enemies) {
+      if (e.structure || dist2(e.sprite, center) > radius * radius) continue
+      e.haste = { ...e.haste, [kind]: until }
+    }
+  }
+
+  /** Enemies that move and fight (tents and drums left out): spawn caps, the dev bot. */
+  mobCount(): number {
+    return this.enemies.reduce((n, e) => (e.structure ? n : n + 1), 0)
+  }
+
+  mobPositions(): Point[] {
+    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y }))
   }
 
   /** A point just outside the camera view, on the given side or a random one (the field has no edges). */
@@ -294,8 +354,10 @@ export class BattleWorld {
       this.flash(enemy)
       this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
-      enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
-      this.squash(enemy)
+      if (!enemy.structure) {
+        enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
+        this.squash(enemy)
+      }
     }
     if (enemy.stats.boss && enemy.stats.id === 'giant-slime') {
       const splits = crossedThresholds(before, Math.max(0, enemy.hp) / enemy.stats.maxHp, SLIME_SPLIT_THRESHOLDS)
@@ -322,6 +384,14 @@ export class BattleWorld {
     const coins = coinDrop(enemy.stats, this.rand())
     if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
     if (enemy.stats.boss) this.bossDefeated = true
+    if (enemy.structure) {
+      // the wreck stays: the owner swaps the art; only a puff of dust here
+      this.dropTelegraph(enemy)
+      enemy.sprite.clearTint()
+      this.playFx('fx_death_poof', enemy.sprite.x, enemy.sprite.y, DEPTH.weaponFx)
+      this.onStructureBroken(enemy)
+      return
+    }
     this.deathEffect(enemy)
   }
 
@@ -505,6 +575,7 @@ export class BattleWorld {
   /** `view` is the camera's world view; `heading` the player's move vector (enemies left behind reappear ahead). */
   update(dt: number, now: number, player: Point, view: ViewRect, heading: Point): void {
     this.lastPlayer = { x: player.x, y: player.y }
+    this.now = now
     this.updatePools(dt)
     this.sparksThisFrame = 0
     this.deathsThisFrame = 0
@@ -520,7 +591,7 @@ export class BattleWorld {
   private relocateStragglers(view: ViewRect, heading: Point): void {
     for (const e of this.enemies) {
       if (!isFarFromView(e.sprite, view)) continue
-      if (e.telegraph) continue // its warning is drawn where it stands
+      if (e.telegraph || e.structure) continue // its warning is drawn where it stands; structures stay put
       const p = this.spawnPoint(view, sideAhead(heading))
       e.sprite.setPosition(p.x, p.y)
     }
@@ -530,31 +601,34 @@ export class BattleWorld {
     const cell = 16
     const buckets = new Map<string, Enemy[]>()
     const key = (x: number, y: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`
-    for (const e of this.enemies) {
+    const mobs = this.enemies.filter((e) => !e.structure)
+    for (const e of mobs) {
       const k = key(e.sprite.x, e.sprite.y)
       const list = buckets.get(k)
       if (list) list.push(e)
       else buckets.set(k, [e])
     }
-    for (const e of this.enemies) {
+    for (const e of mobs) {
       const s = e.sprite
       let dx = player.x - s.x
       let dy = player.y - s.y
       const d = Math.hypot(dx, dy) || 1
       let dir = 1
       if (e.stats.ranged && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
-      let speed = e.stats.speed
+      const charging = !!e.ai && isCharging(e.ai) && !!e.aim
+      // warcry and war drum haste; a charge keeps its warned lane length
+      let speed = e.stats.speed * (charging ? 1 : hasteMult(e.haste, this.now))
       if (e.ai) {
         // Bosses stand still while warning and recovering, rush during a charge, and move faster when enraged.
         if (e.ai.mode === 'telegraph' || e.ai.mode === 'recover') speed = 0
-        else if (e.ai.mode === 'act' && e.ai.attack === 'charge' && e.aim) {
+        else if (charging && e.aim) {
           dx = e.aim.x
           dy = e.aim.y
           speed = BOSS_CHARGE_SPEED
         }
         if (e.ai.enraged) speed *= BOSS_ENRAGED_SPEED
       }
-      const len = e.ai?.mode === 'act' && e.ai.attack === 'charge' && e.aim ? 1 : d
+      const len = charging ? 1 : d
       dx = (dx / len) * speed * dir
       dy = (dy / len) * speed * dir
       const planted = !!e.ai && (e.ai.mode === 'telegraph' || e.ai.mode === 'recover')
@@ -634,7 +708,7 @@ export class BattleWorld {
       else if (e.ai.mode === 'telegraph' && e.ai.attack === 'slam') {
         this.trackSlam(e, player)
         this.poseSlam(e)
-      }
+      } else if (e.ai.mode === 'telegraph' && e.ai.attack === 'warcry') this.poseWarcry(e)
       if (step.fire) this.fire(e, step.fire, player)
     }
   }
@@ -684,6 +758,15 @@ export class BattleWorld {
     s.setDepth(entityDepth(pose.y))
   }
 
+  /** Warcry warning: the chief swells up (back to size when it fires, via endPose). */
+  private poseWarcry(e: Enemy): void {
+    const ai = e.ai
+    if (!ai || e.jump) return
+    const k = Math.min(1, Math.max(0, 1 - ai.timer / telegraphTime('warcry', ai.enraged)))
+    e.posed = true
+    e.sprite.setScale(e.baseScale * (1 + WARCRY_SWELL * k))
+  }
+
   private endPose(e: Enemy): void {
     if (e.jump) {
       e.jump.shadow.destroy()
@@ -724,7 +807,8 @@ export class BattleWorld {
     this.dropTelegraph(e)
     const g = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
     const s = e.sprite
-    if (attack === 'charge') {
+    if (attack === 'charge' || attack === 'chargeChain') {
+      // a chained charge re-aims at the player before every leg, each with its own lane
       const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
       e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
       const len = BOSS_CHARGE_SPEED * (e.ai?.enraged ? BOSS_ENRAGED_SPEED : 1) * BOSS_TIMING.charge + e.radius
@@ -751,6 +835,11 @@ export class BattleWorld {
       g.setPosition(player.x, player.y)
       g.fillStyle(0x3e5442, 0.3).fillEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2).lineStyle(2, 0x97da3f, 0.9).strokeEllipse(0, 0, SPIT_POOL.rx * 2, SPIT_POOL.ry * 2)
       e.zones.push({ x: player.x, y: player.y, r: SPIT_POOL.rx + PLAYER_RADIUS })
+    } else if (attack === 'warcry') {
+      // ring warning around the chief, drawn like the slam mark
+      e.aim = null
+      g.fillStyle(0xe43b44, 0.15).fillCircle(s.x, s.y, WARCRY_RADIUS).lineStyle(2, 0xe43b44, 0.8).strokeCircle(s.x, s.y, WARCRY_RADIUS)
+      e.zones.push({ x: s.x, y: s.y, r: WARCRY_RADIUS })
     } else {
       e.aim = null
       g.fillStyle(0xffcd75, 0.25).fillCircle(s.x, s.y, e.radius * 1.6)
@@ -829,6 +918,10 @@ export class BattleWorld {
       this.spitPoison(e, target)
       return
     }
+    if (attack === 'warcry') {
+      this.warcry(e)
+      return
+    }
     if (attack === 'ring') for (const a of bulletAngles('ring', 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
     else if (attack === 'fan') {
       const aim = Math.atan2(player.y - s.y, player.x - s.x)
@@ -837,6 +930,19 @@ export class BattleWorld {
       for (const a of bulletAngles('spiral', 0, 0)) this.enemyBullet(e, Math.cos(a), Math.sin(a))
       e.spiral = startSpiral()
     }
+  }
+
+  /** Warcry: goblins step out around the chief, then every enemy inside the ring (the new goblins too) speeds up. */
+  private warcry(e: Enemy): void {
+    const s = e.sprite
+    const r = e.radius + WARCRY_SUMMON_GAP
+    const turn = this.rand() * Math.PI * 2
+    for (let i = 0; i < WARCRY_SUMMONS; i++) {
+      const a = turn + (i / WARCRY_SUMMONS) * Math.PI * 2
+      this.spawnEnemy('goblin', s.x + Math.cos(a) * r, s.y + Math.sin(a) * r)
+    }
+    this.hasteAround(s, WARCRY_RADIUS, 'warcry', this.now + WARCRY_HASTE_TIME)
+    this.scene.cameras.main.shake(220, 0.008)
   }
 
   /** The glob flies from the open mouth to `target` in SPIT_FLIGHT s, then lands as a pool (and hurts a player standing in it). */

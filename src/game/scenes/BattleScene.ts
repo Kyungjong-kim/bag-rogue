@@ -7,11 +7,11 @@ import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/cons
 import { pointOutside } from '../../battle/field'
 import { pushOut } from '../../battle/obstacles'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
-import { firesIn, type Campfire } from '../../battle/camp'
+import { FIRE_TICK_DAMAGE, firesIn, stepFireBurn, type Campfire } from '../../battle/camp'
 import { CAMP_FIRE } from '../art/custom/camp'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
-import { createPlayerState, isDead, tickPlayer, type PlayerState } from '../../battle/player'
+import { createPlayerState, hurt, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../battle/training'
@@ -25,6 +25,7 @@ import { FX_ANIMS } from '../art/gen/fx'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
+import { CampGimmicks } from '../combat/camp'
 import { ChunkFloor } from '../field/chunks'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -80,9 +81,13 @@ export class BattleScene extends Phaser.Scene {
   private hitStop: HitStopState = NO_HIT_STOP
   private puddles: Puddle[] = []
   private puddleImages = new Map<string, Phaser.GameObjects.Sprite>()
-  /** Camp: campfires around the view (drawn and avoided by the bot; no burn yet). */
+  /** Camp: campfires around the view (burn the player, avoided by the bot). */
   private fires: Campfire[] = []
   private fireImages = new Map<string, Phaser.GameObjects.Sprite>()
+  /** Seconds the player has stood in a campfire since the last burn tick. */
+  private fireTimer = 0
+  /** Camp: tents and war drums (not in the training room). */
+  private camp: CampGimmicks | null = null
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
@@ -111,6 +116,8 @@ export class BattleScene extends Phaser.Scene {
     this.puddleImages = new Map()
     this.fires = []
     this.fireImages = new Map()
+    this.fireTimer = 0
+    this.camp = null
     this.floor = null
     this.field = null
     this.bossPending = false
@@ -141,7 +148,9 @@ export class BattleScene extends Phaser.Scene {
       onImpact: (seconds, force) => (this.hitStop = requestHitStop(this.hitStop, seconds, this.elapsed, force)),
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
+      onStructureBroken: (e) => this.camp?.broken(e),
     })
+    if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))
     if (this.config.training) this.debugInvincible()
 
     const stage = stageDef(stageId)
@@ -188,7 +197,7 @@ export class BattleScene extends Phaser.Scene {
   private drawFloor(): void {
     const layers = stageDef(this.config.stageId).theme.layers
     if (layers) {
-      this.field = new ChunkFloor(this, layers, this.config.seed)
+      this.field = new ChunkFloor(this, layers, this.config.seed, !this.campGimmicks())
       this.field.update({ x: -VIEW_W / CAMERA_ZOOM / 2, y: -VIEW_H / CAMERA_ZOOM / 2, width: VIEW_W / CAMERA_ZOOM, height: VIEW_H / CAMERA_ZOOM }, true)
       this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
         this.field?.destroy()
@@ -216,6 +225,11 @@ export class BattleScene extends Phaser.Scene {
     const h = VIEW_H / CAMERA_ZOOM + 2 * FLOOR_PAD
     // The player starts at (0, 0); centre the floor there until the camera reports its first view.
     this.floor = this.add.tileSprite(-w / 2, -h / 2, w, h, key).setOrigin(0).setDepth(DEPTH.floor).setTilePosition(-w / 2, -h / 2)
+  }
+
+  /** Tents and war drums fight on the camp floor (the training room keeps them as plain art). */
+  private campGimmicks(): boolean {
+    return stageDef(this.config.stageId).theme.layers === 'camp' && !this.config.training
   }
 
   /** Obstacle props near the player as soft zones for the dev bot. */
@@ -292,14 +306,15 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed += dt
     this.syncPuddles()
     this.syncFires()
-    if (this.autopilot) this.move = autopilotMove(this.player, this.world.positions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
+    if (this.autopilot) this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
+    this.burnInFire(dt)
 
     if (this.bossPending && bossIntroLeft(this.elapsed) <= 0) this.spawnBoss()
     if (this.config.training) this.refillTraining()
     else if (!this.bossPending) {
-      for (const id of this.spawner.tick(dt, this.world.enemies.length)) {
+      for (const id of this.spawner.tick(dt, this.world.mobCount())) {
         const p = this.world.spawnPoint(this.cameras.main.worldView)
         this.world.spawnEnemy(id, p.x, p.y)
       }
@@ -311,6 +326,7 @@ export class BattleScene extends Phaser.Scene {
       const w = weapons[i]
       return w ? fireWeapon(ctx, w, slots[i] ?? { index: 0, count: 1 }) : false
     })
+    this.camp?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
     this.player.setAlpha(!this.config.training && this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
@@ -323,7 +339,7 @@ export class BattleScene extends Phaser.Scene {
     const target = this.config.training?.enemies ?? 0
     const only = this.config.training?.enemyId ?? null
     const kinds = stageDef(this.config.stageId).waves[0]?.spawns ?? []
-    for (let i = 0; i < TRAINING_SPAWNS_PER_STEP && this.world.enemies.length < target; i++) {
+    for (let i = 0; i < TRAINING_SPAWNS_PER_STEP && this.world.mobCount() < target; i++) {
       const enemyId = only ?? kinds[Math.floor(Math.random() * kinds.length)]?.enemyId
       if (!enemyId) return
       const p = this.world.spawnPoint(this.cameras.main.worldView)
@@ -404,6 +420,20 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /** Camp: standing in a campfire burns every FIRE_TICK s (like poison: through `hurt`, no slow; enemies are unaffected). */
+  private burnInFire(dt: number): void {
+    if (this.fires.length === 0) {
+      this.fireTimer = 0
+      return
+    }
+    const step = stepFireBurn(this.fireTimer, dt, inPuddle(this.player, this.fires))
+    this.fireTimer = step.timer
+    for (let i = 0; i < step.ticks; i++) {
+      const taken = hurt(this.state, FIRE_TICK_DAMAGE * stageDef(this.config.stageId).hpScale)
+      if (taken > 0) this.onPlayerHit(taken)
+    }
+  }
+
   private movePlayer(dt: number): void {
     if (this.pull) {
       this.pull.t = Math.min(1, this.pull.t + dt / TONGUE_PULL_TIME)
@@ -476,7 +506,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Dev/test hooks. */
   debugState(): { elapsed: number; enemies: number; hp: number; coins: number; over: boolean } {
-    return { elapsed: this.elapsed, enemies: this.world.enemies.length, hp: this.state.hp, coins: this.world.collected, over: this.over }
+    return { elapsed: this.elapsed, enemies: this.world.mobCount(), hp: this.state.hp, coins: this.world.collected, over: this.over }
   }
 
   debugSpawn(count: number): void {
