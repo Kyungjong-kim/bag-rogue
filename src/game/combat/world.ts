@@ -10,7 +10,7 @@ import type { DangerZone } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
-import { SHIELD_ABSORB, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
+import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
 import { damageTier, hitStopFor, type DamageTier } from '../../battle/impact'
 import { NO_KNOCK, addKnock, knockFrom, stepKnock, type Knock } from '../../battle/knockback'
@@ -66,6 +66,8 @@ export interface Enemy {
   structure: { kind: StructureKind; key: string } | null
   /** Shaman shield left to soak damage (0 = none), and its looping shield film (`shield_film_s/m`) centred on the body. */
   shield: number
+  /** World time (s) when the shield fades. */
+  shieldUntil: number
   shieldGlow: Phaser.GameObjects.Sprite | null
   /** Ogre quake after it fired: centre, seconds since, bands already detonated, and the pending bands' drawing. */
   quake: { center: Point; t: number; done: number; g: Phaser.GameObjects.Graphics } | null
@@ -313,7 +315,7 @@ export class BattleWorld {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
       ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: null, shield: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
+      haste: NO_HASTE, structure: null, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -329,7 +331,7 @@ export class BattleWorld {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
       ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
+      haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -568,6 +570,7 @@ export class BattleWorld {
 
   /** Shows the burn film while burning and the shield film while shielded (following the sprite), dropping each after. */
   private syncFilms(enemy: Enemy): void {
+    if (enemy.shield > 0 && this.now >= enemy.shieldUntil) enemy.shield = 0
     enemy.burnGlow = this.film(enemy, enemy.burnGlow, enemy.burn !== null, BURN_GLOW, 0.001)
     enemy.shieldGlow = this.shieldFilm(enemy, enemy.shieldGlow)
   }
@@ -873,6 +876,7 @@ export class BattleWorld {
       const t = mobs[i]
       if (!t) continue
       t.shield = amount
+      t.shieldUntil = this.now + SHIELD_DURATION
       this.shieldLine(e.sprite, t.sprite)
     }
   }
