@@ -37,7 +37,8 @@ export interface FloorSetDef {
    * their edge and floating decals (lily pads) only inside them. Props keep off the water.
    */
   water?: {
-    kinds: Readonly<Record<string, { size: Size; weight: number }>>
+    /** `collider`: the water body as an ellipse relative to the pool box's centre (`dx` mirrors with the patch). */
+    kinds: Readonly<Record<string, { size: Size; weight: number; collider: { dx: number; dy: number; rx: number; ry: number } }>>
     count: readonly number[]
     rim: { kinds: readonly string[]; perPool: readonly [number, number] }
     floating: { kinds: readonly string[]; perPool: readonly [number, number] }
@@ -119,7 +120,11 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     trails: null,
     clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
     water: {
-      kinds: { pool_s: { size: [32, 18], weight: 2 }, pool_m: { size: [48, 26], weight: 3 }, pool_l: { size: [72, 38], weight: 2 } },
+      kinds: {
+        pool_s: { size: [32, 18], weight: 2, collider: { dx: 0, dy: 0, rx: 10, ry: 4 } },
+        pool_m: { size: [48, 26], weight: 3, collider: { dx: 1, dy: 0.5, rx: 18, ry: 7.5 } },
+        pool_l: { size: [72, 38], weight: 2, collider: { dx: 2.5, dy: 0.5, rx: 25.5, ry: 13.5 } },
+      },
       count: [1, 3, 4, 2],
       rim: { kinds: ['reed_a', 'reed_b', 'cattail_a', 'cattail_b', 'grass_swamp'], perPool: [2, 5] },
       floating: { kinds: ['lilypad_a', 'lilypad_b'], perPool: [0, 2] },
@@ -182,11 +187,12 @@ export interface ChunkLayout {
   props: PlacedProp[]
 }
 
-/** A prop collider in world px. */
+/** An obstacle collider in world px: a circle (props), or an ellipse with horizontal radius `r` and vertical `ry` (pools). */
 export interface WorldCollider {
   x: number
   y: number
   r: number
+  ry?: number
 }
 
 type Rand = () => number
@@ -341,10 +347,12 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   // the stage's mud puddles overlapping this chunk, chunk-local (they are drawn over the floor and slow the player)
   const ox = cx * FIELD_CHUNK
   const oy = cy * FIELD_CHUNK
+  const poolBodies: Ellipse[] = []
   const puddles = def.avoidPuddles
     ? puddlesIn({ x: ox - 64, y: oy - 64, w: FIELD_CHUNK + 128, h: FIELD_CHUNK + 128 }, seed).map((q) => ({ x: q.x - ox, y: q.y - oy, rx: q.rx, ry: q.ry }))
     : []
-  // ellipses (chunk-local) of the pools, for keeping props off and lily pads on
+  // ellipses (chunk-local) of the pool boxes, for keeping props off and lily pads on; and of their water bodies,
+  // which are obstacles under the same rules as props (gap, chunk bounds, clear start)
   const pools: Ellipse[] = []
   const water = def.water
   if (water) {
@@ -352,15 +360,25 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     const nPools = weighted(r, water.count)
     for (let i = 0, attempts = 0; i < nPools && attempts < 20; attempts++) {
       const kind = poolKinds[weighted(r, poolKinds.map((k) => water.kinds[k]?.weight ?? 0))] ?? poolKinds[0] ?? ''
-      const [w, h] = water.kinds[kind]?.size ?? [0, 0]
+      const spec = water.kinds[kind]
+      if (!spec) continue
+      const [w, h] = spec.size
       const x = int(r, 2, FIELD_CHUNK - w - 2)
       const y = int(r, 2, FIELD_CHUNK - h - 2)
+      const flip = r() < 0.5
       const e = { x: x + w / 2, y: y + h / 2, rx: w / 2, ry: h / 2 }
-      // pools keep apart from each other and from the mud puddles
-      const clash = [...pools, ...puddles].some((o) => ((e.x - o.x) / (e.rx + o.rx + 10)) ** 2 + ((e.y - o.y) / (e.ry + o.ry + 10)) ** 2 < 1)
+      const c = { x: e.x + (flip ? -1 : 1) * spec.collider.dx, y: e.y + spec.collider.dy, rx: spec.collider.rx, ry: spec.collider.ry }
+      const m = PROP_GAP / 2
+      if (c.x - c.rx < m || c.y - c.ry < m || c.x + c.rx > FIELD_CHUNK - m || c.y + c.ry > FIELD_CHUNK - m) continue
+      if (Math.hypot(ox + c.x, oy + c.y) - Math.max(c.rx, c.ry) < PROP_SAFE_RADIUS) continue
+      // pools keep apart from each other (sprites and a full gap between water bodies) and from the mud puddles
+      const clash =
+        [...pools, ...puddles].some((o) => ((e.x - o.x) / (e.rx + o.rx + 10)) ** 2 + ((e.y - o.y) / (e.ry + o.ry + 10)) ** 2 < 1) ||
+        poolBodies.some((o) => ((c.x - o.x) / (c.rx + o.rx + PROP_GAP + 2)) ** 2 + ((c.y - o.y) / (c.ry + o.ry + PROP_GAP + 2)) ** 2 < 1)
       if (clash) continue
       pools.push(e)
-      patches.push({ kind, x, y, flip: r() < 0.5 })
+      poolBodies.push(c)
+      patches.push({ kind, x, y, flip })
       i++
     }
   }
@@ -397,8 +415,9 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     if (fx < m || fy < m || fx > FIELD_CHUNK - m || fy > FIELD_CHUNK - m) return false
     if (Math.hypot(cx * FIELD_CHUNK + fx, cy * FIELD_CHUNK + fy) - collider.r < PROP_SAFE_RADIUS) return false
     if (dirt(fx, fy) < collider.r + 3) return false
-    // off the water, and the collider plus a margin off every mud puddle
+    // off the water with the full gap to its body, and the collider plus a margin off every mud puddle
     if (pools.some((e) => inEllipse(e, fx, fy, collider.r + 4))) return false
+    if (poolBodies.some((e) => inEllipse(e, fx, fy, collider.r + PROP_GAP + 2))) return false
     if (puddles.some((q) => inEllipse(q, fx, fy, collider.r + 6))) return false
     const clear = props.every((p) => {
       const gap = Math.hypot(p.x + p.collider.dx - fx, p.y + p.collider.dy - fy) - p.collider.r - collider.r
@@ -535,13 +554,20 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   return { base, patches, clearings, decals, props }
 }
 
-/** Prop colliders of chunk (cx, cy) in world px. */
+/** Obstacle colliders of chunk (cx, cy) in world px: prop circles, then pool water ellipses. */
 export function propColliders(set: FloorSet, cx: number, cy: number, seed: number): WorldCollider[] {
-  return chunkLayout(set, cx, cy, seed).props.map((p) => ({
-    x: cx * FIELD_CHUNK + p.x + p.collider.dx,
-    y: cy * FIELD_CHUNK + p.y + p.collider.dy,
-    r: p.collider.r,
-  }))
+  const layout = chunkLayout(set, cx, cy, seed)
+  const ox = cx * FIELD_CHUNK
+  const oy = cy * FIELD_CHUNK
+  const water = FLOOR_SETS[set].water
+  const pools: WorldCollider[] = []
+  for (const p of layout.patches) {
+    const spec = water?.kinds[p.kind]
+    if (!spec) continue
+    const [w, h] = spec.size
+    pools.push({ x: ox + p.x + w / 2 + (p.flip ? -1 : 1) * spec.collider.dx, y: oy + p.y + h / 2 + spec.collider.dy, r: spec.collider.rx, ry: spec.collider.ry })
+  }
+  return [...layout.props.map((p) => ({ x: ox + p.x + p.collider.dx, y: oy + p.y + p.collider.dy, r: p.collider.r })), ...pools]
 }
 
 /** Is a chunk-local point on dirt (trail or clearing)? For tests and later gameplay hints. */

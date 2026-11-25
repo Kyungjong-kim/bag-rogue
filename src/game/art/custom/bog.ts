@@ -640,6 +640,16 @@ const STUMP_OLD = [
   '..XXXXXXXXXX..',
 ]
 
+/**
+ * Pools are obstacles too: the collider is the water body, an ellipse whose edge sits on the dark bank line
+ * (measured from the sprites), relative to the pool box's centre; mirror `dx` when the patch is flipped.
+ */
+export const BOG_POOLS = {
+  pool_s: { size: [32, 18], collider: { dx: 0, dy: 0, rx: 10, ry: 4 } },
+  pool_m: { size: [48, 26], collider: { dx: 1, dy: 0.5, rx: 18, ry: 7.5 } },
+  pool_l: { size: [72, 38], collider: { dx: 2.5, dy: 0.5, rx: 25.5, ry: 13.5 } },
+} as const
+
 /** Obstacle kinds: sprite size and footprint collider (relative to the pivot, the sprite's bottom centre). */
 export const BOG_PROPS = {
   deadtree: { size: [28, 38], collider: { dx: 0, dy: -4, r: 5 } },

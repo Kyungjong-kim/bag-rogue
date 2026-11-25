@@ -13,8 +13,8 @@ interface Chunk {
 /** Chunks kept around the view, and new chunks built per frame once the field is up (dirt painting is the costly part). */
 const MARGIN_CHUNKS = 1
 const BUILDS_PER_FRAME = 1
-/** Largest collider radius of any prop, so a lookup finds colliders whose centre lies just outside the range. */
-const MAX_COLLIDER_R = 8
+/** Largest collider reach from its centre (props r ≤ 8, bog pool water up to rx 25.5 + offset), so a lookup finds colliders whose centre lies just outside the range. */
+const MAX_COLLIDER_R = 30
 
 const keyOf = (cx: number, cy: number): string => `${cx},${cy}`
 

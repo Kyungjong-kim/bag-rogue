@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FLOOR_SETS } from '../../src/battle/fieldDeco'
-import { BOG_DAMP, BOG_GROUND, BOG_PATCH_SIZES, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
+import { BOG_DAMP, BOG_GROUND, BOG_PATCH_SIZES, BOG_POOLS, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
 import { PALETTE_0X72 } from '../../src/game/art/gen/0x72'
 import { gridToRgba, type Sprite } from '../../src/game/art/grid'
 
@@ -92,5 +92,31 @@ describe('bog floor assets', () => {
       expect(collider, kind).toEqual(BOG_PROPS[kind as keyof typeof BOG_PROPS]?.collider)
     }
     for (const c of def.clusters) for (const kind of c.kinds) expect(def.decals[kind], kind).toBeDefined()
+    for (const [kind, { size: wh, collider }] of Object.entries(def.water?.kinds ?? {})) {
+      const pool = BOG_POOLS[kind as keyof typeof BOG_POOLS]
+      expect(pool, kind).toBeDefined()
+      expect([...wh]).toEqual([...(pool?.size ?? [])])
+      expect(collider).toEqual(pool?.collider)
+    }
+  })
+
+  it('fits each pool collider to its water body: the edge on the dark bank line', () => {
+    for (const [kind, { size, collider }] of Object.entries(BOG_POOLS)) {
+      const { rows } = sprite(`bog_patch_${kind}`)
+      let x0 = Infinity
+      let x1 = -Infinity
+      let y0 = Infinity
+      let y1 = -Infinity
+      rows.forEach((row, y) => [...row].forEach((ch, x) => {
+        if (!'IwJuc'.includes(ch)) return
+        x0 = Math.min(x0, x)
+        x1 = Math.max(x1, x)
+        y0 = Math.min(y0, y)
+        y1 = Math.max(y1, y)
+      }))
+      expect((x0 + x1 + 1) / 2 - size[0] / 2, kind).toBe(collider.dx)
+      expect((y0 + y1 + 1) / 2 - size[1] / 2, kind).toBe(collider.dy)
+      expect([(x1 - x0 + 1) / 2, (y1 - y0 + 1) / 2], kind).toEqual([collider.rx, collider.ry])
+    }
   })
 })
