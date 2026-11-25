@@ -1,4 +1,6 @@
-# Plan 7: Stage structure skeleton (7 themes × 6 difficulties)
+# Draft: difficulty phase (spec §9 step 6)
+
+> **Draft, not active (2026-11-25).** Order changed to content first: themes are built before difficulties (spec §9). This draft was written for the old order; before step 6 re-cut it on top of the theme foundation (plan 7): stage ids are theme ids by then, save v4 exists, so this becomes save v5 (`<theme>` → `<theme>:easy`) and Task 2 shrinks accordingly. Tests are deferred to step 8.
 
 > **For agentic workers:** execute task by task (superpowers:subagent-driven-development). Process (CLAUDE.md, manual 02): no per-task reviewer; after each task run only the tests for what changed + `npm run typecheck` + `npm run lint`; full `npm test`, e2e and build once at the end (Task 7). No bot sims, no screenshots unless the user asks.
 
