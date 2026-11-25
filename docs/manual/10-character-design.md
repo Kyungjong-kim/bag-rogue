@@ -125,6 +125,8 @@ characters (scale 1), props, floors and effects stay at native size.
 | Giant frog | `frog_anim` (+ `frog_open`) | 16×16 | 3 | 48×48 | 18 |
 | Orc chief | `orc_chief_run` (+ `orc_chief_slam` / `_jump` / `_roar` / `_cleave_up` / `_cleave_down` poses, `orc_chief_charge` 2-frame rush loop), `custom/orcChief.ts`: orc frames + horned iron helm + 2-tone square cleaver | 24×24 | 3 | 72×72 | 18 |
 | Big demon | `big_demon_run_anim` | 32×36 | 2 | 64×72 | 22 |
+| Ogre (fortress) | `ogre_run` + poses, `custom/fortressUnits.ts`: 0x72 ogre + armour, red tabard, war hammer; `ogre_lift` 40×44 and `ogre_swing*` 52×36 (wider/taller pose canvases, same feet row) | 40×36 | 2 | 80×72 | ≈20 |
+| Skeleton king (dungeon) | `skeleton_king_run` + poses, `custom/dungeonUnits.ts`: custom keyhole skull, crown, ermine cape, long greatsword, floating fists; `skeleton_king_spin_*` 62×34 | 30×34 (top 6 rows = sword) | 2 | 60×68 | — |
 
 How to build one:
 
@@ -136,6 +138,29 @@ How to build one:
 4. Scale: 3 for a 16–24 px base, 2 for a 32–36 px base, so every boss shows 48–72 px tall. Integer scales only.
 5. Attack poses: one run frame with a minimal change (§6). Anchors (mouth, hand) are in base px and multiplied
    by the scale (`mouthPoint(center, scale, flipX)`).
+
+### 7.1 Lessons from the user's boss reviews (2026-11-25)
+
+Each was a correction the user made on the ogre or the skeleton king; follow them for the next bosses.
+
+1. **Hands, not arms, on big bodies.** Draw only floating fists/hands (gripping the weapon, raised, cupping a
+   boulder) and no arm limbs. Arms on a chunky body read as hoops or noodles; the 0x72 cast implies arms.
+2. **Faces in side poses are 3/4, facing right** (§5): the far eye at the front outline, the back of the head bigger.
+   A frontal face is only for frames that really face the viewer (a spin's front frame).
+3. **Skulls: the keyhole silhouette is the read** — a round cranium stepping in to a narrow jaw. Big squared
+   sockets with a slanted brow and a burning pupil give menace; teeth stay faint (no tooth rows, no grin).
+4. **Weapon swings need motion art, not just a moved weapon.** Draw the in-between angles (a spin is 8 frames,
+   one per 45°, the body turning with it), put a solid slash wedge right behind the blade with a bright rim at
+   the point, and trail motion streaks the width of the blade. A thin arc or a sprite that just jumps reads weak.
+   Thrown objects tilt along their flight (tilt frames by angle) and land with weight (stuck in a crater, then
+   shattering into chunks) — not a sprite sliding on a curve.
+5. **When a weapon or a lifted object does not fit, widen that pose's canvas** (add rows on top / columns on the
+   sides, keep the feet row and the centre) and export the size as a constant (`OGRE_LIFT_SIZE`,
+   `SKELETON_KING_SPIN_SIZE`). Never squash the object to fit the base canvas.
+
+Also from the same reviews: a boss must read at its size next to the other bosses — measure the shown height
+(×scale) against them (the skeleton king went from ×3 = 84 px to ×2); a big weapon gets a slab blade with a dark
+fuller and lit rim plus 1–2 decorations (gem guard, gold ricasso), not a thin stick.
 
 ## 8. Do / don't
 
@@ -150,6 +175,9 @@ How to build one:
 | Outline thicker than 1 px, or coloured outlines | `#222222` 1 px |
 | Feet floating in every frame | feet on the last row in ≥ 2 frames (§6) |
 | Pure white for anything but eyes, teeth, bone, armour rim | base tone |
+| Arm limbs on a big boss | floating fists/hands only (§7.1) |
+| A swing shown by moving the weapon alone | in-between angle frames + slash wedge + streaks (§7.1) |
+| Squashing a weapon/boulder into the base canvas | a wider/taller pose canvas, same feet row (§7.1) |
 
 ## 9. Recipes
 
@@ -174,6 +202,8 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 - [ ] 4 frames at 8 fps with the measured offsets; feet on the last row in ≥ 2 frames.
 - [ ] Integer scale: 1 for characters, 2–3 for bosses; radius per §1.
 - [ ] Compared side by side with its base sprite and one other enemy of the stage at game scale.
+- [ ] Boss: shown height measured against the other bosses; fists not arms; side faces 3/4; swings have
+      in-between frames and a slash effect (§7.1).
 
 ## Known inconsistencies in the current art
 
