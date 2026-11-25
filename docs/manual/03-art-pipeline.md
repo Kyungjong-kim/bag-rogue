@@ -27,11 +27,13 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/gen/fx.ts` | `SPRITES_FX` (keys `${key}_${i}`), `FX_ANIMS` (frames, fps, loop, pivot, size) | converter (4th arg) — never edit |
 | `src/game/art/custom/swamp.ts` | `SPRITES_SWAMP`: `frog_anim_f0..3`, `frog_open`, `mushroom_anim_f0..3`, `poison_glob` | hand-drawn |
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
+| `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..3`, `bog_patch_*` moss/muck/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP` | hand-drawn + seeded generators |
+| `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
 | `src/game/art/sources.ts` | `ANIMATIONS`, `IMAGES`, `ITEM_ICON_SOURCES`, `FX_SOURCES` | converter input lists |
-| `src/game/art/recolor.ts` | `recolorSprite`, `recolorHex`, `OUTLINE` | legacy floor recolor (swamp) |
-| `src/game/art/index.ts` | `SPRITES` (all sets merged), `floorKey`, `themeSprites` | — |
+| `src/game/art/grid.ts` | `Sprite`, `gridToRgba`, `bobFrames`, `OUTLINE` | — |
+| `src/game/art/index.ts` | `SPRITES` (all sets merged) | — |
 
-`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST }`.
+`SPRITES` = `{ ...SPRITES_0X72, ...SPRITES_ITEMS, ...SPRITES_FX, ...SPRITES_SWAMP, ...SPRITES_FOREST, ...SPRITES_BOG }`.
 Keys must be unique across sets: `tests/game/art.test.ts` asserts the merged count equals the sum.
 A new set file must be added to `SPRITES` **and** to that count.
 
@@ -44,7 +46,6 @@ A new set file must be added to `SPRITES` **and** to that count.
 | Item icon | `icon-${itemId}` (`itemTexture()` in `src/game/assets.ts`; weapons reuse `WEAPON_ART`) |
 | Baked effect | `${key}_${i}` frames; animation key `key` (e.g. `fx_slam_land`) |
 | Floor set | `${set}_base_${i}`, `${set}_patch_${kind}`, `${set}_decal_${kind}`, `${set}_prop_${kind}` |
-| Recolored floor | `floor_${n}@${stageId}` (from `themeSprites()`) |
 
 ## Converter
 
@@ -78,13 +79,12 @@ restore their frames before committing.
 `BootScene.create()` (`src/game/scenes/BootScene.ts`):
 
 1. `createTextures(this.textures)` — every `SPRITES` grid → canvas texture (skips existing keys).
-2. `createTextures(this.textures, themeSprites())` — recolored floor tiles for stages with `theme.floor`.
-3. `createAnimations(this.anims)`:
+2. `createAnimations(this.anims)`:
    - **`_f0` rule:** every key ending in `_f0` creates animation `name` from `name_f0..f3` at 8 fps, looping.
      A 4-frame animation therefore needs exactly the keys `_f0`–`_f3`; a still image must not end in `_f0`.
    - Every `FX_ANIMS[key]` creates animation `key` from `key_0..key_{frames-1}` at `fx.fps`, `repeat: -1` if
      `fx.loop`, else plays once. fx frame keys never end in `_f0`, so the first loop skips them.
-4. Calls the registry's `onReady(game)` (set in `src/main.tsx`).
+3. Calls the registry's `onReady(game)` (set in `src/main.tsx`).
 
 Effects are placed with their pivot: `setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1])`
 (`BattleWorld.playFx`, `BattleScene.syncPuddles`, `BattleWorld.landPoison`).
@@ -92,12 +92,14 @@ Effects are placed with their pivot: `setOrigin(fx.pivot[0] / fx.size[0], fx.piv
 ## Palette rule
 
 - Grids in `custom/*` and every baked effect use **only `PALETTE_0X72` colours**; outline colour is
-  `#222222` (`OUTLINE` in `recolor.ts`).
+  `#222222` (`OUTLINE` in `grid.ts`).
 - Tests that enforce it: `tests/game/art.test.ts` (fx frames and swamp sprites in 0x72 colours; swamp enemies,
   `poison_glob` and `frog_open` outlined), `tests/game/forest.test.ts` (meadow sprites in 0x72 colours; decals
   never use `#222222`; props outlined), and the converter's fx colour check.
-- Documented exceptions: item icons use `PALETTE_ITEMS` (Alex packs); the swamp's recolored floor tiles
-  (`themeSprites`); code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
+- Documented exceptions: item icons use `PALETTE_ITEMS` (Alex packs); the bog ground colours `BOG_GROUND`
+  (`#33493f`, bog base tiles only) and `BOG_DAMP` (`#283a32`, the damp ring of bog pools only), because 0x72 has
+  no dark murky green and a two-colour checker shimmered (`tests/game/bog.test.ts` allows exactly these, there only);
+  code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
   lightning-orb icon tint `itemTint()`). A new exception must be written here first.
 - Style choices (shading steps, outline use, readability) are in [04-art-style-guide.md](04-art-style-guide.md).
 

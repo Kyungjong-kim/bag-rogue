@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FLOOR_SETS } from '../../src/battle/fieldDeco'
 import { BOG_DAMP, BOG_GROUND, BOG_PATCH_SIZES, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
 import { PALETTE_0X72 } from '../../src/game/art/gen/0x72'
 import { gridToRgba, type Sprite } from '../../src/game/art/grid'
@@ -80,5 +81,16 @@ describe('bog floor assets', () => {
       const cx = w / 2 + collider.dx
       expect(s.rows[Math.floor(cy)]?.[Math.floor(cx)], `${kind} collider centre on the sprite`).not.toBe('.')
     }
+  })
+
+  it('has every patch, pool, decal and prop the bog layout places, at the layout size and collider', () => {
+    const def = FLOOR_SETS.bog
+    for (const [kind, { size: wh }] of Object.entries({ ...def.patches.kinds, ...def.water?.kinds })) expect(size(sprite(`bog_patch_${kind}`)), kind).toEqual([...wh])
+    for (const [kind, wh] of Object.entries(def.decals)) expect(size(sprite(`bog_decal_${kind}`)), kind).toEqual([...wh])
+    for (const [kind, { size: wh, collider }] of Object.entries(def.props)) {
+      expect(size(sprite(`bog_prop_${kind}`)), kind).toEqual([...wh])
+      expect(collider, kind).toEqual(BOG_PROPS[kind as keyof typeof BOG_PROPS]?.collider)
+    }
+    for (const c of def.clusters) for (const kind of c.kinds) expect(def.decals[kind], kind).toBeDefined()
   })
 })

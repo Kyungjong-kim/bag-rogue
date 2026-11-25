@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { bobFrames, gridToRgba, type Sprite } from '../../src/game/art/grid'
+import { OUTLINE, bobFrames, gridToRgba, type Sprite } from '../../src/game/art/grid'
 import { PALETTE_0X72, SPRITES_0X72 } from '../../src/game/art/gen/0x72'
 import { FX_ANIMS, SPRITES_FX } from '../../src/game/art/gen/fx'
 import { SPRITES_ITEMS } from '../../src/game/art/gen/items'
 import { FX_SOURCES } from '../../src/game/art/sources'
-import { OUTLINE, recolorSprite } from '../../src/game/art/recolor'
+import { SPRITES_BOG } from '../../src/game/art/custom/bog'
 import { SPRITES_FOREST } from '../../src/game/art/custom/forest'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
-import { SPRITES, floorKey, themeSprites } from '../../src/game/art'
+import { SPRITES } from '../../src/game/art'
 import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from '../../src/game/assets'
 
 const S: Sprite = { palette: { a: '#222222', w: '#fdf7ed' }, rows: ['.a', 'wa'] }
@@ -49,7 +49,7 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length)
   })
 })
 
@@ -80,18 +80,6 @@ describe('pixelfx effects', () => {
     expect(FX_ANIMS['fx_mud_m']?.size).toEqual([32, 16])
     expect(FX_ANIMS['fx_mud_l']?.size).toEqual([48, 24])
     expect(FX_ANIMS['fx_poison_pool']?.size).toEqual([60, 30])
-  })
-})
-
-describe('recolor', () => {
-  it('keeps the outline and changes the other colours toward the hue', () => {
-    const s = recolorSprite({ palette: { a: OUTLINE, b: '#775c55' }, rows: ['ab'] }, { hue: 0.28, sat: 0.9, val: 0.95 })
-    expect(s.palette.a).toBe(OUTLINE)
-    expect(s.palette.b).not.toBe('#775c55')
-    const g = parseInt(s.palette.b?.slice(3, 5) ?? '00', 16)
-    const r = parseInt(s.palette.b?.slice(1, 3) ?? '00', 16)
-    expect(g).toBeGreaterThan(r) // green-ish
-    expect(s.rows).toEqual(['ab'])
   })
 })
 
@@ -147,12 +135,3 @@ describe('swamp sprites', () => {
   })
 })
 
-describe('stage floors', () => {
-  it('uses the original tiles without a theme and recolored ones with it', () => {
-    expect(floorKey(3, 'forest')).toBe('floor_3')
-    expect(floorKey(3, 'swamp')).toBe('floor_3@swamp')
-    const sprites = themeSprites()
-    for (let n = 1; n <= 8; n++) expect(sprites[`floor_${n}@swamp`]).toBeDefined()
-    expect(sprites['floor_1@forest']).toBeUndefined()
-  })
-})

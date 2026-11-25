@@ -20,7 +20,6 @@ import { STAGES, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
-import { floorKey } from '../art'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld } from '../combat/world'
@@ -175,7 +174,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Endless floor: a random 256 px tile pattern (made once per stage — from recolored tiles for themed stages, else the 0x72 floor tiles — with its own
+   * Endless floor: the stage's layered chunk floor, or else a random 256 px pattern of the 0x72 floor tiles (made once, with its own
    * fixed seed so battle randomness is untouched) repeated by a TileSprite that follows the camera; its tile
    * offset equals its world position, so tiles stay put.
    */
@@ -200,7 +199,7 @@ export class BattleScene extends Phaser.Scene {
       ctx.imageSmoothingEnabled = false
       for (let y = 0; y < FLOOR_PATTERN; y += 16) {
         for (let x = 0; x < FLOOR_PATTERN; x += 16) {
-          const frame = this.textures.getFrame(floorKey(1 + Math.floor(rand() * 8), this.config.stageId))
+          const frame = this.textures.getFrame(`floor_${1 + Math.floor(rand() * 8)}`)
           ctx.drawImage(frame.source.image as CanvasImageSource, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, x, y, 16, 16)
         }
       }

@@ -1,4 +1,5 @@
 import { createRandom, hashSeed } from '../core/rng'
+import { puddlesIn } from './puddles'
 
 /** The floor is cut into FIELD_CHUNK squares; each chunk's decoration comes from seeded pure functions. */
 export const FIELD_CHUNK = 256
@@ -13,7 +14,7 @@ export const PROP_SPACING = 40
 /** The dirt mask carries a 1 px apron around the chunk, so a painter can see its neighbours' edge pixels. */
 export const DIRT_SPAN = FIELD_CHUNK + 2
 
-export type FloorSet = 'meadow'
+export type FloorSet = 'meadow' | 'bog'
 
 type Size = readonly [w: number, h: number]
 
@@ -27,10 +28,24 @@ export interface Collider {
 export interface FloorSetDef {
   /** Relative weights of the base tiles `${set}_base_{i}`. */
   base: readonly number[]
-  /** Lush grass patches under everything else. Texture `${set}_patch_${kind}`. */
+  /** Ground patches under everything else (lush grass, moss, muck). Texture `${set}_patch_${kind}`. */
   patches: { kinds: Readonly<Record<string, { size: Size; weight: number }>>; count: readonly number[] }
-  /** Winding dirt trails in world space: contour of noise on a `cell` lattice, gated on/off by a coarser noise. */
-  trails: { cell: number; gateCell: number; halfWidth: readonly [number, number] }
+  /** Winding dirt trails in world space: contour of noise on a `cell` lattice, gated on/off by a coarser noise; null = none. */
+  trails: { cell: number; gateCell: number; halfWidth: readonly [number, number] } | null
+  /**
+   * Standing water: pool patches (drawn after the other patches, appended to `patches`), with rim plants placed on
+   * their edge and floating decals (lily pads) only inside them. Props keep off the water.
+   */
+  water?: {
+    kinds: Readonly<Record<string, { size: Size; weight: number }>>
+    count: readonly number[]
+    rim: { kinds: readonly string[]; perPool: readonly [number, number] }
+    floating: { kinds: readonly string[]; perPool: readonly [number, number] }
+  }
+  /** Decals that grow beside props (mushrooms, moss by logs and stumps), plus twigs beside the listed tree kinds. */
+  propDecals?: { kinds: readonly string[]; perProp: readonly [number, number]; twigs: readonly string[]; twigNear: readonly string[] }
+  /** Keep props and pools off the stage's mud puddles (same seed as the battle's `puddlesIn`). */
+  avoidPuddles?: boolean
   /** Occasional bare clearings inside one chunk (weights of 0, 1… per chunk, radius ranges in px). */
   clearings: { count: readonly number[]; rx: readonly [number, number]; ry: readonly [number, number] }
   /** Decal kinds → sprite size. Texture `${set}_decal_${kind}`. */
@@ -92,6 +107,49 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     grove: { kinds: { tree: 3, tree_s: 2 }, chance: 0.5, trees: [2, 4] },
     scatter: { kinds: { rock: 3, stump: 2, tree: 1 }, count: [2, 4, 3, 1] },
   },
+  bog: {
+    base: [5, 3, 2, 2],
+    patches: {
+      kinds: {
+        moss_m: { size: [40, 24], weight: 2 }, moss_l: { size: [64, 36], weight: 1 },
+        muck_m: { size: [36, 20], weight: 2 }, muck_l: { size: [56, 30], weight: 1 },
+      },
+      count: [2, 3, 2],
+    },
+    trails: null,
+    clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
+    water: {
+      kinds: { pool_s: { size: [32, 18], weight: 2 }, pool_m: { size: [48, 26], weight: 3 }, pool_l: { size: [72, 38], weight: 2 } },
+      count: [1, 3, 4, 2],
+      rim: { kinds: ['reed_a', 'reed_b', 'cattail_a', 'cattail_b', 'grass_swamp'], perPool: [2, 5] },
+      floating: { kinds: ['lilypad_a', 'lilypad_b'], perPool: [0, 2] },
+    },
+    decals: {
+      reed_a: [7, 11], reed_b: [9, 13], cattail_a: [6, 13], cattail_b: [9, 14], grass_swamp: [9, 8],
+      moss_a: [8, 6], moss_b: [12, 7], mushroom_pale: [7, 8], mushrooms_brown: [10, 8],
+      lilypad_a: [10, 6], lilypad_b: [11, 8], twig_dead: [10, 5], branch_dead: [14, 6],
+    },
+    // sparse open-floor tufts; most decals come from the pool rims and the props
+    clusters: [
+      { kinds: ['grass_swamp', 'moss_a', 'grass_swamp'], count: [2, 3], weight: 3, onDirt: 1, spread: 8 },
+      { kinds: ['moss_a', 'moss_b'], count: [1, 2], weight: 2, onDirt: 1, spread: 8 },
+      { kinds: ['reed_a', 'grass_swamp'], count: [1, 3], weight: 1, onDirt: 1, spread: 8 },
+    ],
+    decalCount: [10, 18],
+    clumpOnly: { kinds: [], group: [], radius: 0 },
+    edgeTufts: { kinds: [], count: [0, 0] },
+    propDecals: { kinds: ['mushroom_pale', 'mushrooms_brown', 'moss_a', 'moss_b'], perProp: [1, 3], twigs: ['twig_dead', 'branch_dead'], twigNear: ['deadtree', 'deadtree_s'] },
+    props: {
+      deadtree: { size: [28, 38], collider: { dx: 0, dy: -4, r: 5 } },
+      deadtree_s: { size: [20, 28], collider: { dx: 0, dy: -3, r: 4 } },
+      rock_moss: { size: [16, 12], collider: { dx: 0, dy: -6, r: 7 } },
+      log_rot: { size: [24, 10], collider: { dx: 0, dy: -4, r: 6 } },
+      stump_old: { size: [14, 11], collider: { dx: 0, dy: -5, r: 6 } },
+    },
+    grove: { kinds: { deadtree: 2, deadtree_s: 2, stump_old: 1 }, chance: 0.35, trees: [2, 3] },
+    scatter: { kinds: { rock_moss: 2, log_rot: 2, stump_old: 2, deadtree_s: 1, deadtree: 1 }, count: [4, 4, 2] },
+    avoidPuddles: true,
+  },
 }
 
 /** Patches and decals are placed by their top-left corner; props by their pivot (bottom centre). Chunk-local px. */
@@ -132,6 +190,10 @@ export interface WorldCollider {
 }
 
 type Rand = () => number
+type Ellipse = { x: number; y: number; rx: number; ry: number }
+/** Inside the ellipse, grown by `grow` px and scaled by `scale`? */
+const inEllipse = (e: Ellipse, x: number, y: number, grow = 0, scale = 1): boolean =>
+  ((x - e.x) / (e.rx * scale + grow)) ** 2 + ((y - e.y) / (e.ry * scale + grow)) ** 2 < 1
 const int = (r: Rand, lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1))
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi)
 
@@ -173,6 +235,7 @@ function noise(x: number, y: number, cell: number, seed: number, salt: number): 
 
 /** Distance (px) from a trail's centre line, its half width there, and the signed distance to its edge. */
 function trailParts(def: FloorSetDef, wx: number, wy: number, seed: number): { dist: number; hw: number; s: number } {
+  if (!def.trails) return { dist: 99, hw: 0, s: 99 }
   const { cell, gateCell, halfWidth } = def.trails
   // a little domain warp so the contours wander instead of following the lattice
   const warp = (x: number, y: number): number =>
@@ -275,6 +338,33 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     patches.push({ kind, x: int(r, 0, FIELD_CHUNK - w), y: int(r, 0, FIELD_CHUNK - h), flip: r() < 0.5 })
   }
 
+  // the stage's mud puddles overlapping this chunk, chunk-local (they are drawn over the floor and slow the player)
+  const ox = cx * FIELD_CHUNK
+  const oy = cy * FIELD_CHUNK
+  const puddles = def.avoidPuddles
+    ? puddlesIn({ x: ox - 64, y: oy - 64, w: FIELD_CHUNK + 128, h: FIELD_CHUNK + 128 }, seed).map((q) => ({ x: q.x - ox, y: q.y - oy, rx: q.rx, ry: q.ry }))
+    : []
+  // ellipses (chunk-local) of the pools, for keeping props off and lily pads on
+  const pools: Ellipse[] = []
+  const water = def.water
+  if (water) {
+    const poolKinds = Object.keys(water.kinds)
+    const nPools = weighted(r, water.count)
+    for (let i = 0, attempts = 0; i < nPools && attempts < 20; attempts++) {
+      const kind = poolKinds[weighted(r, poolKinds.map((k) => water.kinds[k]?.weight ?? 0))] ?? poolKinds[0] ?? ''
+      const [w, h] = water.kinds[kind]?.size ?? [0, 0]
+      const x = int(r, 2, FIELD_CHUNK - w - 2)
+      const y = int(r, 2, FIELD_CHUNK - h - 2)
+      const e = { x: x + w / 2, y: y + h / 2, rx: w / 2, ry: h / 2 }
+      // pools keep apart from each other and from the mud puddles
+      const clash = [...pools, ...puddles].some((o) => ((e.x - o.x) / (e.rx + o.rx + 10)) ** 2 + ((e.y - o.y) / (e.ry + o.ry + 10)) ** 2 < 1)
+      if (clash) continue
+      pools.push(e)
+      patches.push({ kind, x, y, flip: r() < 0.5 })
+      i++
+    }
+  }
+
   const clearings: Clearing[] = []
   const nClearings = weighted(r, def.clearings.count)
   for (let i = 0; i < nClearings; i++) {
@@ -307,6 +397,9 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     if (fx < m || fy < m || fx > FIELD_CHUNK - m || fy > FIELD_CHUNK - m) return false
     if (Math.hypot(cx * FIELD_CHUNK + fx, cy * FIELD_CHUNK + fy) - collider.r < PROP_SAFE_RADIUS) return false
     if (dirt(fx, fy) < collider.r + 3) return false
+    // off the water, and the collider plus a margin off every mud puddle
+    if (pools.some((e) => inEllipse(e, fx, fy, collider.r + 4))) return false
+    if (puddles.some((q) => inEllipse(q, fx, fy, collider.r + 6))) return false
     const clear = props.every((p) => {
       const gap = Math.hypot(p.x + p.collider.dx - fx, p.y + p.collider.dy - fy) - p.collider.r - collider.r
       return Math.hypot(p.x - px, p.y - py) >= PROP_SPACING && gap >= PROP_GAP
@@ -359,9 +452,61 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
       const s = dirt(x + w / 2, y + h / 2)
       // on dirt: kept now and then, and half as often down the trodden middle
       if (s < 2 && r() > cluster.onDirt * (s < -4 ? 0.5 : 1)) continue
+      if (pools.some((e) => inEllipse(e, x + w / 2, y + h / 2, 2))) continue
       if (!free(x, y, w, h)) continue
       boxes.push([x, y, w, h])
       decals.push({ kind, x, y, flip: r() < 0.5 })
+    }
+  }
+  const place = (kind: string, x: number, y: number): boolean => {
+    const [w, h] = def.decals[kind] ?? [0, 0]
+    const px = Math.round(x)
+    const py = Math.round(y)
+    if (px < 0 || py < 0 || px + w > FIELD_CHUNK || py + h > FIELD_CHUNK || !free(px, py, w, h)) return false
+    boxes.push([px, py, w, h])
+    decals.push({ kind, x: px, y: py, flip: r() < 0.5 })
+    return true
+  }
+  if (water) {
+    for (const e of pools) {
+      // rim plants stand on the bank: their roots on the pool's edge, mostly along the sides and the near edge
+      const nRim = int(r, water.rim.perPool[0], water.rim.perPool[1])
+      for (let k = 0, tries = 0; k < nRim && tries < 20; tries++) {
+        const kind = pick(r, water.rim.kinds)
+        const [w, h] = def.decals[kind] ?? [0, 0]
+        const a = (r() * 1.4 - 0.2) * Math.PI
+        if (place(kind, e.x + Math.cos(a) * e.rx - w / 2, e.y + Math.sin(a) * e.ry - h + 2)) k++
+      }
+      // floating leaves only well inside the water
+      const nFloat = int(r, water.floating.perPool[0], water.floating.perPool[1])
+      for (let k = 0, tries = 0; k < nFloat && tries < 12; tries++) {
+        const kind = pick(r, water.floating.kinds)
+        const [w, h] = def.decals[kind] ?? [0, 0]
+        const a = r() * Math.PI * 2
+        const d = r() * 0.45
+        const x = e.x + Math.cos(a) * e.rx * d - w / 2
+        const y = e.y + Math.sin(a) * e.ry * d - h / 2
+        const corners: [number, number][] = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]
+        if (corners.every(([qx, qy]) => inEllipse(e, qx, qy, 0, 0.85)) && place(kind, x, y)) k++
+      }
+    }
+  }
+  const pd = def.propDecals
+  if (pd) {
+    for (const p of props) {
+      // mushrooms and moss tufts at the foot of logs, stumps and trees; twigs dropped by the trees
+      const kinds = pd.twigNear.includes(p.kind) ? [...pd.kinds, ...pd.twigs] : pd.kinds
+      const n = int(r, pd.perProp[0], pd.perProp[1])
+      for (let k = 0, tries = 0; k < n && tries < 12; tries++) {
+        const kind = pick(r, kinds)
+        const [w, h] = def.decals[kind] ?? [0, 0]
+        const a = r() * Math.PI * 2
+        const d = p.collider.r + 6 + r() * 10
+        const x = p.x + p.collider.dx + Math.cos(a) * d - w / 2
+        const y = p.y + p.collider.dy + Math.sin(a) * d * 0.6 - h / 2
+        if (pools.some((e) => inEllipse(e, x + w / 2, y + h / 2, 2))) continue
+        if (place(kind, x, y)) k++
+      }
     }
   }
   // single flowers left without company read as glitter: drop them

@@ -82,9 +82,8 @@ Repo rules for agents: [CLAUDE.md](../../CLAUDE.md).
 
 Specs vs code on `main` (code is right unless noted):
 
-1. Theme spec §8 says `StageTheme.floor` becomes the floor-set id and `recolor` is removed. Code keeps
-   `floor: FloorTint | null` (swamp still recolors `floor_1..8` via `themeSprites`) and adds a separate
-   `layers: 'meadow' | null`. Only the forest has a layered floor.
+1. Theme spec §8 names the floor-set field `StageTheme.floor`; code calls it `layers` (`'meadow' | 'bog' | null`).
+   The recolor path is gone as the spec says (forest `meadow`, swamp `bog`, crypt the 0x72 tile floor).
 2. Plan 6B task 1 (`src/game/art/custom/floors.ts`, keys `floor_meadow_1..8`) was not built; the forest instead
    uses the layered `meadow` set in `src/game/art/custom/forest.ts` (`meadow_base_0..3`, patches, decals, props).
 3. Main spec §2.5 says hammer copies use a 0.3 s hit cooldown and stagger by `0.3 × rank ÷ copies`; code uses

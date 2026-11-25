@@ -1,6 +1,9 @@
 /** A sprite as a pixel grid: one character per pixel, "." is transparent, others index the palette. No Phaser. */
 export type Palette = Readonly<Record<string, string>>
 
+/** The 0x72 outline colour. */
+export const OUTLINE = '#222222'
+
 export interface Sprite {
   palette: Palette
   rows: readonly string[]
