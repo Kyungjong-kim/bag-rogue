@@ -98,17 +98,29 @@ function over(dst: Grid, src: Grid): void {
 }
 
 /**
- * A small stone block seen from the 3/4 view: lit top face (S corner, P), front face (t, the right column r), no
- * outline (walkable rubble) unless the caller outlines it.
+ * A broken stone block seen from the 3/4 view, angular: lit top face (S along the lit edge, P), front face (t), the
+ * right side face in shade (r), straight edges and sharp corners. The top face is sheared one pixel to the right per
+ * row (`lean` 1) or left (-1), so the chunk sits tilted like a dressed block knocked off a wall, not a round boulder; a
+ * fracture line crosses the front of the larger ones. No outline (walkable rubble) unless the caller outlines it.
  */
-function block(g: Grid, x0: number, y0: number, w: number, top: number, front: number): void {
+function block(g: Grid, x0: number, y0: number, w: number, top: number, front: number, lean: -1 | 0 | 1 = 1): void {
   for (let y = 0; y < top + front; y++) {
+    // the top face shears; the front face hangs straight below the top face's last row
+    const shift = y < top ? (top - 1 - y) * lean : 0
     for (let x = 0; x < w; x++) {
-      const corner = (x === 0 || x === w - 1) && (y === 0 || y === top + front - 1)
-      if (corner && w > 2) continue
-      const ch = y < top ? (x === 0 && y === 0 ? 'S' : x === w - 1 ? 't' : 'P') : x === w - 1 ? 'r' : 't'
-      g.set(x0 + x, y0 + y, ch)
+      const gx = x0 + x + shift
+      let ch: string
+      if (y < top) ch = x === w - 1 ? 't' : y === 0 || x === 0 ? 'S' : 'P'
+      else ch = x === w - 1 ? 'r' : y === top + front - 1 ? 's' : 't'
+      g.set(gx, y0 + y, ch)
     }
+    // the side face: a sliver of shade to the right of the sheared top
+    if (y < top && lean === 1 && shift > 0) for (let k = 0; k < shift; k++) g.set(x0 + w + k, y0 + y + 1 + k, 'r')
+  }
+  if (w >= 5 && front >= 3) {
+    const fx = x0 + Math.floor(w / 2)
+    g.set(fx, y0 + top, 'r')
+    g.set(fx + 1, y0 + top + 1, 'r')
   }
 }
 
@@ -289,7 +301,8 @@ function mossPatch(kind: PatchKind, seed: number): Sprite {
 
 /**
  * Cracked flagstones: stones split by dark cracks, one stone knocked out. Where it was lies loose gravel around a small
- * sunken hole (shadowed far edge, lit near lip), so the patch reads as broken floor, not a dark blob.
+ * shallow hole drawn with the depression cues (far shadow band, dark near bank, lit lip outermost), so the patch reads
+ * as broken floor, not a dark blob.
  */
 function brokenPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = FORTRESS_PATCH_SIZES[kind]
@@ -311,8 +324,8 @@ function brokenPatch(kind: PatchKind, seed: number): Sprite {
   const cy = Math.floor(h / 2)
   const missing = owner(cx, cy)
   // the hole: a small ellipse in the middle of the missing stone
-  const hrx = kind === 'broken_l' ? 3.5 : 2.5
-  const hry = kind === 'broken_l' ? 2.2 : 1.6
+  const hrx = kind === 'broken_l' ? 4.5 : 3
+  const hry = kind === 'broken_l' ? 2.8 : 2
   const hole = (x: number, y: number): boolean => ((x + 0.5 - cx) / hrx) ** 2 + ((y + 0.5 - cy) / hry) ** 2 < 1
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -324,8 +337,11 @@ function brokenPatch(kind: PatchKind, seed: number): Sprite {
         continue
       }
       if (k !== missing) g.set(x, y, crack ? 'r' : (tones[k] ?? 'G'))
-      else if (hole(x, y)) g.set(x, y, hole(x, y - 1) ? 'r' : 'p')
+      // a shallow depression (manual 04 §3): far edge a shadow band, body, near edge a dark bank line, then the lit
+      // ground lip outermost; a darker ring on the ground just beyond the far edge
+      else if (hole(x, y)) g.set(x, y, !hole(x, y - 1) || !hole(x, y + 1) ? 'p' : 'r')
       else if (hole(x, y - 1)) g.set(x, y, 'H')
+      else if (hole(x, y + 1)) g.set(x, y, 's')
       // loose gravel where the stone was
       else g.set(x, y, r() < 0.35 ? 'u' : r() < 0.5 ? 's' : r() < 0.6 ? 'H' : 't')
     }
@@ -798,7 +814,7 @@ export const FORTRESS_TOWER = {
   intact: { key: 'fortress_tower', size: [30, 50] },
   broken: { key: 'fortress_tower_broken', size: [36, 32] },
   collider: { dx: 0, dy: -6.5, rx: 11, ry: 5 },
-  muzzle: { dx: -4, dy: -41 },
+  muzzle: { dx: 0, dy: -38 },
 } as const
 
 /**
@@ -891,13 +907,26 @@ function tower(): Sprite {
     }
   }
   merlon(false)
-  // mounted crossbow on the floor, aimed down-left toward the camera: stock, steel bow arms, the bolt tip
-  shaft(g, 13, 10, 18, 6, 'M', 'd')
-  line(g, 9, 8, 13, 12, 'P')
-  g.set(9, 8, 'S')
-  g.set(12, 11, 'D')
-  g.set(11, 10, 'S')
   merlon(true)
+  // mounted crossbow on its swivel post, aimed straight at the camera and raised over the parapet so it reads at ×1:
+  // the wooden stock running back, a 12 px steel bow across its front (lit top edge, shaded under edge, tips bent
+  // back), the string drawn back to the stock, the bolt's pale head under the bow (FORTRESS_TOWER.muzzle)
+  const bow = new Grid(W, H)
+  stamp(bow, 9, 2, [
+    '.....Md.....',
+    '.....Md.....',
+    '.....Md.....',
+    '....DMdD....',
+    '...D.Md.D...',
+    '..D..Md..D..',
+    '.D...Md...D.',
+    'P....Md....t',
+    'SSSSSPPPPPPt',
+    '.rrrroorrrr.',
+    '.....cc.....',
+  ])
+  outline(bow)
+  over(g, bow)
   // crimson banner hanging from the parapet on the lit side
   for (let y = 14; y <= 23; y++) {
     for (let x = 5; x <= 7; x++) {
@@ -1159,14 +1188,19 @@ function oilPour(frame: number): Sprite {
   }
   if (frame === 1 || frame === 2) {
     // the stream: dark, a hot edge on the lit side, a glint every few rows, thicker where it lands
-    const y0 = frame === 1 ? 10 : 30
+    const y0 = frame === 1 ? 12 : 26
     for (let y = y0; y < py; y++) {
-      const wide = py - y < 4 ? 1 : 0
-      g.set(px - 1 - wide, y, (y + frame) % 4 === 0 ? 'O' : 'z')
-      for (let x = px - wide; x <= px + wide; x++) g.set(x, y, 'E')
-      g.set(px + 1 + wide, y, 'K')
+      // a 5 px stream (7 px where it lands), wobbling a pixel side to side as it falls
+      const wide = py - y < 4 ? 2 : 1
+      const sway = Math.round(Math.sin((y + frame * 3) / 3)) * (py - y > 6 ? 1 : 0)
+      const c = px + sway
+      g.set(c - 1 - wide, y, (y + frame) % 4 === 0 ? 'O' : 'z')
+      for (let x = c - wide; x <= c + wide; x++) g.set(x, y, x === c - wide && (y + frame) % 3 === 0 ? 'A' : 'E')
+      g.set(c + 1 + wide, y, 'K')
     }
-    if (frame === 1) stamp(g, px - 2, y0 - 3, ['.zz.', 'zEEz', 'OEEK'])
+    // drops flung off the stream
+    for (const [dx, dy] of [[-5, 8], [5, 16], [-4, 22]] as const) if (y0 + dy < py - 3) stamp(g, px + dx - 1, y0 + dy, DROP)
+    if (frame === 1) stamp(g, px - 3, y0 - 5, ['..zz..', '.zEEz.', 'zOEEEz', 'zAEEEK', '.zEEK.'])
   }
   if (frame >= 2) {
     const ringR = [0, 0, 0.55, 0.95, 1.15, 1.2][frame] ?? 1
