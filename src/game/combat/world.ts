@@ -4,7 +4,7 @@ import { coinDrop, crossedThresholds, enemyStats, roundHpMult, type EnemyStats, 
 import { spinLayout } from '../../battle/spin'
 import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongue'
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
-import { chainTargets, dist2, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
+import { chainTargets, dist2, footPoint, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
 import type { DangerZone } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
@@ -1424,7 +1424,8 @@ export class BattleWorld {
     }
     this.trimPoolSprites()
     this.playFx('fx_poison_splash', target.x, target.y, DEPTH.coin - 2)
-    const inside = ((this.lastPlayer.x - target.x) / SPIT_POOL.rx) ** 2 + ((this.lastPlayer.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
+    const feet = footPoint(this.lastPlayer)
+    const inside = ((feet.x - target.x) / SPIT_POOL.rx) ** 2 + ((feet.y - target.y) / SPIT_POOL.ry) ** 2 <= 1
     if (inside) {
       const taken = hurt(this.player, e.stats.damage * SPIT_DAMAGE)
       if (taken > 0) this.onPlayerHit(taken, target)
@@ -1449,7 +1450,7 @@ export class BattleWorld {
 
   /** Poison damage over time: one tick per POISON_TICK s inside any pool (the strongest one), through the normal hit path. */
   private poisonTick(dt: number): void {
-    const dmg = poisonDamageAt(this.lastPlayer, this.pools)
+    const dmg = poisonDamageAt(footPoint(this.lastPlayer), this.pools)
     const step = stepPoison(this.poisonTimer, dt, dmg > 0)
     this.poisonTimer = step.timer
     for (let i = 0; i < step.ticks; i++) {
