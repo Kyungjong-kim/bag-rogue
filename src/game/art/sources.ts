@@ -41,4 +41,8 @@ export const FX_SOURCES = [
   { name: 'death-poof', key: 'fx_death_poof' },
   { name: 'fire-burst', key: 'fx_fire_burst' },
   { name: 'mud-splash', key: 'fx_mud_splash' },
+  { name: 'puddle-s', key: 'fx_puddle_s' },
+  { name: 'puddle-m', key: 'fx_puddle_m' },
+  { name: 'puddle-l', key: 'fx_puddle_l' },
+  { name: 'mud-pool', key: 'fx_mud_pool' },
 ] as const

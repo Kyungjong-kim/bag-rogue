@@ -86,9 +86,9 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
     if (!name || anims.exists(name)) continue
     anims.create({ key: name, frames: FRAMES.map((f) => ({ key: `${name}_f${f}` })), frameRate: 8, repeat: -1 })
   }
-  // Baked pixelfx effects play once (`${key}_${i}` never ends in `_f0`, so the loop above skips them).
+  // Baked pixelfx effects play once unless `loop` is set (`${key}_${i}` never ends in `_f0`, so the loop above skips them).
   for (const [key, fx] of Object.entries(FX_ANIMS)) {
     if (anims.exists(key)) continue
-    anims.create({ key, frames: Array.from({ length: fx.frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fx.fps, repeat: 0 })
+    anims.create({ key, frames: Array.from({ length: fx.frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fx.fps, repeat: fx.loop ? -1 : 0 })
   }
 }

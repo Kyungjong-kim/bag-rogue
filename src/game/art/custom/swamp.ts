@@ -68,38 +68,6 @@ const MUSHROOM = [
   '................',
 ]
 
-/** Mud puddles: soft-edged (no outline), lighter rim, darker middle. Sizes 24×12, 32×16, 48×24. */
-function puddle(w: number, h: number): string[] {
-  const rows: string[] = []
-  const cx = (w - 1) / 2
-  const cy = (h - 1) / 2
-  for (let y = 0; y < h; y++) {
-    let row = ''
-    for (let x = 0; x < w; x++) {
-      const e = ((x - cx) / (w / 2)) ** 2 + ((y - cy) / (h / 2)) ** 2
-      row += e > 1 ? '.' : e > 0.6 ? 'P' : 'p'
-    }
-    rows.push(row)
-  }
-  return rows
-}
-
-/** Spit pool: 60×30, soft edge like the puddles but darker, brown-green mud with a few lighter bubbles. */
-function spitPool(w: number, h: number): string[] {
-  const rows: string[] = []
-  const cx = (w - 1) / 2
-  const cy = (h - 1) / 2
-  for (let y = 0; y < h; y++) {
-    let row = ''
-    for (let x = 0; x < w; x++) {
-      const e = ((x - cx) / (w / 2)) ** 2 + ((y - cy) / (h / 2)) ** 2
-      row += e > 1 ? '.' : e > 0.62 ? 'p' : (x * 7 + y * 13) % 29 === 0 ? 'n' : 'q'
-    }
-    rows.push(row)
-  }
-  return rows
-}
-
 /** The mud glob the giant frog spits: 8×8, outlined, brown with a green side and a highlight. */
 const MUD_GLOB = [
   '..aaaa..',
@@ -119,9 +87,5 @@ export const SPRITES_SWAMP: Readonly<Record<string, Sprite>> = Object.fromEntrie
   ...frames('frog_anim', FROG, 3, 16),
   ['frog_open', { palette: P, rows: FROG_OPEN }],
   ...frames('mushroom_anim', MUSHROOM, 2, 16),
-  ['puddle_0', { palette: P, rows: puddle(24, 12) }],
-  ['puddle_1', { palette: P, rows: puddle(32, 16) }],
-  ['puddle_2', { palette: P, rows: puddle(48, 24) }],
   ['mud_glob', { palette: P, rows: MUD_GLOB }],
-  ['mud_pool', { palette: P, rows: spitPool(60, 30) }],
 ])

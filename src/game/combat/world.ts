@@ -131,7 +131,7 @@ export class BattleWorld {
   private readonly spins: Spin[] = []
   /** Mud pools the giant frog spat, with one sprite each (same order). */
   private pools: MudPool[] = []
-  private readonly poolSprites: Phaser.GameObjects.Image[] = []
+  private readonly poolSprites: Phaser.GameObjects.Sprite[] = []
   /** Mud globs in flight. */
   private readonly globs: { sprite: Phaser.GameObjects.Image; tween: Phaser.Tweens.Tween }[] = []
   private damageTexts = 0
@@ -846,7 +846,12 @@ export class BattleWorld {
 
   private landMud(e: Enemy, target: Point): void {
     this.pools = addPool(this.pools, target)
-    this.poolSprites.push(this.scene.add.image(target.x, target.y, 'mud_pool').setDepth(DEPTH.puddle))
+    const pool = FX_ANIMS['fx_mud_pool']
+    if (pool) {
+      const sprite = this.scene.add.sprite(target.x, target.y, 'fx_mud_pool_0').setOrigin(pool.pivot[0] / pool.size[0], pool.pivot[1] / pool.size[1]).setDepth(DEPTH.puddle)
+      sprite.play({ key: 'fx_mud_pool', startFrame: this.pools.length % pool.frames })
+      this.poolSprites.push(sprite)
+    }
     this.trimPoolSprites()
     this.playFx('fx_mud_splash', target.x, target.y, DEPTH.coin - 2)
     const inside = ((this.lastPlayer.x - target.x) / SPIT_POOL.rx) ** 2 + ((this.lastPlayer.y - target.y) / SPIT_POOL.ry) ** 2 <= 1

@@ -71,6 +71,15 @@ describe('pixelfx effects', () => {
     }
     expect(Object.keys(SPRITES_FX)).toHaveLength(frames)
   })
+
+  it('loops the puddles and the mud pool, plays the one-shot effects once', () => {
+    const looping = Object.entries(FX_ANIMS).filter(([, fx]) => fx.loop).map(([k]) => k).sort()
+    expect(looping).toEqual(['fx_mud_pool', 'fx_puddle_l', 'fx_puddle_m', 'fx_puddle_s'])
+    expect(FX_ANIMS['fx_puddle_s']?.size).toEqual([32, 20])
+    expect(FX_ANIMS['fx_puddle_m']?.size).toEqual([40, 24])
+    expect(FX_ANIMS['fx_puddle_l']?.size).toEqual([54, 30])
+    expect(FX_ANIMS['fx_mud_pool']?.size).toEqual([72, 42])
+  })
 })
 
 describe('recolor', () => {
@@ -89,9 +98,8 @@ describe('swamp sprites', () => {
   const colours = new Set(Object.values(PALETTE_0X72))
   const enemies = ['frog_anim', 'mushroom_anim']
 
-  it('has four frames per enemy and three puddles, all decodable', () => {
+  it('has four frames per enemy, all decodable', () => {
     for (const name of enemies) for (const f of [0, 1, 2, 3]) expect(SPRITES_SWAMP[`${name}_f${f}`], `${name}_f${f}`).toBeDefined()
-    for (const k of ['puddle_0', 'puddle_1', 'puddle_2']) expect(SPRITES_SWAMP[k], k).toBeDefined()
     for (const s of Object.values(SPRITES_SWAMP)) expect(() => gridToRgba(s)).not.toThrow()
   })
 
@@ -114,12 +122,10 @@ describe('swamp sprites', () => {
     }
   })
 
-  it('has the spit glob (outlined, 8x8) and the 60x30 mud pool', () => {
+  it('has the spit glob (outlined, 8x8)', () => {
     const glob = SPRITES_SWAMP['mud_glob']
-    const pool = SPRITES_SWAMP['mud_pool']
-    if (!glob || !pool) throw new Error('missing spit sprites')
+    if (!glob) throw new Error('missing spit glob')
     expect([glob.rows.length, glob.rows[0]?.length]).toEqual([8, 8])
-    expect([pool.rows.length, pool.rows[0]?.length]).toEqual([30, 60])
     const at = (x: number, y: number) => glob.rows[y]?.[x] ?? '.'
     glob.rows.forEach((row, y) => [...row].forEach((ch, x) => {
       if (ch === '.') return

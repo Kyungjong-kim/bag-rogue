@@ -18,6 +18,7 @@ import { WAVE_COUNT } from '../../core/constants'
 import { STAGES, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS } from '../assets'
+import { FX_ANIMS } from '../art/gen/fx'
 import { floorKey } from '../art'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
@@ -25,6 +26,15 @@ import { BattleWorld } from '../combat/world'
 import { DEPTH, entityDepth } from '../depth'
 
 /** Side of the random floor pattern (world px) and how far the floor reaches past the view on each side. */
+const PUDDLE_FX = ['fx_puddle_s', 'fx_puddle_m', 'fx_puddle_l'] as const
+
+/** Small deterministic string hash (FNV-1a), so a puddle always starts on the same frame and flip. */
+function keyHash(key: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193)
+  return h >>> 0
+}
+
 const FLOOR_PATTERN = 256
 const FLOOR_SEED = 0x0f100d
 const FLOOR_PAD = 32
@@ -62,7 +72,7 @@ export class BattleScene extends Phaser.Scene {
   private autopilot = false
   private hitStop: HitStopState = NO_HIT_STOP
   private puddles: Puddle[] = []
-  private puddleImages = new Map<string, Phaser.GameObjects.Image>()
+  private puddleImages = new Map<string, Phaser.GameObjects.Sprite>()
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
@@ -322,7 +332,15 @@ export class BattleScene extends Phaser.Scene {
       this.puddleImages.delete(key)
     }
     for (const p of this.puddles) {
-      if (!this.puddleImages.has(p.key)) this.puddleImages.set(p.key, this.add.image(p.x, p.y, `puddle_${p.variant}`).setDepth(DEPTH.puddle))
+      if (this.puddleImages.has(p.key)) continue
+      const key = PUDDLE_FX[p.variant] ?? 'fx_puddle_s'
+      const fx = FX_ANIMS[key]
+      if (!fx) continue
+      const h = keyHash(p.key)
+      this.puddleImages.set(
+        p.key,
+        this.add.sprite(p.x, p.y, `${key}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setDepth(DEPTH.puddle).setFlipX((h & 1) === 1).play({ key, startFrame: (h >>> 1) % fx.frames }),
+      )
     }
   }
 

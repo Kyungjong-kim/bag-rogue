@@ -123,7 +123,7 @@ if (fxDir) {
     const png = read(sheet)
     const meta = JSON.parse(readFileSync(join(fxDir, name, `${name}.json`), 'utf8')) as {
       frames: { frame: { x: number; y: number; w: number; h: number } }[]
-      meta: { pixelfx: { fps: number; frames: number; frameSize: [number, number]; pivot: [number, number] } }
+      meta: { pixelfx: { fps: number; loop: boolean; frames: number; frameSize: [number, number]; pivot: [number, number] } }
     }
     const fx = meta.meta.pixelfx
     if (fx.frames !== meta.frames.length) throw new Error(`${name}: frame count differs between meta and frames`)
@@ -153,7 +153,7 @@ if (fxDir) {
       }
       frameLines.push(`  ${JSON.stringify(`${key}_${i}`)}: { palette: P, rows: [\n${rows.map((r) => `    ${JSON.stringify(r)},`).join('\n')}\n  ] },`)
     })
-    anims.push(`  ${JSON.stringify(key)}: { frames: ${fx.frames}, fps: ${fx.fps}, pivot: [${fx.pivot.join(', ')}], size: [${fx.frameSize.join(', ')}] },`)
+    anims.push(`  ${JSON.stringify(key)}: { frames: ${fx.frames}, fps: ${fx.fps}, loop: ${fx.loop === true}, pivot: [${fx.pivot.join(', ')}], size: [${fx.frameSize.join(', ')}] },`)
   }
   writeFileSync(join(outDir, 'fx.ts'), [
     '// Effects made with pixelfx (https://github.com/patch-gg/pixelfx, MIT, Copyright (c) 2026 Patch and Hugo Duprez), baked to sheets and converted here.',
@@ -168,8 +168,8 @@ if (fxDir) {
     ...frameLines,
     '}',
     '',
-    '/** Per effect: frame count, frames per second, pivot (px in a frame) and frame size. */',
-    'export const FX_ANIMS: Readonly<Record<string, { frames: number; fps: number; pivot: readonly [number, number]; size: readonly [number, number] }>> = {',
+    '/** Per effect: frame count, frames per second, loop flag, pivot (px in a frame) and frame size. */',
+    'export const FX_ANIMS: Readonly<Record<string, { frames: number; fps: number; loop: boolean; pivot: readonly [number, number]; size: readonly [number, number] }>> = {',
     ...anims,
     '}',
     '',
