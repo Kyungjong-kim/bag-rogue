@@ -1,12 +1,16 @@
 import Phaser from 'phaser'
-import { DIRT_SPAN, FIELD_CHUNK, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type PlacedProp, type WorldCollider } from '../../battle/fieldDeco'
+import { candlesIn } from '../../battle/dungeon'
+import { DIRT_SPAN, FIELD_CHUNK, FLOOR_SETS, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type PlacedProp, type WorldCollider } from '../../battle/fieldDeco'
 import { gridToRgba, type Sprite } from '../art/grid'
 import { paintMeadowDirt } from '../art/custom/forest'
 import { DEPTH, entityDepth } from '../depth'
 
 interface Chunk {
   rt: Phaser.GameObjects.RenderTexture
-  /** Props, then the camp's tents and war drums (unless the battle's camp gimmicks draw those), then the fortress's arrow towers. */
+  /**
+   * Props, then the camp's tents and war drums (unless the battle's camp gimmicks draw those), then the fortress's arrow
+   * towers, then the dungeon's chests, living tombs and candle rings (the same: unless the battle's gimmicks draw them).
+   */
   props: Phaser.GameObjects.Image[]
   colliders: WorldCollider[]
 }
@@ -93,12 +97,21 @@ export class ChunkFloor {
     this.paint(rt, layout, cx, cy)
     const image = (p: PlacedProp, key: string): Phaser.GameObjects.Image =>
       this.scene.add.image(ox + p.x, oy + p.y, key).setOrigin(0.5, 1).setDepth(entityDepth(oy + p.y))
+    // dungeon candle rings whose centre is in this chunk: the floor candles stand round the candelabrum
+    const rings = layout.candles.length > 0 ? candlesIn({ x: ox, y: oy, w: FIELD_CHUNK - 1, h: FIELD_CHUNK - 1 }, seed).filter((q) => q.x >= ox && q.x < ox + FIELD_CHUNK && q.y >= oy && q.y < oy + FIELD_CHUNK) : []
+    const at = (x: number, y: number, key: string): Phaser.GameObjects.Image => this.scene.add.image(x, y, key).setOrigin(0.5, 1).setDepth(entityDepth(y))
+    // the chest frames come from the 0x72 set once converted; until then nothing is drawn (the collider stays)
+    const chestKey = 'chest_full_open_anim_f0'
     const props = [
-      ...layout.props.map((p) => image(p, `${set}_prop_${p.kind}`)),
+      // living tombs stand glowing (first frame) until the tomb gimmick takes their art over
+      ...layout.props.filter((p) => !p.living || this.gimmickArt).map((p) => image(p, p.living ? `${set}_tomb_${p.kind}_0` : `${set}_prop_${p.kind}`)),
       ...(this.gimmickArt ? layout.tents.map((p) => image(p, `${set}_tent`)) : []),
       ...(this.gimmickArt ? layout.drums.map((p) => image(p, `${set}_drum`)) : []),
       // arrow towers stand intact until the tower gimmick takes their art over
       ...(this.gimmickArt ? layout.towers.map((p) => image(p, `${set}_tower`)) : []),
+      ...(this.gimmickArt && this.scene.textures.exists(chestKey) ? layout.chests.map((p) => image(p, chestKey)) : []),
+      ...(this.gimmickArt ? layout.candles.map((p) => image(p, `${set}_candelabrum_0`)) : []),
+      ...(this.gimmickArt ? rings.flatMap((q) => q.candles.map((c) => at(c.x, c.y, `${set}_ring_candle_0`))) : []),
     ]
     return { rt, props, colliders: propColliders(set, cx, cy, seed) }
   }
@@ -127,6 +140,14 @@ export class ChunkFloor {
     layout.base.forEach((tile, i) => put(`${set}_base_${tile}`, (i % FIELD_TILES) * FIELD_TILE, Math.floor(i / FIELD_TILES) * FIELD_TILE))
     for (const p of layout.patches) put(`${set}_patch_${p.kind}`, p.x, p.y, p.flip)
     if (painter) put(dirtKey, 0, 0)
+    // the cursed rings' faint glyph, on the floor of every chunk it overlaps
+    if (FLOOR_SETS[set].candleRings) {
+      const glyph = `${set}_glyph_ring`
+      const size = this.scene.textures.get(glyph).getSourceImage().width
+      for (const q of candlesIn({ x: cx * FIELD_CHUNK, y: cy * FIELD_CHUNK, w: FIELD_CHUNK, h: FIELD_CHUNK }, this.seed)) {
+        put(glyph, q.x - cx * FIELD_CHUNK - size / 2, q.y - cy * FIELD_CHUNK - size / 2)
+      }
+    }
     for (const d of layout.decals) put(`${set}_decal_${d.kind}`, d.x, d.y, d.flip)
     rt.endDraw()
     if (painter) this.scene.textures.remove(dirtKey)
