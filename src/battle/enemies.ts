@@ -12,6 +12,8 @@ export interface EnemyStats {
   coinChance: number
   coinAmount: number
   ranged: boolean
+  /** Keeps its distance like `ranged`, fires nothing. */
+  support?: boolean
   boss: boolean
   /** Elites always drop a coin pile (the stage tables' `elite()` entries). */
   elite: boolean
@@ -39,6 +41,7 @@ export function enemyStats(stageId: StageId, round: Round, enemyId: EnemyId): En
     coinChance: def.coinChance,
     coinAmount: def.coinAmount,
     ranged: def.ranged,
+    support: def.support === true,
     boss: isBoss,
     elite: !isBoss && def.coinChance >= 1,
   }

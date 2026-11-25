@@ -9,6 +9,8 @@ import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
 import { FIRE_TICK_DAMAGE, firesIn, stepFireBurn, type Campfire } from '../../battle/camp'
 import { CAMP_FIRE } from '../art/custom/camp'
+import { spikesIn } from '../../battle/fortress'
+import { FORTRESS_SPIKES } from '../art/custom/fortress'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, hurt, isDead, tickPlayer, type PlayerState } from '../../battle/player'
@@ -86,6 +88,8 @@ export class BattleScene extends Phaser.Scene {
   private fireImages = new Map<string, Phaser.GameObjects.Sprite>()
   /** Seconds the player has stood in a campfire since the last burn tick. */
   private fireTimer = 0
+  /** Fortress: spike plates around the view (retracted art only for now). */
+  private spikeImages = new Map<string, Phaser.GameObjects.Image>()
   /** Camp: tents and war drums (not in the training room). */
   private camp: CampGimmicks | null = null
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
@@ -117,6 +121,7 @@ export class BattleScene extends Phaser.Scene {
     this.fires = []
     this.fireImages = new Map()
     this.fireTimer = 0
+    this.spikeImages = new Map()
     this.camp = null
     this.floor = null
     this.field = null
@@ -310,6 +315,7 @@ export class BattleScene extends Phaser.Scene {
     this.elapsed += dt
     this.syncPuddles()
     this.syncFires()
+    this.syncSpikes()
     if (this.autopilot) this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, this.world.dangerZones(), [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones()))
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
@@ -421,6 +427,25 @@ export class BattleScene extends Phaser.Scene {
         f.key,
         this.add.sprite(f.x, f.y, `${key}_0`).setOrigin(spec.center[0] / spec.size[0], spec.center[1] / spec.size[1]).setDepth(DEPTH.puddle).setFlipX((h & 1) === 1).play({ key, startFrame: (h >>> 1) % spec.frames }),
       )
+    }
+  }
+
+  /** Fortress only: keeps the spike plates around the view, drawn in their retracted frame on the ground layer. */
+  private syncSpikes(): void {
+    if (!stageDef(this.config.stageId).theme.spikes) return
+    const v = this.cameras.main.worldView
+    const plates = spikesIn({ x: v.x - 64, y: v.y - 64, w: v.width + 128, h: v.height + 128 }, this.config.seed)
+    const live = new Set(plates.map((p) => p.key))
+    for (const [key, img] of this.spikeImages) {
+      if (live.has(key)) continue
+      img.destroy()
+      this.spikeImages.delete(key)
+    }
+    const [w, h] = FORTRESS_SPIKES.size
+    const [px, py] = FORTRESS_SPIKES.pivot
+    for (const p of plates) {
+      if (this.spikeImages.has(p.key)) continue
+      this.spikeImages.set(p.key, this.add.image(p.x, p.y, FORTRESS_SPIKES.down).setOrigin(px / w, py / h).setDepth(DEPTH.puddle))
     }
   }
 

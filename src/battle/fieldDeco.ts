@@ -1,5 +1,6 @@
 import { createRandom, hashSeed } from '../core/rng'
 import { chunkDrums, chunkTents, firesIn } from './camp'
+import { chunkTowers, plateShape, spikesIn } from './fortress'
 import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
 import type { Obstacle } from './obstacles'
 import { puddlesIn } from './puddles'
@@ -8,7 +9,7 @@ export { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_
 /** The dirt mask carries a 1 px apron around the chunk, so a painter can see its neighbours' edge pixels. */
 export const DIRT_SPAN = FIELD_CHUNK + 2
 
-export type FloorSet = 'meadow' | 'bog' | 'camp'
+export type FloorSet = 'meadow' | 'bog' | 'camp' | 'fortress'
 
 type Size = readonly [w: number, h: number]
 
@@ -51,6 +52,12 @@ export interface FloorSetDef {
   avoidFires?: boolean
   /** Place the camp's tents (`chunkTents`) and war drums (`chunkDrums`) as obstacles in `ChunkLayout.tents` / `drums`, drawn as `${set}_tent` / `${set}_drum`. */
   tents?: boolean
+  /** Place the fortress's arrow towers (`chunkTowers`) as obstacles in `ChunkLayout.towers`, drawn as `${set}_tower`. */
+  towers?: boolean
+  /** Keep props, towers and decals off the fortress's spike plates (`spikesIn`, the battle's seed), a full gap from props. */
+  avoidSpikes?: boolean
+  /** Short runs of one prop kind in a line, a gap between pieces (low wall stretches): kind weights, chance per chunk, pieces. */
+  runs?: { kinds: Readonly<Record<string, number>>; chance: number; pieces: readonly [number, number] }
   /** Occasional bare clearings inside one chunk (weights of 0, 1… per chunk, radius ranges in px). */
   clearings: { count: readonly number[]; rx: readonly [number, number]; ry: readonly [number, number] }
   /** Decal kinds → sprite size. Texture `${set}_decal_${kind}`. */
@@ -64,8 +71,8 @@ export interface FloorSetDef {
   edgeTufts: { kinds: readonly string[]; count: readonly [number, number] }
   /** Prop kinds → sprite size and footprint collider. Texture `${set}_prop_${kind}`; the pivot is the bottom centre. */
   props: Readonly<Record<string, { size: Size; collider: Collider }>>
-  /** A grove: `trees` trees (kind weights) clumped around one spot, with this chance per chunk. */
-  grove: { kinds: Readonly<Record<string, number>>; chance: number; trees: readonly [number, number] }
+  /** A grove: `trees` trees (kind weights) clumped around one spot, with this chance per chunk; `around`: neighbours on every side (crate piles) instead of stacked behind and in front. */
+  grove: { kinds: Readonly<Record<string, number>>; chance: number; trees: readonly [number, number]; around?: boolean }
   /** Single props: kind weights, and weights of 0, 1, 2… per chunk. */
   scatter: { kinds: Readonly<Record<string, number>>; count: readonly number[] }
 }
@@ -217,6 +224,65 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     avoidFires: true,
     tents: true,
   },
+  fortress: {
+    base: [5, 3, 2, 2],
+    patches: {
+      kinds: {
+        planks_m: { size: [30, 13], weight: 2 }, planks_l: { size: [46, 21], weight: 2 },
+        moss_m: { size: [28, 14], weight: 2 }, moss_l: { size: [44, 20], weight: 1 },
+        broken_m: { size: [22, 16], weight: 2 }, broken_l: { size: [34, 22], weight: 1 },
+        dust_m: { size: [32, 16], weight: 2 }, dust_l: { size: [48, 22], weight: 1 },
+      },
+      count: [1, 3, 3, 2],
+    },
+    trails: null,
+    clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
+    decals: {
+      straw_a: [8, 6], straw_b: [12, 5], arrows: [13, 7], arrow_stuck: [9, 11], bones: [12, 8], skull: [8, 8],
+      banner_scrap: [13, 7], helmet: [10, 8], rubble_s: [11, 6], rubble_l: [15, 8], pebbles: [10, 6], chain: [18, 6],
+    },
+    // a little open-floor debris; most decals cluster at the props and towers (propDecals)
+    clusters: [
+      { kinds: ['pebbles', 'rubble_s', 'pebbles'], count: [1, 2], weight: 3, onDirt: 1, spread: 10 },
+      { kinds: ['arrows', 'arrow_stuck', 'banner_scrap'], count: [1, 2], weight: 1, onDirt: 1, spread: 10 },
+      { kinds: ['straw_a', 'straw_b'], count: [1, 2], weight: 1, onDirt: 1, spread: 8 },
+    ],
+    decalCount: [8, 14],
+    clumpOnly: { kinds: [], group: [], radius: 0 },
+    edgeTufts: { kinds: [], count: [0, 0] },
+    propDecals: {
+      kinds: ['pebbles'],
+      perProp: [1, 3],
+      twigs: [],
+      twigNear: [],
+      byProp: {
+        rack: ['arrows', 'helmet', 'arrow_stuck', 'arrows'],
+        tower: ['arrows', 'arrow_stuck', 'helmet', 'arrows', 'rubble_s'],
+        banner: ['banner_scrap', 'arrows'],
+        wall_h: ['bones', 'skull', 'chain', 'rubble_s'],
+        wall_v: ['bones', 'chain', 'skull', 'rubble_s'],
+        pillar: ['rubble_s', 'rubble_l', 'pebbles', 'chain'],
+        crate: ['straw_a', 'straw_b', 'straw_a'],
+        barrel: ['straw_b', 'straw_a', 'pebbles'],
+      },
+    },
+    // footprints match FORTRESS_PROPS in the art file (rects for boxy things and walls, circles for round ones)
+    props: {
+      crate: { size: [18, 21], collider: { kind: 'rect', dx: 0, dy: -6, hw: 9, hh: 3 } },
+      barrel: { size: [16, 21], collider: { dx: 0.5, dy: -4.5, r: 6.5 } },
+      pillar: { size: [18, 40], collider: { dx: 0.5, dy: -5.5, r: 7 } },
+      rack: { size: [30, 28], collider: { kind: 'rect', dx: 0, dy: -3.5, hw: 15, hh: 2.5 } },
+      banner: { size: [16, 46], collider: { dx: 0.5, dy: -4.5, r: 4.5 } },
+      wall_h: { size: [34, 22], collider: { kind: 'rect', dx: 0, dy: -6, hw: 17, hh: 3 } },
+      wall_v: { size: [14, 48], collider: { kind: 'rect', dx: -1, dy: -18.5, hw: 6, hh: 16.5 } },
+    },
+    // a supply pile (crates and barrels on every side of each other), a broken low wall line, single pieces
+    grove: { kinds: { crate: 3, barrel: 2 }, chance: 0.5, trees: [2, 4], around: true },
+    runs: { kinds: { wall_h: 2, wall_v: 1 }, chance: 0.55, pieces: [2, 3] },
+    scatter: { kinds: { pillar: 3, rack: 2, banner: 2, barrel: 1, crate: 1, wall_h: 1 }, count: [1, 3, 3, 1] },
+    towers: true,
+    avoidSpikes: true,
+  },
 }
 
 /** Patches and decals are placed by their top-left corner; props by their pivot (bottom centre). Chunk-local px. */
@@ -251,6 +317,8 @@ export interface ChunkLayout {
   tents: PlacedProp[]
   /** Camp war drums (kind `drum`), like the tents. */
   drums: PlacedProp[]
+  /** Fortress arrow towers (kind `tower`), like the tents. */
+  towers: PlacedProp[]
 }
 
 /** An obstacle collider in world px: circle, ellipse (pools, tents) or rectangle (fences, racks, logs). */
@@ -413,12 +481,17 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   ].map((q) => ({ x: q.x - ox, y: q.y - oy, rx: q.rx, ry: q.ry }))
   // decals keep off the fires too (mud puddles may cover decals)
   const fires = def.avoidFires ? puddles : []
+  // fortress spike plates (chunk-local hit squares): props keep a full gap, decals keep off
+  const plates: Shape[] = def.avoidSpikes ? spikesIn(around, seed).map((p) => plateShape({ x: p.x - ox, y: p.y - oy })) : []
   // camp tents: placed on their own seed (the fires depend on them), obstacles for everything below
   const local = (kind: string, t: { x: number; y: number; collider: Ellipse }): PlacedProp => ({
     kind, x: t.x - ox, y: t.y - oy, collider: { dx: t.collider.x - t.x, dy: t.collider.y - t.y, r: t.collider.rx, ry: t.collider.ry },
   })
   // tents and drums together: every check below treats both as fixed obstacles
-  const tents: PlacedProp[] = def.tents ? [...chunkTents(cx, cy, seed).map((t) => local('tent', t)), ...chunkDrums(cx, cy, seed).map((d) => local('drum', d))] : []
+  const tents: PlacedProp[] = [
+    ...(def.tents ? [...chunkTents(cx, cy, seed).map((t) => local('tent', t)), ...chunkDrums(cx, cy, seed).map((d) => local('drum', d))] : []),
+    ...(def.towers ? chunkTowers(cx, cy, seed).map((t) => local('tower', t)) : []),
+  ]
   // ellipses (chunk-local) of the pool boxes, for keeping props off and lily pads on; and of their water bodies,
   // which are obstacles under the same rules as props (gap, chunk bounds, clear start)
   const pools: Ellipse[] = []
@@ -489,6 +562,7 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     if (pools.some((e) => shapesClash(e, foot, 4))) return false
     if (poolBodies.some((e) => shapesClash(e, foot, PROP_GAP + 2))) return false
     if (puddles.some((q) => shapesClash(q, foot, 6))) return false
+    if (plates.some((q) => shapesClash(q, foot, PROP_GAP))) return false
     const clear = [...tents, ...props].every((p) => Math.hypot(p.x - px, p.y - py) >= PROP_SPACING && !shapesClash(footOf(p), foot, PROP_GAP))
     if (clear) props.push({ kind, x: px, y: py, collider })
     return clear
@@ -505,9 +579,30 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     for (let attempts = 0; props.length - first < want && attempts < 40; attempts++) {
       const at = props[first + Math.floor(r() * Math.max(1, props.length - first))] ?? { x: gx, y: gy }
       const side = r() < 0.5 ? -1 : 1
-      const a = (r() < 0.5 ? -1 : 1) * (Math.PI / 2) + side * (0.4 + r() * 0.7)
+      const a = def.grove.around ? r() * Math.PI * 2 : (r() < 0.5 ? -1 : 1) * (Math.PI / 2) + side * (0.4 + r() * 0.7)
       const d = PROP_SPACING + r() * 6
       tryProp(tree(), at.x + Math.cos(a) * d, at.y + Math.sin(a) * d)
+    }
+  }
+  const runs = def.runs
+  if (runs && r() < runs.chance) {
+    // pieces end to end along the piece's long axis, a full gap (plus a little) between colliders: a broken wall line
+    const runKinds = Object.keys(runs.kinds)
+    const kind = runKinds[weighted(r, runKinds.map((k) => runs.kinds[k] ?? 0))] ?? ''
+    const c = def.props[kind]?.collider
+    if (c) {
+      const [hx, hy] = c.kind === 'rect' ? [c.hw, c.hh] : [c.r, c.ry ?? c.r]
+      const along = hx >= hy ? 'x' : 'y'
+      const step = 2 * (along === 'x' ? hx : hy) + PROP_GAP + int(r, 1, 4)
+      const want = int(r, runs.pieces[0], runs.pieces[1])
+      let x = int(r, 20, FIELD_CHUNK - 20)
+      let y = int(r, 30, FIELD_CHUNK - 6)
+      for (let k = 0, attempts = 0; k < want && attempts < want + 3; attempts++) {
+        if (tryProp(kind, x, y)) k++
+        else if (k > 0) break
+        if (along === 'x') x += step
+        else y += step
+      }
     }
   }
   const scatterKinds = Object.keys(def.scatter.kinds)
@@ -523,7 +618,8 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const free = (x: number, y: number, w: number, h: number): boolean =>
     boxes.every(([bx, by, bw, bh]) => x > bx + bw || bx > x + w || y > by + bh || by > y + h) &&
     [...tents, ...props].every((p) => !inShape(footOf(p), x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2)) &&
-    !fires.some((q) => inEllipse(q, x + w / 2, y + h / 2, Math.max(w, h) / 2))
+    !fires.some((q) => inEllipse(q, x + w / 2, y + h / 2, Math.max(w, h) / 2)) &&
+    !plates.some((q) => inShape(q, x + w / 2, y + h / 2, Math.max(w, h) / 2 + 2))
   for (let attempts = 0; decals.length < target && attempts < 160; attempts++) {
     const cluster = def.clusters[weighted(r, def.clusters.map((c) => c.weight))]
     if (!cluster) break
@@ -622,10 +718,13 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     decals.push({ kind, x, y, flip: r() < 0.5 })
     placed++
   }
-  return { base, patches, clearings, decals, props, tents: tents.filter((t) => t.kind === 'tent'), drums: tents.filter((t) => t.kind === 'drum') }
+  return {
+    base, patches, clearings, decals, props,
+    tents: tents.filter((t) => t.kind === 'tent'), drums: tents.filter((t) => t.kind === 'drum'), towers: tents.filter((t) => t.kind === 'tower'),
+  }
 }
 
-/** Obstacle colliders of chunk (cx, cy) in world px: props (circles, ellipses or rects), tents, drums, then pool water ellipses. */
+/** Obstacle colliders of chunk (cx, cy) in world px: props (circles, ellipses or rects), tents, drums, towers, then pool water ellipses. */
 export function propColliders(set: FloorSet, cx: number, cy: number, seed: number): WorldCollider[] {
   const layout = chunkLayout(set, cx, cy, seed)
   const ox = cx * FIELD_CHUNK
@@ -642,7 +741,7 @@ export function propColliders(set: FloorSet, cx: number, cy: number, seed: numbe
     c.kind === 'rect'
       ? { kind: 'rect', x: ox + x + c.dx, y: oy + y + c.dy, hw: c.hw, hh: c.hh }
       : { x: ox + x + c.dx, y: oy + y + c.dy, r: c.r, ...(c.ry === undefined ? {} : { ry: c.ry }) }
-  return [...layout.props.map(solid), ...layout.tents.map(solid), ...layout.drums.map(solid), ...pools]
+  return [...layout.props.map(solid), ...layout.tents.map(solid), ...layout.drums.map(solid), ...layout.towers.map(solid), ...pools]
 }
 
 /** Is a chunk-local point on dirt (trail or clearing)? For tests and later gameplay hints. */

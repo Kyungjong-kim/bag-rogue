@@ -5,7 +5,7 @@ import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
 
 /**
  * 요새 (fortress) floor and gimmick assets, by layer (fortress spec §5), 0x72 palette plus two stone colours
- * (FORTRESS_GROUND, FORTRESS_STONE). Assets for review: nothing places them yet. The ground is cold grey flagstone, away
+ * (FORTRESS_GROUND, FORTRESS_STONE). Laid out by `FLOOR_SETS.fortress` and `src/battle/fortress.ts`. The ground is cold grey flagstone, away
  * from the forest greens, the bog's green-grey and the camp's brown; props are stone, wood, iron and crimson cloth; the
  * spike plate owns the blue-grey iron and the boiling oil owns the hot colours.
  *
@@ -1126,7 +1126,7 @@ const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = 
 /**
  * Texture keys: `fortress_base_{0..3}`, `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
  * `fortress_tower`, `fortress_tower_broken`, `fortress_spikes_{down,rattle_0,rattle_1,up}`, `fortress_oil_{0..5}`
- * (loop), `fortress_oil_pour_{0..5}` (one-shot). Not merged into `SPRITES` yet (assets for review).
+ * (loop), `fortress_oil_pour_{0..5}` (one-shot). Merged into `SPRITES`; the animations are registered in `createAnimations`.
  */
 export const SPRITES_FORTRESS: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2, 3].map((n) => [`fortress_base_${n}`, baseTile(n)])),

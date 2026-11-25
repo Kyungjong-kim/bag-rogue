@@ -14,6 +14,8 @@ export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[
   'giant-frog': ['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'],
   'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
   'orc-chief': ['chargeChain', 'cleave', 'slam', 'warcry', 'chargeChain', 'cleave'],
+  // placeholder until the ogre's own skills (fortress spec §3)
+  ogre: ['slam', 'charge', 'slam', 'charge'],
 }
 
 export const BOSS_TIMING = {
