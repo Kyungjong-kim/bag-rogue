@@ -299,14 +299,17 @@ with the rule above.
      | Knee | 10 | 40 | 30 | 15 | 85 | 120 | 70 | 20 |
 
      The hip height comes from the lower foot, so one foot is always on the ground.
-  2. **Pixelate.** Rasterise hip → knee → foot at 2 px per segment, and exaggerate x ×1.5 so the forward/back
-     swing reads in 3/4. The near (light) leg is 2 px wide, the far (dark) leg 1 px. The foot is one
+  2. **Pixelate.** Rasterise hip → knee → foot with separate scales. Vertical: 1.2 px per segment, so the legs
+     keep the character's 2-row length (user: the run must not lengthen the legs). Horizontal: 2.4 px per segment,
+     so the swing still reads. Clamp the swing to 2 px either side of the hip column, so a kicked heel stays joined
+     to the body. The near (light) leg is 2 px wide, the far (dark) leg 1 px. The foot is one
      colour-change pixel at the tip, with no ink under it.
-  3. **Put it on the character.** The hip pivots sit on the skirt row (body row 16), so the thighs swing under the
-     skirt and only knees, shins and feet show; this keeps the stubby proportion. Draw the legs first and the body
-     over them. The body leans 1 px (head, chest) and its height follows the reference hip (0–1 px).
+  3. **Put it on the character.** The hip pivots sit on the skirt row (body row 16). Legs are drawn over the hem
+     ink like the standing rows, and anything above the hem is clipped, because the thighs are under the skirt. At
+     2 rows the knee itself cannot show: the run reads through the feet (the heel kicks out behind at hem level, the
+     front foot plants, the feet cross under the body) plus the body lean. The body leans 1 px (head, chest) and its height follows the reference hip (0–1 px).
   - Scratch scripts: `runref.py` (reference sheet), `runpix.py` (pixelation). Previews: `v30_step1…3`.
-  - A leg out in front still bends at a right angle at the knee (the knee-up cut is 70° / 70°).
+  - The knee-up cut is 70° / 70° (a right angle); it only shows as a visible knee on taller legs (v30, 5 rows).
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
   with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
   stretch upward to breathe; that reads as a hop.
