@@ -188,6 +188,11 @@ Slim answers (form, 2026-11-26):
 | Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Internal edges: "A 바깥만" (form with renders A/B, `blob_templates/ink_options_AB.png`) — ink only on the right and bottom sides of the outer silhouette, added outside the colours; parts inside are split by shading; the ink the user drew inside the slim figure is replaced by the neighbouring part |
 | Slim height | "29행 그대로" — the lean type is 29 rows head top to feet; the 26-row body is the bulky type's |
 
+**Base templates set** (2026-11-26): "일단 이게 기본 블롭 템플릿이고 이걸 기반으로 몹들을 디자인하고, 쥐고있는 무기에
+따라 손이나 블롭의 도트를 조금씩 변형하면 될듯" — `big_bulky` and `big_slim` are the base blob templates. Each big
+mob is designed on one of them; the fists and blob pixels are adjusted a little to fit the weapon it holds (in that
+mob's own sheet).
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
