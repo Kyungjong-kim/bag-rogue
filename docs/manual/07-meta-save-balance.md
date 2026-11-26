@@ -28,8 +28,8 @@ Menu view models: `src/menu/progress.ts` (`growthView`, `perkTiers`, `unlockRows
 | `META_KEY = 'bagrogue.meta.v1'` | `MetaState` | after every meta dispatch (`GameSession` subscribes) |
 | `RUN_KEY = 'bagrogue.run.v1'` | `RunState` | run start, entering prep, `nextWave` (at once); prep commands (300 ms debounce); tab hidden / pagehide (`flush`); cleared when the run settles |
 
-The `.v1` in the key is not the format version — `version` inside the JSON is. Current: `SAVE_VERSION = 4`
-(`src/core/save.ts`), and both `MetaState.version` and `RunState.version` are the literal type `4`.
+The `.v1` in the key is not the format version — `version` inside the JSON is. Current: `SAVE_VERSION = 5`
+(`src/core/save.ts`), and both `MetaState.version` and `RunState.version` are the literal type `5`.
 
 Load path: `parseMeta` / `parseRun` → `JSON.parse` → `migrateMeta` / `migrateRun` → shape guard
 `isMetaState` / `isRunState`. Errors: `invalidJson`, `unsupportedVersion`, `invalidShape`. On any failure storage
@@ -38,7 +38,18 @@ keeps the text under `${key}_backup`, removes the key, and the session shows a n
 
 `isMetaState` checks that `best` keys are `StageId`s with values 0–7, `stages` holds only `StageId`s, level/perk
 consistency, known unlock and perk ids. `isRunState` checks the character id, that the stage is a `StageId` with
-content (`isAvailable`), board bounds, staging 3–4 slots, `isMods` bounds.
+content (`isAvailable`), board bounds, staging 3–4 slots, `isMods` bounds, `pieces`.
+
+### How v4 → v5 was done (movable bag pieces)
+
+- `RunState.pieces` (`AttachedPiece[]`): bag pieces attached during the current prep, still movable. `migrateRun`
+  v4 → v5 adds `pieces: []` (what was attached before stays attached); `migrateMeta` v4 → v5 only bumps `version`.
+  `isRunState` checks each piece (bag-piece id, board bounds, rotation).
+- Rules (`src/core/run.ts`): `place` of an attached piece's uid moves it (`movePiece`: lift, then the same
+  `checkBagPiecePlacement` as from staging); `unplace` puts it back in staging; `sell` refunds it. Lifting needs no item
+  on its cells (`pieceHoldsItems`) and the rest of the bag still in one piece (`bagConnected`, else `bagWouldSplit`).
+  `nextWave` empties `pieces` (fixed from then on). Prep: tap selects it (rim drawn on its cells, yellow when
+  selected), rotate tries in place / nearby / staging (`rotatePiece` in `src/prep/rotate.ts`), drag moves it.
 
 ### How v3 → v4 was done (theme ids)
 

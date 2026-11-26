@@ -1,9 +1,11 @@
-import type { Cell, Rotation, RunState } from '../core/types'
+import type { AttachedPiece, Cell, RejectReason, Rotation, RunState } from '../core/types'
+import { footprint } from '../core/bag/grid'
+import { applyRun } from '../core/run'
 import { fitsInBag, isInBag } from '../core/bag/grid'
 import { previewDrop } from './preview'
 
 /** Where a rotated bag item goes: in place or nudged nearby, else back to staging (rotated), else nowhere. */
-export type RotateResult = { kind: 'place'; x: number; y: number; rot: Rotation } | { kind: 'staging'; rot: Rotation } | { kind: 'none' }
+export type RotateResult = { kind: 'place'; x: number; y: number; rot: Rotation } | { kind: 'staging'; rot: Rotation } | { kind: 'none'; reason?: RejectReason }
 
 /** Nudges tried after the item's own spot, nearest first (like a block puzzle's wall kicks), up to 2 cells. */
 export const ROTATE_KICKS: readonly Cell[] = (() => {
@@ -30,4 +32,33 @@ export function rotateInBag(run: RunState, uid: string): RotateResult {
     if ((parked || fitsInBag(run.bag, item.itemId, x, y, rot)) && previewDrop(run, uid, x, y, rot).kind === 'place') return { kind: 'place', x, y, rot }
   }
   return run.staging.some((s) => s === null) ? { kind: 'staging', rot } : { kind: 'none' }
+}
+
+/** The bag piece attached in this prep that covers board cell (x, y), if any (it can still be turned or moved). */
+export function attachedPieceAt(run: RunState, x: number, y: number): AttachedPiece | null {
+  return run.pieces.find((p) => footprint(p.itemId, p.x, p.y, p.rot).some((c) => c.x === x && c.y === y)) ?? null
+}
+
+/**
+ * Turning a bag piece attached in this prep, like a placed item: in place, else the nearest spot where the turned
+ * piece attaches (the core's own move rule decides), else back to staging (turned); none with the core's reason when it
+ * cannot be lifted at all (an item on it, or the bag would split).
+ */
+export function rotatePiece(run: RunState, uid: string): RotateResult {
+  const piece = run.pieces.find((p) => p.uid === uid)
+  if (!piece) return { kind: 'none' }
+  const rot = nextRotation(piece.rot)
+  let reason: RejectReason | undefined
+  for (const k of ROTATE_KICKS) {
+    const x = piece.x + k.x
+    const y = piece.y + k.y
+    const ev = applyRun(run, { type: 'place', uid, x, y, rot }).events
+    if (ev.some((e) => e.type === 'bagExpanded')) return { kind: 'place', x, y, rot }
+    const r = ev.find((e) => e.type === 'rejected')
+    if (r?.type === 'rejected' && (r.reason === 'pieceHoldsItems' || r.reason === 'bagWouldSplit')) return { kind: 'none', reason: r.reason }
+    if (r?.type === 'rejected') reason ??= r.reason
+  }
+  const back = applyRun(run, { type: 'unplace', uid }).events.find((e) => e.type === 'rejected')
+  if (!back) return { kind: 'staging', rot }
+  return { kind: 'none', reason: back.type === 'rejected' ? back.reason : reason }
 }
