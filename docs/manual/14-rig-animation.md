@@ -7,6 +7,9 @@ with the shared joint rig and the animation techniques the user approved on the 
 User decision, 2026-11-26: "3d 리깅 작업을 통한 보스몹 모션, 사용자 캐릭터 모션 등은 꾸준히 사용할거 같아. 애니메이션
 모션을 활용한 기법도 마찬가지. 관련해서 문서로 남겨서 앞으로도 동일한 작업을 이어가게 해줘."
 
+User decision, 2026-11-26: "메뉴얼에 넣어두기보단 동작 라이브러리 및 공통으로 쓸 부품들을 마련해두는게 좋을거같긴해." —
+approved motions go into a shared motion library and reusable parts are kept as code, not only described here.
+
 ## 1. Why a rig
 
 Moving a sprite's blobs as rigid pieces did not read as a body moving (user: "인체 아나토미를 고려한 동작 모션 …
