@@ -32,6 +32,7 @@ import { BattleWorld, type Enemy } from '../combat/world'
 import { CampGimmicks } from '../combat/camp'
 import { FortressGimmicks } from '../combat/fortress'
 import { DungeonGimmicks } from '../combat/dungeon'
+import { HellGimmicks } from '../combat/hell'
 import { ChunkFloor } from '../field/chunks'
 import { drawEdgeArrow, edgeArrowAlpha } from '../combat/marker'
 import { DEPTH, entityDepth } from '../depth'
@@ -120,6 +121,7 @@ export class BattleScene extends Phaser.Scene {
   private fortress: FortressGimmicks | null = null
   /** Dungeon: treasure chests, living tombs, cursed candle rings (not in the training room). */
   private dungeon: DungeonGimmicks | null = null
+  private hell: HellGimmicks | null = null
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
@@ -160,6 +162,7 @@ export class BattleScene extends Phaser.Scene {
     this.camp = null
     this.fortress = null
     this.dungeon = null
+    this.hell = null
     this.floor = null
     this.field = null
     this.bossPending = false
@@ -197,6 +200,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))
     if (this.fortressGimmicks()) this.fortress = new FortressGimmicks(this, this.world, seed, stageId, round, (x, y, range) => this.field?.near(x, y, range) ?? [], (raw) => this.hitPlayer(raw))
     if (this.dungeonGimmicks()) this.dungeon = new DungeonGimmicks(this, this.world, seed, stageId, round)
+    if (this.hellGimmicks()) this.hell = new HellGimmicks(this, this.world, seed, stageId, round, (raw) => this.hitPlayer(raw))
     if (this.config.training) this.debugInvincible()
 
     const stage = stageDef(stageId)
@@ -288,11 +292,17 @@ export class BattleScene extends Phaser.Scene {
     return stageDef(this.config.stageId).theme.layers === 'dungeon' && !this.config.training
   }
 
+  /** Lava, cracks, fire vents and demon altars (hell spec §1-§3; the theme is a dev-only draft for now). */
+  private hellGimmicks(): boolean {
+    return this.config.stageId === 'hell' && !this.config.training
+  }
+
   /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck). */
   private structureBroken(e: Enemy): void {
     const kind = e.structure?.kind
     if (kind === 'tower') this.fortress?.broken(e)
     else if (kind === 'tomb' || kind === 'candelabrum') this.dungeon?.broken(e)
+    else if (kind === 'altar') this.hell?.broken(e)
     else this.camp?.broken(e)
   }
 
@@ -308,8 +318,9 @@ export class BattleScene extends Phaser.Scene {
   /** Floor props near a point, and the dungeon's placed chests (they block the player and enemies). */
   private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
     const near = this.field?.near(x, y, range) ?? []
-    const chests = this.dungeon?.chestColliders(x, y, range)
-    return chests && chests.length > 0 ? [...near, ...chests] : near
+    const chests = this.dungeon?.chestColliders(x, y, range) ?? []
+    const hell = this.hell?.colliders(x, y, range) ?? []
+    return chests.length > 0 || hell.length > 0 ? [...near, ...chests, ...hell] : near
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -389,8 +400,8 @@ export class BattleScene extends Phaser.Scene {
     this.syncSpikes()
     if (this.autopilot && this.gate) this.move = this.gateHeading()
     else if (this.autopilot) {
-      const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [])
-      const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [])
+      const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [], this.hell?.dangerZones() ?? [])
+      const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [], this.hell?.softZones() ?? [])
       const lanes = this.world.dangerLanes().concat(this.fortress?.dangerLanes() ?? [])
       this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft, lanes, this.moveSpeed(), this.world.bossKites(this.reach))
     }
@@ -422,6 +433,7 @@ export class BattleScene extends Phaser.Scene {
       this.camp?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
       this.fortress?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
       this.dungeon?.update(dt, this.player, this.cameras.main.worldView)
+      this.hell?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
     }
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
@@ -566,6 +578,7 @@ export class BattleScene extends Phaser.Scene {
     this.world.magnetAll = true
     this.fortress?.clear()
     this.dungeon?.clear()
+    this.hell?.clear()
     this.state.iframes = Number.POSITIVE_INFINITY
     this.gate = { t: 0, at: null, color: gateFor(this.config.stageId).color, g: this.add.graphics().setDepth(DEPTH.coin - 1), frame: this.add.graphics(), dust: 0, shookAt: 0, landed: false, entered: null, fading: false }
   }
@@ -677,6 +690,7 @@ export class BattleScene extends Phaser.Scene {
     this.world.clear()
     this.fortress?.clear()
     this.dungeon?.clear()
+    this.hell?.clear()
     this.game.events.emit(BATTLE_ENDED, result)
   }
 
@@ -746,6 +760,7 @@ export class BattleScene extends Phaser.Scene {
     this.world.clear()
     this.fortress?.clear()
     this.dungeon?.clear()
+    this.hell?.clear()
     if (timedOut) {
       this.cameras.main.shake(600, 0.01)
       this.cameras.main.flash(300, 177, 62, 83)
