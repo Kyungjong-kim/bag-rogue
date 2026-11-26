@@ -94,8 +94,18 @@ export type Phase =
   | { type: 'won' }
   | { type: 'lost'; reached: number }
 
+/** A bag piece attached during the current prep: it can still be turned, moved or taken back until the next wave starts. */
+export interface AttachedPiece {
+  uid: string
+  itemId: BagPieceId
+  paid: number
+  x: number
+  y: number
+  rot: Rotation
+}
+
 export interface RunState {
-  version: 4
+  version: 5
   seed: number
   characterId: CharacterId
   stageId: StageId
@@ -113,6 +123,8 @@ export interface RunState {
   mods: RunMods
   /** Start coins + the price of the starting items: subtracted at settlement so only what the run gained pays gold. */
   startValue: number
+  /** Bag pieces attached in this prep (their cells are in `bag.cells`); fixed (emptied) when the next wave starts. */
+  pieces: AttachedPiece[]
 }
 
 export type RunCommand =
@@ -160,6 +172,8 @@ export type RejectReason =
   | 'levelCapped'
   | 'levelTooLow'
   | 'alreadyOwned'
+  | 'pieceHoldsItems'
+  | 'bagWouldSplit'
 
 export type RunEvent =
   | { type: 'phaseChanged'; phase: Phase }
@@ -175,7 +189,7 @@ export type RunEvent =
   | { type: 'rejected'; reason: RejectReason }
 
 export interface MetaState {
-  version: 4
+  version: 5
   stars: number
   gold: number
   /** Growth level 0..GROWTH_MAX, bought with gold. */

@@ -1,13 +1,13 @@
 import { BOARD_H, BOARD_W, STAGING_SLOTS, STAGING_SLOTS_MAX } from './constants'
 import { CHARACTERS } from './data/characters'
-import { isItemId } from './data/items'
+import { isBagPiece, isItemId } from './data/items'
 import { GROWTH_CAPS, GROWTH_MAX, NO_MODS, PERKS, UNLOCKS, V1_UPGRADE_KEYS, V1_UPGRADE_MAX, growthCap, perkDef, refundV1Upgrades } from './data/meta'
 import { STAGE_ORDER, isAvailable } from './data/stages'
 import type { MetaState, PerkId, RunState, StageId, UnlockId } from './types'
 import { unlockedStages } from './unlocks'
 
-/** Current layout of both saves; v1-v3 saves are converted on load. */
-export const SAVE_VERSION = 4
+/** Current layout of both saves; v1-v4 saves are converted on load. */
+export const SAVE_VERSION = 5
 export type ParseError = 'invalidJson' | 'unsupportedVersion' | 'invalidShape'
 export type Parsed<T> = { ok: true; data: T } | { ok: false; error: ParseError }
 
@@ -21,15 +21,17 @@ export function serialize(data: MetaState | RunState): string {
 
 /**
  * Older meta saves step up one version at a time: v1 → v2 (refund removed upgrades), v2 → v3 (swamp stage),
- * v3 → v4 (theme ids). Anything not shaped like its version is returned unchanged for the shape check to judge.
+ * v3 → v4 (theme ids), v4 → v5 (nothing changed in meta; the run save gained `pieces`). Anything not shaped like its
+ * version is returned unchanged for the shape check to judge.
  */
 export function migrateMeta(raw: unknown): unknown | null {
   if (!isRecord(raw)) return null
   if (raw.version === SAVE_VERSION) return raw
-  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) return null
+  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3 && raw.version !== 4) return null
   const v2 = raw.version === 1 ? metaV1ToV2(raw) : raw
   const v3 = isRecord(v2) && v2.version === 2 ? metaV2ToV3(v2) : v2
-  return isRecord(v3) && v3.version === 3 ? metaV3ToV4(v3) : v3
+  const v4 = isRecord(v3) && v3.version === 3 ? metaV3ToV4(v3) : v3
+  return isRecord(v4) && v4.version === 4 ? { ...v4, version: 5 } : v4
 }
 
 function metaV1ToV2(raw: Record<string, unknown>): unknown {
@@ -63,13 +65,17 @@ function metaV3ToV4(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, version: 4, best, stages: unlockedStages({ best: best as MetaState['best'], stages }), unlocked }
 }
 
-/** v1 run → v3 (no modifiers before meta progress); v2 run → v3 (nothing else changed); v3 → v4 (crypt → dungeon). */
+/**
+ * v1 run → v3 (no modifiers before meta progress); v2 run → v3 (nothing else changed); v3 → v4 (crypt → dungeon);
+ * v4 → v5 (`pieces`: no piece is still movable, so what was attached stays attached).
+ */
 export function migrateRun(raw: unknown): unknown | null {
   if (!isRecord(raw)) return null
   if (raw.version === SAVE_VERSION) return raw
   const v3 = raw.version === 1 ? { ...raw, version: 3, mods: NO_MODS, startValue: 0 } : raw.version === 2 ? { ...raw, version: 3 } : raw
-  if (v3.version !== 3) return null
-  return { ...v3, version: 4, stageId: v3.stageId === 'crypt' ? 'dungeon' : v3.stageId }
+  const v4 = v3.version === 3 ? { ...v3, version: 4, stageId: v3.stageId === 'crypt' ? 'dungeon' : v3.stageId } : v3
+  if (v4.version !== 4) return null
+  return { ...v4, version: 5, pieces: [] }
 }
 
 export function parseMeta(text: string): Parsed<MetaState> {
@@ -183,8 +189,14 @@ export function isRunState(v: unknown): v is RunState {
     isStar(v.bestStar) &&
     isMods(v.mods) &&
     isInt(v.startValue) &&
-    v.startValue >= 0
+    v.startValue >= 0 &&
+    Array.isArray(v.pieces) &&
+    v.pieces.every(isPiece)
   )
+}
+
+function isPiece(v: unknown): boolean {
+  return isRecord(v) && typeof v.uid === 'string' && typeof v.itemId === 'string' && isItemId(v.itemId) && isBagPiece(v.itemId) && isInt(v.paid) && inRange(v.x, 0, BOARD_W - 1) && inRange(v.y, 0, BOARD_H - 1) && isRotation(v.rot)
 }
 
 function isMods(v: unknown): boolean {

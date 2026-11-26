@@ -1,9 +1,10 @@
 import type Phaser from 'phaser'
 import { STRUCTURE_COINS, structureMaxHp } from '../../battle/camp'
 import { candlesIn, chestsIn } from '../../battle/dungeon'
+import { edgeArrow } from '../../battle/field'
 import {
-  CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestOpens, chestOutcome, curseMult,
-  stepTomb, type ChestOutcome, type TombClock,
+  CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GLINT_STAGGER, CHEST_SHINE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
+  chestOutcome, curseMult, stepTomb, type ChestOutcome, type TombClock,
 } from '../../battle/dungeonGimmicks'
 import type { Round } from '../../battle/enemies'
 import { tombsIn } from '../../battle/fieldDeco'
@@ -12,6 +13,7 @@ import { obstacleExtent, type RectObstacle } from '../../battle/obstacles'
 import type { StageId } from '../../core/types'
 import { DUNGEON_CANDLES, DUNGEON_PROPS, DUNGEON_TOMBS } from '../art/custom/dungeon'
 import { DEPTH, entityDepth } from '../depth'
+import { drawEdgeArrow, edgeArrowAlpha } from './marker'
 import type { BattleWorld, Enemy } from './world'
 
 /** Tombs and candle rings this far outside the view are live (raising, targetable); farther ones are dropped. */
@@ -32,6 +34,13 @@ const GEM_SPARKLE = 'dungeon_gem_sparkle'
 /** Tomb warning: a bone hand (18×22, pivot 9, 19) claws up out of the floor where the skeleton will stand. */
 const TOMB_HAND_ORIGIN = [9 / 18, 19 / 22] as const
 
+/** Glint spot on a closed chest's lid, from its pivot (bottom centre), and the glint's arm length. */
+/** Glint stars on a closed chest (from its pivot, the bottom centre of the 16×16 art), in the order they light up. */
+const GLINT_STARS = [{ dx: 4, dy: -11 }, { dx: -4, dy: -8 }, { dx: 1, dy: -5 }] as const
+const GLINT_ARM = 3
+/** Off-screen chest candidates are looked up this often (s). */
+const CHEST_LOOKUP_EVERY = 0.25
+
 type ChestPhase = 'closed' | 'opening' | 'open' | 'gone'
 
 /** One of the round's few chests (it lives for the whole round once placed). */
@@ -46,6 +55,8 @@ interface ChestSite {
   outcome: ChestOutcome
   /** Seconds of opening animation left. */
   openLeft: number
+  /** White copy of the closed chest's art, faded in and out with its glint. */
+  shine: Phaser.GameObjects.Image | null
 }
 
 interface TombState {
@@ -106,6 +117,11 @@ export class DungeonGimmicks {
   private readonly ringStates = new Map<string, RingState>()
   /** Centres of the lit rings around the view, refreshed each update. */
   private lit: Point[] = []
+  /** Chest glints and edge arrows, redrawn each update; round time for the glint; the nearby closed chests to point at. */
+  private marks: Phaser.GameObjects.Graphics | null = null
+  private time = 0
+  private lookupLeft = 0
+  private pointAt: Point[] = []
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -118,6 +134,7 @@ export class DungeonGimmicks {
   update(dt: number, player: Point, view: { x: number; y: number; width: number; height: number }): void {
     if (this.round.kind !== 'boss') this.admitChests(view)
     for (const c of this.chests.values()) this.tickChest(c, dt, player)
+    this.markChests(dt, player, view)
     const rect = { x: view.x - SYNC_MARGIN, y: view.y - SYNC_MARGIN, w: view.width + 2 * SYNC_MARGIN, h: view.height + 2 * SYNC_MARGIN }
     this.syncTombs(rect)
     for (const site of this.tombs.values()) this.tickTomb(site, dt, player)
@@ -167,6 +184,7 @@ export class DungeonGimmicks {
 
   /** Round over: tomb warnings go (chests, tombs and rings stay as art). */
   clear(): void {
+    this.marks?.clear()
     for (const site of this.tombs.values()) this.endWarning(site)
   }
 
@@ -180,10 +198,56 @@ export class DungeonGimmicks {
     for (const c of seen) {
       if (this.chests.has(c.key) || !keys.includes(c.key)) continue
       const sprite = this.scene.add.sprite(c.x, c.y, 'chest_full_open_anim_f0').setOrigin(0.5, 1).setDepth(entityDepth(c.y))
+      // an additive copy on exactly the same spot and origin brightens the colours; the dark outline stays dark (QA result 14: a white fill read as a ghost)
+      const shine = this.scene.add.image(sprite.x, sprite.y, sprite.texture.key, sprite.frame.name).setOrigin(sprite.originX, sprite.originY).setDepth(sprite.depth + 0.1).setBlendMode('ADD').setAlpha(0)
       this.chests.set(c.key, {
         key: c.key, pivot: { x: c.x, y: c.y }, box: { x: c.collider.x, y: c.collider.y }, collider: { ...c.collider }, sprite,
-        phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0,
+        phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0, shine,
       })
+    }
+  }
+
+  /**
+   * Closed chests glint now and then; the ones within CHEST_ARROW_RANGE that are off screen get a gold arrow at the view
+   * edge: placed closed chests, plus the candidates that would be placed next (the 2-per-round cap is kept).
+   */
+  private markChests(dt: number, player: Point, view: { x: number; y: number; width: number; height: number }): void {
+    this.time += dt
+    this.marks ??= this.scene.add.graphics().setDepth(DEPTH.text - 1)
+    const g = this.marks.clear()
+    this.lookupLeft -= dt
+    if (this.lookupLeft <= 0) {
+      this.lookupLeft = CHEST_LOOKUP_EVERY
+      const near = (p: Point) => Math.hypot(p.x - player.x, p.y - player.y) <= CHEST_ARROW_RANGE
+      const placed = [...this.chests.values()].filter((c) => c.phase === 'closed' && near(c.pivot)).map((c) => c.pivot)
+      let next: Point[] = []
+      if (this.round.kind !== 'boss') {
+        const r = CHEST_ARROW_RANGE
+        const cands = chestsIn({ x: player.x - r, y: player.y - r, w: 2 * r, h: 2 * r }, this.seed)
+          .filter((c) => !this.chests.has(c.key) && near(c))
+          .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))
+        const keys = admitChests([...this.chests.keys()], cands.map((c) => c.key))
+        next = cands.filter((c) => keys.includes(c.key))
+      }
+      this.pointAt = [...placed, ...next]
+    }
+    for (const c of this.chests.values()) {
+      if (c.phase !== 'closed') continue
+      // the whole chest brightens with the first star (a white copy of its art on top), then 2-3 stars light up in turn
+      c.shine?.setAlpha(CHEST_SHINE * chestGlint(this.time, c.key, this.seed))
+      GLINT_STARS.forEach((star, i) => {
+        const k = chestGlint(this.time - i * CHEST_GLINT_STAGGER, c.key, this.seed)
+        if (k <= 0) return
+        const x = c.pivot.x + star.dx
+        const y = c.pivot.y + star.dy
+        const a = Math.round(GLINT_ARM * k)
+        g.fillStyle(0xffcc68, k).fillRect(x - a, y, 2 * a + 1, 1).fillRect(x, y - a, 1, 2 * a + 1)
+        g.fillStyle(0xfdf7ed, k).fillRect(x, y, 1, 1)
+      })
+    }
+    for (const p of this.pointAt) {
+      const at = edgeArrow(view, p)
+      if (at) drawEdgeArrow(g, at, edgeArrowAlpha(this.time))
     }
   }
 
@@ -192,6 +256,8 @@ export class DungeonGimmicks {
       if (!chestOpens(footPoint(player), c.box)) return
       c.phase = 'opening'
       c.openLeft = CHEST_OPEN_TIME
+      c.shine?.destroy()
+      c.shine = null
       c.sprite?.play(c.outcome === 'mimic' ? 'chest_mimic_open' : 'chest_full_open_anim')
       return
     }

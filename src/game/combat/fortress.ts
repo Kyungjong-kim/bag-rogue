@@ -4,10 +4,10 @@ import type { Round } from '../../battle/enemies'
 import { spikesIn, towersIn, type SpikePlate } from '../../battle/fortress'
 import {
   OIL_POUR_DAMAGE, OIL_RADIUS, OIL_SLOW, OIL_TICK_DAMAGE, OIL_TOWER_RANGE, OIL_WARN, SPIKE_DAMAGE, SPIKE_ZONE_R, TOWER_AIM, TOWER_ARROW_DAMAGE,
-  TOWER_ARROW_RANGE, TOWER_ARROW_SPEED, TOWER_RANGE, inOilCircle, oilArc, oilDue, oilPool, oilTargets, onPlate, spikeHits, spikeOffset,
+  TOWER_ARROW_RANGE, TOWER_ARROW_SPEED, TOWER_EVERY, TOWER_RANGE, inOilCircle, oilArc, oilDue, oilPool, oilTargets, onPlate, spikeHits, spikeOffset,
   spikePhase, stepTower, towerClock, type OilPool, type SpikePhase, type TowerClock,
 } from '../../battle/fortressGimmicks'
-import type { DangerZone } from '../../battle/autopilot'
+import { aimLane, flightLane, type DangerLane, type DangerZone } from '../../battle/autopilot'
 import { PLAYER_RADIUS } from '../../battle/constants'
 import { footPoint, type Point } from '../../battle/geometry'
 import { blockedBy, type Obstacle } from '../../battle/obstacles'
@@ -22,6 +22,8 @@ import type { BattleWorld, Enemy } from './world'
 /** Texture of a tower arrow in flight (`custom/fortressFx.ts`, faces +x, turned to its heading); it sparks where it stops. */
 export const TOWER_ARROW_TEXTURE = 'fortress_arrow'
 export const ARROW_HIT_FX = 'fortress_arrow_hit'
+/** A tower arrow hits the player within this distance (player radius + arrow 3 px). */
+const ARROW_HIT_RADIUS = PLAYER_RADIUS + 3
 /** The oil glob a tower throws (4-frame loop along the arc). */
 const OIL_GLOB = 'fortress_oil_glob'
 
@@ -138,6 +140,19 @@ export class FortressGimmicks {
     for (const p of this.plates.values()) if (p.phase === 'rattle' || p.phase === 'up') zones.push({ x: p.plate.x, y: p.plate.y, r: SPIKE_ZONE_R })
     for (const w of this.warnings) zones.push({ x: w.at.x, y: w.at.y, r: OIL_RADIUS })
     return zones
+  }
+
+  /** Bot: tower arrows in flight and a tower's locked aim line (the arrow's whole path, leaving when the aim runs out). */
+  dangerLanes(): DangerLane[] {
+    const lanes: DangerLane[] = []
+    for (const a of this.arrows) lanes.push(flightLane(a.sprite, a.vx, a.vy, TOWER_ARROW_RANGE - a.traveled, ARROW_HIT_RADIUS))
+    for (const site of this.towers.values()) {
+      if (!site.aimAt) continue
+      const d = Math.hypot(site.aimAt.x - site.muzzle.x, site.aimAt.y - site.muzzle.y) || 1
+      const left = TOWER_EVERY - this.stateOf(site.key).clock.timer
+      lanes.push(aimLane(site.muzzle, { x: (site.aimAt.x - site.muzzle.x) / d, y: (site.aimAt.y - site.muzzle.y) / d }, TOWER_ARROW_RANGE, TOWER_ARROW_SPEED, left, ARROW_HIT_RADIUS))
+    }
+    return lanes
   }
 
   /** Bot: drift out of oil puddles. */
@@ -263,7 +278,7 @@ export class FortressGimmicks {
       a.traveled += TOWER_ARROW_SPEED * dt
       const gone = a.traveled >= TOWER_ARROW_RANGE
       let hit = false
-      if (Math.hypot(player.x - s.x, player.y - s.y) < PLAYER_RADIUS + 3) {
+      if (Math.hypot(player.x - s.x, player.y - s.y) < ARROW_HIT_RADIUS) {
         this.hurtPlayer(TOWER_ARROW_DAMAGE * this.hpScale)
         hit = true
       } else if (!gone) {

@@ -103,3 +103,22 @@ export const CURSE_FILM_ALPHA = 0.3
 export function curseMult(p: Point, litRings: readonly Point[]): number {
   return litRings.some((r) => Math.hypot(p.x - r.x, p.y - r.y) <= CURSE_RADIUS) ? CURSE_DAMAGE_MULT : 1
 }
+
+// ---------------------------------------------------------------- chest visibility
+
+/** A closed chest glints for CHEST_GLINT_TIME s every CHEST_GLINT_EVERY s (each chest on its own phase). */
+export const CHEST_GLINT_EVERY = 1.2
+export const CHEST_GLINT_TIME = 0.4
+/** Each glint shows several stars, the next one starting this much later; the whole chest brightens up to this much with it. */
+export const CHEST_GLINT_STAGGER = 0.08
+export const CHEST_SHINE = 0.5
+/** Closed chests (placed, or the candidates that would be placed next) this close to the player get an edge arrow when off screen. */
+export const CHEST_ARROW_RANGE = 400
+
+/** Glint brightness 0..1 at time `t` for chest `key` (a quick rise and fall, 0 between glints). */
+export function chestGlint(t: number, key: string, seed: number): number {
+  const phase = (t + keyUnit(key, seed ^ 0x61e7) * CHEST_GLINT_EVERY) % CHEST_GLINT_EVERY
+  if (phase >= CHEST_GLINT_TIME) return 0
+  return Math.sin((phase / CHEST_GLINT_TIME) * Math.PI)
+}
+

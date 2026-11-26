@@ -1,0 +1,90 @@
+import type { Point } from './geometry'
+
+/** Breakable-structure look (HP bar, white flash + shake, cracks below half HP): engine-free rules; `BattleWorld` draws. */
+
+/** The bar shows while the player is this close (world px, centre to centre) or once the structure is damaged. */
+export const STRUCTURE_BAR_RANGE = 200
+/** Bar size (world px; the 1-px dark outline is outside it) and its gap above the art's top edge. */
+export const STRUCTURE_BAR_HEIGHT = 3
+export const STRUCTURE_BAR_MIN_WIDTH = 14
+export const STRUCTURE_BAR_MAX_WIDTH = 24
+export const STRUCTURE_BAR_GAP = 3
+/** White flash on a hit (s), and the shake: this many px either side for this long (s), at this rate (rad/s). */
+export const STRUCTURE_FLASH = 0.06
+export const STRUCTURE_SHAKE = { px: 1, time: 0.15, rate: 70 } as const
+/** Below this HP fraction the structure shows cracks drawn over its art (no darkening, so the cracks read). */
+export const STRUCTURE_CRACK_AT = 0.5
+/** A structure's damage number starts this far above its HP bar's outline (QA result 12: it used to cover the bar). */
+export const STRUCTURE_NUMBER_GAP = 6
+
+/** Is the HP bar shown? While the player is near, or once it has taken damage. */
+export function structureBarShown(hp: number, maxHp: number, at: Point, player: Point): boolean {
+  if (hp < maxHp) return true
+  return Math.hypot(player.x - at.x, player.y - at.y) <= STRUCTURE_BAR_RANGE
+}
+
+/** Bar rectangle (outline excluded) and fill width for art `artWidth` wide whose top edge is at `top`, centred on `x`. */
+export function structureBar(x: number, top: number, artWidth: number, hp: number, maxHp: number): { x: number; y: number; w: number; h: number; fill: number } {
+  const w = Math.round(Math.max(STRUCTURE_BAR_MIN_WIDTH, Math.min(STRUCTURE_BAR_MAX_WIDTH, artWidth * 0.8)))
+  const frac = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0
+  return { x: Math.round(x - w / 2), y: Math.round(top - STRUCTURE_BAR_GAP - STRUCTURE_BAR_HEIGHT), w, h: STRUCTURE_BAR_HEIGHT, fill: Math.ceil(w * frac) }
+}
+
+/** Horizontal shake offset `left` s before the shake ends (0 once it has). */
+export function structureShake(left: number): number {
+  if (left <= 0) return 0
+  const t = STRUCTURE_SHAKE.time - left
+  return Math.round(Math.sin(t * STRUCTURE_SHAKE.rate) * STRUCTURE_SHAKE.px * (left / STRUCTURE_SHAKE.time) * 2) / 2
+}
+
+/** Where a damage number on a structure starts: above its HP bar (art top edge `top`). */
+export const structureNumberY = (top: number): number => top - STRUCTURE_BAR_GAP - STRUCTURE_BAR_HEIGHT - 1 - STRUCTURE_NUMBER_GAP
+
+export const structureCracked = (hp: number, maxHp: number): boolean => maxHp > 0 && hp > 0 && hp / maxHp < STRUCTURE_CRACK_AT
+
+/** Two short zigzag cracks on art `w`×`h` centred on `c`, fixed per structure by `seed`. */
+export function crackLines(c: Point, w: number, h: number, seed: number): Point[][] {
+  const r = (n: number) => {
+    const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453
+    return v - Math.floor(v)
+  }
+  const line = (k: number): Point[] => {
+    const x0 = c.x + (r(k) - 0.5) * w * 0.4
+    const y0 = c.y - h * 0.3
+    return [0, 1, 2, 3].map((i) => ({ x: Math.round(x0 + (i % 2 === 0 ? -1 : 1) * (1 + r(k + i + 1) * 2)), y: Math.round(y0 + i * h * 0.17) }))
+  }
+  return [line(1), line(7)]
+}
+
+/** One-time hint (first of each kind seen in a run): corner brackets blink this many times over this long (s). */
+export const STRUCTURE_HINT_TIME = 1.6
+export const STRUCTURE_HINT_BLINKS = 4
+/** Bracket arm length and gap outside the art (world px). */
+export const STRUCTURE_HINT_ARM = 4
+export const STRUCTURE_HINT_GAP = 2
+
+/** Is the hint lit `t` s after it started (blinking, gone after STRUCTURE_HINT_TIME)? */
+export function structureHintLit(t: number): boolean {
+  if (t < 0 || t >= STRUCTURE_HINT_TIME) return false
+  return Math.floor((t / STRUCTURE_HINT_TIME) * STRUCTURE_HINT_BLINKS * 2) % 2 === 0
+}
+
+/** Four corner brackets (3-point polylines) round art `w`×`h` centred on `c`. */
+export function hintBrackets(c: Point, w: number, h: number): Point[][] {
+  const hw = Math.round(w / 2) + STRUCTURE_HINT_GAP
+  const hh = Math.round(h / 2) + STRUCTURE_HINT_GAP
+  const a = STRUCTURE_HINT_ARM
+  return [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ].map(([sx = 1, sy = 1]) => {
+    const corner = { x: Math.round(c.x) + sx * hw, y: Math.round(c.y) + sy * hh }
+    return [{ x: corner.x - sx * a, y: corner.y }, corner, { x: corner.x, y: corner.y - sy * a }]
+  })
+}
+
+/** Is a point inside the view? */
+export const inView = (p: Point, view: { x: number; y: number; width: number; height: number }): boolean =>
+  p.x >= view.x && p.x <= view.x + view.width && p.y >= view.y && p.y <= view.y + view.height

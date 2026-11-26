@@ -6,11 +6,14 @@ import { TONGUE_BODY_BLOCKS, TONGUE_TIP, mouthPoint, tongueCells } from './tongu
 import { isFarFromView, pointOutside, sideAhead, type Side, type ViewRect } from '../../battle/field'
 import { chainTargets, dist2, footPoint, inCone, inLine, nearestIndex, withinRadius, type Point } from '../../battle/geometry'
 import { blockedBy, pushOut, type Obstacle } from '../../battle/obstacles'
-import type { DangerZone } from '../../battle/autopilot'
+import { aimLane, engageHold, flightLane, stayOutHold, type DangerLane, type DangerZone, type Kite, type Mob } from '../../battle/autopilot'
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
+import { STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, hintBrackets, inView, structureBar, structureBarShown, structureCracked, structureHintLit, structureNumberY, structureShake } from '../../battle/structureFeedback'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
+import { BREATH_DAMAGE, FISSURE_BURN_TIME, FISSURE_DAMAGE, FISSURE_GROUND_BURN, FISSURE_RADIUS, IMP_FLAME_RADIUS, LEAP_DAMAGE, LEAP_KNOCK, LEAP_RADIUS, BIG_DEMON_TIMING, breathHits, breathLine, breathTicks, breathZones, type BreathLine, fissureCells, fissureSchedule, fissureZones, impPoints, inCircle } from '../../battle/bigDemon'
+import { CHARGE_LEGS, CHORT_CHARGE, NO_CHARGE, WOGOL_AIM, WOGOL_BURN, WOGOL_FIREBALL_RADIUS, applyPlayerBurn, chargeLaneLength, stepCharge, stepPlayerBurn, type ChargeState, type PlayerBurn } from '../../battle/hell'
 import { BONE_SPIKE_DAMAGE, BONE_SPIKE_RADIUS, LEGION_HAND_RADIUS, SPIN_SLASH_DAMAGE, SPIN_SLASH_RADIUS, SPIN_SLASH_SPEED, boneSpikeCells, boneSpikeHits, boneSpikeSchedule, boneSpikeZones, legionPoints, legionRoster, legionZones, spinSlashHits, spinSlashTicks, spinSlashZone } from '../../battle/skeletonKing'
 import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
 import { POISON_TICK_DAMAGE, SPIT_DAMAGE, SPIT_FLIGHT, SPIT_POOL, addPool, poisonDamageAt, poolAlpha, spitArc, stepPoison, tickPools, type PoisonPool } from '../../battle/spit'
@@ -67,7 +70,7 @@ export interface Enemy {
   /** Charging bosses: seconds until the next dust puff at their feet. */
   dustTimer: number
   /** Camp tents, war drums and other structures: static targets (no movement, no contact damage, not counted as enemies). */
-  structure: { kind: StructureKind; key: string } | null
+  structure: StructureLook | null
   /** Shaman shield left to soak damage (0 = none), and its looping shield film (`shield_film_s/m`) centred on the body. */
   shield: number
   /** World time (s) when the shield fades. */
@@ -81,6 +84,22 @@ export interface Enemy {
   aimShot: AimShot | null
   /** Skeleton king skill state (created on its first warning), null for everyone else. */
   king: KingState | null
+  /** Chort / chort brute charge (hell), null for everyone else. */
+  charge: ChargeState | null
+  /** Big demon skill state (created on its first warning), null for everyone else. */
+  demon: DemonState | null
+}
+
+/** Big demon: what is locked between warning and fire (breath circle, fissure line, landing spot, imp points) and the running breath and fissure. */
+interface DemonState {
+  breathAt: BreathLine | null
+  /** He faces this way from the breath warning to the end of the jet (the mouth side was picked by it). */
+  breathFlip: boolean
+  breath: { line: BreathLine; t: number; ticks: number; g: Phaser.GameObjects.Graphics; fx: Phaser.GameObjects.Sprite | null } | null
+  fissureCells: Point[] | null
+  fissure: { cells: Point[]; t: number; done: number; hit: boolean; g: Phaser.GameObjects.Graphics } | null
+  leapAt: Point | null
+  impAt: Point[] | null
 }
 
 interface KingState {
@@ -93,6 +112,18 @@ interface KingState {
   legionAt: Point[] | null
   hands: Phaser.GameObjects.Sprite[]
   legionCasts: number
+}
+
+/** A structure's kind and owner key, plus its hit look: shake time left, its standing x, cracks once below half HP. */
+interface StructureLook {
+  kind: StructureKind
+  key: string
+  shake: number
+  baseX: number
+  crack: Phaser.GameObjects.Graphics | null
+  seed: number
+  /** Seconds into its one-time hint; -1 = no hint (kind already seen); null = not seen in view yet. */
+  hint: number | null
 }
 
 interface AimShot {
@@ -127,6 +158,8 @@ export interface Projectile {
   color?: number
   /** Baked effect played where an enemy bullet hits the player. */
   hitFx?: string
+  /** An enemy bullet hits the player within this distance (default ENEMY_BULLET_HIT_RADIUS). */
+  hitRadius?: number
 }
 
 interface Coin {
@@ -195,9 +228,23 @@ const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
  * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
  * arrow (faces +x, turned to its heading) and its spark where it hits the player.
  */
-const ENEMY_AIMED_SHOT: Readonly<Partial<Record<EnemyId, { frame: string; arrow: string; hitFx: string }>>> = {
+interface AimedShotLook {
+  /** Shooting frame held while aiming (none: it keeps running its animation). */
+  frame?: string
+  /** A still arrow image, or `fireball` for a looping fly / hit fx (the shaman's fireball art). */
+  arrow?: string
+  fireball?: { fly: string; hit: string }
+  hitFx?: string
+  /** Aim time (default ARCHER_AIM_TIME), hit radius against the player (default ENEMY_BULLET_HIT_RADIUS), burn on a hit. */
+  aim?: number
+  hitRadius?: number
+  burn?: { dps: number; duration: number }
+}
+const ENEMY_AIMED_SHOT: Readonly<Partial<Record<EnemyId, AimedShotLook>>> = {
   'orc-archer': { frame: 'orc_archer_shoot', arrow: 'fortress_arrow', hitFx: 'fortress_arrow_hit' },
   'skeleton-archer': { frame: 'skeleton_archer_shoot', arrow: 'bone_arrow', hitFx: 'bone_arrow_hit' },
+  // hell spec §0: a fireball (the shaman's art until the wogol's own is drawn) that sets the player alight
+  wogol: { fireball: { fly: 'fx_shaman_fireball', hit: 'fx_shaman_fireball_hit' }, aim: WOGOL_AIM, hitRadius: PLAYER_RADIUS + WOGOL_FIREBALL_RADIUS, burn: WOGOL_BURN },
 }
 /** Bone hands (18×22, pivot 9, 19) stand this far below a legion point, so the soldier raised there has its feet on them. */
 const BONE_HAND = { origin: [9 / 18, 19 / 22], drop: 10 } as const
@@ -205,6 +252,12 @@ const BONE_HAND = { origin: [9 / 18, 19 / 22], drop: 10 } as const
 const STAGGER_WOBBLE = { deg: 6, rate: 28 } as const
 /** Aim line length (world px) and how long the shooting frame stays after the shot. */
 const AIM_LINE_LENGTH = 200
+/** Damage numbers on screen fade out this fast when the boss falls. */
+const BOSS_NUMBER_FADE_MS = 200
+/** An enemy bullet hits the player within this distance (player radius + bullet 3 px). */
+const ENEMY_BULLET_HIT_RADIUS = PLAYER_RADIUS + 3
+/** How far an enemy bullet or arrow flies (world px). */
+const ENEMY_SHOT_RANGE = 400
 const SHOOT_FRAME_HOLD = 0.15
 /** Shield film loops by body size class (`custom/fortressFx.ts`): small 16×16 bodies get the 20×20 film, taller ones the 20×27. */
 const SHIELD_FILM = { small: 'shield_film_s', medium: 'shield_film_m', smallHeight: 16 } as const
@@ -233,6 +286,12 @@ const QUAKE_BAND_FX = ['fx_quake_band_1', 'fx_quake_band_2', 'fx_quake_band_3'] 
 export class BattleWorld {
   readonly enemies: Enemy[] = []
   private readonly projectiles: Projectile[] = []
+  /** HP bars over the structures, redrawn every frame. */
+  private structureBars: Phaser.GameObjects.Graphics | null = null
+  /** Damage numbers still floating (faded at once when the boss falls). */
+  private readonly liveNumbers = new Set<Phaser.GameObjects.Text>()
+  /** The run's hint set was checked (and cleared at wave 1) this round. */
+  private hintsReset = false
   private readonly coins: Coin[] = []
   private readonly spins: Spin[] = []
   /** Poison pools the giant frog spat, with one sprite each (same order). */
@@ -262,6 +321,15 @@ export class BattleWorld {
   /** Raw coins picked up this round. */
   collected = 0
   bossDefeated = false
+  /** Where the boss fell (the stage gate opens there). */
+  bossFellAt: Point | null = null
+  /** Stage gate: every coin on the field flies to the player. */
+  magnetAll = false
+  /** The player is on fire (wogol fireball, fissure ground): ticks through `hurt`. */
+  private playerBurn: PlayerBurn | null = null
+  /** Big demon's fissure cells after they erupt: burning ground for a while (feet inside set the player alight). */
+  private burningGround: { at: Point; left: number }[] = []
+  private burningGroundG: Phaser.GameObjects.Graphics | null = null
 
   private readonly scene: Phaser.Scene
   private readonly stageId: StageId
@@ -347,7 +415,7 @@ export class BattleWorld {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
       ai: stats.boss ? createBossAi() : null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: null, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
+      haste: NO_HASTE, structure: null, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null, demon: null, charge: CHARGE_LEGS[enemyId] ? NO_CHARGE : null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -363,7 +431,7 @@ export class BattleWorld {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
       ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
+      haste: NO_HASTE, structure: { kind, key, shake: 0, baseX: sprite.x, crack: null, hint: null, seed: [...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null, demon: null, charge: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -393,9 +461,26 @@ export class BattleWorld {
     return this.enemies.reduce((n, e) => (e.structure ? n : n + 1), 0)
   }
 
-  mobPositions(): Point[] {
-    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y }))
+  /** Mob centres and body radii, bosses flagged (structures left out). */
+  mobPositions(): Mob[] {
+    return this.enemies.filter((e) => !e.structure).map((e) => ({ x: e.sprite.x, y: e.sprite.y, r: e.radius, boss: e.stats.boss }))
   }
+
+  /**
+   * Living bosses for the dev bot: safe while chasing or recovering with no warning zones up (then it closes to its
+   * shortest weapon's `reach`), otherwise it stays out.
+   */
+  bossKites(reach: number): Kite[] {
+    return this.enemies
+      .filter((e) => e.stats.boss && e.hp > 0 && !e.structure)
+      .map((e) => ({
+        x: e.sprite.x, y: e.sprite.y, r: e.radius, hold: engageHold(e.radius, reach), out: stayOutHold(e.radius),
+        safe: !!e.ai && (e.ai.mode === 'chase' || e.ai.mode === 'recover') && e.zones.length === 0 && !e.jump,
+      }))
+  }
+
+  /** Boss HP taken off this round (dev overlay). */
+  bossDamageDealt = 0
 
   /** A point just outside the camera view, on the given side or a random one (the field has no edges). */
   spawnPoint(view: ViewRect, side: Side | null = null): Point {
@@ -418,9 +503,22 @@ export class BattleWorld {
     return this.pools
   }
 
-  /** Active boss warning zones (the dev bot steps out of them). */
+  /** Active boss warning zones and burning ground (the dev bot steps out of them). */
   dangerZones(): DangerZone[] {
-    return this.enemies.flatMap((e) => e.zones).concat(this.flights.map((f) => f.zone))
+    return this.enemies
+      .flatMap((e) => e.zones)
+      .concat(this.flights.map((f) => f.zone), this.burningGround.map((c) => ({ x: c.at.x, y: c.at.y, r: FISSURE_RADIUS + PLAYER_RADIUS })))
+  }
+
+  /** Enemy bullets and arrows in flight and locked aim lines with the time left to aim (the dev bot dodges the ones about to hit). */
+  dangerLanes(): DangerLane[] {
+    const lanes: DangerLane[] = []
+    for (const p of this.projectiles) if (p.kind === 'bullet') lanes.push(flightLane(p.sprite, p.vx, p.vy, p.range - p.traveled, p.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
+    for (const e of this.enemies) {
+      if (!e.aimShot || e.hp <= 0) continue
+      lanes.push(aimLane(e.sprite, e.aimShot.dir, ENEMY_SHOT_RANGE, ENEMY_BULLET_SPEED, e.aimShot.left, ENEMY_AIMED_SHOT[e.stats.id]?.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
+    }
+    return lanes
   }
 
   /** Floor props near a point. */
@@ -471,11 +569,13 @@ export class BattleWorld {
       lost = soak.rest
     }
     this.onDamage(Math.min(lost, enemy.hp))
+    if (enemy.stats.boss) this.bossDamageDealt += Math.max(0, Math.min(lost, enemy.hp))
     enemy.hp -= lost
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
       this.flash(enemy)
-      this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount, NUMBER_STYLE[damageTier(amount)])
+      const top = enemy.structure ? structureNumberY(enemy.sprite.y - enemy.sprite.displayHeight / 2) : enemy.sprite.y - 10 * enemy.baseScale
+      this.floatNumber(enemy.sprite.x, top, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
       if (!enemy.structure) {
         enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
@@ -505,7 +605,11 @@ export class BattleWorld {
     if (index >= 0) this.enemies.splice(index, 1)
     const coins = coinDrop(enemy.stats, this.rand())
     if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
-    if (enemy.stats.boss) this.bossDefeated = true
+    if (enemy.stats.boss) {
+      this.bossDefeated = true
+      this.fadeNumbers(BOSS_NUMBER_FADE_MS)
+      this.bossFellAt = { x: enemy.sprite.x, y: enemy.sprite.y }
+    }
     if (enemy.structure) {
       // the wreck stays: the owner swaps the art; only a puff of dust here
       this.dropTelegraph(enemy)
@@ -588,8 +692,12 @@ export class BattleWorld {
   }
 
   private flash(enemy: Enemy): void {
-    enemy.sprite.setTint(0xff6b6b)
-    this.scene.time.delayedCall(60, () => {
+    // structures flash white and shake (the breakable look); creatures flash red
+    if (enemy.structure) {
+      enemy.sprite.setTintFill(0xffffff)
+      enemy.structure.shake = STRUCTURE_SHAKE.time
+    } else enemy.sprite.setTint(0xff6b6b)
+    this.scene.time.delayedCall(enemy.structure ? STRUCTURE_FLASH * 1000 : 60, () => {
       if (!enemy.sprite.active || enemy.hp <= 0) return
       this.restTint(enemy)
     })
@@ -646,11 +754,18 @@ export class BattleWorld {
     enemy.curseGlow = null
     enemy.shieldGlow?.destroy()
     enemy.shieldGlow = null
+    if (enemy.structure) {
+      enemy.structure.crack?.destroy()
+      enemy.structure.crack = null
+      enemy.sprite.x = enemy.structure.baseX
+    }
   }
 
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
   floatNumber(x: number, y: number, amount: number, style: { color?: string; size?: number; prefix?: string; force?: boolean; pop?: boolean; label?: string } = {}): void {
     if (this.damageTexts >= MAX_DAMAGE_TEXTS && !style.force) return
+    // once the boss is down, hits that land later (the same frame's other weapons, burn, structures) show no number (QA result 14)
+    if (this.bossDefeated && !style.force) return
     this.damageTexts += 1
     const text = this.scene.add
       .text(x, y, style.label ?? `${style.prefix ?? ''}${Math.round(amount)}`, {
@@ -675,8 +790,27 @@ export class BattleWorld {
       onComplete: () => {
         text.destroy()
         this.damageTexts -= 1
+        this.liveNumbers.delete(text)
       },
     })
+    this.liveNumbers.add(text)
+  }
+
+  /** Numbers still floating when the boss falls fade out over `ms` (QA result 17: they hung over the kill). */
+  private fadeNumbers(ms: number): void {
+    for (const text of this.liveNumbers) {
+      this.scene.tweens.killTweensOf(text)
+      this.scene.tweens.add({
+        targets: text,
+        alpha: 0,
+        duration: ms,
+        onComplete: () => {
+          text.destroy()
+          this.damageTexts -= 1
+        },
+      })
+    }
+    this.liveNumbers.clear()
   }
 
   // --- projectiles, spins, effects -------------------------------------------
@@ -725,18 +859,23 @@ export class BattleWorld {
     this.coins.length = 0
   }
 
-  /** Removes every enemy and projectile without rewards (round over). */
-  clear(): void {
-    for (const e of this.enemies) {
-      this.dropTelegraph(e)
-      this.dropFilms(e)
-      e.sprite.destroy()
+  /** Stage gate: every remaining mob (structures stay) vanishes in a puff without rewards, and enemy shots go. */
+  vanishMobs(): void {
+    for (const e of [...this.enemies]) {
+      if (e.structure) continue
+      this.dropAim(e)
+      this.playFx('fx_death_poof', e.sprite.x, e.sprite.y, DEPTH.weaponFx)
+      this.removeEnemy(e)
     }
-    this.enemies.length = 0
-    for (const p of this.projectiles) p.sprite.destroy()
-    this.projectiles.length = 0
-    for (const s of this.spins) s.hammer.destroy()
-    this.spins.length = 0
+    for (const p of [...this.projectiles]) if (p.kind === 'bullet') this.removeProjectile(p)
+    // and whatever the boss's attacks left on the field (QA result 16): globs, poison pools, boulders, burning ground
+    this.clearBossHazards()
+  }
+
+  /** Spit globs and their marks, poison pools, embedded boulders, the big demon's burning ground. */
+  private clearBossHazards(): void {
+    this.burningGround = []
+    this.burningGroundG?.clear()
     for (const gl of this.globs) {
       gl.tween.stop()
       gl.sprite.destroy()
@@ -757,6 +896,23 @@ export class BattleWorld {
       r.destroy()
     }
     this.rubble.clear()
+  }
+
+  /** Removes every enemy and projectile without rewards (round over). */
+  clear(): void {
+    this.structureBars?.clear()
+    this.playerBurn = null
+    this.clearBossHazards()
+    for (const e of this.enemies) {
+      this.dropTelegraph(e)
+      this.dropFilms(e)
+      e.sprite.destroy()
+    }
+    this.enemies.length = 0
+    for (const p of this.projectiles) p.sprite.destroy()
+    this.projectiles.length = 0
+    for (const s of this.spins) s.hammer.destroy()
+    this.spins.length = 0
     for (const g of this.flashes) g.destroy()
     this.flashes.clear()
     for (const fx of this.fxSprites) fx.destroy()
@@ -774,11 +930,94 @@ export class BattleWorld {
     this.deathsThisFrame = 0
     this.relocateStragglers(view, heading)
     this.tickBosses(dt, player)
+    this.tickChargers(dt, player)
     this.moveEnemies(dt, player)
     this.tickEnemyStatus(dt, player)
     this.moveProjectiles(dt, player)
     this.updateSpins(now, player)
     this.updateCoins(dt, player)
+    this.tickStructures(dt, player, view)
+    this.tickFire(dt, player)
+  }
+
+  /** Sets the player alight (no stacking: the stronger burn, the longer time). */
+  burnPlayer(dps: number, duration: number): void {
+    this.playerBurn = applyPlayerBurn(this.playerBurn, dps, duration)
+  }
+
+  /** The player's burn ticks (an orange spark each), and the burning ground left by the big demon's fissure. */
+  private tickFire(dt: number, player: Point): void {
+    const feet = footPoint(player)
+    this.burningGround = this.burningGround.filter((c) => (c.left -= dt) > 0)
+    for (const c of this.burningGround) if (Math.hypot(feet.x - c.at.x, feet.y - c.at.y) <= FISSURE_RADIUS) this.burnPlayer(FISSURE_GROUND_BURN.dps, FISSURE_GROUND_BURN.duration)
+    if (this.burningGround.length > 0 || this.burningGroundG) {
+      this.burningGroundG ??= this.scene.add.graphics().setDepth(DEPTH.coin - 1)
+      const g = this.burningGroundG.clear()
+      for (const c of this.burningGround) {
+        const a = Math.min(1, c.left / 0.5) * (0.35 + 0.15 * Math.sin(this.now * 18 + c.at.x))
+        g.fillStyle(0xf77622, a).fillCircle(c.at.x, c.at.y, FISSURE_RADIUS).lineStyle(1, 0xfeae34, a).strokeCircle(c.at.x, c.at.y, FISSURE_RADIUS)
+      }
+    }
+    const step = stepPlayerBurn(this.playerBurn, dt)
+    this.playerBurn = step.burn
+    if (step.damage <= 0) return
+    this.spark(player.x, player.y, 0xf77622, 2)
+    const taken = hurt(this.player, step.damage)
+    if (taken > 0) this.onPlayerHit(taken, { x: player.x, y: player.y })
+  }
+
+  /** Structure kinds already hinted this run (game registry, so it outlives the round's scene; a new run clears it at wave 1). */
+  private hintsSeen(): Set<StructureKind> {
+    const key = 'structureHintsSeen'
+    let seen = this.scene.registry.get(key) as Set<StructureKind> | undefined
+    if (!seen || (!this.hintsReset && this.round.kind === 'wave' && this.round.index === 1)) {
+      seen = new Set()
+      this.scene.registry.set(key, seen)
+    }
+    this.hintsReset = true
+    return seen
+  }
+
+  /** Structures: hit shake, cracks below half HP, and the HP bar above each (near the player or once damaged). */
+  private tickStructures(dt: number, player: Point, view: ViewRect): void {
+    this.structureBars ??= this.scene.add.graphics().setDepth(DEPTH.text - 1)
+    const g = this.structureBars.clear()
+    for (const e of this.enemies) {
+      const look = e.structure
+      if (!look || e.hp <= 0 || !e.sprite.active) continue
+      const s = e.sprite
+      if (look.shake > 0) look.shake = Math.max(0, look.shake - dt)
+      s.x = look.baseX + structureShake(look.shake)
+      if (!look.crack && structureCracked(e.hp, e.stats.maxHp)) {
+        look.crack = this.scene.add.graphics().setDepth(s.depth + 0.5)
+        // a light edge one pixel to the right, the dark crack over it, so it reads on any art
+        const lines = crackLines({ x: 0, y: 0 }, s.displayWidth, s.displayHeight, look.seed)
+        look.crack.lineStyle(1, 0xd3bfa9, 0.9)
+        for (const line of lines) look.crack.strokePoints(line.map((p) => ({ x: p.x + 1, y: p.y })))
+        look.crack.lineStyle(1, 0x222222, 1)
+        for (const line of lines) look.crack.strokePoints(line)
+      }
+      look.crack?.setPosition(s.x, s.y)
+      // the first structure of each kind seen in a run gets the blinking brackets once
+      if (look.hint === null && inView(s, view)) {
+        const seen = this.hintsSeen()
+        look.hint = seen.has(look.kind) ? -1 : 0
+        seen.add(look.kind)
+      }
+      if (look.hint !== null && look.hint >= 0) {
+        if (structureHintLit(look.hint)) {
+          g.lineStyle(1, 0xffffff, 1)
+          for (const line of hintBrackets({ x: look.baseX, y: s.y }, s.displayWidth, s.displayHeight)) g.strokePoints(line)
+        }
+        look.hint += dt
+      }
+      if (!structureBarShown(e.hp, e.stats.maxHp, s, player)) continue
+      const bar = structureBar(look.baseX, s.y - s.displayHeight / 2, s.displayWidth, e.hp, e.stats.maxHp)
+      g.fillStyle(0x222222, 1).fillRect(bar.x - 1, bar.y - 1, bar.w + 2, bar.h + 2)
+      g.fillStyle(0x5a5a5a, 1).fillRect(bar.x, bar.y, bar.w, bar.h)
+      g.fillStyle(0xff5b5b, 1).fillRect(bar.x, bar.y, bar.fill, 1)
+      g.fillStyle(0xe43b44, 1).fillRect(bar.x, bar.y + 1, bar.fill, bar.h - 1)
+    }
   }
 
   private relocateStragglers(view: ViewRect, heading: Point): void {
@@ -808,12 +1047,20 @@ export class BattleWorld {
       const d = Math.hypot(dx, dy) || 1
       let dir = 1
       if ((e.stats.ranged || e.stats.support) && d < NECROMANCER_KEEP_DISTANCE) dir = -0.6
-      const charging = !!e.ai && isCharging(e.ai) && !!e.aim
+      // chort charge (hell): it stands while warning and rushes along its locked lane
+      const rush = e.charge?.mode === 'rush' ? e.charge.dir : null
+      const charging = (!!e.ai && isCharging(e.ai) && !!e.aim) || !!rush
       // warcry and war drum haste; a charge keeps its warned lane length
       let speed = e.stats.speed * (charging ? 1 : hasteMult(e.haste, this.now))
+      if (e.charge?.mode === 'warn') speed = 0
+      else if (rush) {
+        dx = rush.x
+        dy = rush.y
+        speed = CHORT_CHARGE.speed
+      }
       if (e.ai) {
-        // Bosses stand still while warning and recovering, rush during a charge, and move faster when enraged.
-        if (e.ai.mode === 'telegraph' || e.ai.mode === 'recover') speed = 0
+        // Bosses stand still while warning and recovering (and breathing fire), rush during a charge, and move faster when enraged.
+        if (e.ai.mode === 'telegraph' || e.ai.mode === 'recover' || (e.ai.mode === 'act' && e.ai.attack === 'flameBreath')) speed = 0
         else if (spinning(e)) speed = SPIN_SLASH_SPEED
         else if (charging && e.aim) {
           dx = e.aim.x
@@ -825,7 +1072,7 @@ export class BattleWorld {
       const len = charging ? 1 : d
       dx = (dx / len) * speed * dir
       dy = (dy / len) * speed * dir
-      const planted = !!e.ai && (e.ai.mode === 'telegraph' || e.ai.mode === 'recover')
+      const planted = (!!e.ai && (e.ai.mode === 'telegraph' || e.ai.mode === 'recover')) || e.charge?.mode === 'warn'
       // soft separation from neighbours in the 3x3 bucket block; a charging boss ploughs through
       // (it is never pushed back) and mobs in its lane are shoved aside harder
       const cx = Math.floor(s.x / cell)
@@ -862,7 +1109,11 @@ export class BattleWorld {
       const cleaving = !!e.ai && e.ai.attack === 'cleave' && e.ai.mode !== 'chase' && !!e.aim
       // the skeleton king faces his locked spike line; the spin frames turn on their own (never mirrored)
       const spiking = !!e.ai && e.ai.attack === 'boneSpikes' && e.ai.mode !== 'chase' && !!e.aim
+      // the big demon faces the side of his mouth from the breath warning to the end of the jet
+      const breathing = !!e.ai && e.ai.attack === 'flameBreath' && e.ai.mode !== 'chase' && !!e.demon
       if (spinning(e)) s.setFlipX(false)
+      else if (breathing) s.setFlipX(e.demon?.breathFlip ?? false)
+      else if (rush || e.charge?.mode === 'warn') s.setFlipX((e.charge?.dir?.x ?? 0) < 0)
       else s.setFlipX((charging || spiking) && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
       // bosses are drawn big around their centre: sort them by their feet, like props sort by their base
       s.setDepth(entityDepth(e.jump ? e.jump.shadow.y : s.y + (e.stats.boss ? e.radius : 0)))
@@ -877,6 +1128,35 @@ export class BattleWorld {
         const taken = hurt(this.player, e.stats.damage)
         if (taken > 0) this.onPlayerHit(taken, { x: s.x, y: s.y })
       }
+    }
+  }
+
+  /**
+   * Chort chargers (hell spec §0): within range they warn (body flashes red, the lane drawn and a bot danger lane), rush
+   * along it, then cool down. The lane and zones go when the rush ends.
+   */
+  private tickChargers(dt: number, player: Point): void {
+    for (const e of this.enemies) {
+      if (!e.charge || e.hp <= 0) continue
+      const s = e.sprite
+      const before = e.charge.mode
+      const step = stepCharge(e.charge, dt, { x: player.x - s.x, y: player.y - s.y }, CHARGE_LEGS[e.stats.id] ?? 1)
+      e.charge = step.state
+      const dir = e.charge.dir
+      if (step.warned && dir) {
+        this.dropTelegraph(e)
+        const len = chargeLaneLength(e.radius)
+        const g = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
+        g.lineStyle(e.radius * 1.6, 0xe43b44, 0.3).lineBetween(s.x, s.y, s.x + dir.x * len, s.y + dir.y * len)
+        e.telegraph = g
+        const steps = Math.ceil(len / e.radius)
+        for (let i = 0; i <= steps; i++) e.zones.push({ x: s.x + (dir.x * len * i) / steps, y: s.y + (dir.y * len * i) / steps, r: e.radius + PLAYER_RADIUS })
+      }
+      if (e.charge.mode === 'warn') {
+        if (Math.floor(this.now * 12) % 2 === 0) s.setTint(0xff5b5b)
+        else this.restTint(e)
+      } else if (before === 'warn') this.restTint(e)
+      if (before === 'rush' && e.charge.mode !== 'rush' && e.charge.mode !== 'warn') this.dropTelegraph(e)
     }
   }
 
@@ -961,7 +1241,7 @@ export class BattleWorld {
 
   /** Aimed shot: the shooting frame and a thin red line along the locked direction. */
   private startAim(e: Enemy, ux: number, uy: number): void {
-    const aim: AimShot = { dir: { x: ux, y: uy }, left: ARCHER_AIM_TIME, line: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+    const aim: AimShot = { dir: { x: ux, y: uy }, left: ENEMY_AIMED_SHOT[e.stats.id]?.aim ?? ARCHER_AIM_TIME, line: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
     e.aimShot = aim
     const frame = ENEMY_AIMED_SHOT[e.stats.id]?.frame
     if (frame && this.scene.textures.exists(frame)) e.sprite.stop().setTexture(frame)
@@ -1007,12 +1287,15 @@ export class BattleWorld {
       if (e.quake) this.stepQuake(e, e.quake, dt, player)
       if (e.king?.spikes) this.stepSpikes(e, e.king, e.king.spikes, dt, player)
       if (e.king?.spin) this.stepSpin(e, e.king, e.king.spin, dt, player)
+      if (e.demon?.breath) this.stepBreath(e, e.demon, e.demon.breath, dt, player)
+      if (e.demon?.fissure) this.stepFissure(e, e.demon, e.demon.fissure, dt, player)
       if (step.enraged) this.enrage(e)
       if (step.warn) this.warn(e, step.warn, player)
       else if (e.ai.mode === 'telegraph' && e.ai.attack === 'slam') {
         this.trackSlam(e, player)
         this.poseSlam(e)
       } else if (e.ai.mode === 'telegraph' && e.ai.attack === 'warcry') this.poseWarcry(e)
+      else if (e.ai.mode === 'telegraph' && e.ai.attack === 'leap') this.poseLeap(e)
       if (step.fire) this.fire(e, step.fire, player)
       this.syncPose(e)
     }
@@ -1123,6 +1406,7 @@ export class BattleWorld {
       e.quake = null
     }
     if (e.king) this.dropKingFx(e.king)
+    if (e.demon) this.dropDemonFx(e.demon)
     if (!e.telegraph) return
     this.scene.tweens.killTweensOf(e.telegraph)
     e.telegraph.destroy()
@@ -1209,6 +1493,36 @@ export class BattleWorld {
       e.aim = null
       g.fillStyle(0xe43b44, 0.2).fillCircle(s.x, s.y, SPIN_SLASH_RADIUS).lineStyle(2, 0xff5b5b, 0.9).strokeCircle(s.x, s.y, SPIN_SLASH_RADIUS)
       e.zones = [spinSlashZone(s, PLAYER_RADIUS)]
+    } else if (attack === 'flameBreath') {
+      // a straight jet from the mouth, locked toward the player now (the side he faces picks the mouth)
+      const demon = this.demonOf(e)
+      demon.breathFlip = player.x < s.x
+      const line = breathLine(s, demon.breathFlip, player)
+      demon.breathAt = line
+      e.aim = line.dir
+      this.drawBreathLine(g, line, 0xe43b44, 0.3, 0xff5b5b)
+      e.zones = breathZones(line, PLAYER_RADIUS)
+    } else if (attack === 'lavaFissure') {
+      // a line of cells from the demon toward the player (direction locked now)
+      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
+      e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
+      const cells = fissureCells(s, e.aim)
+      this.demonOf(e).fissureCells = cells
+      for (const c of cells) g.fillStyle(0xe43b44, 0.25).fillCircle(c.x, c.y, FISSURE_RADIUS).lineStyle(1, 0xff5b5b, 0.9).strokeCircle(c.x, c.y, FISSURE_RADIUS)
+      e.zones = fissureZones(cells, 0, PLAYER_RADIUS)
+    } else if (attack === 'leap') {
+      // the landing circle is locked on the player now; he crouches, then jumps there (poseLeap)
+      e.aim = { x: player.x, y: player.y }
+      this.demonOf(e).leapAt = { x: player.x, y: player.y }
+      g.fillStyle(0xe43b44, 0.3).fillCircle(player.x, player.y, LEAP_RADIUS).lineStyle(3, 0xff5b5b, 1).strokeCircle(player.x, player.y, LEAP_RADIUS)
+      e.zones = [{ x: player.x, y: player.y, r: LEAP_RADIUS + PLAYER_RADIUS }]
+    } else if (attack === 'impSummon') {
+      // flame circles round the demon; imps stand up there when it fires
+      e.aim = null
+      const at = impPoints(s, this.rand() * Math.PI * 2)
+      this.demonOf(e).impAt = at
+      for (const p of at) g.fillStyle(0xf77622, 0.35).fillCircle(p.x, p.y, IMP_FLAME_RADIUS).lineStyle(1, 0xfeae34, 0.9).strokeCircle(p.x, p.y, IMP_FLAME_RADIUS)
+      e.zones = at.map((p) => ({ x: p.x, y: p.y, r: IMP_FLAME_RADIUS + PLAYER_RADIUS }))
     } else if (attack === 'legion') {
       // bone hands claw up at the summon points round the king; soldiers stand there when it fires
       e.aim = null
@@ -1350,6 +1664,47 @@ export class BattleWorld {
       this.stepSpin(e, king, king.spin, 0, player)
       return
     }
+    if (attack === 'flameBreath' && e.demon?.breathAt) {
+      const line = e.demon.breathAt
+      e.demon.breathAt = null
+      // the approved pixelfx jet (`fx_flame_breath`, faces +x, pivot = the mouth), turned to the locked direction
+      const fx = FX_ANIMS.fx_flame_breath
+      const jet = fx
+        ? this.scene.add.sprite(line.from.x, line.from.y, 'fx_flame_breath_0').setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setRotation(Math.atan2(line.dir.y, line.dir.x)).setDepth(DEPTH.projectile - 1).play('fx_flame_breath')
+        : null
+      e.demon.breath = { line, t: 0, ticks: 0, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1), fx: jet }
+      this.stepBreath(e, e.demon, e.demon.breath, 0, player)
+      return
+    }
+    if (attack === 'lavaFissure' && e.demon?.fissureCells) {
+      const cells = e.demon.fissureCells
+      e.demon.fissureCells = null
+      e.demon.fissure = { cells, t: 0, done: 0, hit: false, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      this.stepFissure(e, e.demon, e.demon.fissure, 0, player)
+      return
+    }
+    if (attack === 'leap' && e.demon?.leapAt) {
+      const at = e.demon.leapAt
+      e.demon.leapAt = null
+      s.setPosition(at.x, at.y - e.radius)
+      this.playFx('fx_slam_land', at.x, at.y, DEPTH.coin - 2)
+      this.scene.cameras.main.shake(220, 0.012)
+      if (inCircle({ x: at.x, y: at.y, r: LEAP_RADIUS }, player, PLAYER_RADIUS)) {
+        const taken = hurt(this.player, e.stats.damage * LEAP_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, at)
+        this.onPlayerKnock(knockFrom(at, player, LEAP_KNOCK, false))
+      }
+      return
+    }
+    if (attack === 'impSummon' && e.demon?.impAt) {
+      for (const p of e.demon.impAt) {
+        this.playFx('fx_fire_burst', p.x, p.y, DEPTH.weaponFx)
+        this.spawnEnemy('imp', p.x, p.y)
+      }
+      e.demon.impAt = null
+      this.scene.cameras.main.shake(160, 0.006)
+      return
+    }
     if (attack === 'legion' && e.king?.legionAt) {
       this.raiseLegion(e.king, e.king.legionAt)
       e.king.legionAt = null
@@ -1423,6 +1778,107 @@ export class BattleWorld {
       e.quake = null
       e.zones = []
     }
+  }
+
+  // --- big demon ---------------------------------------------------------------
+
+  private demonOf(e: Enemy): DemonState {
+    e.demon ??= { breathAt: null, breathFlip: false, breath: null, fissureCells: null, fissure: null, leapAt: null, impAt: null }
+    return e.demon
+  }
+
+  /** Ends the demon's running drawings (breath, fissure line); locked targets stay for `fire`. */
+  private dropDemonFx(demon: DemonState): void {
+    demon.breath?.g.destroy()
+    demon.breath?.fx?.destroy()
+    demon.breath = null
+    demon.fissure?.g.destroy()
+    demon.fissure = null
+  }
+
+  /** Flame breath while the demon stands (its `act`): a flickering fire circle, a hit check every BREATH_TICK s. */
+  private stepBreath(e: Enemy, demon: DemonState, br: NonNullable<DemonState['breath']>, dt: number, player: Point): void {
+    if (!e.ai || e.ai.mode !== 'act' || e.ai.attack !== 'flameBreath') {
+      br.g.destroy()
+      br.fx?.destroy()
+      demon.breath = null
+      e.zones = []
+      return
+    }
+    br.t += dt
+    const due = breathTicks(br.t)
+    const l = br.line
+    for (; br.ticks < due; br.ticks++) {
+      if (!breathHits(l, player, PLAYER_RADIUS)) continue
+      const taken = hurt(this.player, e.stats.damage * BREATH_DAMAGE)
+      if (taken > 0) this.onPlayerHit(taken, l.from)
+    }
+    // a faint scorched band under the jet (the jet itself is the fx sprite; without it, a flickering orange band)
+    if (br.fx) this.drawBreathLine(br.g.clear(), l, 0xe43b44, 0.12, 0xe43b44)
+    else this.drawBreathLine(br.g.clear(), l, 0xf77622, 0.35 + 0.1 * Math.sin(br.t * 30), 0xfeae34)
+    e.zones = breathZones(l, PLAYER_RADIUS)
+  }
+
+  /** The breath's band: filled `color` at `alpha`, rimmed with `rim`. */
+  private drawBreathLine(g: Phaser.GameObjects.Graphics, l: BreathLine, color: number, alpha: number, rim: number): void {
+    const to = { x: l.from.x + l.dir.x * l.length, y: l.from.y + l.dir.y * l.length }
+    const n = { x: -l.dir.y * l.halfWidth, y: l.dir.x * l.halfWidth }
+    const pts = [
+      { x: l.from.x + n.x, y: l.from.y + n.y },
+      { x: to.x + n.x, y: to.y + n.y },
+      { x: to.x - n.x, y: to.y - n.y },
+      { x: l.from.x - n.x, y: l.from.y - n.y },
+    ]
+    g.fillStyle(color, alpha).fillPoints(pts, true).lineStyle(1, rim, 0.9).strokePoints(pts, true)
+  }
+
+  /** Lava fissure: cells erupt nearest first (the cast hits at most once); each erupted cell burns on for FISSURE_BURN_TIME s. */
+  private stepFissure(e: Enemy, demon: DemonState, fi: NonNullable<DemonState['fissure']>, dt: number, player: Point): void {
+    fi.t += dt
+    const due = fissureSchedule(fi.t)
+    if (fi.done >= due) return
+    for (; fi.done < due; fi.done++) {
+      const c = fi.cells[fi.done]
+      if (!c) continue
+      this.playFx('fx_fire_burst', c.x, c.y, DEPTH.weaponFx)
+      this.burningGround.push({ at: c, left: FISSURE_BURN_TIME })
+      if (!fi.hit && inCircle({ x: c.x, y: c.y, r: FISSURE_RADIUS }, player, PLAYER_RADIUS)) {
+        fi.hit = true
+        const taken = hurt(this.player, e.stats.damage * FISSURE_DAMAGE)
+        if (taken > 0) this.onPlayerHit(taken, c)
+      }
+    }
+    this.scene.cameras.main.shake(60, 0.004)
+    fi.g.clear()
+    for (const c of fi.cells.slice(fi.done)) fi.g.fillStyle(0xe43b44, 0.35).fillCircle(c.x, c.y, FISSURE_RADIUS).lineStyle(1, 0xff5b5b, 1).strokeCircle(c.x, c.y, FISSURE_RADIUS)
+    e.zones = fissureZones(fi.cells, fi.done, PLAYER_RADIUS)
+    if (fi.done >= fi.cells.length) {
+      fi.g.destroy()
+      demon.fissure = null
+      e.zones = []
+    }
+  }
+
+  /** Leap warning: a crouch, then the jump arc onto the locked circle over the last `leapAir` s (no contact damage in the air). */
+  private poseLeap(e: Enemy): void {
+    const ai = e.ai
+    const at = e.demon?.leapAt
+    if (!ai || !at) return
+    const s = e.sprite
+    const air = BIG_DEMON_TIMING.leapAir
+    // the crouch is its own pose frame (`leapCrouch`); the jump arc starts for the last `leapAir` s
+    if (ai.timer > air) return
+    const to = { x: at.x, y: at.y - e.radius }
+    if (!e.jump) {
+      const shadow = this.scene.add.ellipse(s.x, s.y + e.radius, e.radius * 2, e.radius * 0.7, 0x000000, 0.35).setDepth(DEPTH.coin - 1)
+      e.jump = { from: { x: s.x, y: s.y }, to, shadow }
+    }
+    const t = 1 - ai.timer / air
+    const pose = jumpPose(e.jump.from, to, t, JUMP_HEIGHT)
+    s.setPosition(pose.x, pose.y - pose.lift)
+    s.setScale(e.baseScale)
+    e.jump.shadow.setPosition(pose.x, pose.y + e.radius).setScale(pose.shadowScale)
+    s.setDepth(entityDepth(pose.y + e.radius))
   }
 
   // --- skeleton king -----------------------------------------------------------
@@ -1650,7 +2106,7 @@ export class BattleWorld {
       : this.scene.add.circle(from.sprite.x, from.sprite.y, 3, 0xb13e53).setStrokeStyle(1, 0x1a1c2c).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
-      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look?.hit,
+      burn: null, traveled: 0, range: ENEMY_SHOT_RANGE, returning: false, hit: new Set(), hitFx: look?.hit,
     })
   }
 
@@ -1658,10 +2114,14 @@ export class BattleWorld {
   private enemyArrow(from: Enemy, ux: number, uy: number): void {
     const look = ENEMY_AIMED_SHOT[from.stats.id]
     if (!look) return
-    const sprite = this.scene.add.image(from.sprite.x, from.sprite.y, look.arrow).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile)
+    const fx = look.fireball ? FX_ANIMS[look.fireball.fly] : undefined
+    const angle = Math.atan2(uy, ux)
+    const sprite = look.fireball && fx
+      ? this.scene.add.sprite(from.sprite.x, from.sprite.y, `${look.fireball.fly}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setRotation(angle).setDepth(DEPTH.projectile).play(look.fireball.fly)
+      : this.scene.add.image(from.sprite.x, from.sprite.y, look.arrow ?? 'fortress_arrow').setRotation(angle).setDepth(DEPTH.projectile)
     this.projectiles.push({
       sprite, kind: 'bullet', vx: ux * ENEMY_BULLET_SPEED, vy: uy * ENEMY_BULLET_SPEED, damage: from.stats.damage,
-      burn: null, traveled: 0, range: 400, returning: false, hit: new Set(), hitFx: look.hitFx,
+      burn: look.burn ?? null, traveled: 0, range: ENEMY_SHOT_RANGE, returning: false, hit: new Set(), hitFx: look.fireball?.hit ?? look.hitFx, hitRadius: look.hitRadius,
     })
   }
 
@@ -1683,9 +2143,11 @@ export class BattleWorld {
       p.traveled += step
       if (p.kind === 'axe') p.sprite.rotation += 12 * dt
       if (p.kind === 'bullet') {
-        if (dist2(p.sprite, player) < (PLAYER_RADIUS + 3) ** 2) {
+        if (dist2(p.sprite, player) < (p.hitRadius ?? ENEMY_BULLET_HIT_RADIUS) ** 2) {
           const taken = hurt(this.player, p.damage)
           if (taken > 0) this.onPlayerHit(taken, { x: p.sprite.x, y: p.sprite.y })
+          // an enemy shot's `burn` sets the player alight (wogol fireball)
+          if (taken > 0 && p.burn) this.burnPlayer(p.burn.dps, p.burn.duration)
           if (p.hitFx) this.playFx(p.hitFx, p.sprite.x, p.sprite.y, DEPTH.weaponFx)
           this.removeProjectile(p)
         } else if (p.traveled >= p.range) this.removeProjectile(p)
@@ -1752,7 +2214,7 @@ export class BattleWorld {
         this.scene.tweens.killTweensOf(c.sprite)
         c.sprite.destroy()
         this.coins.splice(this.coins.indexOf(c), 1)
-      } else if (d2 <= this.magnetRadius ** 2) {
+      } else if (this.magnetAll || d2 <= this.magnetRadius ** 2) {
         const d = Math.sqrt(d2)
         c.sprite.x += ((player.x - c.sprite.x) / d) * COIN_MAGNET_SPEED * dt
         c.sprite.y += ((player.y - c.sprite.y) / d) * COIN_MAGNET_SPEED * dt

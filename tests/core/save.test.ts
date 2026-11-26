@@ -12,7 +12,7 @@ describe('meta save', () => {
 
   it('reports broken JSON, unknown versions and bad shapes', () => {
     expect(parseMeta('{oops')).toEqual({ ok: false, error: 'invalidJson' })
-    expect(parseMeta(JSON.stringify({ ...createMeta(), version: 5 }))).toEqual({ ok: false, error: 'unsupportedVersion' })
+    expect(parseMeta(JSON.stringify({ ...createMeta(), version: 6 }))).toEqual({ ok: false, error: 'unsupportedVersion' })
     expect(parseMeta(JSON.stringify({ ...createMeta(), unlocked: ['dragon'] }))).toEqual({ ok: false, error: 'invalidShape' })
     expect(parseMeta(JSON.stringify({ ...createMeta(), level: 41 }))).toEqual({ ok: false, error: 'invalidShape' })
     expect(parseMeta(JSON.stringify({ ...createMeta(), perks: ['wings'] }))).toEqual({ ok: false, error: 'invalidShape' })
@@ -36,14 +36,14 @@ describe('meta save', () => {
     }
     expect(parseMeta(JSON.stringify(v1))).toEqual({
       ok: true,
-      data: { version: 4, stars: 3 + (5 + 10) + 5, gold: 0, level: 0, perks: [], unlocked: ['hunter'], best: { forest: 7, swamp: 0, dungeon: 0 }, stages: ['forest', 'swamp'], tutorial: { firstPrep: true, firstAccessory: false } },
+      data: { version: 5, stars: 3 + (5 + 10) + 5, gold: 0, level: 0, perks: [], unlocked: ['hunter'], best: { forest: 7, swamp: 0, dungeon: 0 }, stages: ['forest', 'swamp'], tutorial: { firstPrep: true, firstAccessory: false } },
     })
   })
 
   it('converts a v2 save: swamp record added, and opened if the crypt already was', () => {
     const v2 = { ...createMeta(), version: 2, unlocked: ['hunter', 'crypt'], best: { forest: 7, crypt: 3 } }
     const parsed = parseMeta(JSON.stringify(v2))
-    expect(parsed.ok && parsed.data).toMatchObject({ version: 4, unlocked: ['hunter'], stages: ['forest', 'swamp', 'camp', 'fortress', 'dungeon'], best: { forest: 7, swamp: 0, dungeon: 3 } })
+    expect(parsed.ok && parsed.data).toMatchObject({ version: 5, unlocked: ['hunter'], stages: ['forest', 'swamp', 'camp', 'fortress', 'dungeon'], best: { forest: 7, swamp: 0, dungeon: 3 } })
     const fresh = parseMeta(JSON.stringify({ ...v2, unlocked: [], best: { forest: 0, crypt: 0 } }))
     expect(fresh.ok && fresh.data.unlocked).toEqual([])
   })
@@ -52,8 +52,21 @@ describe('meta save', () => {
 describe('run save', () => {
   it('converts a v2 run by bumping the version', () => {
     const run = JSON.parse(serialize(newRun())) as Record<string, unknown>
+    delete run.pieces
     const parsed = parseRun(JSON.stringify({ ...run, version: 2 }))
-    expect(parsed.ok && parsed.data.version).toBe(3)
+    expect(parsed.ok && parsed.data.version).toBe(5)
+  })
+
+  it('converts a v4 run: nothing attached before is movable any more', () => {
+    const run = JSON.parse(serialize(inPrep())) as Record<string, unknown>
+    delete run.pieces
+    const parsed = parseRun(JSON.stringify({ ...run, version: 4 }))
+    expect(parsed.ok && parsed.data).toMatchObject({ version: 5, pieces: [] })
+  })
+
+  it('converts a v4 meta save by bumping the version only', () => {
+    const meta = { ...createMeta(), version: 4 }
+    expect(parseMeta(JSON.stringify(meta))).toEqual({ ok: true, data: { ...meta, version: 5 } })
   })
 
   it('round-trips a run in prep', () => {
@@ -99,7 +112,7 @@ describe('run save', () => {
 
 describe('save edge cases', () => {
   it('rejects unknown run versions and non-object roots for both parsers', () => {
-    expect(parseRun(JSON.stringify({ ...inPrep(), version: 5 }))).toEqual({ ok: false, error: 'unsupportedVersion' })
+    expect(parseRun(JSON.stringify({ ...inPrep(), version: 6 }))).toEqual({ ok: false, error: 'unsupportedVersion' })
     for (const text of ['null', '[]', '5']) {
       expect(parseRun(text)).toEqual({ ok: false, error: 'unsupportedVersion' })
       expect(parseMeta(text)).toEqual({ ok: false, error: 'unsupportedVersion' })

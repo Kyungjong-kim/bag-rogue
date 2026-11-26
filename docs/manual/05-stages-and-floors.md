@@ -24,7 +24,7 @@ whether a theme has content. The select screen lists all seven in `STAGE_ORDER` 
 | `StageDef` field | Meaning |
 |---|---|
 | `id`, `name` | `StageId`, short Korean theme name (same as `STAGE_INFO[id].name`) |
-| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, camp 1.25, fortress 1.35, dungeon 1.5) |
+| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, camp 1.1, fortress 1.12, dungeon 1.3) |
 | `enemies` | `Partial<Record<EnemyId, EnemyDef>>` — every enemy that can appear in this stage, boss included |
 | `waves` | 5 × `WaveDef { duration, hpMult, maxAlive, spawns: SpawnRule[] }` |
 | `boss` | `BossDef { enemyId, hp, minionHpMult, minions }` |
@@ -113,7 +113,7 @@ pair when each centre lies inside the other grown by both radii plus the gap, pe
 | No prop on a mud puddle (puddle ellipse grown by `r + 6`; puddles from `puddlesIn(…, seed)`, the battle's seed) | `avoidPuddles` (bog) |
 | No prop or decal on a campfire (same margin; fires from `firesIn(…, seed)`) | `avoidFires` (camp) |
 | No prop within `PROP_GAP` of a spike plate's square, no decal on one (plates from `spikesIn(…, seed)`) | `avoidSpikes` (fortress) |
-| Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other | `src/battle/camp.ts` |
+| Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other, drums `DRUM_APART = 120` between pivots; across chunk edges too (candidates checked against the 8 neighbour chunks, the outranking chunk's structure stays: `chunkOutranks`; towers the same) | `src/battle/camp.ts`, `fieldGrid.ts` |
 | Towers: none within `TOWER_SAFE_RADIUS = 250` of the origin, inside their chunk with the gap, `PROP_GAP` off spike plates, `PROP_GAP + 60` apart | `src/battle/fortress.ts` |
 
 `propColliders(set, cx, cy, seed)` returns every obstacle of the chunk in world px (props, tents, drums, towers, then
@@ -233,10 +233,17 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   boss round. A placed chest is `chest_full_open_anim_f0` (pivot bottom centre) with its rect collider (16×10,
   `DUNGEON_CHEST`) for the whole round. It opens when the player's feet (`footPoint`) come within `CHEST_OPEN_RANGE` 36
   of the box centre: `CHEST_OPEN_TIME` 0.4 s open animation, outcome `chestOutcome(key, seed)` (`CHEST_ODDS`):
-  65% gold (`chest_full_open_anim`, then `CHEST_GOLD_COINS` 3 coins hop out and it stays as `chest_empty_open_anim_f2`),
+  65% gold (`chest_full_open_anim`, then `CHEST_GOLD_COINS` 2 coins hop out and it stays as `chest_empty_open_anim_f2`),
   30% mimic (`chest_mimic_open`, then the chest and its collider go and enemy `mimic` hops off from the box), 5% gem
   (like gold, but one `dungeon_gem` pickup worth `CHEST_GEM_VALUE` 10, via `BattleWorld.dropLoot`, looping its
   `dungeon_gem_sparkle` shimmer). Opened state lasts the round. Gem art: `custom/dungeonUnits.ts`.
+  Visibility (`DungeonGimmicks.markChests`): a closed chest glints (`chestGlint`: `CHEST_GLINT_TIME` 0.4 s every
+  `CHEST_GLINT_EVERY` 1.2 s, phase per key): three small yellow stars on it light up `CHEST_GLINT_STAGGER` 0.08 s apart
+  and the whole chest brightens (an additive copy of its art on the same spot and origin, up to `CHEST_SHINE` 0.5 alpha); every closed chest within
+  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets an arrow `EDGE_ARROW_INSET` 8 px inside
+  the view edge pointing at it (`edgeArrow`; `drawEdgeArrow` in `src/game/combat/marker.ts`: 0x72 yellow `#facb3e`, `#222222`
+  outline, alpha never below `EDGE_ARROW.minAlpha` 0.85, the same arrow for the stage gate): placed chests plus, outside the boss round, the nearest candidates
+  `admitChests` would place next (looked up every 0.25 s), so the 2-per-round cap holds.
 - **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
   (`STRUCTURE_HP.tomb` 70 × `hpMult` × `hpScale`, target radius 8 tombstone / 12 coffin), drawn with the
   `dungeon_tomb_{kind}` glow loop; HP, broken state and clock per key. While the player is within `TOMB_RANGE` 160 of
@@ -259,6 +266,30 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
 slow), spike plates, poison pools (landing hit and ticks) — tests `footPoint(player)` (`src/battle/geometry.ts`: the
 sprite's bottom-centre, `PLAYER_FOOT_OFFSET` = `PLAYER_SPRITE_HEIGHT` 28 / 2 below the centre). Landing hits (oil pour
 circle, boulder, slam) and bot zones still use the centre.
+
+### Hell gimmicks (draft theme)
+
+`HellGimmicks` (`src/game/combat/hell.ts`, rules in `src/battle/hellGimmicks.ts`) runs when the stage is `hell` (a
+`DRAFT_STAGES` theme: `?dev=battle&stage=hell` only, not in `STAGES` until its floor is approved; tile floor, no props).
+Placement is **provisional** in `src/battle/hellField.ts` (`lavaIn`, `cracksIn`, `ventsIn`, `altarsIn`; the map session
+replaces the bodies, the returned shapes stay): each chunk is cut into four quarters and each kind gets its own quarter
+(`HELL_FIELD` chance / distance from the start: pool 0.25 / 140, crack 0.35 / 100, vent 0.2 / 150, altar 0.2 / 200).
+Everything is drawn with plain shapes until the art is approved.
+
+- **Lava pools and rivers**: obstacles by their shape (ellipse 26×13, river stretch rect 80×16), in `obstaclesNear`
+  (player, enemies, bot prop zones).
+- **Lava cracks**: walkable; feet within `CRACK_HALF_WIDTH` 4 of the line (`onCrack`) set the player alight with
+  `CRACK_BURN` 4/s, lasting 2 s after stepping off (the shared player burn, `BattleWorld.burnPlayer`). Enemies are not
+  hurt. Bot soft zones along them.
+- **Fire vents** (a ground fissure, not a hole): `fissureVent(t)` over a 5 s cycle — `idle` (a healed scar), `crack1–3`
+  through the 1.0 s warning (the fissure grows and leaks light, the spot shakes), `erupt` 0.6 s (radius `VENT_RADIUS`
+  22: the player and every enemy inside take `VENT_DAMAGE` 12 once per eruption, `ventCycle`), `cool` 0.5 s. Each vent's
+  cycle is offset by `ventOffset(key, seed)`. Bot danger zones from `crack2` through the eruption. No collider.
+- **Demon altars**: structures of kind `'altar'` (`STRUCTURE_HP.altar` 80 × `hpMult` × `hpScale`, `STRUCTURE_COINS.altar`
+  2; HP bar, flash, cracks and first-sight hint like every structure), rect collider kept when broken. While the player
+  is within `ALTAR_RANGE` 200: first summon `ALTAR_FIRST` 2 s after coming in range, then every `ALTAR_EVERY` 7 s, after
+  an `ALTAR_WARN` 0.6 s red sigil glow, `ALTAR_SUMMONS` 2 imps (at most `ALTAR_MAX_ALIVE` 4 alive per altar,
+  `stepAltar`). None in the boss round.
 
 ## Add a new stage floor set (checklist)
 
@@ -325,10 +356,11 @@ Dungeon gimmick placement (dungeon spec §1–§3; the gimmick logic is the batt
   inside its cell; 4–5 floor candles on the ring. Props keep half a gap off the clear area, decals keep off it; the
   candelabrum (circle r5) is an obstacle in `ChunkLayout.candles` of the chunk holding the centre. `ChunkFloor` bakes the
   glyph into every chunk it overlaps and, unless the battle's gimmicks draw them, stands the candelabrum and candles.
-- **Chests** (`chestsIn`, `chunkChests`): `CHEST_COUNT` weights [9, 1] = 0.1 per chunk, collider ≥ `CHEST_SAFE_RADIUS
-  = 200` from the start, off the rings; rect footprint `DUNGEON_CHEST`, in `ChunkLayout.chests`. `ChunkFloor` draws
-  every candidate closed (`chest_full_open_anim_f0`) only in the training room; in battle the gimmicks place the first
-  two (see Dungeon gimmicks above).
+- **Chests** (`chestsIn`, `chunkChests`): `CHEST_COUNT` weights [3, 1] = 0.25 per chunk, [1, 1] = 0.5 in chunks within
+  `CHEST_NEAR_CHUNKS = 3` of the start (Chebyshev), collider ≥ `CHEST_SAFE_RADIUS = 200` from the start, off the rings;
+  rect footprint `DUNGEON_CHEST`, in `ChunkLayout.chests`. Props and decals keep off `CHEST_CLEAR = 40` round each chest
+  (`chestClear`, also across chunk edges), so it stands in open floor in plain sight. Drawn (static
+  `chest_full_open_anim_f0`) only once that 0x72 frame is converted.
 - **Living tombs** (`tombsIn(rect, seed)` in `fieldDeco.ts`, cached per chunk): `livingTombs` marks tombstones and coffins
   with chance 0.16 (≈ 0.3 per chunk), footprint ≥ 200 from the start, by a per-prop hash (`PlacedProp.living`). They
   keep their prop collider; `ChunkFloor` draws `dungeon_tomb_{kind}_0` unless the battle's gimmicks draw them.
