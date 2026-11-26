@@ -207,6 +207,11 @@ Run correction (2026-11-26): "달리기시에 다리가 떼지는게 이상한�
 걷는것처럼되야지" — the hip (each leg's top row) stays put; only the leg pixels below it move, sheared row by row
 toward the foot, so the legs never come off the body.
 
+Run correction 2 (2026-11-26): "지금은 걷는모션같고, 달리기 모션은 보폭이 더크고 몸도 앞으로 약간 쏠리는 느낌이
+있어야하지 않을까 싶어." — the walker reads as walking. The run gets a bigger stride (feet 2 px from the hip,
+the legs alternating front and back) and a fixed 1 px forward lean of the upper body (12 §7.2), the hip still in
+place.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
