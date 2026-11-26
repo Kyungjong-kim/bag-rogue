@@ -203,6 +203,10 @@ Ink answer (form, 2026-11-26): "내가 그린 잉크 그대로" — both templat
 (bulky edit 2, slim edit 1), replacing "A 바깥만". In motions each ink cell moves with the part whose right/bottom
 edge it is.
 
+Run correction (2026-11-26): "달리기시에 다리가 떼지는게 이상한데? 골반은 그대로고 다리부분 픽셀들만 유동적으로
+걷는것처럼되야지" — the hip (each leg's top row) stays put; only the leg pixels below it move, sheared row by row
+toward the foot, so the legs never come off the body.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
