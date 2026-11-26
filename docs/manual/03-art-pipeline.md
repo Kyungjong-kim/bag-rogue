@@ -27,8 +27,8 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/gen/fx.ts` | `SPRITES_FX` (keys `${key}_${i}`, rows stored run-length packed, unpacked on load), `FX_ANIMS` (frames, fps, loop, pivot, size) | converter (4th arg) — never edit |
 | `src/game/art/custom/swamp.ts` | `SPRITES_SWAMP`: `frog_anim_f0..3`, `frog_open`, `mushroom_anim_f0..3`, `poison_glob` | hand-drawn |
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
-| `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..3`, `bog_patch_*` moss/muck/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP` | hand-drawn + seeded generators |
-| `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators |
+| `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..9`, `bog_patch_*` moss/muck/soil/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP`, `BOG_SOIL` | hand-drawn + seeded generators |
+| `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..7`, `camp_patch_*` incl. trodden/scorch/dust/dark, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP`, `CAMP_PACKED` | hand-drawn + seeded generators |
 | `src/game/art/custom/orcChief.ts` | `SPRITES_ORC_CHIEF`: `orc_chief_run_f0..3`, poses `orc_chief_slam` / `orc_chief_jump` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`, charge loop `orc_chief_charge_f0..1` (2 frames, made by `ENEMY_RUSH_ANIM`, not the 4-frame `_f0` rule), `ORC_CHIEF_SIZE` (24×24) | hand-drawn |
 | `src/game/art/custom/fortressFx.ts` | `SPRITES_FORTRESS_FX`: `fortress_arrow` (11×5, faces +x), `fortress_arrow_hit_0..2`, `shield_film_s_0..2` (20×20) / `shield_film_m_0..2` (20×27), `ogre_boulder` (24×22), `ogre_boulder_tilt_0..4` (flight, turned 0°..60° clockwise, centred), `ogre_boulder_embedded` / `ogre_boulder_crumble_0..3` (36×32, crater pivot 19, 26), `fortress_oil_glob_0..3` (9×7); `FORTRESS_FX_FRAMES` (frame counts) | hand-drawn |
 | `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
@@ -118,18 +118,32 @@ embedded sprite in `BattleWorld.landBoulder`) and returns the sprite (or null wh
 - Tests that enforce it: `tests/game/art.test.ts` (fx frames and swamp sprites in 0x72 colours; swamp enemies,
   `poison_glob` and `frog_open` outlined), `tests/game/forest.test.ts` (meadow sprites in 0x72 colours; decals
   never use `#222222`; props outlined), and the converter's fx colour check.
-- Documented exceptions: item icons use `PALETTE_ITEMS` (Alex packs); the bog ground colours `BOG_GROUND`
-  (`#33493f`, bog base tiles only) and `BOG_DAMP` (`#283a32`, the damp ring of bog pools only), because 0x72 has
-  no dark murky green and a two-colour checker shimmered (`tests/game/bog.test.ts` allows exactly these, there only);
+- Documented exceptions: item icons use `PALETTE_ITEMS` (Alex packs); the bog ground colours (values changed
+  2026-11-26 with the swamp v5 art, user-approved 「올리브로」) `BOG_GROUND` (`#383f2d`, bog base tiles only) and
+  `BOG_DAMP` (`#30362a`: ground tiles, pools, soil patches and the wet feet of props; never decals), because 0x72 has
+  no dark low-saturation olive (its only dark green `#3e5442` is the forest's grass), the olive is what makes the swamp
+  read apart from the forest at real size, and a two-colour checker shimmered; plus `BOG_SOIL` (`#3e3c2c`, bog soil
+  patches only: the ground's value with the hue nudged brown; 0x72's browns are a value step darker or the mud
+  hazard's own body colour) — a third custom colour, allowed by the user for the bog only (2026-11-26 「허용」: the
+  approved v5 soil patches, and 0x72 has no fitting olive brown). `tests/game/bog.test.ts` allows exactly these,
+  there only;
   the camp ground colours `CAMP_GROUND` (`#6b4b3a`, camp base tiles only) and `CAMP_DAMP` (`#5b4134`: base-tile clods,
   `camp_patch_*`, and the shadow rim of `camp_prop_*` and the tents; never decals or the campfire), because 0x72's
-  earths are pink-grey or dark grey-brown (pending review; the camp art test must allow exactly these);
+  earths are pink-grey or dark grey-brown; plus `CAMP_PACKED` (`#7c5644`: trodden earth and dust patches only), a
+  third camp colour allowed by the user (2026-11-26, camp v3 「B로 승인」), because 0x72 has no warm brown one value
+  step above the ground — #8a503e reads as rust or blood, #775c55 as grey-pink, and the two mixed in clumps read as
+  camouflage (no camp art test checks the palette yet);
   the fortress stone colour `FORTRESS_STONE` (`#5f6061`: the lit edges of the flagstones, scuffs and dust in the
   patches, and the lit near lip of the spike plate and the oil pools; the ground itself is 0x72 `#545454`), because
   0x72's neutral greys stop at `#545454` and jump to the blue `#7b8994` (`custom/fortress.ts`, in `SPRITES`);
   the dungeon slab colour `DUNGEON_STONE` (`#5b4a47`: the worn lit edges of the dungeon floor slabs and the lit lip of
   their cracks and pits; the ground is the 0x72 floor's `#483b3a`), because 0x72 jumps from `#483b3a` straight to
   `#775c55` (`custom/dungeon.ts`, in `SPRITES`);
+  the hell basalt colour `HELL_STONE` (`#4a3236`: lit grains and seam lips of the hell floor, the lit ground lip of the
+  lava pools and river; the ground is 0x72 `#38262d`), because 0x72 jumps from `#38262d` straight to the dungeon's
+  `#483b3a` (`custom/hell.ts`, for review, not in `SPRITES` yet);
+  the stage gates (`custom/gates.ts`, for review) reuse the fortress, dungeon and hell stone colours above, only for
+  the lit lip of the floor cracks they open on those floors;
   code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
   lightning-orb icon tint `itemTint()`). A new exception must be written here first.
 - Style choices (shading steps, outline use, readability) are in [04-art-style-guide.md](04-art-style-guide.md).
@@ -165,6 +179,11 @@ effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the 
 | `fx_drum_beat` (`drum-beat`) | 456×240, [228, 122], rings to R220 | once | war drum beat, at the ring centre, `DEPTH.coin - 2` (under the drum) |
 | `fx_quake_band_1/2/3` (`quake-band-1/2/3`) | 76×66 [38, 36] / 140×98 [70, 52] / 204×130 [102, 68], bands 0–32 / 32–64 / 64–96 | once | ogre quake: each band's burst at the quake centre when it detonates (`QUAKE_BAND_FX`), `DEPTH.coin - 2` |
 | `fx_hammer_swing` (`hammer-swing`) | 188×120, [94, 58], 13 frames at 20 fps, sweep r56–80, ring to 80 | once | ogre hammer swing release, at the swing circle centre (his feet), `DEPTH.coin - 2` |
+| `fx_flame_breath` (`flame-breath`) | 140×48, [10, 24] = the mouth, faces +x, 8 frames at 16 fps | loop | big demon flame breath jet, rotated to the locked direction, at `DEPTH.projectile - 1` for the 1.5 s act |
+| `fx_gate_<kind>` (`gate-vines/palisade/portcullis/stairs/hole/rift/light/ladder`) | 30–48 × 37–48, pivot = bottom centre | loop (3 idle frames, 6 fps) | stage gate picture after the boss falls, under the floor-line mask (`BattleScene.drawGate`) |
+| `fx_gate_stairs_frame` / `_hole_frame` / `_ladder_frame` | as their gate, 1 frame | still | the standing frame that rises alone before the stairs / hole / ladder open |
+| `fx_gate_crack_<theme>` (7 themes) | 56×28, [28, 14], 4 frames | stills | floor cracking 0-2 and the torn scar 3 under the gate, `DEPTH.coin - 1` |
+| `fx_gate_debris` | 8×8, [4, 4], 21 frames (7 themes × 3 shapes) | stills | chips thrown up by the rising gate |
 | `fx_boulder_impact` (`boulder-impact`) | 88×60, [44, 30], dust ring to R36 | once | ogre boulder landing, at the circle centre under the embedded boulder, `DEPTH.coin - 2` |
 
 ## Licences
@@ -174,9 +193,35 @@ effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the 
 - Galmuri font: SIL OFL 1.1 (npm `galmuri`).
 - New third-party source → add a row to both `CREDITS.md`/`THIRD_PARTY_NOTICES.md` and its licence under `licenses/`.
 
+## Map assets from pixelfx materials
+
+From the hell theme on (2026-11-26, user: the code-grid map art looked much flatter than the pixelfx effects), map
+art — floor tiles, patches, decals, obstacles, gimmick objects, hazards and stage gates — is made in pixelfx with the
+shared material library `src/fx/bagrogue/_material.js`, not drawn as `custom/*.ts` grids. Characters and units keep
+the flat 2-tone grids of [10-character-design.md](10-character-design.md).
+
+- **Materials** (`_material.js`): `solid` (a mask shaded as a rounded mass from its distance field: top-left light,
+  fbm grain, ink outline), `blocks` (dressed stone courses), `floorTile` (seamless via `tileFbm`), `crackLine` /
+  `crackNet` / `grown` (cracks as depressions, grown by share), `glowCrack` (lava light in a split), `lavaSurface`
+  (a lava depression with calm two tones and drifting dots), `tube` (roots, branches), `shard` (obsidian), named 0x72
+  colours `K` and ramps `RAMP`. A theme's assets live in `_<theme>.js` (factories) + one small file per asset.
+- **Palette:** every asset ends its `draw` with `snap0x72(p)`: light and colour are merged and each pixel snapped to the
+  nearest 0x72 colour, alpha to 0/255. So `glow` / `blend` / dithered `dot` may be used for light and spill and still
+  pass the converter's 0x72 check. No custom colours in fx assets (the floor lip of a crack is a dithered lighter
+  step where the floor has none).
+- **Frames as variants:** still assets with several variants (tiles, decals, a fissure's stages, crack stages) are one
+  effect whose frames are the variants (`fps` 1–2, `loop` true); looping assets (lava, gates idle) are 2–3-frame loops.
+- **Look and check:** `node tools/render.mjs "bagrogue/<theme>-*" --sheet` and `node tools/check.mjs ...` in the clone
+  (map work on its own pixelfx branch/worktree, e.g. `map-hell`); catalogs and GIFs are composed from the sheets in the
+  scratchpad and copied to `.superpowers/previews/map/`.
+- **Into the game (after the user approves):** add each record to `FX_SOURCES`, run the converter with the 4th
+  argument (first confirm `gen/fx.ts` is unchanged with the current list), and make the layout and gimmick code use the
+  `fx_*` keys instead of the custom grids. Keep `gen/fx.ts` small: stills are 1 frame per variant, big floor patterns
+  repeat a tile.
+
 ## How to add art
 
-**A hand-drawn sprite or animation**
+**A hand-drawn sprite or animation** (characters and units; map art goes through pixelfx materials, above)
 1. Draw it in a `custom/*.ts` file (new file per theme) with a palette taken from `PALETTE_0X72`.
 2. Animation: export `${name}_f0..f3` (use `bobFrames` for a simple bob). Still: a key not ending in `_f0`.
 3. New file: add its export to `SPRITES` in `src/game/art/index.ts` and to the count in `tests/game/art.test.ts`.

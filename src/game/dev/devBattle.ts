@@ -5,6 +5,7 @@ import { createBag } from '../../core/bag/grid'
 import { computeLoadout } from '../../core/bag/loadout'
 import type { CharacterId, ItemId, PerkId, PlacedItem, Star, StageId } from '../../core/types'
 import { CHARACTERS } from '../../core/data/characters'
+import { DRAFT_STAGES } from '../../core/data/stages'
 import { GROWTH_MAX, PERKS, runModsFor } from '../../core/data/meta'
 import { availableOrder } from '../../core/unlocks'
 import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
@@ -36,14 +37,16 @@ export function perksFromParam(param: string | null): PerkId[] {
 }
 
 /**
- * Builds a battle from URL params: ?stage=<available stage id; crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N
- * &level=0..GROWTH_MAX&perks=none|all|tier1|tier2|tier3|<id,id>. Level and perks go through `runModsFor` (the same run
+ * Builds a battle from URL params: ?stage=<available stage id, or a draft one like hell; crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N
+ * &level=0..GROWTH_MAX&perks=none|all|tier1|tier2|tier3|<id,id>&gate=1 (boss round: the stage gate opens at once). Level and perks go through `runModsFor` (the same run
  * mods a menu run gets from that meta) into `computeLoadout`; both default to none (no growth, today's dev battle).
  */
 export function configFromUrl(search: string): BattleConfig {
   const q = new URLSearchParams(search)
   const wanted = q.get('stage') === 'crypt' ? 'dungeon' : q.get('stage')
-  const stageId: StageId = availableOrder().find((s) => s === wanted) ?? 'forest'
+  // draft themes (not playable from the menu yet, e.g. hell) are reachable here by name
+  const draft = (Object.keys(DRAFT_STAGES) as StageId[]).find((s) => s === wanted)
+  const stageId: StageId = availableOrder().find((s) => s === wanted) ?? draft ?? 'forest'
   const r = q.get('round') ?? '1'
   const round: Round = r === 'boss' ? { kind: 'boss' } : { kind: 'wave', index: Math.min(5, Math.max(1, Number(r) || 1)) }
   const characterId: CharacterId = q.get('char') === 'hunter' ? 'hunter' : 'squire'
@@ -53,7 +56,8 @@ export function configFromUrl(search: string): BattleConfig {
   const level = Math.min(GROWTH_MAX, Math.max(0, Math.floor(Number(q.get('level') ?? 0) || 0)))
   const mods = runModsFor({ level, perks: perksFromParam(q.get('perks')) })
   const loadout = computeLoadout(bag, characterId, mods)
-  return { stageId, round, characterId, loadout, seed: Number(q.get('seed') ?? 1) >>> 0 }
+  const devGate = round.kind === 'boss' && q.get('gate') === '1'
+  return { stageId, round, characterId, loadout, seed: Number(q.get('seed') ?? 1) >>> 0, ...(devGate ? { devGate } : {}) }
 }
 
 /** Dev harness: starts a battle from the URL and shows the result in a DOM overlay. */

@@ -119,7 +119,16 @@ Stages are the seven theme ids (`StageId`, `STAGE_ORDER`); adding a stage means 
 
 ## 9. Add a floor layer set
 
-Follow the checklist in [05 Add a new stage floor set](05-stages-and-floors.md#add-a-new-stage-floor-set-checklist):
+Map art is made in pixelfx with `_material.js` ([03](03-art-pipeline.md#map-assets-from-pixelfx-materials)):
+1. In a pixelfx worktree branch: `_<theme>.js` factories + one file per asset (`<theme>-floor`, patches, `-decals`,
+   props, hazards, gimmicks); every `draw` ends with `snap0x72(p)`.
+2. `node tools/render.mjs "bagrogue/<theme>-*" --sheet`, `node tools/check.mjs "bagrogue/<theme>-*"` (fix canvas
+   overflow; loop-seam warnings on variant sheets are expected).
+3. Compose a catalog, a field sample with the theme's units and GIFs for anything animated; copy to
+   `.superpowers/previews/map/`; stop for the user's review.
+4. After approval: `FX_SOURCES` + converter (4 args), then the layout below uses the `fx_*` keys.
+
+Then follow the checklist in [05 Add a new stage floor set](05-stages-and-floors.md#add-a-new-stage-floor-set-checklist):
 assets file → catalog review → (after approval) `FLOOR_SETS` layout → per-set ground painter in `ChunkFloor` →
 `StageTheme.layers` → tests (`tests/game/<theme>.test.ts`, `tests/battle/fieldDeco.test.ts`, `tests/game/art.test.ts`).
 

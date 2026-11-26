@@ -21,6 +21,8 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = {
   alreadyOwned: '이미 가지고 있어요',
   notEnoughStars: '별이 부족해요',
   invalidAmount: '잘못된 코인 값이에요',
+  pieceHoldsItems: '조각 위 아이템을 먼저 옮겨요',
+  bagWouldSplit: '가방이 둘로 끊어져서 옮길 수 없어요',
 }
 
 const PATTERN_TEXT: Readonly<Record<WeaponPattern, string>> = {

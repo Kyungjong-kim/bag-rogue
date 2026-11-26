@@ -1,3 +1,4 @@
+import { hashSeed } from '../core/rng'
 import type { Point } from './geometry'
 
 /**
@@ -104,15 +105,92 @@ export function curseMult(p: Point, litRings: readonly Point[]): number {
   return litRings.some((r) => Math.hypot(p.x - r.x, p.y - r.y) <= CURSE_RADIUS) ? CURSE_DAMAGE_MULT : 1
 }
 
+/**
+ * Glyph pulse (§3 「문양 맥동」, option B): a light runs round the 12 glow pieces (0 = top, clockwise), then the whole
+ * ring breathes to half; a piece shows the larger of the two. Curves ease in and out on a cosine, as in the preview.
+ */
+export const GLYPH_PIECES = 12
+/** Piece i starts at i × stagger, eases to 1 over rise and back to 0 over fall (the light goes round in 1.2 s). */
+export const GLYPH_SWEEP = { stagger: 0.1, rise: 0.4, fall: 0.6 } as const
+/** At `at` s into the cycle every piece eases to `peak` over rise and back over fall (the approved preview's timing). */
+export const GLYPH_BREATHE = { at: 2.0, rise: 0.7, fall: 1.0, peak: 0.5 } as const
+/** Cycle lengths always fall in [min, max] s. */
+export const GLYPH_CYCLE = { min: 3.5, max: 4.5 } as const
+/**
+ * Each ring keeps its own base period in [min, max] s, so neighbouring rings slide past each other instead of pulsing
+ * together all round (QA 18, 19); every cycle start is nudged by ±wobble s, so a cycle is base ± 2 × wobble long.
+ * The wide base range matters more than the wobble: 3.7–4.3 with ±0.1 still left 2% of side-by-side pairs in step for
+ * 10 cycles under the best step below.
+ */
+export const GLYPH_PERIOD = { min: 3.6, max: 4.4, wobble: 0.05 } as const
+/**
+ * Base periods step across the ring cells by these fractions of the range, shifted by the round seed. Sixths put every
+ * cell offset a screen can hold (|dx| ≤ 1, |dy| ≤ 2, including the diagonals) at least 1/6 of the range apart — the
+ * most any step pair reaches (searched); the golden-ratio steps left the (1, 1) diagonal 0.032 apart (QA 19).
+ */
+const GLYPH_PERIOD_STEP = { x: 1 / 6, y: 1 / 3 } as const
+
+/** A ring's pulse clock: its seed (phase, wobble) and its base period. */
+export interface GlyphClock {
+  seed: number
+  period: number
+}
+
+/** Seeded unit in [0, 1) for (seed, n); the finaliser spreads neighbouring n. */
+function pulseUnit(seed: number, n: number): number {
+  let h = hashSeed(seed, n, 0x9e3779b9)
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+/** The pulse clock of the ring with `candlesIn` key `cx,cy` (its candle cell) for the round `seed`. */
+export function glyphClock(seed: number, key: string): GlyphClock {
+  const [cx = 0, cy = 0] = key.split(',').map(Number)
+  const step = pulseUnit(seed, 0x9a7e) + cx * GLYPH_PERIOD_STEP.x + cy * GLYPH_PERIOD_STEP.y
+  return {
+    seed: hashSeed(seed, cx, cy, 0x617c),
+    period: GLYPH_PERIOD.min + (step - Math.floor(step)) * (GLYPH_PERIOD.max - GLYPH_PERIOD.min),
+  }
+}
+
+/** Battle time cycle `k` of the ring starts at (each ring offset by up to one period). */
+export function glyphCycleStart(k: number, clock: GlyphClock): number {
+  return (k - pulseUnit(clock.seed, -1)) * clock.period + (pulseUnit(clock.seed, k) * 2 - 1) * GLYPH_PERIOD.wobble
+}
+
+/** Cosine-eased bump `x` s after its start: 0 → peak over rise, back to 0 over fall, 0 outside. */
+function bump(x: number, rise: number, fall: number, peak: number): number {
+  if (x <= 0 || x >= rise + fall) return 0
+  const u = x < rise ? x / rise : 1 - (x - rise) / fall
+  return peak * (0.5 - 0.5 * Math.cos(Math.PI * u))
+}
+
+/** The whole-ring breath `x` s into a cycle. */
+const breath = (x: number): number => bump(x - GLYPH_BREATHE.at, GLYPH_BREATHE.rise, GLYPH_BREATHE.fall, GLYPH_BREATHE.peak)
+
+/** Alpha 0..1 of each glow piece at battle time `t` for the ring with this clock (deterministic). */
+export function glyphPulse(t: number, clock: GlyphClock): number[] {
+  let k = Math.floor(t / clock.period + pulseUnit(clock.seed, -1)) + 1
+  while (glyphCycleStart(k, clock) > t) k--
+  // a cycle lights for 3.7 s and may be as short as 3.5 s, so the last one's breath can run into this one
+  const x = t - glyphCycleStart(k, clock)
+  const breathe = Math.max(breath(x), breath(t - glyphCycleStart(k - 1, clock)))
+  return Array.from({ length: GLYPH_PIECES }, (_, i) =>
+    Math.max(breathe, bump(x - i * GLYPH_SWEEP.stagger, GLYPH_SWEEP.rise, GLYPH_SWEEP.fall, 1)),
+  )
+}
+
 // ---------------------------------------------------------------- chest visibility
 
 /** A closed chest glints for CHEST_GLINT_TIME s every CHEST_GLINT_EVERY s (each chest on its own phase). */
-export const CHEST_GLINT_EVERY = 1.8
-export const CHEST_GLINT_TIME = 0.3
+export const CHEST_GLINT_EVERY = 1.2
+export const CHEST_GLINT_TIME = 0.4
+/** Each glint shows several stars, the next one starting this much later; the whole chest brightens up to this much with it. */
+export const CHEST_GLINT_STAGGER = 0.08
+export const CHEST_SHINE = 0.5
 /** Closed chests (placed, or the candidates that would be placed next) this close to the player get an edge arrow when off screen. */
 export const CHEST_ARROW_RANGE = 400
-/** The arrow sits this far inside the view edge (world px). */
-export const CHEST_ARROW_INSET = 8
 
 /** Glint brightness 0..1 at time `t` for chest `key` (a quick rise and fall, 0 between glints). */
 export function chestGlint(t: number, key: string, seed: number): number {
@@ -121,18 +199,3 @@ export function chestGlint(t: number, key: string, seed: number): number {
   return Math.sin((phase / CHEST_GLINT_TIME) * Math.PI)
 }
 
-/**
- * Where an off-screen target's arrow sits: the point where the line from the view centre to `target` leaves the view
- * shrunk by `inset`, and the arrow's angle. Null when the target is inside the view.
- */
-export function edgeArrow(view: { x: number; y: number; width: number; height: number }, target: Point, inset = CHEST_ARROW_INSET): { x: number; y: number; angle: number } | null {
-  if (target.x >= view.x && target.x <= view.x + view.width && target.y >= view.y && target.y <= view.y + view.height) return null
-  const cx = view.x + view.width / 2
-  const cy = view.y + view.height / 2
-  const dx = target.x - cx
-  const dy = target.y - cy
-  const hw = view.width / 2 - inset
-  const hh = view.height / 2 - inset
-  const k = Math.min(dx !== 0 ? hw / Math.abs(dx) : Infinity, dy !== 0 ? hh / Math.abs(dy) : Infinity)
-  return { x: cx + dx * k, y: cy + dy * k, angle: Math.atan2(dy, dx) }
-}

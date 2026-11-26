@@ -1,4 +1,4 @@
-import { bagOrigin, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, isInBag, itemAt, itemCells, cellKey } from './bag/grid'
+import { bagConnected, bagOrigin, checkBagPiecePlacement, checkItemPlacement, createBag, fitsInBag, footprint, isInBag, itemAt, itemCells, cellKey } from './bag/grid'
 import { coinBonusOf } from './bag/loadout'
 import { BOSS_REACHED, STAGING_SLOTS, STAGING_SLOTS_MAX, WAVE_COUNT } from './constants'
 import { CHARACTERS } from './data/characters'
@@ -6,6 +6,7 @@ import { ITEMS, WEAPONS, isBagPiece } from './data/items'
 import { BASE_START_COINS, LOCKED_ITEMS, runModsFor } from './data/meta'
 import { priceOf, rerollCost, rollOffers, sellRefund } from './shop'
 import type {
+  AttachedPiece,
   Cell,
   CharacterId,
   ItemId,
@@ -71,7 +72,7 @@ export function createRun(options: RunOptions): RunState {
   const startItems = [...bag.items, ...staging.filter((x): x is OwnedItem => x !== null)]
   const startValue = coins + startItems.reduce((sum, item) => sum + item.paid, 0)
   return {
-    version: 4,
+    version: 5,
     seed: options.seed >>> 0,
     characterId: options.characterId,
     stageId: options.stageId,
@@ -87,6 +88,7 @@ export function createRun(options: RunOptions): RunState {
     bestStar: 1,
     mods: runModsFor(meta),
     startValue,
+    pieces: [],
   }
 }
 
@@ -198,6 +200,8 @@ function nextWave(state: RunState, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'prep') return 'wrongPhase'
   if (state.bag.items.some((item) => !isInBag(state.bag, item))) return 'itemsOutsideBag'
   const index = state.phase.index
+  // the pieces attached in this prep are fixed from now on
+  state.pieces = []
   setPhase(state, index < WAVE_COUNT ? { type: 'wave', index: index + 1 } : { type: 'boss' }, events)
   return null
 }
@@ -276,6 +280,16 @@ function remove(state: RunState, found: Located): void {
 
 function sell(state: RunState, uid: string, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'prep') return 'wrongPhase'
+  const piece = attachedPiece(state, uid)
+  if (piece) {
+    const lifted = liftPiece(state, piece)
+    if (lifted) return lifted
+    state.pieces = state.pieces.filter((p) => p.uid !== uid)
+    const refund = sellRefund({ ...piece, star: 1 }, state.mods.sellRate)
+    addCoins(state, refund, events)
+    events.push({ type: 'sold', uid, refund })
+    return null
+  }
   const found = locate(state, uid)
   if (!found) return 'unknownItem'
   const refund = sellRefund(found.item, state.mods.sellRate)
@@ -296,8 +310,39 @@ function reroll(state: RunState, events: RunEvent[]): RejectReason | null {
   return null
 }
 
+/**
+ * Takes an attached piece's cells back out of the bag: only while no item sits on any of them and the rest of the bag
+ * stays in one piece (a piece attached to it would be left floating). The record stays; the caller decides what follows.
+ */
+function liftPiece(state: RunState, piece: AttachedPiece): RejectReason | null {
+  const cells = footprint(piece.itemId, piece.x, piece.y, piece.rot)
+  if (cells.some((c) => itemAt(state.bag, c.x, c.y))) return 'pieceHoldsItems'
+  const gone = new Set(cells.map((c) => cellKey(c.x, c.y)))
+  const rest = state.bag.cells.filter((k) => !gone.has(k))
+  if (!bagConnected(rest)) return 'bagWouldSplit'
+  state.bag.cells = rest
+  return null
+}
+
+const attachedPiece = (state: RunState, uid: string): AttachedPiece | undefined => state.pieces.find((p) => p.uid === uid)
+
+/** Moves (or turns) a piece attached in this prep: lift it, then the same rule as attaching it from staging. */
+function movePiece(state: RunState, piece: AttachedPiece, x: number, y: number, rot: Rotation, events: RunEvent[]): RejectReason | null {
+  const lifted = liftPiece(state, piece)
+  if (lifted) return lifted
+  const reason = checkBagPiecePlacement(state.bag, x, y, rot, piece.itemId)
+  if (reason) return reason
+  const cells = footprint(piece.itemId, x, y, rot)
+  state.bag.cells.push(...cells.map((c) => cellKey(c.x, c.y)))
+  Object.assign(piece, { x, y, rot })
+  events.push({ type: 'bagExpanded', cells })
+  return null
+}
+
 function place(state: RunState, uid: string, x: number, y: number, rot: Rotation, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'prep') return 'wrongPhase'
+  const piece = attachedPiece(state, uid)
+  if (piece) return movePiece(state, piece, x, y, rot, events)
   const found = locate(state, uid)
   if (!found) return 'unknownItem'
   const src = found.item
@@ -309,6 +354,8 @@ function place(state: RunState, uid: string, x: number, y: number, rot: Rotation
     const cells = footprint(src.itemId, x, y, rot)
     state.bag.cells.push(...cells.map((c) => cellKey(c.x, c.y)))
     remove(state, found)
+    // it stays movable until the next wave starts
+    state.pieces.push({ uid: src.uid, itemId: src.itemId, paid: src.paid, x, y, rot })
     events.push({ type: 'bagExpanded', cells })
     return null
   }
@@ -394,6 +441,17 @@ function swapInto(state: RunState, found: Located, target: Located, prefer: Rota
 
 function unplace(state: RunState, uid: string, events: RunEvent[]): RejectReason | null {
   if (state.phase.type !== 'prep') return 'wrongPhase'
+  const piece = attachedPiece(state, uid)
+  if (piece) {
+    const free = state.staging.indexOf(null)
+    if (free < 0) return 'stagingFull'
+    const lifted = liftPiece(state, piece)
+    if (lifted) return lifted
+    state.pieces = state.pieces.filter((p) => p.uid !== uid)
+    state.staging[free] = { uid, itemId: piece.itemId, star: 1, paid: piece.paid }
+    events.push({ type: 'unplaced', uid })
+    return null
+  }
   const found = locate(state, uid)
   if (!found || found.where !== 'bag') return 'unknownItem'
   const free = state.staging.indexOf(null)

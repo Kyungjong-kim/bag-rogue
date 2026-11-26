@@ -8,14 +8,16 @@ import type { EnemyId } from '../core/data/stages'
 import type { Point } from './geometry'
 import { HAMMER_SWING_HOLD } from './ogre'
 import { BONE_SPIKE_ERUPTION, SKELETON_KING_TIMING } from './skeletonKing'
+import { BIG_DEMON_TIMING, FISSURE_ERUPTION } from './bigDemon'
 
 export type BossAttack = 'charge' | 'chargeChain' | 'slam' | 'ring' | 'spiral' | 'fan' | 'tongue' | 'spit' | 'warcry' | 'cleave' | 'quake' | 'hammerSwing' | 'boulder'
   | 'boneSpikes' | 'spinSlash' | 'legion'
+  | 'flameBreath' | 'lavaFissure' | 'leap' | 'impSummon'
 
 export const BOSS_ATTACKS: Readonly<Partial<Record<EnemyId, readonly BossAttack[]>>> = {
   'giant-slime': ['slam', 'charge', 'slam', 'charge'],
   'giant-frog': ['slam', 'tongue', 'spit', 'charge', 'tongue', 'spit'],
-  'big-demon': ['ring', 'charge', 'spiral', 'fan', 'slam'],
+  'big-demon': ['flameBreath', 'lavaFissure', 'leap', 'impSummon', 'lavaFissure'],
   'orc-chief': ['chargeChain', 'cleave', 'slam', 'warcry', 'chargeChain', 'cleave'],
   ogre: ['quake', 'hammerSwing', 'boulder', 'slam', 'hammerSwing', 'boulder'],
   'skeleton-king': ['boneSpikes', 'spinSlash', 'boneSpikes', 'legion', 'spinSlash'],
@@ -107,6 +109,7 @@ export const isCharging = (state: Pick<BossAiState, 'mode' | 'attack'>): boolean
  */
 export type BossPose = 'slam' | 'jump' | 'charge' | 'roar' | 'cleave' | 'cleaveStrike' | 'quake' | 'swingUp' | 'swing' | 'swingEnd' | 'lift'
   | 'spikes' | 'spinUp' | 'spin' | 'stagger' | 'summon'
+  | 'breath' | 'leapCrouch' | 'leapAir'
 
 /**
  * Pose for the current state: slam (crouch) while the slam mark tracks, jump once it locks (the boss is in the air
@@ -128,6 +131,10 @@ export function bossPose(state: Pick<BossAiState, 'mode' | 'attack' | 'timer' | 
   if (state.attack === 'boneSpikes') return 'spikes'
   if (state.attack === 'spinSlash') return state.mode === 'telegraph' ? 'spinUp' : state.mode === 'act' ? 'spin' : 'stagger'
   if (state.attack === 'legion') return 'summon'
+  // big demon: breath from the warning to the end of the jet; crouch, then the air frame for the last `leapAir` s; summon throughout
+  if (state.attack === 'flameBreath') return state.mode === 'recover' ? null : 'breath'
+  if (state.attack === 'leap') return state.mode === 'telegraph' ? (state.timer > BIG_DEMON_TIMING.leapAir ? 'leapCrouch' : 'leapAir') : null
+  if (state.attack === 'impSummon') return 'summon'
   if (state.attack === 'hammerSwing') {
     if (state.mode === 'telegraph') return 'swingUp'
     if (state.mode !== 'recover') return 'swing'
@@ -151,13 +158,18 @@ export function telegraphTime(attack: BossAttack | null, enraged: boolean): numb
   if (attack === 'boneSpikes') return enraged ? SKELETON_KING_TIMING.boneSpikesTelegraphEnraged : SKELETON_KING_TIMING.boneSpikesTelegraph
   if (attack === 'spinSlash') return SKELETON_KING_TIMING.spinSlashTelegraph
   if (attack === 'legion') return SKELETON_KING_TIMING.legionTelegraph
+  if (attack === 'flameBreath') return enraged ? BIG_DEMON_TIMING.flameBreathTelegraphEnraged : BIG_DEMON_TIMING.flameBreathTelegraph
+  if (attack === 'lavaFissure') return BIG_DEMON_TIMING.lavaFissureTelegraph
+  if (attack === 'leap') return BIG_DEMON_TIMING.leapTelegraph
+  if (attack === 'impSummon') return BIG_DEMON_TIMING.impSummonTelegraph
   return enraged ? BOSS_TIMING.telegraphEnraged : BOSS_TIMING.telegraph
 }
 
-/** How long `attack` acts: charges (each leg) and the skeleton king's spin; everything else happens at once. */
+/** How long `attack` acts: charges (each leg), the skeleton king's spin and the big demon's breath; everything else happens at once. */
 export function actTime(attack: BossAttack | null): number {
   if (attack === 'charge' || attack === 'chargeChain') return BOSS_TIMING.charge
   if (attack === 'spinSlash') return SKELETON_KING_TIMING.spinSlash
+  if (attack === 'flameBreath') return BIG_DEMON_TIMING.flameBreath
   return 0
 }
 
@@ -165,6 +177,8 @@ export function actTime(attack: BossAttack | null): number {
 export function recoverTime(attack: BossAttack | null): number {
   if (attack === 'spinSlash') return SKELETON_KING_TIMING.spinStagger
   if (attack === 'boneSpikes') return Math.max(BOSS_TIMING.recover, BONE_SPIKE_ERUPTION)
+  if (attack === 'lavaFissure') return Math.max(BOSS_TIMING.recover, FISSURE_ERUPTION)
+  if (attack === 'leap') return BIG_DEMON_TIMING.leapRecover
   return BOSS_TIMING.recover
 }
 

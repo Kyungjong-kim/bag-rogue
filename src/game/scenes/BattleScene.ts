@@ -4,7 +4,8 @@ import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
 import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import { footPoint, type Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
-import { pointOutside } from '../../battle/field'
+import { edgeArrow, pointOutside } from '../../battle/field'
+import { GATE_DEBRIS, GATE_DELAY, GATE_FLOOR_TONES, GATE_THUMP_RING, gateArt, gateCrackFrame, gateDebrisFrame, GATE_PULL, GATE_FADE, GATE_RADIUS, GATE_RISE, gateDebris, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
 import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
@@ -31,7 +32,9 @@ import { BattleWorld, type Enemy } from '../combat/world'
 import { CampGimmicks } from '../combat/camp'
 import { FortressGimmicks } from '../combat/fortress'
 import { DungeonGimmicks } from '../combat/dungeon'
+import { HellGimmicks } from '../combat/hell'
 import { ChunkFloor } from '../field/chunks'
+import { drawEdgeArrow, edgeArrowAlpha } from '../combat/marker'
 import { DEPTH, entityDepth } from '../depth'
 
 /** Side of the random floor pattern (world px) and how far the floor reaches past the view on each side. */
@@ -83,6 +86,25 @@ export class BattleScene extends Phaser.Scene {
   private over = false
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
+  /** Stage gate after the boss falls (null otherwise): its clock, spot once it appears, drawing, the pull-in once entered. */
+  private gate: {
+    t: number
+    at: Point | null
+    color: number
+    g: Phaser.GameObjects.Graphics
+    /** The standing frame that rises out of the floor (temporary art), sorted with the field. */
+    /** The gate picture (risen out of the floor under `mask`), the floor crack under it, the debris chips. */
+    frame: Phaser.GameObjects.Sprite | null
+    crack: Phaser.GameObjects.Image | null
+    chips: Phaser.GameObjects.Image[]
+    /** Round time of the last camera shake; the thump has played (and when); the floor-line mask of the rising picture. */
+    shookAt: number
+    landed: boolean
+    landedAt: number
+    mask: Phaser.Display.Masks.GeometryMask | null
+    entered: { t: number; from: Point } | null
+    fading: boolean
+  } | null = null
   /** Shortest damaging weapon range (bot's boss distance) and the boss-fight counters for the dev overlay. */
   private reach = 0
   private bossSeconds = 0
@@ -103,6 +125,7 @@ export class BattleScene extends Phaser.Scene {
   private fortress: FortressGimmicks | null = null
   /** Dungeon: treasure chests, living tombs, cursed candle rings (not in the training room). */
   private dungeon: DungeonGimmicks | null = null
+  private hell: HellGimmicks | null = null
   /** Simulation steps per frame (dev `?speed=N`, 1 in normal play). */
   private devSpeed = 1
   private bossPending = false
@@ -128,6 +151,7 @@ export class BattleScene extends Phaser.Scene {
     this.bossSeconds = 0
     this.inReachSeconds = 0
     this.over = false
+    this.gate = null
     this.pull = null
     this.knock = NO_KNOCK
     this.paused = false
@@ -142,6 +166,7 @@ export class BattleScene extends Phaser.Scene {
     this.camp = null
     this.fortress = null
     this.dungeon = null
+    this.hell = null
     this.floor = null
     this.field = null
     this.bossPending = false
@@ -179,6 +204,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))
     if (this.fortressGimmicks()) this.fortress = new FortressGimmicks(this, this.world, seed, stageId, round, (x, y, range) => this.field?.near(x, y, range) ?? [], (raw) => this.hitPlayer(raw))
     if (this.dungeonGimmicks()) this.dungeon = new DungeonGimmicks(this, this.world, seed, stageId, round)
+    if (this.hellGimmicks()) this.hell = new HellGimmicks(this, this.world, seed, stageId, round, (raw) => this.hitPlayer(raw))
     if (this.config.training) this.debugInvincible()
 
     const stage = stageDef(stageId)
@@ -270,11 +296,17 @@ export class BattleScene extends Phaser.Scene {
     return stageDef(this.config.stageId).theme.layers === 'dungeon' && !this.config.training
   }
 
+  /** Lava, cracks, fire vents and demon altars (hell spec §1-§3; the theme is a dev-only draft for now). */
+  private hellGimmicks(): boolean {
+    return this.config.stageId === 'hell' && !this.config.training
+  }
+
   /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck). */
   private structureBroken(e: Enemy): void {
     const kind = e.structure?.kind
     if (kind === 'tower') this.fortress?.broken(e)
     else if (kind === 'tomb' || kind === 'candelabrum') this.dungeon?.broken(e)
+    else if (kind === 'altar') this.hell?.broken(e)
     else this.camp?.broken(e)
   }
 
@@ -290,8 +322,9 @@ export class BattleScene extends Phaser.Scene {
   /** Floor props near a point, and the dungeon's placed chests (they block the player and enemies). */
   private obstaclesNear(x: number, y: number, range: number): readonly Obstacle[] {
     const near = this.field?.near(x, y, range) ?? []
-    const chests = this.dungeon?.chestColliders(x, y, range)
-    return chests && chests.length > 0 ? [...near, ...chests] : near
+    const chests = this.dungeon?.chestColliders(x, y, range) ?? []
+    const hell = this.hell?.colliders(x, y, range) ?? []
+    return chests.length > 0 || hell.length > 0 ? [...near, ...chests, ...hell] : near
   }
 
   /** Keeps the floor under the camera; called every frame after the player moved. */
@@ -327,6 +360,11 @@ export class BattleScene extends Phaser.Scene {
   /** Pause menu "end run": the round ends as a loss. */
   abandon(): void {
     this.setPaused(false)
+    // the boss is already down: leaving before the gate still counts as a clear
+    if (this.gate) {
+      this.world.collectAll()
+      return this.finish({ kind: 'cleared', coins: this.world.collected, lastStandUsed: this.state.lastStandUsed })
+    }
     this.finish({ kind: 'abandoned' })
   }
 
@@ -339,7 +377,7 @@ export class BattleScene extends Phaser.Scene {
       hp: Math.ceil(this.state.hp),
       maxHp: this.state.maxHp,
       label: this.config.training ? `연습  DPS ${meterDps(this.dps, this.elapsed).toFixed(1)}` : round.kind === 'boss' ? 'BOSS' : `W${round.index}`,
-      timeLeft: this.config.training ? null : round.kind === 'boss' ? bossTimeLeft(this.elapsed) : Math.max(0, duration - this.elapsed),
+      timeLeft: this.config.training || this.gate ? null : round.kind === 'boss' ? bossTimeLeft(this.elapsed) : Math.max(0, duration - this.elapsed),
       coins: this.world.collected,
       bossHp: boss ? Math.max(0, boss.hp) / boss.stats.maxHp : null,
       bossIntro: round.kind === 'boss' && this.bossPending ? bossIntroLeft(this.elapsed) : 0,
@@ -364,9 +402,10 @@ export class BattleScene extends Phaser.Scene {
     this.syncPuddles()
     this.syncFires()
     this.syncSpikes()
-    if (this.autopilot) {
-      const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [])
-      const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [])
+    if (this.autopilot && this.gate) this.move = this.gateHeading()
+    else if (this.autopilot) {
+      const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [], this.hell?.dangerZones() ?? [])
+      const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [], this.hell?.softZones() ?? [])
       const lanes = this.world.dangerLanes().concat(this.fortress?.dangerLanes() ?? [])
       this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft, lanes, this.moveSpeed(), this.world.bossKites(this.reach))
     }
@@ -375,9 +414,12 @@ export class BattleScene extends Phaser.Scene {
     tickPlayer(this.state, dt)
     this.burnInFire(dt)
 
-    if (this.bossPending && bossIntroLeft(this.elapsed) <= 0) this.spawnBoss()
+    if (this.bossPending && bossIntroLeft(this.elapsed) <= 0) {
+      if (this.config.devGate) this.devOpenGate()
+      else this.spawnBoss()
+    }
     if (this.config.training) this.refillTraining()
-    else if (!this.bossPending) {
+    else if (!this.bossPending && !this.gate) {
       for (const id of this.spawner.tick(dt, this.world.mobCount())) {
         const p = this.world.spawnPoint(this.cameras.main.worldView)
         this.world.spawnEnemy(id, p.x, p.y)
@@ -390,14 +432,19 @@ export class BattleScene extends Phaser.Scene {
       const w = weapons[i]
       return w ? fireWeapon(ctx, w, slots[i] ?? { index: 0, count: 1 }) : false
     })
-    this.camp?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
-    this.fortress?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
-    this.dungeon?.update(dt, this.player, this.cameras.main.worldView)
+    // the stage gate stops the gimmicks (no spawns, shots or beats while it is open)
+    if (!this.gate) {
+      this.camp?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
+      this.fortress?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
+      this.dungeon?.update(dt, this.player, this.cameras.main.worldView)
+      this.hell?.update(dt, this.elapsed, this.player, this.cameras.main.worldView)
+    }
     this.world.update(dt, this.elapsed, this.player, this.cameras.main.worldView, this.move)
     // Blink while invulnerable so a hit reads at a glance.
-    this.player.setAlpha(!this.config.training && this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
+    this.player.setAlpha(!this.config.training && !this.gate && this.state.iframes > 0 && Math.floor(this.elapsed * 16) % 2 === 0 ? 0.25 : 1)
     this.followFloor()
-    if (!this.config.training) this.checkEnd()
+    if (this.gate) this.tickGate(dt)
+    else if (!this.config.training) this.checkEnd()
   }
 
   /** Training room: tops the field back up to the chosen enemy count with the stage's first-wave enemies. */
@@ -527,7 +574,143 @@ export class BattleScene extends Phaser.Scene {
     return this.config.loadout.player.moveSpeed * (inPuddle(footPoint(this.player), this.puddles) ? MUD_SLOW : 1) * (this.fortress?.speedMult(this.player) ?? 1)
   }
 
+  // --- stage gate (stage-gate spec §1) -----------------------------------------
+
+  /** The boss is down: the rest of the field vanishes, every coin flies in, and the gate starts its clock. */
+  private openGate(): void {
+    this.world.vanishMobs()
+    this.world.magnetAll = true
+    this.fortress?.clear()
+    this.dungeon?.clear()
+    this.hell?.clear()
+    this.state.iframes = Number.POSITIVE_INFINITY
+    this.gate = { t: 0, at: null, color: gateFor(this.config.stageId).color, g: this.add.graphics().setDepth(DEPTH.coin - 1), frame: null, crack: null, chips: [], shookAt: 0, landed: false, landedAt: 0, mask: null, entered: null, fading: false }
+  }
+
+  /** Dev (`&gate=1`): no boss; the gate opens as if one had fallen just above the player. */
+  private devOpenGate(): void {
+    this.bossPending = false
+    this.world.bossFellAt = { x: this.player.x, y: this.player.y - 120 }
+    this.openGate()
+  }
+
+  /** Bot: walk straight to the open gate (stand still until it is there). */
+  private gateHeading(): Point {
+    const at = this.gate?.at
+    if (!at || this.gate?.entered) return { x: 0, y: 0 }
+    const feet = footPoint(this.player)
+    const d = Math.hypot(at.x - feet.x, at.y - feet.y) || 1
+    return { x: (at.x - feet.x) / d, y: (at.y - feet.y) / d }
+  }
+
+  private tickGate(dt: number): void {
+    const gate = this.gate
+    if (!gate) return
+    gate.t += dt
+    if (gatePhase(gate.t) === 'waiting') return
+    gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0, this.cameras.main.worldView)
+    const at = gate.at
+    this.drawGate(gate, at)
+    const arrow = edgeArrow(this.cameras.main.worldView, at)
+    if (arrow && !gate.entered) drawEdgeArrow(gate.g, arrow, edgeArrowAlpha(gate.t))
+    if (!gate.entered) {
+      if (gatePhase(gate.t) === 'open' && gateEntered(footPoint(this.player), at)) gate.entered = { t: 0, from: { x: this.player.x, y: this.player.y } }
+      return
+    }
+    gate.entered.t += dt
+    const pull = gatePull(gate.entered.from, at, gate.entered.t)
+    this.player.setPosition(pull.x, pull.y).setScale(pull.scale).setDepth(entityDepth(pull.y))
+    if (gate.entered.t < GATE_PULL || gate.fading) return
+    gate.fading = true
+    const c = Phaser.Display.Color.IntegerToColor(gate.color)
+    this.cameras.main.fade(GATE_FADE * 1000, c.red, c.green, c.blue, false, (_cam: Phaser.Cameras.Scene2D.Camera, progress: number) => {
+      if (progress >= 1) this.leaveThroughGate()
+    })
+  }
+
+  /**
+   * The gate (spec §1.3 timeline from `gateRise`, art user-approved 2026-11-26): the floor cracks (the theme's
+   * `gate-crack` frames 0-2), the gate picture rises out of the floor line under a mask (shaking strong → weak, the
+   * theme's `gate-debris` chips on gravity arcs, faint dust, camera shake strong → weak), overshoots 2 px and thumps down
+   * (a thin floor ring behind it, a short shake) and the crack turns into the torn scar (frame 3). Gates that lead down
+   * rise as their standing frame alone and open (stairs, hole, ladder) when the rise ends.
+   */
+  private drawGate(gate: NonNullable<BattleScene['gate']>, at: Point): void {
+    const r = gate.t - GATE_DELAY
+    const rise = gateRise(r)
+    const stageId = this.config.stageId
+    const [, light] = GATE_FLOOR_TONES[stageId]
+    const landed = rise.stage === 'land' || rise.stage === 'idle'
+    gate.crack ??= this.add.image(at.x, at.y, gateCrackFrame(stageId, 1, false)).setDepth(DEPTH.coin - 1)
+    gate.crack.setTexture(gateCrackFrame(stageId, rise.crack, landed))
+    const g = gate.g.clear()
+    if (rise.stage === 'crack') return
+    if (rise.stage === 'up') {
+      if (gate.t - gate.shookAt >= 0.1 && rise.quake > 0) {
+        gate.shookAt = gate.t
+        this.cameras.main.shake(120, 0.006 * rise.quake)
+      }
+      // faint dust at the foot, only a hint under the chips
+      g.fillStyle(light, 0.2 * (1 - rise.risen)).fillEllipse(at.x, at.y, 48, 8)
+    }
+    // stone chips in the floor's colours
+    for (let i = 0; i < GATE_DEBRIS.count; i++) {
+      const p = gateDebris(i, r - GATE_RISE.crack, { x: at.x + (i - (GATE_DEBRIS.count - 1) / 2) * 3, y: at.y })
+      gate.chips[i] ??= this.add.image(at.x, at.y, gateDebrisFrame(stageId, i)).setDepth(DEPTH.projectile - 1).setVisible(false)
+      gate.chips[i]?.setVisible(!!p).setPosition(Math.round(p?.x ?? at.x), Math.round(p?.y ?? at.y))
+    }
+    // the thump: a thin ring on the floor, behind the gate, quick
+    if (landed) {
+      if (!gate.landed) {
+        gate.landed = true
+        gate.landedAt = gate.t
+        this.cameras.main.shake(150, 0.008)
+      }
+      const k = (gate.t - gate.landedAt) / GATE_THUMP_RING.time
+      if (k < 1) {
+        const rr = GATE_THUMP_RING.from + (GATE_THUMP_RING.to - GATE_THUMP_RING.from) * k
+        g.lineStyle(1, light, 1 - k).strokeEllipse(at.x, at.y, rr * 2, rr)
+      }
+    }
+    // the gate picture on its pivot (the foot), risen out of the floor line (the mask hides what is still below it)
+    const art = gateArt(gateFor(stageId).kind)
+    const fx = FX_ANIMS[art.idle]
+    if (!fx) return
+    const height = fx.pivot[1]
+    if (!gate.frame) {
+      gate.frame = this.add.sprite(at.x, at.y, art.rising).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setDepth(entityDepth(at.y))
+      // the art's few rows under the pivot (its ground shadow) stay visible: the cut sits at the art's bottom edge
+      gate.mask = this.gateMask({ x: at.x, y: at.y + fx.size[1] - fx.pivot[1] }, fx.size[0], fx.size[1])
+      gate.frame.setMask(gate.mask)
+    }
+    const open = rise.stage === 'overshoot' || landed
+    if (open && !gate.frame.anims.isPlaying) gate.frame.play(art.idle)
+    gate.frame.setPosition(at.x + rise.shakeX, at.y + height * (1 - rise.risen) + rise.hopY)
+  }
+
+  /** Clips the rising gate at the floor line (everything below `at.y` is hidden). `w`, `h`: the art's size. */
+  private gateMask(at: Point, w: number, h: number): Phaser.Display.Masks.GeometryMask {
+    const m = this.make.graphics({}, false)
+    m.fillStyle(0xffffff, 1).fillRect(at.x - w, at.y - h * 3, w * 2, h * 3)
+    return m.createGeometryMask()
+  }
+
+  /** The screen has turned: settle the coins and go straight to the result (no end banner). */
+  private leaveThroughGate(): void {
+    if (this.over) return
+    this.over = true
+    this.world.collectAll()
+    const result: BattleResult = { kind: 'cleared', coins: this.world.collected, lastStandUsed: this.state.lastStandUsed }
+    this.world.clear()
+    this.fortress?.clear()
+    this.dungeon?.clear()
+    this.hell?.clear()
+    this.game.events.emit(BATTLE_ENDED, result)
+  }
+
   private movePlayer(dt: number): void {
+    // entering the gate: the pull-in owns the player
+    if (this.gate?.entered) return
     if (this.pull) {
       this.pull.t = Math.min(1, this.pull.t + dt / TONGUE_PULL_TIME)
       const p = pullPosition(this.pull.from, this.pull.to, this.pull.t)
@@ -573,10 +756,7 @@ export class BattleScene extends Phaser.Scene {
     const round = this.config.round
     if (isDead(this.state)) return this.finish({ kind: 'died' })
     if (round.kind === 'boss') {
-      if (this.world.bossDefeated) {
-        this.world.collectAll()
-        return this.finish({ kind: 'cleared', coins: this.world.collected, lastStandUsed: this.state.lastStandUsed })
-      }
+      if (this.world.bossDefeated) return this.openGate()
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
       return
     }
@@ -594,6 +774,7 @@ export class BattleScene extends Phaser.Scene {
     this.world.clear()
     this.fortress?.clear()
     this.dungeon?.clear()
+    this.hell?.clear()
     if (timedOut) {
       this.cameras.main.shake(600, 0.01)
       this.cameras.main.flash(300, 177, 62, 83)

@@ -44,6 +44,22 @@ ranged with the aimed shot above (`skeleton_archer_shoot`, `bone_arrow`, `bone_a
 (16×16, `SKELETON_ARCHER_SIZE`), scale 1, radius 6. Both spawn in dungeon waves (soldiers from W2, archers from W3) and
 stand up from the skeleton king's legion.
 
+**Hell enemies (draft)** (hell spec §0, rules in `src/battle/hell.ts`; `DRAFT_STAGES.hell` in `src/core/data/stages.ts`,
+reachable only by `?dev=battle&stage=hell` until its floor is approved and it moves into `STAGES`). Art (approved
+2026-11-26, `custom/hellUnits.ts`): `chort_run_anim` / `wogol_run_anim` (0x72) at scale 1; `chort_brute_run` (16×23, the
+darkened chort with a red rim) at scale 1.5 by the user's decision. Big demon poses in `ENEMY_POSE_FRAMES`: `breath`
+(`big_demon_breath`, 48×36 on the run frame's centre and feet row) from the breath warning to the end of the jet,
+`leapCrouch` / `leapAir` (32×36) through the leap warning (air for the last `leapAir` s), `summon` for the imp summon.
+- `chort` / `chort-brute`: `Enemy.charge` (`stepCharge`, `CHARGE_LEGS` 1 / 2). Within `CHORT_CHARGE.range` 120 it stands
+  for `warn` 0.5 s flashing red with its lane drawn (locked toward the player, length `chargeLaneLength`, bot zones), rushes
+  `rush` 0.6 s at `speed` 180 through the crowd, then `cooldown` 1.5 s of walking; the brute re-aims (`reaim` 0.3 s) and
+  rushes a second time (`BattleWorld.tickChargers`, rush in `moveEnemies`).
+- `wogol`: ranged (keeps its distance, fires every 2.5 s) with the aimed shot: `WOGOL_AIM` 0.5 s line, then a fireball
+  (the shaman's `fx_shaman_fireball` art) hitting within player radius + `WOGOL_FIREBALL_RADIUS` 6 that sets the player
+  alight: `WOGOL_BURN` 3 a second for 3 s (`ENEMY_AIMED_SHOT.wogol`).
+- Player burn (`applyPlayerBurn` / `stepPlayerBurn`, `BattleWorld.burnPlayer` / `tickFire`): one tick a second through
+  `hurt` with an orange spark; a new burn refreshes the time and keeps the stronger damage (no stacking).
+
 **Mimic** (dungeon, `mimic`): only from treasure chests (`DungeonGimmicks`), never in a wave. Stage table
 `elite('mimic', '미믹', 80, 60, 9)` (HP × wave `hpMult` × `hpScale`, 5 coins like every elite); art
 `ENEMY_ART.mimic` = the 0x72 `chest_mimic_open_anim` frames looped f0-f1-f2-f1 as its hop, radius 8.
@@ -62,6 +78,35 @@ interval; spawns over `maxAlive` are dropped, not queued. Boss rounds use `boss.
 time limit `BOSS_TIME_LIMIT = 90` from the boss's entry. Spawn points: `spawnPoint(view)` just outside a random
 side (`SPAWN_MARGIN = 24`), retried away from props.
 
+## Stage gate
+
+After the boss falls the round does not end at once (stage-gate spec; rules in `src/battle/gate.ts`, played by
+`BattleScene.openGate` / `tickGate`): every remaining mob vanishes in a puff without coins, and enemy shots and the boss's
+leftovers (spit globs, poison pools, embedded boulders, burning ground; `clearBossHazards`) go (`BattleWorld.vanishMobs`), every coin on the field flies to the player (`magnetAll`), the fortress/dungeon gimmicks
+are cleared and stop updating (camp too), spawns stop, the player takes no damage and the HUD timer hides. After
+`GATE_DELAY` 1.2 s the gate breaks out of the floor where the boss fell (`BattleWorld.bossFellAt`), at least
+`GATE_MIN_PLAYER_DIST` 80 px from the player and off props (`pickGateSpot`). The rise (`gateRise`, `GATE_RISE`, spec 2026-11-26 「더 손보기」): floor cracks grow
+out in 3 steps for 0.3 s (the floor theme's `fx_gate_crack_<theme>` frames 0-2, `gateCrackFrame`; frame 3, the torn
+scar, after the landing), it bursts up out of the floor
+line until 1.1 s (ease-out, cut at the line, shaking ±`GATE_SHAKE.from` 3 → `to` 1 px, `GATE_DEBRIS` 7 chips of the floor
+theme's `fx_gate_debris` frames (`gateDebrisFrame`) on gravity arcs (`gateDebris`), only a faint dust
+hint, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT` 2 px until 1.2 s, thumps down at 1.3 s (a
+thin floor ring behind the gate, `GATE_THUMP_RING` 16 → 34 px over 0.25 s, and a short shake), idle from 1.4 s; it can be entered only after
+that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 68 = tallest gate art `GATE_ART_MAX_HEIGHT` 48 + HUD `GATE_HUD_HEIGHT` 16 + 4, sides and bottom 24),
+pulled toward the player when the boss fell near the edge. Off screen it gets a view-edge arrow
+(`edgeArrow` in `src/battle/field.ts`, drawn by `drawEdgeArrow` in `src/game/combat/marker.ts`, shared with the chests).
+Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is pulled in and shrinks over `GATE_PULL`
+0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
+`BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Once the boss is down, later hits show no damage numbers (`floatNumber` skips them
+unless forced) and the numbers still floating fade out over 0.2 s (`fadeNumbers`), so nothing hangs over the kill. Abandoning while the gate is open
+still records a clear. Art (user-approved 2026-11-26; rendered from pixelfx map-hell `8a5a7f4` — top-left light fix in `solid()` and the
+dungeon crack contrast; material changes after that stay opt-in; `gateArt`): `gateFor(stageId).kind` names the next
+theme's gate (spec §2; `default` = ladder). The picture stands on its pivot at the gate's foot under a floor-line mask
+(`gateMask`, cut at the art's bottom edge so its ground shadow shows) and is moved up with the rise, so it comes out
+whole. Gates that lead down (stairs, hole, ladder) rise as their standing frame alone (`fx_gate_<kind>_frame`) and
+open into their idle loop at the end of the rise; the others loop their 3 idle frames (6 fps) from the overshoot on.
+The bot walks straight to it.
+
 ## Bosses
 
 `src/battle/bossAi.ts` is a pure state machine; `BattleWorld` draws and resolves it.
@@ -75,9 +120,9 @@ A `chargeChain` loops `act` → `telegraph` (re-aim, `warn` fires again) for `CH
 `warn(e, attack, player)` on `warn` and `fire(e, attack, player)` on `fire`. Bosses stand still in telegraph and recover.
 
 `BOSS_ATTACKS`: giant-slime `slam, charge, slam, charge` · giant-frog `slam, tongue, spit, charge, tongue, spit` ·
-big-demon `ring, charge, spiral, fan, slam` · orc-chief `chargeChain, cleave, slam, warcry, chargeChain, cleave` ·
+big-demon was `ring, charge, spiral, fan, slam` (now hell, below) · orc-chief `chargeChain, cleave, slam, warcry, chargeChain, cleave` ·
 ogre `quake, hammerSwing, boulder, slam, hammerSwing, boulder` ·
-skeleton-king `boneSpikes, spinSlash, boneSpikes, legion, spinSlash`.
+skeleton-king `boneSpikes, spinSlash, boneSpikes, legion, spinSlash`. big-demon (hell) `flameBreath, lavaFissure, leap, impSummon, lavaFissure`.
 
 **Enrage** once at `hpFraction <= BOSS_ENRAGE_AT` (0.5): speed × `BOSS_ENRAGED_SPEED` (1.3, charges too),
 chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label, shake.
@@ -97,6 +142,10 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | `boulder` (ogre) | 1.0 s, lifting; landing circle `BOULDER_RADIUS` 36 locked on the player | rock flies in a straight line (no arc) from where `ogre_lift` holds it above his head (rock centre `BOULDER_ART.liftY`, about 70 world px above the feet) to the circle centre over `BOULDER_FLIGHT` 0.3 s, on `ogre_boulder_tilt_N` (`boulderTilt`: frame nearest the flight angle below horizontal in 15° steps, 0°..60°, flipX when thrown left; mark stays; a dark ellipse shadow on the landing point grows from 0.25 to full size) → `fx_boulder_impact`, shake; inside → damage × `BOULDER_DAMAGE` 1.0; then `ogre_boulder_embedded` (36×32, crater pivot 19, 26 on the landing point, × 2) holds `BOULDER_EMBED_HOLD` 0.45 s, `ogre_boulder_crumble` plays once (`BOULDER_CRUMBLE_FRAME` 0.08 s a frame) and its last frame fades over `BOULDER_FADE` 0.3 s. No obstacle, no collider, no bot zone after landing (`BattleWorld.rubble`, cleared with the round) | `boulderHits`, `boulderTilt`; `BattleWorld.throwBoulder` / `landBoulder` |
 | `boneSpikes` (skeleton king) | 0.8 / 0.6 s, sword planted; a line of `BONE_SPIKE_CELLS` 8 cells (radius `BONE_SPIKE_RADIUS` 14, centres `BONE_SPIKE_GAP` 18 px apart, the first one gap out from his feet) drawn toward the player, direction locked at the warning start; bot zones on every cell | cells erupt nearest first, `BONE_SPIKE_DELAY` 0.06 s apart (`boneSpikeSchedule`, stepped in `stepSpikes`): `bone_spikes` (4 frames, `BONE_SPIKE_FPS` 10, once) per cell, small shake; first cell touching the player → damage × `BONE_SPIKE_DAMAGE` 1.0, at most one hit per cast; zones shrink to the cells still pending; he holds the pose through the whole eruption (recover = `BONE_SPIKE_ERUPTION`) | `src/battle/skeletonKing.ts`: `boneSpikeCells`, `boneSpikeHits`, `boneSpikeZones` |
 | `spinSlash` (skeleton king) | 0.6 s (no enraged variant), sword raised; circle `SPIN_SLASH_RADIUS` 40 round him | the `act` phase: he spins for 2.5 s moving at the player at `SPIN_SLASH_SPEED` 70 (× 1.3 enraged); the ring and bot zone follow him (`stepSpin`); a hit check at once and every `SPIN_SLASH_TICK` 0.4 s (`spinSlashTicks`), inside → damage × `SPIN_SLASH_DAMAGE` 0.7; then a 0.8 s stagger (body rocks `STAGGER_WOBBLE` 6° in world) | `spinSlashHits`, `spinSlashZone`, `spinning(e)` (world) |
+| `flameBreath` (big demon) | 0.7 / 0.5 s; a straight band from his mouth (`BREATH_MOUTH` 20, 2 px from his centre, x mirrored facing left) toward the player, locked at the warning start, `BREATH_LENGTH` 120 long, `BREATH_HALF_WIDTH` 12 either side (`breathLine`), bot zones along it (`breathZones`); he faces the mouth side until the jet ends | the `act` phase: he stands breathing fire for 1.5 s along the same band (the looping `fx_flame_breath` jet at the mouth, turned to the locked direction, over a faint red band); a hit check at once and every `BREATH_TICK` 0.3 s (`breathTicks`), segment-to-circle (`breathHits`) → damage × `BREATH_DAMAGE` 0.5 | `src/battle/bigDemon.ts`, `stepBreath` (world) |
+| `lavaFissure` (big demon) | 0.8 s; `FISSURE_CELLS` 10 cells `FISSURE_GAP` 18 apart, radius `FISSURE_RADIUS` 14, from him toward the player (locked) | erupt nearest first `FISSURE_DELAY` 0.05 s apart (`fissureSchedule`, `fx_fire_burst` each), first cell touching the player → damage × 1.0 once; each erupted cell is burning ground for `FISSURE_BURN_TIME` 2 s (feet inside → burn 4/s for 2 s, also a bot danger zone); he stands through it (recover `FISSURE_ERUPTION`) | `fissureCells`, `fissureZones`; `BattleWorld.burningGround` |
+| `leap` (big demon) | 0.9 s; landing circle `LEAP_RADIUS` 60 locked on the player; crouch, then the jump arc over the last `leapAir` 0.6 s (`poseLeap`, no contact damage in the air) | lands on the spot: `fx_slam_land`, shake, inside → damage × `LEAP_DAMAGE` 1.2 + push (`LEAP_KNOCK` 5); then stands 0.8 s (`leapRecover`) | `inCircle` |
+| `impSummon` (big demon) | 1.0 s; `IMP_SUMMONS` 5 orange flame circles on a circle `IMP_SUMMON_RADIUS` 80 round him (`impPoints`), bot zones | an imp stands up on each (`fx_fire_burst`, the round's minion HP); no player damage | `impPoints` |
 | `legion` (skeleton king) | 1.0 s, summon pose; `LEGION_SUMMONS` 6 points on a circle `LEGION_RADIUS` 90 round him (random start angle, `legionPoints`), a `bone_hand` claws up just below each (frames 0-2 once, then `bone_hand_loop` 2-3, `BONE_HAND_FPS` 6) with a faint red circle `LEGION_HAND_RADIUS` 10; bot zones there | `raiseLegion`: `fx_death_poof` and one unit per point (the round's minion HP), shake; `legionRoster(cast)`: all `skeleton-soldier` on the first cast, from the second `LEGION_ARCHERS` 2 of them `skeleton-archer` (points 1 and 4); no player damage | `legionPoints`, `legionRoster`, `legionZones`; `Enemy.king` (`KingState`, cleared by `dropKingFx`) |
 
 **Pose frames.** A boss listed in `ENEMY_POSE_FRAMES` (`src/game/assets.ts`) holds a still frame instead of its run
@@ -158,11 +207,12 @@ dev bot, `debugState`). On death `kill` drops `coins` (coinChance 1), plays `fx_
 [05](05-stages-and-floors.md#hazards).
 
 **Breakable look** (`src/battle/structureFeedback.ts`, drawn by `BattleWorld.tickStructures`). Every structure shows a
-thin HP bar (`structureBar`: 14–24 px wide, 2 px, dark outline, red two-tone fill) `STRUCTURE_BAR_GAP` 3 px above its art
+thin HP bar (`structureBar`: 14–24 px wide, 3 px, dark outline, red two-tone fill) `STRUCTURE_BAR_GAP` 3 px above its art
 while the player is within `STRUCTURE_BAR_RANGE` 200 px or once it is damaged (`structureBarShown`). A hit flashes it
 white for `STRUCTURE_FLASH` 0.06 s (creatures flash red) and shakes it ±1 px for `STRUCTURE_SHAKE.time` 0.15 s around its
-standing x (`StructureLook.baseX`); the damage number rises from the art's top. Below `STRUCTURE_CRACK_AT` 0.5 HP it is
-tinted `STRUCTURE_CRACK_TINT` and gets two dark zigzag cracks (`crackLines`, a Graphics just above the sprite). Damage-
+standing x (`StructureLook.baseX`); the damage number starts `STRUCTURE_NUMBER_GAP` 6 px above the bar's outline (`structureNumberY`), so it never covers
+the bar. Below `STRUCTURE_CRACK_AT` 0.5 HP two zigzag cracks are drawn over the art (`crackLines`, a Graphics just above
+the sprite: a dark `#222222` line with a light `#d3bfa9` edge one pixel to its right); the art itself is not darkened. Damage-
 state frames from map design would replace the tint and cracks.
 The first structure of each kind that comes into view in a run gets four white corner brackets round its art
 (`hintBrackets`) blinking `STRUCTURE_HINT_BLINKS` 4 times over `STRUCTURE_HINT_TIME` 1.6 s, no text. The kinds already

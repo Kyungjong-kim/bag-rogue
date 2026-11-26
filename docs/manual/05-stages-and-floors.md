@@ -237,10 +237,12 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   30% mimic (`chest_mimic_open`, then the chest and its collider go and enemy `mimic` hops off from the box), 5% gem
   (like gold, but one `dungeon_gem` pickup worth `CHEST_GEM_VALUE` 10, via `BattleWorld.dropLoot`, looping its
   `dungeon_gem_sparkle` shimmer). Opened state lasts the round. Gem art: `custom/dungeonUnits.ts`.
-  Visibility (`DungeonGimmicks.markChests`): a closed chest glints on its lid (a small gold plus, `chestGlint`:
-  `CHEST_GLINT_TIME` 0.3 s every `CHEST_GLINT_EVERY` 1.8 s, phase per key), and every closed chest within
-  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets a pulsing gold arrow `CHEST_ARROW_INSET` 8 px inside
-  the view edge pointing at it (`edgeArrow`): placed chests plus, outside the boss round, the nearest candidates
+  Visibility (`DungeonGimmicks.markChests`): a closed chest glints (`chestGlint`: `CHEST_GLINT_TIME` 0.4 s every
+  `CHEST_GLINT_EVERY` 1.2 s, phase per key): three small yellow stars on it light up `CHEST_GLINT_STAGGER` 0.08 s apart
+  and the whole chest brightens (an additive copy of its art on the same spot and origin, up to `CHEST_SHINE` 0.5 alpha); every closed chest within
+  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets an arrow `EDGE_ARROW_INSET` 8 px inside
+  the view edge pointing at it (`edgeArrow`; `drawEdgeArrow` in `src/game/combat/marker.ts`: 0x72 yellow `#facb3e`, `#222222`
+  outline, alpha never below `EDGE_ARROW.minAlpha` 0.85, the same arrow for the stage gate): placed chests plus, outside the boss round, the nearest candidates
   `admitChests` would place next (looked up every 0.25 s), so the 2-per-round cap holds.
 - **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
   (`STRUCTURE_HP.tomb` 70 × `hpMult` × `hpScale`, target radius 8 tombstone / 12 coffin), drawn with the
@@ -254,8 +256,13 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   (`STRUCTURE_HP.candelabrum` 40 × `hpMult` × `hpScale`, radius 8; boss round too) playing `dungeon_candelabrum`, the
   floor candles `dungeon_ring_candle`. While it stands, enemies (not structures) within `CURSE_RADIUS` 80 of the ring
   centre take × `CURSE_DAMAGE_MULT` 0.7 of every hit (`curseMult`, applied in `BattleWorld.damage` before the shield) and
-  wear a purple film (`curseGlow`, alpha `CURSE_FILM_ALPHA` 0.3). Destroyed: 1 coin, `dungeon_candelabrum_out` and
-  `dungeon_ring_candle_out`, effect off for the round.
+  wear a purple film (`curseGlow`, alpha `CURSE_FILM_ALPHA` 0.3). The lit ring's glyph pulses: the 12 slices
+  `dungeon_glyph_ring_glow_{0..11}` sit on the ring centre at `DEPTH.floor + 1` (over the baked floor glyph), alpha each
+  frame from `glyphPulse(roundTime, glyphClock(seed, ringKey))` (`dungeonGimmicks.ts`: a light runs round from the
+  top, then the ring breathes to 0.5; each ring its own base period 3.6–4.4 s stepped across the candle cells by sixths
+  of the range (x 1/6, y 1/3: every on-screen neighbour, diagonals too, ≥ 1/6 apart) so neighbours drift apart, each
+  cycle ±0.1 s of it, so 3.5–4.5 s; phase offset per ring). Destroyed: 1 coin, `dungeon_candelabrum_out` and
+  `dungeon_ring_candle_out`, the glow slices go, effect off for the round.
 
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see
 [06](06-combat-content.md#spit-and-poison-pools). Both hazards are soft zones for the bot.
@@ -264,6 +271,30 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
 slow), spike plates, poison pools (landing hit and ticks) — tests `footPoint(player)` (`src/battle/geometry.ts`: the
 sprite's bottom-centre, `PLAYER_FOOT_OFFSET` = `PLAYER_SPRITE_HEIGHT` 28 / 2 below the centre). Landing hits (oil pour
 circle, boulder, slam) and bot zones still use the centre.
+
+### Hell gimmicks (draft theme)
+
+`HellGimmicks` (`src/game/combat/hell.ts`, rules in `src/battle/hellGimmicks.ts`) runs when the stage is `hell` (a
+`DRAFT_STAGES` theme: `?dev=battle&stage=hell` only, not in `STAGES` until its floor is approved; tile floor, no props).
+Placement is **provisional** in `src/battle/hellField.ts` (`lavaIn`, `cracksIn`, `ventsIn`, `altarsIn`; the map session
+replaces the bodies, the returned shapes stay): each chunk is cut into four quarters and each kind gets its own quarter
+(`HELL_FIELD` chance / distance from the start: pool 0.25 / 140, crack 0.35 / 100, vent 0.2 / 150, altar 0.2 / 200).
+Everything is drawn with plain shapes until the art is approved.
+
+- **Lava pools and rivers**: obstacles by their shape (ellipse 26×13, river stretch rect 80×16), in `obstaclesNear`
+  (player, enemies, bot prop zones).
+- **Lava cracks**: walkable; feet within `CRACK_HALF_WIDTH` 4 of the line (`onCrack`) set the player alight with
+  `CRACK_BURN` 4/s, lasting 2 s after stepping off (the shared player burn, `BattleWorld.burnPlayer`). Enemies are not
+  hurt. Bot soft zones along them.
+- **Fire vents** (a ground fissure, not a hole): `fissureVent(t)` over a 5 s cycle — `idle` (a healed scar), `crack1–3`
+  through the 1.0 s warning (the fissure grows and leaks light, the spot shakes), `erupt` 0.6 s (radius `VENT_RADIUS`
+  22: the player and every enemy inside take `VENT_DAMAGE` 12 once per eruption, `ventCycle`), `cool` 0.5 s. Each vent's
+  cycle is offset by `ventOffset(key, seed)`. Bot danger zones from `crack2` through the eruption. No collider.
+- **Demon altars**: structures of kind `'altar'` (`STRUCTURE_HP.altar` 80 × `hpMult` × `hpScale`, `STRUCTURE_COINS.altar`
+  2; HP bar, flash, cracks and first-sight hint like every structure), rect collider kept when broken. While the player
+  is within `ALTAR_RANGE` 200: first summon `ALTAR_FIRST` 2 s after coming in range, then every `ALTAR_EVERY` 7 s, after
+  an `ALTAR_WARN` 0.6 s red sigil glow, `ALTAR_SUMMONS` 2 imps (at most `ALTAR_MAX_ALIVE` 4 alive per altar,
+  `stepAltar`). None in the boss round.
 
 ## Add a new stage floor set (checklist)
 
@@ -282,15 +313,24 @@ circle, boulder, slam) and bot zones still use the centre.
 
 ### Bog set (swamp)
 
-Calm murky ground (`BOG_GROUND`), moss carpets and pale wet-muck stains (`patches`), 1–3 pools per chunk with
-reeds and cattails on their rims and lily pads only inside, a few open-floor tufts, mushrooms and moss at the feet of
+Dark low-saturation olive ground (`BOG_GROUND`) with lone grass tufts; worn variants (dense sedge, moss bumps, a
+root, flat wet ovals) only in rare world-space clumps (`wear`, like the dungeon slabs). Patches: moss carpets,
+two-tone wet muck (lighter than the mud hazard's dark bank, darker than soil), faint wet soil — the dark ground marks
+step down mud hazard > muck > soil. 1–3 pools per chunk (one murky dark-teal tone, an algae band inside the bank)
+with reeds and cattails on their rims and 1–3 lily pads only inside, a few open-floor tufts, mushrooms and moss at the feet of
 props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`, `log_rot` (a rect over the whole lying log),
 `stump_old`; fewer than the forest (small dead-tree clumps + scatter), never on water or a mud puddle. The pools
 (`BOG_POOLS` in `bog.ts`: size and water-body ellipse per size) block movement like props.
 
 ### Camp set
 
-Packed warm-brown earth (`CAMP_GROUND`), cart ruts, boot prints, trampled straw, soot and damp-earth patches. Props:
+Packed warm-brown earth (`CAMP_GROUND`) with few specks; worn variants (stones, trodden straw, a set stone, hoof dents)
+in rare `wear` clumps. Patches: cart ruts and boot prints (shaded as hollows), trampled straw, small ash beds with burnt
+sticks, damp earth, broad dust (`CAMP_PACKED`) and dark-earth stretches. World-space ground marks
+(`groundMarks` → `campMarksIn`, drawn by every chunk they overlap): trodden earth round each tent and rack (the biggest
+size that stays `fireGap` 30 px off every campfire, none if none fits) under the patches, and the scorch ring centred
+under each campfire over them. Dark marks step down campfire > scorch > ash > damp earth > dust. Rare bone litter
+(`bone_s`, `rib_s`, `jaw_s`, `bone_heap`). Props:
 `fence_h`, `fence_h2` (two pieces as one run, one collider), `fence_v`, `logpile`, `boulder`, `rack`, `totem` (a small
 camp corner of racks/woodpiles/totem + scattered fences and boulders), plus the tents and drums. Fences, rack and
 woodpile have rect colliders; boulder and totem circles; tents and drums ellipses. Litter clusters by
@@ -299,10 +339,15 @@ by the tents; a little open-floor litter. Previews: `camp_layout_wide.png` / `ca
 
 ### Fortress set
 
-Bevelled grey flagstones on 0x72 `#545454` (lit edges `FORTRESS_STONE`), patches of plank floor, mossy cracks,
-broken flagstones and drifted dust. Course lines are broken by tall stones crossing some tile edges: `baseEdges`
-(`FloorSetDef`) gives each base tile its top/bottom edge (`FORTRESS_BASE_EDGES`), every horizontal tile edge is open
-with chance `open` by a world-space `latticeHash`, and each tile is drawn from the tiles whose edges match.
+Flagstones on 0x72 `#545454` (lit edges `FORTRESS_STONE`) laid one by one: a stone inside a tile takes one of
+three close greys (never the same as the stone before), a stone running on into the next tile keeps the ground grey so
+no seam changes tone; soft joints with warm grey-brown earth in places. Patches: plank floor, moss cushions on short
+cracks, broken flagstones, drifted dust, well-trodden ways (`worn_m`, `worn_l`). Course lines are broken by tall
+stones crossing some tile edges: `baseEdges` (`FloorSetDef`) gives each base tile its top/bottom edge
+(`FORTRESS_BASE_EDGES`), every horizontal tile edge is open with chance `open` by a world-space `latticeHash`, and each
+tile is drawn from the tiles whose edges match. Worn variants (a split flag, a missing flag with a broken rim, weeds in
+the joints) and two big single stones come only in rare `wear` clumps (closed tiles, no two touching alike). The
+walls are crenellated (merlon tops lit, the crenel walkway in shade).
 Props (footprints = `FORTRESS_PROPS` in `custom/fortress.ts`): `crate`, `rack`, `wall_h`, `wall_v` rects; `barrel`,
 `pillar`, `banner` circles. A supply pile of crates and barrels (`grove` with `around`), a broken low wall line
 (`runs`: 2–3 `wall_h` side by side or `wall_v` one below the other, a gap of `PROP_GAP` + 1–4 px between pieces), and
@@ -314,7 +359,9 @@ straw. Previews: `fortress_layout_wide.png` / `fortress_layout_zoom.png` (scratc
 ### Dungeon set
 
 Old worn slabs on the 0x72 dungeon floor colour `#483b3a` (lit edges `DUNGEON_STONE`), laid in courses with open
-edges like the fortress (`baseEdges`, `DUNGEON_BASE_EDGES`), soft seams one step below the ground. Patches: cracked
+edges like the fortress (`baseEdges`, `DUNGEON_BASE_EDGES`), soft seams one step below the ground. Worn slabs
+(cracked, a missing stone as a dark-brown socket, mossy seams; base weight 0) come only in rare world-space clumps
+(`FloorSetDef.wear`: 4×4-tile squares worn at 30 %, half their closed tiles worn ≈ 1 tile in 10). Patches: cracked
 floor, damp stains, slime, dirt, old dark stains. Props (footprints = `DUNGEON_PROPS` in `custom/dungeon.ts`):
 `coffin`, `sarcophagus`, `tombstone`, `statue` rects; `pillar`, `pillar_stump` circles; `bones` (bone pile) an
 ellipse. A burial corner (`grove` with `around`: tombstones and coffins round a sarcophagus or statue), a ruined aisle

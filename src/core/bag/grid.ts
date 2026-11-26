@@ -113,6 +113,25 @@ export function checkBagPiecePlacement(bag: BagState, x: number, y: number, rot:
   return touching ? null : 'notTouchingBag'
 }
 
+/** Do these bag cells form one piece (every cell reachable from any other through shared edges)? Empty counts as one. */
+export function bagConnected(cells: readonly string[]): boolean {
+  const open = new Set(cells)
+  const first = cells[0]
+  if (first === undefined) return true
+  const seen = new Set([first])
+  const queue = [parseCellKey(first)]
+  for (let c = queue.pop(); c; c = queue.pop()) {
+    for (const [dx, dy] of NEIGHBORS) {
+      const k = cellKey(c.x + dx, c.y + dy)
+      if (open.has(k) && !seen.has(k)) {
+        seen.add(k)
+        queue.push({ x: c.x + dx, y: c.y + dy })
+      }
+    }
+  }
+  return seen.size === open.size
+}
+
 /** Items are adjacent when any of their cells share an edge (diagonals do not count). */
 export function areAdjacent(a: PlacedItem, b: PlacedItem): boolean {
   const other = new Set(itemCells(b).map((c) => cellKey(c.x, c.y)))

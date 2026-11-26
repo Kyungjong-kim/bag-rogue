@@ -1,17 +1,19 @@
 import type Phaser from 'phaser'
 import { STRUCTURE_COINS, structureMaxHp } from '../../battle/camp'
 import { candlesIn, chestsIn } from '../../battle/dungeon'
+import { edgeArrow } from '../../battle/field'
 import {
-  CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
-  chestOutcome, curseMult, edgeArrow, stepTomb, type ChestOutcome, type TombClock,
+  CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GLINT_STAGGER, CHEST_SHINE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
+  chestOutcome, curseMult, glyphClock, glyphPulse, stepTomb, type ChestOutcome, type GlyphClock, type TombClock,
 } from '../../battle/dungeonGimmicks'
 import type { Round } from '../../battle/enemies'
 import { tombsIn } from '../../battle/fieldDeco'
 import { footPoint, type Point } from '../../battle/geometry'
 import { obstacleExtent, type RectObstacle } from '../../battle/obstacles'
 import type { StageId } from '../../core/types'
-import { DUNGEON_CANDLES, DUNGEON_PROPS, DUNGEON_TOMBS } from '../art/custom/dungeon'
+import { DUNGEON_CANDLES, DUNGEON_GLYPH_SLICES, DUNGEON_PROPS, DUNGEON_TOMBS } from '../art/custom/dungeon'
 import { DEPTH, entityDepth } from '../depth'
+import { drawEdgeArrow, edgeArrowAlpha } from './marker'
 import type { BattleWorld, Enemy } from './world'
 
 /** Tombs and candle rings this far outside the view are live (raising, targetable); farther ones are dropped. */
@@ -33,7 +35,9 @@ const GEM_SPARKLE = 'dungeon_gem_sparkle'
 const TOMB_HAND_ORIGIN = [9 / 18, 19 / 22] as const
 
 /** Glint spot on a closed chest's lid, from its pivot (bottom centre), and the glint's arm length. */
-const GLINT_AT = { dx: 4, dy: -11, arm: 3 } as const
+/** Glint stars on a closed chest (from its pivot, the bottom centre of the 16×16 art), in the order they light up. */
+const GLINT_STARS = [{ dx: 4, dy: -11 }, { dx: -4, dy: -8 }, { dx: 1, dy: -5 }] as const
+const GLINT_ARM = 3
 /** Off-screen chest candidates are looked up this often (s). */
 const CHEST_LOOKUP_EVERY = 0.25
 
@@ -51,6 +55,8 @@ interface ChestSite {
   outcome: ChestOutcome
   /** Seconds of opening animation left. */
   openLeft: number
+  /** White copy of the closed chest's art, faded in and out with its glint. */
+  shine: Phaser.GameObjects.Image | null
 }
 
 interface TombState {
@@ -86,7 +92,13 @@ interface RingSite {
   enemy: Enemy | null
   art: Phaser.GameObjects.Image | null
   candles: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]
+  /** The glyph's pulse light in its 12 slices, over the floor glyph while the ring is lit (none once broken). */
+  glow: Phaser.GameObjects.Image[]
+  clock: GlyphClock
 }
+
+/** The pulse light sits just over the floor (the glyph is baked into the floor chunks), under puddles and entities. */
+const GLOW_DEPTH = DEPTH.floor + 1
 
 /** Small deterministic string hash (FNV-1a): start frames of the loops. */
 function keyHash(key: string): number {
@@ -134,6 +146,7 @@ export class DungeonGimmicks {
     for (const site of this.tombs.values()) this.tickTomb(site, dt, player)
     this.syncRings(rect)
     this.lit = [...this.rings.values()].filter((r) => r.enemy).map((r) => r.center)
+    for (const site of this.rings.values()) this.pulseGlyph(site)
   }
 
   /** Colliders of the placed, unopened-or-emptied chests near a point (a mimic takes its chest's away). */
@@ -192,9 +205,11 @@ export class DungeonGimmicks {
     for (const c of seen) {
       if (this.chests.has(c.key) || !keys.includes(c.key)) continue
       const sprite = this.scene.add.sprite(c.x, c.y, 'chest_full_open_anim_f0').setOrigin(0.5, 1).setDepth(entityDepth(c.y))
+      // an additive copy on exactly the same spot and origin brightens the colours; the dark outline stays dark (QA result 14: a white fill read as a ghost)
+      const shine = this.scene.add.image(sprite.x, sprite.y, sprite.texture.key, sprite.frame.name).setOrigin(sprite.originX, sprite.originY).setDepth(sprite.depth + 0.1).setBlendMode('ADD').setAlpha(0)
       this.chests.set(c.key, {
         key: c.key, pivot: { x: c.x, y: c.y }, box: { x: c.collider.x, y: c.collider.y }, collider: { ...c.collider }, sprite,
-        phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0,
+        phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0, shine,
       })
     }
   }
@@ -225,25 +240,21 @@ export class DungeonGimmicks {
     }
     for (const c of this.chests.values()) {
       if (c.phase !== 'closed') continue
-      const k = chestGlint(this.time, c.key, this.seed)
-      if (k <= 0) continue
-      const x = c.pivot.x + GLINT_AT.dx
-      const y = c.pivot.y + GLINT_AT.dy
-      const a = Math.round(GLINT_AT.arm * k)
-      g.fillStyle(0xffcd75, k).fillRect(x - a, y, 2 * a + 1, 1).fillRect(x, y - a, 1, 2 * a + 1)
-      g.fillStyle(0xffffff, k).fillRect(x, y, 1, 1)
+      // the whole chest brightens with the first star (a white copy of its art on top), then 2-3 stars light up in turn
+      c.shine?.setAlpha(CHEST_SHINE * chestGlint(this.time, c.key, this.seed))
+      GLINT_STARS.forEach((star, i) => {
+        const k = chestGlint(this.time - i * CHEST_GLINT_STAGGER, c.key, this.seed)
+        if (k <= 0) return
+        const x = c.pivot.x + star.dx
+        const y = c.pivot.y + star.dy
+        const a = Math.round(GLINT_ARM * k)
+        g.fillStyle(0xffcc68, k).fillRect(x - a, y, 2 * a + 1, 1).fillRect(x, y - a, 1, 2 * a + 1)
+        g.fillStyle(0xfdf7ed, k).fillRect(x, y, 1, 1)
+      })
     }
-    const pulse = 0.65 + 0.35 * Math.sin(this.time * 6)
     for (const p of this.pointAt) {
       const at = edgeArrow(view, p)
-      if (!at) continue
-      const ux = Math.cos(at.angle)
-      const uy = Math.sin(at.angle)
-      const tip = { x: at.x + ux * 4, y: at.y + uy * 4 }
-      const l = { x: at.x - ux * 2 - uy * 3, y: at.y - uy * 2 + ux * 3 }
-      const r = { x: at.x - ux * 2 + uy * 3, y: at.y - uy * 2 - ux * 3 }
-      g.fillStyle(0xffcd75, pulse).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y)
-      g.lineStyle(1, 0x222222, pulse).strokeTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y)
+      if (at) drawEdgeArrow(g, at, edgeArrowAlpha(this.time))
     }
   }
 
@@ -252,6 +263,8 @@ export class DungeonGimmicks {
       if (!chestOpens(footPoint(player), c.box)) return
       c.phase = 'opening'
       c.openLeft = CHEST_OPEN_TIME
+      c.shine?.destroy()
+      c.shine = null
       c.sprite?.play(c.outcome === 'mimic' ? 'chest_mimic_open' : 'chest_full_open_anim')
       return
     }
@@ -398,7 +411,7 @@ export class DungeonGimmicks {
     }
     for (const [key, q] of want) {
       if (this.rings.has(key)) continue
-      const site: RingSite = { key, center: { x: q.x, y: q.y }, candlePoints: q.candles, enemy: null, art: null, candles: [] }
+      const site: RingSite = { key, center: { x: q.x, y: q.y }, candlePoints: q.candles, enemy: null, art: null, candles: [], glow: [], clock: glyphClock(this.seed, key) }
       if (this.ringStateOf(key).broken) this.snuff(site)
       else this.light(site)
       this.rings.set(key, site)
@@ -415,11 +428,26 @@ export class DungeonGimmicks {
     site.candles = site.candlePoints.map((c, i) =>
       this.scene.add.sprite(c.x, c.y, 'dungeon_ring_candle_0').setOrigin(0.5, 1).setDepth(entityDepth(c.y)).play({ key: 'dungeon_ring_candle', startFrame: (keyHash(site.key) + i) % DUNGEON_CANDLES.frames }),
     )
+    site.glow = Array.from({ length: DUNGEON_GLYPH_SLICES }, (_, i) => this.scene.add.image(x, y, `dungeon_glyph_ring_glow_${i}`).setDepth(GLOW_DEPTH).setAlpha(0))
+    this.pulseGlyph(site)
+  }
+
+  /** The lit ring's glyph light (spec §3 「문양 맥동」): each slice's alpha from the ring's own seeded pulse. */
+  private pulseGlyph(site: RingSite): void {
+    if (site.glow.length === 0) return
+    const alpha = glyphPulse(this.time, site.clock)
+    site.glow.forEach((g, i) => g.setAlpha(alpha[i] ?? 0))
+  }
+
+  private dropGlow(site: RingSite): void {
+    for (const g of site.glow) g.destroy()
+    site.glow = []
   }
 
   /** The broken candelabrum and its candles, snuffed out. */
   private snuff(site: RingSite): void {
     for (const c of site.candles) c.destroy()
+    this.dropGlow(site)
     const { x, y } = site.center
     site.art?.destroy()
     site.art = this.scene.add.image(x, y, 'dungeon_candelabrum_out').setOrigin(0.5, 1).setDepth(entityDepth(y))
@@ -436,5 +464,6 @@ export class DungeonGimmicks {
     site.art = null
     for (const c of site.candles) c.destroy()
     site.candles = []
+    this.dropGlow(site)
   }
 }

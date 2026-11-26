@@ -12,6 +12,8 @@ export interface BattleConfig {
   /** Dev training room: no timer, no death, keeps this many enemies around. */
   /** `enemyId` null = the stage's first-wave spawn mix. */
   training?: { enemies: number; enemyId: EnemyId | null }
+  /** Dev (`&gate=1`): a boss round opens the stage gate at once, with no boss. */
+  devGate?: boolean
 }
 
 /** Emitted on `game.events` once the round is over (after the end banner). */

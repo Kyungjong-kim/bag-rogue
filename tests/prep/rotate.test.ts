@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMeta } from '../../src/core/meta'
 import { applyRun, createRun } from '../../src/core/run'
 import type { RunState } from '../../src/core/types'
-import { ROTATE_KICKS, rotateInBag } from '../../src/prep/rotate'
+import { ROTATE_KICKS, attachedPieceAt, pieceBlocked, rotateInBag, rotatePiece } from '../../src/prep/rotate'
 import { atOrigin } from '../core/helpers'
 
 /** Squire bag is 4×3 with the longsword (1×2) standing at (0,0). */
@@ -53,5 +53,43 @@ describe('rotateInBag', () => {
     expect(rotateInBag(run, spear)).toEqual({ kind: 'staging', rot: 1 })
     const full = { ...run, staging: run.staging.map((s, i) => s ?? { uid: `s${i}`, itemId: 'dagger' as const, star: 1 as const, paid: 0 }) }
     expect(rotateInBag(full, spear)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('rotatePiece', () => {
+  const withPiece = (): RunState => {
+    const run = prep()
+    const staged = { ...run, staging: [{ uid: 'p', itemId: 'bag-piece' as const, star: 1 as const, paid: 6 }, ...run.staging.slice(1)] }
+    return applyRun(staged, { type: 'place', uid: 'p', x: 4, y: 0, rot: 0 }).state
+  }
+
+  it('finds the attached piece under a cell', () => {
+    expect(attachedPieceAt(withPiece(), 4, 1)?.uid).toBe('p')
+    expect(attachedPieceAt(withPiece(), 0, 0)).toBeNull()
+  })
+
+  it('turns an attached piece in place when the turned piece still touches the bag', () => {
+    expect(rotatePiece(withPiece(), 'p')).toEqual({ kind: 'place', x: 4, y: 0, rot: 1 })
+  })
+
+  it('says why when the piece cannot be lifted', () => {
+    const run = withPiece()
+    const covered = { ...run, bag: { ...run.bag, items: [...run.bag.items, { uid: 'd', itemId: 'dagger' as const, star: 1 as const, paid: 6, x: 4, y: 0, rot: 0 as const }] } }
+    expect(rotatePiece(covered, 'p')).toEqual({ kind: 'none', reason: 'pieceHoldsItems' })
+  })
+
+  it('stays put (never back to staging) when it fits neither in place nor one cell aside', () => {
+    const run = prep()
+    const staged = { ...run, staging: [{ uid: 'q', itemId: 'bag-piece-4' as const, star: 1 as const, paid: 12 }, ...run.staging.slice(1)] }
+    const long = applyRun(staged, { type: 'place', uid: 'q', x: 4, y: 0, rot: 0 }).state
+    expect(long.pieces).toHaveLength(1)
+    expect(rotatePiece(long, 'q')).toEqual({ kind: 'none' })
+  })
+
+  it('knows when an item sits on the piece', () => {
+    const run = withPiece()
+    expect(pieceBlocked(run, run.pieces[0]!)).toBe(false)
+    const covered = { ...run, bag: { ...run.bag, items: [...run.bag.items, { uid: 'd', itemId: 'dagger' as const, star: 1 as const, paid: 6, x: 4, y: 1, rot: 0 as const }] } }
+    expect(pieceBlocked(covered, covered.pieces[0]!)).toBe(true)
   })
 })

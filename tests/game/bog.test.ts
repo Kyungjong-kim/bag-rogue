@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FLOOR_SETS } from '../../src/battle/fieldDeco'
-import { BOG_DAMP, BOG_GROUND, BOG_PATCH_SIZES, BOG_POOLS, BOG_PROPS, SPRITES_BOG } from '../../src/game/art/custom/bog'
+import { BOG_DAMP, BOG_GROUND, BOG_PATCH_SIZES, BOG_POOLS, BOG_PROPS, BOG_SOIL, SPRITES_BOG } from '../../src/game/art/custom/bog'
 import { PALETTE_0X72 } from '../../src/game/art/gen/0x72'
 import { gridToRgba, type Sprite } from '../../src/game/art/grid'
 
@@ -16,32 +16,39 @@ const size = (s: Sprite): [number, number] => {
 const keys = (prefix: string): string[] => Object.keys(SPRITES_BOG).filter((k) => k.startsWith(prefix))
 
 describe('bog floor assets', () => {
-  it('decodes every sprite, in 0x72 colours only (ground tiles may use BOG_GROUND, pools BOG_DAMP: the two exceptions)', () => {
+  it('decodes every sprite, in 0x72 colours only (ground tiles BOG_GROUND, damp BOG_DAMP, wet soil BOG_SOIL: the three exceptions)', () => {
     const colours = new Set(Object.values(PALETTE_0X72))
     expect(colours.has(BOG_GROUND)).toBe(false)
     expect(colours.has(BOG_DAMP)).toBe(false)
+    expect(colours.has(BOG_SOIL)).toBe(false)
     for (const [key, s] of Object.entries(SPRITES_BOG)) {
       expect(() => gridToRgba(s), key).not.toThrow()
       const used = new Set(s.rows.join('').replace(/\./g, ''))
       for (const ch of used) {
         const hex = s.palette[ch] ?? ''
-        const ok = colours.has(hex) || (key.startsWith('bog_base_') && hex === BOG_GROUND) || (key.startsWith('bog_patch_pool_') && hex === BOG_DAMP)
+        // the ground only on ground tiles, wet soil only on its patches; the damp tone on the ground, pools, soil and
+        // the wet feet of props, never on decals
+        const ok = colours.has(hex) || (key.startsWith('bog_base_') && hex === BOG_GROUND) || (key.startsWith('bog_patch_soil_') && hex === BOG_SOIL) ||
+          (!key.startsWith('bog_decal_') && hex === BOG_DAMP)
         expect(ok, `${key} ${ch} ${hex}`).toBe(true)
       }
     }
   })
 
-  it('has four opaque, calm 16×16 ground tiles', () => {
-    expect(keys('bog_base_')).toHaveLength(4)
+  it('has ten opaque, calm 16×16 ground tiles: four plain, six worn variants', () => {
+    expect(keys('bog_base_')).toHaveLength(10)
+    expect(FLOOR_SETS.bog.base).toHaveLength(10)
     for (const key of keys('bog_base_')) {
       const s = sprite(key)
       expect(size(s)).toEqual([16, 16])
       expect(s.rows.join('')).not.toContain('.')
-      // mostly the plain ground colour, with a few olive and dark specks
-      for (const ch of s.rows.join('')) if (ch !== 'B') expect(['h', 'I']).toContain(ch)
-      expect(s.rows.join('').split('').filter((c) => c === 'B').length).toBeGreaterThan(16 * 16 * 0.9)
       expect(s.palette['B']).toBe(BOG_GROUND)
+      // mostly the plain ground colour: lone tufts on the plain tiles, a clump or a wet oval on the variants
+      const plain = s.rows.join('').split('').filter((c) => c === 'B').length
+      expect(plain, key).toBeGreaterThan(16 * 16 * (Number(key.slice(-1)) < 4 ? 0.9 : 0.6))
     }
+    // the worn variants come only through the clumps, never by weight
+    for (const t of FLOOR_SETS.bog.wear?.tiles ?? []) expect(FLOOR_SETS.bog.base[t]).toBe(0)
   })
 
   it('has every patch at its listed size, transparent along the border, without lone pixels', () => {
@@ -108,7 +115,7 @@ describe('bog floor assets', () => {
       let y0 = Infinity
       let y1 = -Infinity
       rows.forEach((row, y) => [...row].forEach((ch, x) => {
-        if (!'IwJuc'.includes(ch)) return
+        if (!'IOhcu'.includes(ch)) return
         x0 = Math.min(x0, x)
         x1 = Math.max(x1, x)
         y0 = Math.min(y0, y)
