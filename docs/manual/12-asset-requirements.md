@@ -282,6 +282,17 @@ User notes in order, each with the rule it became. Add new rounds below.
     requirements (the knight's helmet framing, the goblin's ears). Archers, mages and other monsters look
     different, so only the common features go in 12 and the rest goes in a sheet (13).
 
+## 11. Feedback log (round 2, 2026-11-26)
+
+1. **Blob silhouette templates per type** (direction, details not confirmed yet).
+   - "기본 idle 도트를 내가 수정하면 해당 수정을 기반으로 블롭형태나 이런것들을 저장해둘 수 있어? 내가볼땐 타입별
+     블롭을 이용한 실루엣을 템플릿화 해놓고 만드는게 오히려 나을것 같단 생각이 들기도 해"
+   - Meaning: a per-type template (canvas, part blobs, pivots, row map, the type's motion table); a new character
+     starts from its type's template. A user-edited idle is read back into a grid and saved as part blobs.
+2. **Big mobs first.** "오거 같은 덩치 큰 몹들의 블랍부터." (2026-11-26)
+   - The first template is for big mobs (ogre-sized bosses). Its requirements go into 13 as a sheet and are
+     confirmed before any blob is drawn (§0).
+
 ## Related
 
 [13 character sheets](13-character-sheets.md) · [10 character design](10-character-design.md) (§7.1 boss lessons,

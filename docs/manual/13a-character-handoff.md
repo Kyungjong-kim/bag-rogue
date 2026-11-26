@@ -49,7 +49,8 @@ These led to the most rework. Follow them before anything else.
 ## 2. Other decisions not written elsewhere
 
 - **Piskel.** 14:44 "피스캘파일은 작업프로세스에 넣을 필요 없음." Do not produce `.piskel` files. The old ones in
-  previews are unused.
+  previews are unused. Exception (2026-11-26, "피스켈로 내가 찍어서 다시 프로포션이랑 제안할게. 만들어서 파인더에
+  띄워봐."): when the user wants to edit a draft in Piskel themself, hand it over as a `.piskel` file.
 - **Merging.**
   - 14:42 "캐릭터시트 개발자가 쓰고있는게 옛날 버전인데 작업내역 빨리 메인에 머지해야할듯"
   - 14:42 "코디네이터에 맡겨"

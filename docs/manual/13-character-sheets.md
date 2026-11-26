@@ -104,8 +104,132 @@ user's form answers, confirmed before drawing.
   - The old note "darker legs" is replaced by the leg rule above.
 - **Review notes:**
   - Round 1 (v5–v12) was rejected: it was drawn without asking, and the front view was wrong.
-  - Round 2: the base `ogre_r2` passes lint and has been shown. **It waits for the user's approval** (status
-    2026-11-26). Handoff: [13a](13a-character-handoff.md).
+  - Round 2: the base `ogre_r2` passes lint and was shown with the comparison table (figure 28 rows against the
+    sheet's 26–27; hammer nearly flat; lion hidden by the handle; front fist touches the pauldron; iron blends on
+    the fortress floor). **On hold** (user 2026-11-26, "템플릿 나온 뒤 다시"): the ogre is remade on the big-mob
+    blob template below. Handoff: [13a](13a-character-handoff.md).
+
+## Big-mob blob template — requirements (confirmed 2026-11-26)
+
+A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
+including the draft plan below.
+
+User answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Which mobs share it | "오거 하나로 시작" — build it on the ogre first, widen to other bosses once confirmed |
+| Base size and scale | "몸 26행, 표시 ×2 통일" — body 26 rows (the old ogre), canvas 36 tall, wider only for the weapon, every big mob shown at ×2 |
+| Body types | "2종 (덩치형 + 마른형)" — a bulky type and a lean type |
+| Ogre `ogre_r2` | "템플릿 나온 뒤 다시" — r2 is on hold; the ogre is remade on the template's blobs |
+| Blob parts | "기본 6개 + 어깨 2개" — head, torso, front fist, back fist, front leg, back leg, front shoulder, back shoulder. Ears, horns, crowns, capes and weapons are per-character attachment blobs |
+| Head ratio and place | "체형별로 다르게" — bulky: small head sunk between the shoulders (≈ 38 %, 10 of 26 rows); lean: bigger head with the neck showing (≈ 46 %, 12 of 26) |
+| Shared motions | "달리기 4 + 대기 4" — run 4 (0x72 walker) and idle 4 in the template; attack poses stay in each boss's sheet; wiring the idle is the coordinator's call |
+| Who makes the blob | "기본 안 먼저 만들어주면 내가 조정하고 네가 다시 수정하는 식으로" — I draw a base draft, the user adjusts it, I revise from the user's edit |
+| How the user edits (2026-11-26) | "피스켈로 내가 찍어서 다시 프로포션이랑 제안할게. 만들어서 파인더에 띄워봐." — the draft is handed over as a `.piskel` file (1 frame, guide colours) for the user to edit in Piskel; the user sends back proportions and proposals. An exception to "no `.piskel` in the process" (13a §2) for the user's own edits only |
+
+User edit 1 (2026-11-26): "덩치 프로포션임" — the user's own Piskel drawing of the bulky proportion (screenshot
+`blob_templates/user_bulky_1_screenshot.png`). The user's drawing wins over the draft below. Read at ~18.4 px per
+cell; the screenshot is cropped to 29 of 40 columns. It is the whole figure, legs to the end (user: "방금 줬던게
+다리끝까지 나온 전체 그림임. 다리는 원통형으로 하기로 했었잖아." — I wrongly read it as cut at the bottom). What it
+shows:
+
+- Head 9 rows, about half of it above the shoulders (sunk 5 rows between them).
+- Torso an inverted trapezoid: wide under the shoulders, narrowing to 8 px at the hips.
+- Shoulders big blocks on both sides at head height; fists clearly apart from the torso (1–2 px gap), level with
+  the lower torso.
+- The light (front) parts are on screen-left, the dark (back) parts on screen-right; the head leans right.
+- No ink between parts; parts touch directly.
+- The legs are plain cylinders (as already decided: no foot shape, no toe), 5 rows under the hips, the near leg
+  wider at the hip and slanting. Feet are the last row.
+
+Answers on edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Light parts on screen-left = near side? | "맞아, 왼쪽이 가까운 쪽" — near (light) = screen-left, far (dark) = screen-right, as the knight; this replaces the draft's "front = screen right" |
+| Ink in the template blob | ~~"파트 사이까지 잊크"~~ replaced the same day: "각 섹션별로 잉크라인이 들어가면 어색할거같아서. 외곽 실루엣은 잉크로. 나머지는 음영으로 분리 되면 좋을거같긴함" — `#222222` ink on the outer silhouette only; parts inside are told apart by shading (a darker tone on the edge of the part behind), never by ink lines. The user draws flat part colours without ink; the outer ink is added outside the colours |
+| Leg length on big mobs | "큰 몹은 길게" — big-mob exception to the 2-row leg rule; the row count follows the user's drawing. Feet stay a colour change, no ink under them |
+
+Answers on the inked edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| The outer ink closes the 2 px gap between fist and torso | "틈 1px 더 벌리기" — each fist moves 1 px outward, so a clear 1 px gap stays between the fist's ink and the torso's ink |
+| The far leg narrows from 3 to 2 px on the last row (reads as a rounded end) | "2px로 가늘게" — the far leg's lower 3 rows are a straight 2 px cylinder |
+
+**Base blob approved** (2026-11-26): "승인, 동작 진행" — `big_bulky` from the user's edit 1 plus the answers above
+(`scripts/motion-kit/blob_template.py`, commit 7c1674e). Next: its run 4 + idle 4, requirements asked first.
+
+Motion answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Run 4 style | "0x72 걷기 방식" — the 0x72 walker (12 §7.2): rigid upper body bobs, the legs change stride; no sideways head travel |
+| Fists in the run | "다리와 반대로 흔들기" — each fist swings opposite to its leg, 1 px |
+| Idle 4 | "어깨 들썩임" — breathing sinks (never stretches up) and the shoulders rise and fall 1 px |
+| Timing | "달리기 150 / 대기 200" — run 150 ms per frame, idle 200 ms |
+
+Slim type, user edit 1 (2026-11-26): "이건 슬림형 몹 블랍" — the user's own Piskel drawing of the lean type
+(`blob_templates/user_slim_1_screenshot.png`, read at ~18.5 px per cell). The user's drawing wins over the
+"≈ 46 % head" estimate above. What it shows:
+
+- Head 7 rows, small, sitting right of centre on a short neck gap; figure 29 rows from head top to feet.
+- Torso a tall narrow box (8 px), near shoulder a big block on the left, far shoulder a thin strip on the right.
+- Fists hang beside the lower torso with a 2–3 px gap; the near fist has an ink pixel on top.
+- Legs 6 rows, plain cylinders: near leg 3 px then 2 px, far leg 2–3 px.
+- **Ink is drawn inside the figure**: between head and torso, near shoulder and torso, torso and the far parts, under
+  the torso, and on the right edge of the fists and the far leg; no ink on the left (lit) edges.
+
+Slim answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Internal edges: "A 바깥만" (form with renders A/B, `blob_templates/ink_options_AB.png`) — ink only on the right and bottom sides of the outer silhouette, added outside the colours; parts inside are split by shading; the ink the user drew inside the slim figure is replaced by the neighbouring part |
+| Slim height | "29행 그대로" — the lean type is 29 rows head top to feet; the 26-row body is the bulky type's |
+
+**Base templates set** (2026-11-26): "일단 이게 기본 블롭 템플릿이고 이걸 기반으로 몹들을 디자인하고, 쥐고있는 무기에
+따라 손이나 블롭의 도트를 조금씩 변형하면 될듯" — `big_bulky` and `big_slim` are the base blob templates. Each big
+mob is designed on one of them; the fists and blob pixels are adjusted a little to fit the weapon it holds (in that
+mob's own sheet).
+
+Bulky ink, user edit 2 (2026-11-26): "거인블랍도 잉크라인 다시잡았어" — the user redrew the bulky blob with its ink
+(`blob_templates/user_bulky_2_screenshot.png`, ~18.5 px per cell, 26 rows). Ink sits on the right and bottom of
+the parts, including some part boundaries: under the head, under and right of the near shoulder, between head and
+far shoulder, under the torso, between the legs. The fists and the far leg are as in the answers above (fists
+apart, far leg 2 px).
+
+Ink answer (form, 2026-11-26): "내가 그린 잉크 그대로" — both templates use the ink the user drew, cell for cell
+(bulky edit 2, slim edit 1), replacing "A 바깥만". In motions each ink cell moves with the part whose right/bottom
+edge it is.
+
+Run correction (2026-11-26): "달리기시에 다리가 떼지는게 이상한데? 골반은 그대로고 다리부분 픽셀들만 유동적으로
+걷는것처럼되야지" — the hip (each leg's top row) stays put; only the leg pixels below it move, sheared row by row
+toward the foot, so the legs never come off the body.
+
+Run correction 2 (2026-11-26): "지금은 걷는모션같고, 달리기 모션은 보폭이 더크고 몸도 앞으로 약간 쏠리는 느낌이
+있어야하지 않을까 싶어." — the walker reads as walking. The run gets a bigger stride (feet 2 px from the hip,
+the legs alternating front and back) and a fixed 1 px forward lean of the upper body (12 §7.2), the hip still in
+place.
+
+**Bulky run v2 approved** (2026-11-26): "승인" — `scripts/motion-kit/blob_motion.py` run (commit a282ef7):
+contact / passing / contact / passing at 150 ms, 2 px scissor stride (1 px on the near-forward contact so both feet
+show and the feet stay centred), 1 px forward lean, hip fixed. The idle 4 has not been approved yet.
+
+Plan from these answers (confirmed with the answers):
+
+- **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
+  attachment later). The lean type comes when a lean boss (skeleton king) is redone.
+- **Canvas:** 40×36, feet centred (±1 px) so a flip does not jump. Body 26 rows: rows 10–35.
+- **Legs:** the leg rule (12 §3): 2 rows under the body, 3 px each, colour only, no foot shape, no ink under the
+  feet.
+- **Fists:** floating, no arms (12 §4).
+- **View:** 3/4, facing right.
+- **Blob colours** (flat, guide only, as 12 §7.1): head grey, torso red, front parts (fist, leg, shoulder) light
+  blue, back parts dark blue, each with `#222222` ink between parts so the edges read.
+- **Output:** `templates/big_bulky.json` with the grid, a per-pixel part mask, the row map (head, shoulders,
+  torso, legs), the feet pivot and the fist anchors; a zoom PNG and a game-scale PNG beside the player and the
+  old ogre.
 
 ## Template for a new character
 
