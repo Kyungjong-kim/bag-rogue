@@ -147,12 +147,13 @@ def paint_key(k):
 
 BODY, UPPER = set('htSsLl'), set('htSs')
 
-def close_gaps(cv, reach=2):
+def close_gaps(cv, reach=2, upper_reach=4):
     """Gaps the pose opens between body parts (a pauldron off the torso, the hip off the leg) are closed: an empty
-    cell with body on both sides within `reach` px, across or down, at least one side upper body, takes the nearer
-    side's part and colour. Fists and props are left floating; the space between the two legs stays open."""
+    cell with body on both sides within `reach` px (`upper_reach` between two upper-body parts), across or down, at
+    least one side upper body, takes the nearer side's part and colour; next to the far shoulder it takes the far
+    shoulder. Fists and props are left floating; the space between the two legs stays open."""
     code, paint = cv.code, cv.paint; H, W = len(code), len(code[0])
-    def side(x, y, dx, dy):
+    def side(x, y, dx, dy, reach=reach):
         for k in range(1, reach + 1):
             nx, ny = x + dx * k, y + dy * k
             if not (0 <= nx < W and 0 <= ny < H): return None
@@ -169,8 +170,13 @@ def close_gaps(cv, reach=2):
                 if code[y][x] != '.': continue
                 for (ax, ay), (bx, by) in (((-1, 0), (1, 0)), ((0, -1), (0, 1))):
                     a, b = side(x, y, ax, ay), side(x, y, bx, by)
+                    if not (a and b and a[1] in UPPER and b[1] in UPPER):   # between upper-body parts: reach further
+                        a, b = side(x, y, ax, ay, upper_reach), side(x, y, bx, by, upper_reach)
+                        if not (a and b and a[1] in UPPER and b[1] in UPPER): a, b = side(x, y, ax, ay), side(x, y, bx, by)
                     if a and b and a[1] in BODY and b[1] in BODY and (a[1] in UPPER or b[1] in UPPER):
-                        k, c, nx, ny = min(a, b)
+                        if 's' in (a[1], b[1]):   # the hidden arm's side takes the far shoulder (user: "숨겨진어깨 쪽")
+                            k, c, nx, ny = a if a[1] == 's' else b
+                        else: k, c, nx, ny = min(a, b)
                         p = paint.get((nx, ny), 'a'); fills.append((x, y, c, p if p != 'a' else om.DEFAULT[c])); break
         for x, y, c, p in fills: code[y][x] = c; paint[(x, y)] = p
 
@@ -185,6 +191,26 @@ def close_ink(g):
             if y + 1 < H and g[y + 1][x] == '.' and not (x and g[y][x - 1] == '.'): g[y + 1][x] = 'a'
     return [''.join(r) for r in g]
 
+TRAIL = ('c', 'c', 'd', 'd', 'S', 'P')   # newest to oldest: white -> ice blue -> grey (12 §5)
+
+def head_centre(hm):
+    grip, H, length, _ = hm; dx, dy = props.proj(props._n(H))
+    return grip[0] + dx * (length + 3), grip[1] + dy * (length + 3)
+
+def trail(points, thick):
+    """A crescent trail along `points` (oldest first, base coords): discs growing to `thick`/2 px at the newest end,
+    coloured newest to oldest white -> ice blue -> grey. Returns {(x, y): char}. Drawn behind the body and the hammer in the
+    previews, so it shows round them and never covers the head."""
+    cells = {}; n = len(points)
+    for i, (px, py) in enumerate(points):
+        f = (i + 1) / n; r = max(0.6, thick / 2 * f)
+        col = TRAIL[min(len(TRAIL) - 1, int((1 - f) * len(TRAIL)))]
+        for y in range(math.floor(py - r), math.ceil(py + r) + 1):
+            for x in range(math.floor(px - r), math.ceil(px + r) + 1):
+                if (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2 <= r * r:
+                    if (x, y) not in cells or TRAIL.index(col) < TRAIL.index(cells[(x, y)]): cells[(x, y)] = col
+    return cells
+
 def lint(g, meta, tag):
     path = f'{OUT}/{tag}.json'; json.dump(g, open(path, 'w')); w, h = meta['canvas']
     out = subprocess.run([sys.executable, os.path.join(bt.ROOT, 'scripts/motion-kit/lint72.py'), path, '--canvas', f'{w}x{h}',
@@ -193,21 +219,32 @@ def lint(g, meta, tag):
     return [l for l in out.splitlines() if l.startswith('FAIL')]
 
 def frames_of(attack):
+    """The attack's frames by its TIMING: (kind, key, ms). The hammerSwing's smear frames carry the swing effect
+    (`fx`, a crescent trail along the head's path) and the key after each one a fading trail."""
     plan = orig.TIMING[attack]; R = orig.RIG
     K = lambda n: leads(R['rest'] if n == 'rest' else orig.KEYS[n])
-    out = []
+    out = []; fade = None
     for (n0, hold, how), (n1, _, _) in zip(plan, plan[1:]):
-        a, b = K(n0), K(n1); out.append((n0, a, hold))
+        a, b = K(n0), K(n1)
+        key = dict(a)
+        if fade: key['fx'] = fade; fade = None
+        out.append((n0, key, hold))
         if bool(a.get('hold')) != bool(b.get('hold')):   # into or out of a held base hammer: in-between as a hammer prop
             a, b = rig.resolved(R, a) if a.get('hold') else a, rig.resolved(R, b) if b.get('hold') else b
         if how == 'ease':
             for t in (0.3, 0.7): out.append(('tween', rig.lerp(a, b, t), 70))
-        else:
-            k = rig.lerp(a, b, 0.6)
-            if 'hammer' in a and 'hammer' in b: k['smear_hammer'] = [rig.lerp(a, b, t)['hammer'] for t in (0.15, 0.3, 0.45)]
-            if 'rock' in a and 'rock' in b: k['smear_rock'] = [rig.lerp(a, b, t)['rock'] for t in (0.2, 0.4)]
-            out.append(('smear', k, 50))
-    out.append((plan[-1][0], K(plan[-1][0]), plan[-1][1]))
+            continue
+        k = rig.lerp(a, b, 0.6)
+        if 'hammer' in a and 'hammer' in b: k['smear_hammer'] = [rig.lerp(a, b, t)['hammer'] for t in (0.15, 0.3, 0.45)]
+        if 'rock' in a and 'rock' in b: k['smear_rock'] = [rig.lerp(a, b, t)['rock'] for t in (0.2, 0.4)]
+        if attack == 'hammerSwing' and 'hammer' in a and 'hammer' in b:   # the swing effect (user, review 2) replaces the
+            k.pop('smear_hammer', None)                                     # flat smear copies on the swing
+            k['fx'] = trail([head_centre(rig.lerp(a, b, t / 20)['hammer']) for t in range(0, 11)], 7)   # ends behind the head (0.6)
+            fade = trail([head_centre(rig.lerp(a, b, t / 20)['hammer']) for t in range(10, 19)], 5)
+        out.append(('smear', k, 50))
+    last = dict(K(plan[-1][0]))
+    if fade: last['fx'] = fade
+    out.append((plan[-1][0], last, plan[-1][1]))
     return out
 
 def main():
@@ -224,14 +261,30 @@ def main():
             im = bt.sprite(grid, pal).resize((meta['canvas'][0] * sc, meta['canvas'][1] * sc), Image.NEAREST)
             sheet.alpha_composite(im, (x, Hm * sc - im.height)); x += im.width + 20
         sheet.save(f'{OUT}/{g}_sheet.png')
-        fr = [(paint_key(k), d) for _, k, d in frames_of(g)]   # the animation with in-betweens and smears
-        half = max(max(m['pivot_feet'][0], m['canvas'][0] - m['pivot_feet'][0]) for (_, m), _ in fr)
-        Hh = max(m['pivot_feet'][1] for (_, m), _ in fr) + 1; ims = []
-        for (grid, meta), d in fr:
+        fl = frames_of(g)
+        fr = [(paint_key(k), d, k.get('fx')) for _, k, d in fl]   # the animation with in-betweens and smears
+        fxs = [(x, y) for _, _, fx in fr if fx for x, y in fx]
+        half = max([max(m['pivot_feet'][0], m['canvas'][0] - m['pivot_feet'][0]) for (_, m), _, _ in fr] +
+                   [abs(x + 0.5 - 26.5) + 2 for x, _ in fxs])
+        top = max([m['pivot_feet'][1] for (_, m), _, _ in fr] + [35 - y + 2 for _, y in fxs])
+        Hh = int(top) + 1; ims = []; fxdir = f'{OUT}/fx'; os.makedirs(fxdir, exist_ok=True)
+        for i, ((grid, meta), d, fx) in enumerate(fr):
             f = bt.floor_image(int(2 * half) + 8, Hh + 6)
-            sp = bt.sprite(grid, pal); f.alpha_composite(sp, (int(half - meta['pivot_feet'][0]) + 4, Hh - 1 - meta['pivot_feet'][1] + 3))
+            ox, oy = int(half - meta['pivot_feet'][0]) + 4, Hh - 1 - meta['pivot_feet'][1] + 3
+            if fx:   # the effect layer, behind the body and the hammer (so it never covers the head); saved on its own
+                lay = Image.new('RGBA', f.size, (0, 0, 0, 0))
+                for (x, y), c in fx.items():
+                    X, Y = int(half - 26.5 + x + 0.5) + 4, Hh - 1 - (35 - y) + 3
+                    if 0 <= X < f.width and 0 <= Y < f.height: lay.putpixel((X, Y), pal[c])
+                f.alpha_composite(lay); lay.save(f'{fxdir}/{g}_fx_{i}.png')
+            sp = bt.sprite(grid, pal); f.alpha_composite(sp, (ox, oy))
             ims.append(f.resize((f.width * 3, f.height * 3), Image.NEAREST).convert('P'))
+        fr = [(a, d) for a, d, _ in fr]
         ims[0].save(f'{OUT}/{g}.gif', save_all=True, append_images=ims[1:], duration=[d for _, d in fr], loop=0)
+        n = (len(ims) + 1) // 2; W2, H2 = ims[0].size
+        strip = Image.new('RGBA', (W2 * n, H2 * 2), (255, 255, 255, 255))
+        for i, im in enumerate(ims): strip.alpha_composite(im.convert('RGBA'), ((i % n) * W2, (i // n) * H2))
+        strip.save(f'{OUT}/{g}_frames.png')
     json.dump(report, open(f'{OUT}/paint_qa.json', 'w'), indent=1)
     for n, r in report.items(): print(n, r)
 
