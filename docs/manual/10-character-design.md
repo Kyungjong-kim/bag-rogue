@@ -268,11 +268,14 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
 - No chin outline: a steel gorget (row 11) cuts the face off. Without headgear, hair or species features frame
   the window the same way. Monster heads take their own shape (flat goblin skull with a wide jaw, boxy skull
   with a narrow jaw) and get no mouth or teeth, only their telling features.
-- Monsters stay smaller than the player: their head is no bigger than the knight's helmet block (≤ 10 × 8 px,
-  rows 4–11), so the whole figure is 16–17 rows against the knight's 19 (user: the goblin looked bigger than the
-  character). Faces use the approved knight face language: two 1×2 eyes, low and apart (goblin: yellow over black),
-  a short brow, a 1 px nose poke. The skeleton has plain dark sockets (far 1×2, near 2×2) and a small nose hole,
-  with no glowing glints.
+- **Monsters are made like the 0x72 cast, not on the human pipeline** (user: they don't need human
+  proportions). Each one is a 16×16 head-body blob that follows §1–§6: `#222222` outline, 2 tones per material
+  with the dark tone on the back column and lower band, a 4-frame walker run (head top 0/−1/0/+1, feet gap
+  1/2/0/0, f1 stride 1 px wider each side, f2 1 px taller), no mouth, and a small weapon held at the front.
+  Generator: `scripts/motion-kit/small_monsters.py`.
+- **Eye and socket size follows the facing (user).** The eye or socket on the side the creature faces is the
+  bigger one (2×2), and the other is smaller (1×2). A sprite facing left has the bigger eye on the left. This
+  replaces the 0x72 far-eye notch (§5) for originals.
 
 **Arms and hands.** Player characters have none: no arms, no hands, not even floating ones (tried and dropped,
 2026-11-26). The torso is a plain 5 px box under a navy collar as wide as the gorget, and weapon items are placed

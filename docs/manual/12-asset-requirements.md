@@ -25,7 +25,7 @@ disagree, the user's drawing wins.
 | Kind | Weapon | Motions |
 |---|---|---|
 | Player character | none (weapons are bag items with their own art and swing) | idle, run, hit; death = the shared dust effect |
-| Monster | holds its weapon and moves with it | run with the weapon; death = the shared dust effect |
+| Monster | holds a small weapon; built like the 0x72 cast (16×16 head-body blob), not human-proportioned | 4-frame walker run; death = the shared dust effect |
 | Boss | holds its weapon | run + one motion set per attack pattern |
 
 ## 3. Bodies and faces
@@ -43,6 +43,8 @@ Original characters (details and the reference grid: 10 §11):
   Don't use one round head for every species. Monsters get no mouth or teeth, only their telling features:
   - goblin: ears, nose, eyes;
   - skeleton: keyhole skull, big sockets, thin jaw.
+
+  The eye or socket on the facing side is the bigger one (user).
 - **Bosses** (10 §7.1). The face is 3/4 and evil, not front-on. A crown sits properly on the head and is not
   childish. Capes are not childish. On the skull king, the keyhole silhouette matters more than the teeth. A boss
   is a small base × an integer scale; check its height against the other bosses. The ogre's legs are darker than
