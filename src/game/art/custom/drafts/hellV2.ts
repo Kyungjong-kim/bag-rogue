@@ -1,8 +1,9 @@
-// REVIEW DRAFT (hell v1, 2026-11-26): not imported by the game. Hybrid: the glowing hazards (lava pools, river, burn
-// cracks, the fire vent's fissure) take the pixelfx renders (records/bagrogue/hell-*, same sizes and pivots, wired
-// through FX_SOURCES on approval); this file keeps the hand-drawn floor, props, decals and altar, with v1 fixes:
-// embers glowing faintly in some floor seams (dark red, never lava orange), ash as a pale bed instead of a dark film,
-// the scorch mark one flat tone (it read as a hole). Placement: `src/battle/drafts/hellFieldV1.ts`.
+// REVIEW DRAFT (hell v2, 2026-11-26): not imported by the game. Hybrid: the glowing hazards take the pixelfx renders
+// (lava pools hell-pool-*, the meandering river hell-river-m/l, the linear burn cracks hell-crack-line-a/b, the fire
+// vent hell-fissure; wired through FX_SOURCES on approval); this file keeps the hand-drawn floor, props, decals and
+// altar. v2: floor seams halved and dark only (red is kept for the hazards, the vent and the altar), worn variants 6-7
+// for rare clumps; small ash mounds instead of a grey smear; cooled lava and scorch a step lighter.
+// Placement: `src/battle/drafts/hellFieldV2.ts`.
 import { createRandom } from '../../../../core/rng'
 import type { Palette, Sprite } from '../../grid'
 import { PALETTE_0X72 as C } from '../../gen/0x72'
@@ -94,6 +95,17 @@ const rectC = (w: number, h: number, x0: number, y0: number, x1: number, y1: num
 function baseTile(n: number): Sprite {
   const r = createRandom(0x4e1 + n * 4099)
   const g = new Grid(16, 16, 'G')
+  if (n === 6) {
+    // worn variant: a chip of old cooled crust set in the basalt (dark plates, no red), lit top-left edge
+    stamp(g, 4, 5, ['.HHH..', 'HKKKH.', 'HKXKKH', '.KKXK.', '..KK..'])
+    stamp(g, 10, 10, ['HH', 'KK'])
+    return sprite(g.rows())
+  }
+  if (n === 7) {
+    // worn variant: loose black pebbles, each lit on top with its shadow under
+    for (const [x, y] of [[3, 4], [9, 6], [5, 10], [12, 11]] as const) stamp(g, x, y, ['H.', 'KK', '.D'])
+    return sprite(g.rows())
+  }
   const clumps = [3, 4, 2, 3, 4, 3][n] ?? 3
   for (let i = 0; i < clumps; i++) {
     const x = int(r, 1, 13)
@@ -111,20 +123,19 @@ function baseTile(n: number): Sprite {
   }
   // fragments of the columnar joint net: a few short dark seams meeting at wide angles, lit on their lower side
   const seams: readonly (readonly [number, number, string])[][] = [
-    [[2, 5, 'rrrdrr']], [[9, 2, 'ddrdd'], [3, 12, 'rrur']], [[1, 9, 'rrdr']], [[6, 3, 'rrrdd'], [11, 11, 'rrr']], [], [[4, 13, 'rurrr']],
+    [[2, 5, 'rrrdrr']], [], [[1, 9, 'rrdr']], [], [], [[4, 13, 'rurrr']], [], [],
   ]
   for (const [x0, y0, steps] of seams[n] ?? []) {
     let [x, y] = [x0, y0]
-    for (const [k, st] of [...steps].entries()) {
-      // the heat under the rock: one dark-red ember in the middle of some seams (never lava orange, never a line)
-      g.set(x, y, (n === 1 || n === 3) && k === Math.floor(steps.length / 2) ? 'i' : 'K')
+    for (const st of steps) {
+      g.set(x, y, 'K')
       if (st !== 'd' && g.get(x, y + 1) === 'G') g.set(x, y + 1, 'H')
       if (st === 'd' && g.get(x + 1, y) === 'G') g.set(x + 1, y, 'H')
       x += st === 'r' ? 1 : 0
       y += st === 'd' ? 1 : st === 'u' ? -1 : 0
     }
   }
-  if (n === 1 || n === 4) {
+  if (n === 4) {
     // a hairline crack wandering a few pixels, its lower lip lit
     let x = int(r, 2, 6)
     let y = int(r, 4, 10)
@@ -147,20 +158,17 @@ export const HELL_PATCH_SIZES = {
 } as const
 type PatchKind = keyof typeof HELL_PATCH_SIZES
 
-/** Drifted ash: a pale grey bed, lighter in the middle, frayed into the basalt through 2 px flakes. */
+/** Ash: two or three small mounds (lit pale top on the left, darker lower rim, a contact shadow), not a smear. */
 function ashPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = HELL_PATCH_SIZES[kind]
   const r = createRandom(seed)
-  const noise = valueNoise(r, w, h, 4)
   const g = new Grid(w, h)
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 2; x += 2) {
-      const d = Math.hypot((x + 1 - w / 2) / (w / 2 - 1), (y + 0.5 - h / 2) / (h / 2 - 1)) + noise(x, y) * 0.25
-      if (d >= 1 || (d > 0.6 && r() > ((1 - d) / 0.4) * 0.5)) continue
-      const ch = d < 0.4 ? 't' : 's'
-      g.set(x, y, ch)
-      g.set(x + 1, y, ch)
-    }
+  const MOUND = ['..ttu..', '.ttuus.', 'tuuusss', '.ssrrr.', '..KKK..']
+  const n = kind === 'ash_l' ? 3 : 2
+  for (let i = 0; i < n; i++) {
+    const x = Math.round(((i + 0.5) / n) * (w - 7)) + int(r, -2, 2)
+    const y = int(r, 2, h - 7)
+    stamp(g, Math.max(0, Math.min(w - 7, x)), y, MOUND)
   }
   return sprite(g.rows())
 }
@@ -189,11 +197,12 @@ function crustPatch(kind: PatchKind, seed: number): Sprite {
       if (!at(m, x, y)) continue
       const k = owner(x, y)
       const edge = owner(x + 1, y) !== k || owner(x, y + 1) !== k
+      // a step lighter than v1 (its black plates read as holes); red only in a few vein pixels
       if (n4(m, x, y) < 4) {
-        if (!edge && r() < 0.6) g.set(x, y, 'D')
+        if (!edge && r() < 0.6) g.set(x, y, 'K')
         continue
       }
-      g.set(x, y, edge ? (r() < 0.45 ? 'R' : 'K') : k % 3 === 0 ? 'K' : 'D')
+      g.set(x, y, edge ? (r() < 0.15 ? 'R' : 'X') : k % 3 === 0 ? 'X' : 'K')
     }
   }
   return sprite(g.rows())
@@ -211,11 +220,11 @@ function scorchPatch(kind: PatchKind, seed: number): Sprite {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) continue
       if (n4(m, x, y) < 4 && r() < 0.45) continue
-      // one flat soot tone: a black core read as a hole
-      g.set(x, y, 'K')
+      // one flat soot tone, a step lighter (a black core read as a hole)
+      g.set(x, y, 'X')
     }
   }
-  for (let i = 0; i < 6; i++) g.set(int(r, 0, w - 1), int(r, 0, h - 1), 'K')
+  for (let i = 0; i < 6; i++) g.set(int(r, 0, w - 1), int(r, 0, h - 1), 'X')
   return sprite(g.rows())
 }
 
@@ -746,12 +755,12 @@ const PROP_ART: Record<keyof typeof HELL_PROPS, () => Sprite> = {
 }
 
 /**
- * Texture keys: `hell_base_{0..5}`, `hell_patch_{kind}`, `hell_decal_{kind}`, `hell_prop_{kind}`,
+ * Texture keys: `hell_base_{0..7}` (6-7: worn variants for rare clumps), `hell_patch_{kind}`, `hell_decal_{kind}`, `hell_prop_{kind}`,
  * `hell_pool_{s,m,l}_{0..2}`, `hell_river_{0..2}`, `hell_crack_{a,b}_{0,1}`, `hell_vent_healed`, `hell_vent_warn_{0..2}`,
  * `hell_vent_burst_{0..2}`, `hell_vent_cool`, `hell_altar_{0,1}`, `hell_altar_broken`, `hell_altar_glyph`. For review: not in `SPRITES` yet.
  */
 export const SPRITES_HELL: Readonly<Record<string, Sprite>> = {
-  ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((n) => [`hell_base_${n}`, baseTile(n)])),
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((n) => [`hell_base_${n}`, baseTile(n)])),
   ...Object.fromEntries((Object.keys(HELL_PATCH_SIZES) as PatchKind[]).map((k, i) => [`hell_patch_${k}`, PATCH_ART[k](k, 0x4e0 + i * 911)])),
   ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`hell_decal_${k}`, sprite(rows)])),
   hell_decal_chain: chain(),

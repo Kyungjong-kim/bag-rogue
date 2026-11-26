@@ -1,4 +1,4 @@
-// REVIEW DRAFT (hell v1 placement, 2026-11-26): not imported by the game. It replaces the provisional bodies of
+// REVIEW DRAFT (hell v2 placement, 2026-11-26): not imported by the game. It replaces the provisional bodies of
 // `src/battle/hellField.ts` once the user approves; the returned shapes stay (pools also say which art they use).
 import { createRandom, hashSeed } from '../../core/rng'
 import { FIELD_CHUNK } from '../fieldGrid'
@@ -32,16 +32,36 @@ export const POOL_BODIES = {
   m: { rx: 21, ry: 9, weight: 3 },
   l: { rx: 29, ry: 12, weight: 2 },
 } as const
-/** A river stretch: one art tile (64 × 28), its band rows 3-25 the obstacle. */
-export const RIVER_BODY = { hw: 32, hh: 11, dy: 0 } as const
+/**
+ * River stretches (v2 art hell-river-m/l: a meandering band with rounded, tapering ends): the obstacle is an ellipse
+ * over the band's core (its thin tapering tips stay walkable-looking lava edges inside the ellipse's box).
+ */
+export const RIVER_BODIES = {
+  m: { size: [80, 30], rx: 36, ry: 9, weight: 2 },
+  l: { size: [120, 34], rx: 56, ry: 10, weight: 1 },
+} as const
+/**
+ * The walkable cracks' lines (pivot = art centre), the same as `CRACK_LINES` in pixelfx `_hell.js`
+ * (hell-crack-line-a/b): one long gently wavy split; the burn follows `trunk`, the short branches are only drawn.
+ */
+export const CRACK_LINES = {
+  a: { size: [84, 18], trunk: [[-39, 0], [-26, 2], [-12, -1], [2, 1], [16, -2], [30, 1], [39, -1]] },
+  b: { size: [64, 16], trunk: [[-29, 1], [-17, -1], [-4, 2], [9, -1], [20, 1], [29, -1]] },
+} as const
 /** Altar footprint from its pivot (matches `HELL_ALTAR.collider` in the art file) and its floor sigil's radius. */
 export const ALTAR_FOOT = { dx: 0, dy: -5, hw: 18, hh: 3, sigil: 44 } as const
 /** The vent's hit circle. */
 export const VENT_RADIUS = 22
 
-export type PoolArt = 's' | 'm' | 'l' | 'river'
-export interface LavaPoolV1 extends LavaPool {
+export type PoolArt = 's' | 'm' | 'l' | 'river_m' | 'river_l'
+export interface LavaPoolV2 extends LavaPool {
   art: PoolArt
+}
+export interface LavaCrackV2 extends LavaCrack {
+  /** Which crack art (`hell_crack_line_{art}`), centred on `x`, `y`. */
+  art: 'a' | 'b'
+  x: number
+  y: number
 }
 
 interface Box {
@@ -57,8 +77,8 @@ const overlap = (a: Box, b: Box): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 
 interface ChunkGimmicks {
   altars: DemonAltar[]
   vents: FireVent[]
-  lava: LavaPoolV1[]
-  cracks: LavaCrack[]
+  lava: LavaPoolV2[]
+  cracks: LavaCrackV2[]
 }
 
 function weighted(r: () => number, weights: readonly number[]): number {
@@ -108,9 +128,10 @@ export function chunkGimmicks(cx: number, cy: number, seed: number): ChunkGimmic
   const bodies = weighted(r, F.lava.count)
   for (let i = 0; i < bodies; i++) {
     if (r() < F.lava.river) {
-      const b = RIVER_BODY
-      const p = place((q) => ({ x0: q.x - b.hw, y0: q.y + b.dy - b.hh, x1: q.x + b.hw, y1: q.y + b.dy + b.hh }), F.lava.safe)
-      if (p) out.lava.push({ key: `${cx},${cy},${i}`, x: p.x, y: p.y, art: 'river', collider: { kind: 'rect', x: p.x, y: p.y + b.dy, hw: b.hw, hh: b.hh } })
+      const which = r() < RIVER_BODIES.m.weight / (RIVER_BODIES.m.weight + RIVER_BODIES.l.weight) ? 'm' : 'l'
+      const { rx, ry } = RIVER_BODIES[which]
+      const p = place((q) => ({ x0: q.x - rx, y0: q.y - ry, x1: q.x + rx, y1: q.y + ry }), F.lava.safe)
+      if (p) out.lava.push({ key: `${cx},${cy},${i}`, x: p.x, y: p.y, art: `river_${which}`, collider: { x: p.x, y: p.y, r: rx, ry } })
       continue
     }
     const sizes = Object.keys(POOL_BODIES) as ('s' | 'm' | 'l')[]
@@ -120,18 +141,12 @@ export function chunkGimmicks(cx: number, cy: number, seed: number): ChunkGimmic
     if (p) out.lava.push({ key: `${cx},${cy},${i}`, x: p.x, y: p.y, art, collider: { x: p.x, y: p.y, r: rx, ry } })
   }
   if (r() < F.crack.chance) {
-    // a zigzag of four points about 80 px long, flattened toward the horizontal
-    const a = r() * Math.PI
-    const ux = Math.cos(a)
-    const uy = Math.sin(a) * 0.6
-    const line = (q: Point): Point[] => [-1.5, -0.5, 0.5, 1.5].map((s, i) => ({ x: Math.round(q.x + ux * s * 26 + (i % 2 ? 4 : -4) * -uy), y: Math.round(q.y + uy * s * 26 + (i % 2 ? 4 : -4) * ux) }))
-    const p = place((q) => {
-      const pts = line(q)
-      const xs = pts.map((t) => t.x)
-      const ys = pts.map((t) => t.y)
-      return { x0: Math.min(...xs) - 5, y0: Math.min(...ys) - 5, x1: Math.max(...xs) + 5, y1: Math.max(...ys) + 5 }
-    }, F.crack.safe)
-    if (p) out.cracks.push({ key: `${cx},${cy}`, points: line(p) })
+    // one of the two linear cracks, its burn line moved to the spot (the art is drawn centred there)
+    const art = r() < 0.5 ? 'a' : 'b'
+    const c = CRACK_LINES[art]
+    const [w, h] = c.size
+    const p = place((q) => ({ x0: q.x - w / 2, y0: q.y - h / 2, x1: q.x + w / 2, y1: q.y + h / 2 }), F.crack.safe)
+    if (p) out.cracks.push({ key: `${cx},${cy}`, art, x: p.x, y: p.y, points: c.trunk.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })) })
   }
   if (cache.size > 256) cache.clear()
   cache.set(key, out)
@@ -139,9 +154,9 @@ export function chunkGimmicks(cx: number, cy: number, seed: number): ChunkGimmic
 }
 
 /** The same calls as `hellField.ts` (pass the battle's seed). */
-export const lavaIn = (rect: { x: number; y: number; w: number; h: number }, seed: number): LavaPoolV1[] =>
+export const lavaIn = (rect: { x: number; y: number; w: number; h: number }, seed: number): LavaPoolV2[] =>
   eachChunkSeeded(rect, seed, (g) => g.lava)
-export const cracksIn = (rect: { x: number; y: number; w: number; h: number }, seed: number): LavaCrack[] =>
+export const cracksIn = (rect: { x: number; y: number; w: number; h: number }, seed: number): LavaCrackV2[] =>
   eachChunkSeeded(rect, seed, (g) => g.cracks)
 export const ventsIn = (rect: { x: number; y: number; w: number; h: number }, seed: number): FireVent[] =>
   eachChunkSeeded(rect, seed, (g) => g.vents)
