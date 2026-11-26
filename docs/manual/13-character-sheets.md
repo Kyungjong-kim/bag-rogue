@@ -151,6 +151,13 @@ Answers on edit 1 (form, 2026-11-26):
 | Ink in the template blob | ~~"파트 사이까지 잊크"~~ replaced the same day: "각 섹션별로 잉크라인이 들어가면 어색할거같아서. 외곽 실루엣은 잉크로. 나머지는 음영으로 분리 되면 좋을거같긴함" — `#222222` ink on the outer silhouette only; parts inside are told apart by shading (a darker tone on the edge of the part behind), never by ink lines. The user draws flat part colours without ink; the outer ink is added outside the colours |
 | Leg length on big mobs | "큰 몹은 길게" — big-mob exception to the 2-row leg rule; the row count follows the user's drawing. Feet stay a colour change, no ink under them |
 
+Answers on the inked edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| The outer ink closes the 2 px gap between fist and torso | "틈 1px 더 벌리기" — each fist moves 1 px outward, so a clear 1 px gap stays between the fist's ink and the torso's ink |
+| The far leg narrows from 3 to 2 px on the last row (reads as a rounded end) | "2px로 가늘게" — the far leg's lower 3 rows are a straight 2 px cylinder |
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
