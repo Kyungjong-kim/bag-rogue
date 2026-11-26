@@ -31,7 +31,11 @@ export const GATE_FLOOR_TONES: Readonly<Record<StageId, readonly [number, number
 export const GATE_THUMP_RING = { from: 16, to: 34, time: 0.25 } as const
 
 /** The gate stays this far inside the camera's view: below the HUD plus its own height on top, `side` and `bottom` px elsewhere. */
-export const GATE_VIEW_MARGIN = { top: 44, side: 24, bottom: 24 } as const
+/** Tallest gate art (frame height, world px) and the HUD's height over the view (its 28-px bar at zoom 2, rounded up). */
+export const GATE_ART_MAX_HEIGHT = 48
+export const GATE_HUD_HEIGHT = 16
+/** Top: the tallest gate stands fully below the HUD with 4 px to spare (QA result 17: 44 fit the old 26-px posts, not the art). */
+export const GATE_VIEW_MARGIN = { top: GATE_ART_MAX_HEIGHT + GATE_HUD_HEIGHT + 4, side: 24, bottom: 24 } as const
 /** The gate never opens closer than this to the player (world px). */
 export const GATE_MIN_PLAYER_DIST = 80
 /** The player's feet within this distance of the gate's centre enter it. */

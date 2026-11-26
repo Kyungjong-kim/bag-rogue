@@ -252,6 +252,8 @@ const BONE_HAND = { origin: [9 / 18, 19 / 22], drop: 10 } as const
 const STAGGER_WOBBLE = { deg: 6, rate: 28 } as const
 /** Aim line length (world px) and how long the shooting frame stays after the shot. */
 const AIM_LINE_LENGTH = 200
+/** Damage numbers on screen fade out this fast when the boss falls. */
+const BOSS_NUMBER_FADE_MS = 200
 /** An enemy bullet hits the player within this distance (player radius + bullet 3 px). */
 const ENEMY_BULLET_HIT_RADIUS = PLAYER_RADIUS + 3
 /** How far an enemy bullet or arrow flies (world px). */
@@ -286,6 +288,8 @@ export class BattleWorld {
   private readonly projectiles: Projectile[] = []
   /** HP bars over the structures, redrawn every frame. */
   private structureBars: Phaser.GameObjects.Graphics | null = null
+  /** Damage numbers still floating (faded at once when the boss falls). */
+  private readonly liveNumbers = new Set<Phaser.GameObjects.Text>()
   /** The run's hint set was checked (and cleared at wave 1) this round. */
   private hintsReset = false
   private readonly coins: Coin[] = []
@@ -603,6 +607,7 @@ export class BattleWorld {
     if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
     if (enemy.stats.boss) {
       this.bossDefeated = true
+      this.fadeNumbers(BOSS_NUMBER_FADE_MS)
       this.bossFellAt = { x: enemy.sprite.x, y: enemy.sprite.y }
     }
     if (enemy.structure) {
@@ -785,8 +790,27 @@ export class BattleWorld {
       onComplete: () => {
         text.destroy()
         this.damageTexts -= 1
+        this.liveNumbers.delete(text)
       },
     })
+    this.liveNumbers.add(text)
+  }
+
+  /** Numbers still floating when the boss falls fade out over `ms` (QA result 17: they hung over the kill). */
+  private fadeNumbers(ms: number): void {
+    for (const text of this.liveNumbers) {
+      this.scene.tweens.killTweensOf(text)
+      this.scene.tweens.add({
+        targets: text,
+        alpha: 0,
+        duration: ms,
+        onComplete: () => {
+          text.destroy()
+          this.damageTexts -= 1
+        },
+      })
+    }
+    this.liveNumbers.clear()
   }
 
   // --- projectiles, spins, effects -------------------------------------------

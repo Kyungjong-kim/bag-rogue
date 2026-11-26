@@ -1,3 +1,4 @@
+import { hashSeed } from '../core/rng'
 import type { Point } from './geometry'
 
 /**
@@ -102,6 +103,55 @@ export const CURSE_FILM_ALPHA = 0.3
 /** Damage multiplier for an enemy at `p` given the centres of the lit rings (the cut does not stack). */
 export function curseMult(p: Point, litRings: readonly Point[]): number {
   return litRings.some((r) => Math.hypot(p.x - r.x, p.y - r.y) <= CURSE_RADIUS) ? CURSE_DAMAGE_MULT : 1
+}
+
+/**
+ * Glyph pulse (§3 「문양 맥동」, option B): a light runs round the 12 glow pieces (0 = top, clockwise), then the whole
+ * ring breathes to half; a piece shows the larger of the two. Curves ease in and out on a cosine, as in the preview.
+ */
+export const GLYPH_PIECES = 12
+/** Piece i starts at i × stagger, eases to 1 over rise and back to 0 over fall (the light goes round in 1.2 s). */
+export const GLYPH_SWEEP = { stagger: 0.1, rise: 0.4, fall: 0.6 } as const
+/** At `at` s into the cycle every piece eases to `peak` over rise and back over fall (the approved preview's timing). */
+export const GLYPH_BREATHE = { at: 2.0, rise: 0.7, fall: 1.0, peak: 0.5 } as const
+/** Cycle lengths fall in [min, max] s: cycle k starts at k × mid + a seeded jitter of ±(max − min) / 4. */
+export const GLYPH_CYCLE = { min: 3.5, max: 4.5 } as const
+const GLYPH_MID = (GLYPH_CYCLE.min + GLYPH_CYCLE.max) / 2
+const GLYPH_JITTER = (GLYPH_CYCLE.max - GLYPH_CYCLE.min) / 4
+
+/** Seeded unit in [0, 1) for (seed, n); the finaliser spreads neighbouring n. */
+function pulseUnit(seed: number, n: number): number {
+  let h = hashSeed(seed, n, 0x9e3779b9)
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296
+}
+
+/** Battle time cycle `k` of the ring with `seed` starts at (each ring offset by up to one cycle). */
+export function glyphCycleStart(k: number, seed: number): number {
+  return k * GLYPH_MID + (pulseUnit(seed, k) * 2 - 1) * GLYPH_JITTER - pulseUnit(seed, -1) * GLYPH_MID
+}
+
+/** Cosine-eased bump `x` s after its start: 0 → peak over rise, back to 0 over fall, 0 outside. */
+function bump(x: number, rise: number, fall: number, peak: number): number {
+  if (x <= 0 || x >= rise + fall) return 0
+  const u = x < rise ? x / rise : 1 - (x - rise) / fall
+  return peak * (0.5 - 0.5 * Math.cos(Math.PI * u))
+}
+
+/** The whole-ring breath `x` s into a cycle. */
+const breath = (x: number): number => bump(x - GLYPH_BREATHE.at, GLYPH_BREATHE.rise, GLYPH_BREATHE.fall, GLYPH_BREATHE.peak)
+
+/** Alpha 0..1 of each glow piece at battle time `t` for the ring with `seed` (deterministic). */
+export function glyphPulse(t: number, seed: number): number[] {
+  let k = Math.floor((t + pulseUnit(seed, -1) * GLYPH_MID) / GLYPH_MID) + 1
+  while (glyphCycleStart(k, seed) > t) k--
+  // a cycle lights for 3.7 s and may be as short as 3.5 s, so the last one's breath can run into this one
+  const x = t - glyphCycleStart(k, seed)
+  const breathe = Math.max(breath(x), breath(t - glyphCycleStart(k - 1, seed)))
+  return Array.from({ length: GLYPH_PIECES }, (_, i) =>
+    Math.max(breathe, bump(x - i * GLYPH_SWEEP.stagger, GLYPH_SWEEP.rise, GLYPH_SWEEP.fall, 1)),
+  )
 }
 
 // ---------------------------------------------------------------- chest visibility
