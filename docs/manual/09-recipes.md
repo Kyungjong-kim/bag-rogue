@@ -148,7 +148,10 @@ Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
    feedback, and record each new rule in 10 §11 / 12.
 6. After approval, convert the frames to code grids in `src/game/art/custom/`, then wire them up (recipe 7).
 
-Details: [10 §11](10-character-design.md), [12 §8](12-asset-requirements.md).
+Small monsters: edit `scripts/motion-kit/small_monsters.py`, run it, and check the run frames beside the 0x72
+cast at game scale (no weapon, no red band, equal eyes).
+
+Details: [10 §11](10-character-design.md), [12](12-asset-requirements.md) (§2 kinds, §7 motion, §9 checklist).
 
 ## Related
 

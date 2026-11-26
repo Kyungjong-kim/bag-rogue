@@ -205,19 +205,15 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 - [ ] Boss: shown height measured against the other bosses; fists not arms; side faces 3/4; swings have
       in-between frames and a slash effect (§7.1).
 
-## 11. Original 2-head characters (draft, 2026-11-26)
+## 11. Original 2-head characters (round 1, 2026-11-26)
 
 The planned replacement for the 0x72 cast. These rules come from the **knight the user drew** (Piskel, second pass)
-and the user's review corrections. They override §2–§5 for original characters only. Nothing is in the game yet;
-drafts, GIFs and `.piskel` files are in `.superpowers/previews/character-design/originals/v4/`.
+and the user's review corrections. They override §2–§5 for original player characters; monsters keep §1–§6
+(see below). The how-to and the full review log are in [12-asset-requirements.md](12-asset-requirements.md).
+Nothing is in the game yet. Previews, GIFs and `.piskel` files are in
+`.superpowers/previews/character-design/motion-kit/`.
 
-What each kind of sprite carries:
-
-| Kind | Weapon in the sprite | Frames |
-|---|---|---|
-| Player character | **none**: weapons are bag items with their own art and swing | idle 6, run 8, hit 1, death 4 |
-| Monster | yes: it holds its weapon and moves with it | run/walk with the weapon (the 0x72 cast uses 4 frames) |
-| Boss | yes | its run cycle plus one motion set per attack pattern (§7) |
+What each kind of sprite carries (weapon, canvas, motions) is in 12 §2.
 
 Reference grid of the player knight: no weapon and no arms (the user's third pass). It is 15 wide; row 19 is
 empty. Two fixes were made to the drawing: its top ink row was restored (the screenshot cut it off) and one
@@ -266,8 +262,8 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
 - The eyes are asymmetric. The back eye is 2 px tall and starts in the shadow row. The front eye is 1 px, under
   the dipped brim. One shadow pixel between them is the nose (row 9, x 10). Blush is `0` on both cheeks (row 10).
 - No chin outline: a steel gorget (row 11) cuts the face off. Without headgear, hair or species features frame
-  the window the same way. Monster heads take their own shape (flat goblin skull with a wide jaw, boxy skull
-  with a narrow jaw) and get no mouth or teeth, only their telling features.
+  the window the same way. Monster heads take their own shape (goblin, skull) and get no mouth line, only
+  their telling features (tusks are fine).
 - **Monsters are made like the 0x72 cast, not on the human pipeline** (user: they don't need human
   proportions). Each one is a 16×16 head-body blob that follows §1–§6: `#222222` outline, 2 tones per material
   with the dark tone on the back column and lower band, a 4-frame walker run (head top 0/−1/0/+1, feet gap
@@ -281,7 +277,7 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
 
 **Arms and hands.** Player characters have none: no arms, no hands, not even floating ones (tried and dropped,
 2026-11-26). The torso is a plain 5 px box under a navy collar as wide as the gorget, and weapon items are placed
-beside it by the game. Monsters and bosses may show floating fists where they hold a weapon (§7.1).
+beside it by the game. Elite monsters and bosses may show floating fists where they hold a weapon (§7.1).
 
 **Helmet.** A crest curls back (`j` `k` `y` with a gold `B`/`3` tip). The dome is lit top-left (`c` `S`) and
 shaded right (`P` `4` `t`). The gold brim (`b`) darkens toward the front and shade (`3` `A`).
