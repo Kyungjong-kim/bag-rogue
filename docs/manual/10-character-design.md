@@ -211,26 +211,35 @@ The planned replacement for the 0x72 cast. These rules come from the **knight th
 and the user's review corrections. They override §2–§5 for original characters only. Nothing is in the game yet;
 drafts, GIFs and `.piskel` files are in `.superpowers/previews/character-design/originals/v4/`.
 
-Reference grid (26×20, 0x72 palette chars as in `PALETTE_0X72`; rows 17–19 empty):
+What each kind of sprite carries:
+
+| Kind | Weapon in the sprite | Frames |
+|---|---|---|
+| Player character | **none**: weapons are bag items with their own art and swing, so the body only shows the hand that holds them | idle 6, walk 8, hurt 4, death 4 |
+| Monster | yes: it holds its weapon and moves with it | run/walk with the weapon (the 0x72 cast uses 4 frames) |
+| Boss | yes | its run cycle plus one motion set per attack pattern (§7) |
+
+Reference grid of the player knight, without a weapon (16 wide, rows 17–19 empty). The user's drawing also had a
+sword, which became the weapon-item reference further down.
 
 ```text
- 0 ....KkjjjBK...............
- 1 ...Kkjjjj3kK..............
- 2 ..KkjKcPSbtKK.............
- 3 .KkkScPSSS3P4K............
- 4 .KyScPSSccSP4K............
- 5 ..Kbbbbbbb33AK............
- 6 ..KSP%%K%b3%4K............
- 7 ..KSP%fKf%Kh4K............
- 8 ..KSP%0ffff04K............
- 9 ...KKPSSSSS4KK............
-10 ..KcSPwwwwwKK4KK..........
-11 ..KSP4jjjbjy4PKbKKKKKKKKKK
-12 .KSP4Kjkkkky44KbSccccccccS
-13 .K%%$WbWbWbW%%KbPSSSSSSSPK
-14 .K%$$gggg777%$KbPPPPPPPPK.
-15 ..KKKKPPKK4KKKKbKKKKKKKK..
-16 .....KSK.KPK...KK.........
+ 0 ....KkjjjBK
+ 1 ...Kkjjjj3kK
+ 2 ..KkjKcPSbtKK
+ 3 .KkkScPSSS3P4K
+ 4 .KyScPSSccSP4K
+ 5 ..Kbbbbbbb33AK
+ 6 ..KSP%%K%b3%4K
+ 7 ..KSP%fKf%Kh4K
+ 8 ..KSP%0ffff04K
+ 9 ...KKPSSSSS4KK
+10 ..KcSPwwwwwKK4K
+11 ..KSP4jjjbjy4PK
+12 .KSP4Kjkkkky44K
+13 .K%%$WbWbWbW%%K
+14 .K%$$gggg777%$K
+15 ..KKKKPPKK4KKKK
+16 .....KSK.KPK
 ```
 
 **Proportion (2-head).** 17 rows tall: head with helmet and crest rows 0–9 (~60 %), torso rows 10–12, belt 13,
@@ -257,21 +266,27 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
 
 **Arms.** The off-hand is on the back side (screen-left) and fully shown: lit pauldron `cSP`, steel arm `SP4`,
 and a 3×2 glove at the hip. The weapon arm is tucked behind the torso. The chest extends 1 px forward over it,
-the arm uses the shadow tones (`4` `P`) with no front pauldron, and only a 2×2 glove shows on the grip.
+the arm uses the shadow tones (`4` `P`) with no front pauldron, and only a 2×2 glove shows (rows 13–14, x 12–13).
+That glove is where the game attaches a weapon item.
 
 **Helmet.** A crest curls back (`j` `k` `y` with a gold `B`/`3` tip). The dome is lit top-left (`c` `S`) and
 shaded right (`P` `4` `t`). The gold brim (`b`) darkens toward the front and shade (`3` `A`).
 
-**Sword.** A 5 px vertical gold guard (`b`), then a 3-row blade (`c` top, `S` middle, `P` shadow). Each row is
-1 px shorter than the one above, so the tip tapers.
+**Weapon items (and monster weapons).** From the user's sword: a 5 px vertical gold guard (`b`), then a 3-row blade
+(`c` top, `S` middle, `P` shadow). Each row is 1 px shorter than the one above, so the tip tapers.
 
 **Light.** From the top-left. Ramps used: steel `c S P 4/t`; skin `f h %` plus blush `0`; red `j k y`;
 gold `B b 3 A`; blue `g 7`; leather `% $ W`; navy collar `w`. A ramp may have 3–4 steps on these characters;
 the §3 2-tone rule is for the 0x72-style cast.
 
-**Motion.** Keep one hand-drawn body layer (the grid without the weapon glove and sword). Draw the legs with
-the rule above, and draw the glove + sword at an angle each frame. Frame counts: idle 6, walk 8, attack 7,
-hurt 4, death 4.
+**Motion.** Keep one hand-drawn body layer (the player grid above, legs removed) and draw the legs with the rule
+above each frame.
+
+- Walk: body bob 0 / −1 / 0 / +1; only the leg rows change.
+- Hurt: pushed back 2 px, then recovers.
+- A lying (death) pose must be drawn by hand; a plain 90° rotation looks wrong.
+
+**Swing effects** (weapon items, monster and boss attacks):
 
 - The swing stays outside the body, in front. The hand reaches forward, the blade rises in front of the face,
   then comes down in a front arc. It never passes over the head or across the chest.
@@ -281,7 +296,6 @@ hurt 4, death 4.
   Draw a stretched 2 px streak instead (white leading edge, ice-blue trail), a 2 px gold nub for the guard, and
   the glove. The full sword is drawn only at rest (horizontal) and straight up.
 - Weapon ink never paints over the body.
-- A lying (death) pose must be drawn by hand; a plain 90° rotation looks wrong.
 
 ## Known inconsistencies in the current art
 
