@@ -308,24 +308,18 @@ with the rule above.
      ink like the standing rows, and anything above the hem is clipped, because the thighs are under the skirt. At
      2 rows the knee itself cannot show: the run reads through the feet (the heel kicks out behind at hem level, the
      front foot plants, the feet cross under the body) plus the body lean. The body leans 1 px (head, chest) and its height follows the reference hip (0–1 px).
-  4. **The body runs too, but the head stays steady.** Two user notes: a still body looked wrong, then "the head
-     moves too much". As in a real runner, the hips carry the bob, the chest moves less and the head least. Offsets
-     are absolute per block (+ = down) and must keep head ≥ chest ≥ hips, so blocks only overlap and never open a
-     gap.
+  4. **The upper body moves as one rigid block.** Three user notes in a row:
+     - "a still body is wrong";
+     - "the head moves too much";
+     - "the body ripples like a wave".
 
-     | | contact | load | mid-stance | toe-off |
-     |---|---|---|---|---|
-     | Hips (skirt + legs) | 0 | +1 | 0 | −1 |
-     | Chest | 0 | +1 | 0 | 0 |
-     | Head | 0 | +1 | 0 | 0 |
-     | Lean (head, chest) | (1, 0) | (1, 1) | (1, 1) | (1, 1) |
-     | Skirt twist toward the forward leg | −1 / +1 | −1 / +1 | 0 | 0 |
-     | Crest | 0 | 0 | 0 | trails 1 |
-
-     Measured on the face pixels, the head travels 0 px sideways and 1 px up/down; before the fix it was 1 px and
-     3 px. On the load cut the legs fold under the body instead of sinking into the ground. A foot that pokes out
-     past the skirt keeps its top ink. Check script: `runqa.py` (head/body travel, ground contact, distinctness,
-     loose ink).
+     Moving head, chest and skirt by different amounts (hips bob, chest lean toggling, skirt twisting) reads as a
+     wave. So the whole upper body keeps a fixed forward lean (head 1 px, chest 1 px) and moves only up and down,
+     all together: +1 px on the load cut and −1 px on the push-off (feet leave the ground), 0 otherwise. Only the
+     legs animate inside the body. Measured: the head moves 0 px sideways and 2 px vertically (rigid with the
+     body). Consecutive frames differ by 27–36 silhouette px (the 0x72 knight: 28–42).
+     - On the load cut the legs fold under the body instead of sinking into the ground. A foot that pokes out past
+       the skirt keeps its top ink. Check script: `runqa.py`.
   - Scratch scripts: `runref.py` (reference sheet), `runpix.py` (pixelation). Previews: `v30_step1…3`, `v32_*`.
   - The knee-up cut is 70° / 70° (a right angle); it only shows as a visible knee on taller legs (v30, 5 rows).
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
