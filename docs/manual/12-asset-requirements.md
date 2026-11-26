@@ -221,7 +221,12 @@ The user also gave two references, and their advice is part of this pipeline:
       - only family, armour and accent ramps, at most 2 accent ramps, ≤ 3 tones each;
       - white use;
       - pupils on the front half;
-      - feet on the last row.
+      - feet on the last row;
+      - the leg rule: two feet 2–4 px wide, colour only, no ink row under them, no toe, legs ≤ 2 rows;
+      - feet centred in the canvas (±1 px), so a flip does not jump.
+
+      It exits 1 on any FAIL. **Never show a sprite that fails.** Widen `--canvas`, `--accents` or `--skin` only
+      when the character's sheet (13) says so.
 - [ ] The base sprite is approved (or the user drew it). The palette is 0x72 only. Highlights are in blocks.
 - [ ] The style matches the kind (§2): an original 2-head player, or a 0x72-style mob.
 - [ ] The common rules hold (§3 / §4). The custom features match the character's sheet (13), and a new character
