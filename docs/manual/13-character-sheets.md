@@ -304,6 +304,14 @@ away; contact: forward and toward the viewer; follow-through: round to the far s
 about the vertical axis the short way; boulder press: spine -15, rock cocked back behind the head, throw: spine +30,
 front foot 3 forward, rock released in front at head height; slam impact: pelvis +4, spine +45, hands under the
 shoulders at hip height, hammer face on the ground row in front.
+Speed (2026-11-26): "뭔가 속도감이 느껴지려면 길게 늘어지는 느낌이라던지 이런게 들어가야할거같은데.. 애니메이션
+기법에도 있지 않아?" — picked (form): "스미어 프레임, 타이밍 (예비 길게, 타격 빠르게), 몸 늘이기·찌그러뜨리기":
+- smear frame: the fastest in-between draws the hammer (or the rock) stretched along its path in one frame;
+- timing: the anticipation key held long, the strike in one fast smear frame (50 ms), the impact key held as a
+  hit-stop, then an eased recovery;
+- squash and stretch: the body stretches 1-2 px on the jump, the press and the wind-up, and squashes 1-2 px on the
+  landing and the impacts.
+The swoosh arc was not picked: the game's `fx_hammer_swing` stays the trail.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
