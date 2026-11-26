@@ -84,14 +84,17 @@ the concrete pixel rule it turned into. When a motion feels wrong, find the prin
 | Arcs | Natural paths are curved | Blade swings follow arcs. Thrown things fly straight on purpose (§4) |
 | Secondary action | Small extras support the main action, never replace it | Gem sparkle, impact sparks. **Not** dust or speed lines to sell a run: the poses must do it (user) |
 | Timing (frame count) | Fewer frames = snappier | Hit is 1 frame. Run is 4 frames played twice. Death is 4 frames |
-| Exaggeration | Push what must read at 16 px | Thick smears. Bigger hammer head mid-swing. A 2–3 px bob instead of 1 |
+| Exaggeration | Push what must read at 16 px, on the right channel | Thick smears. Bigger hammer head mid-swing. Exaggerate the body lean and the leg shapes, **not** the vertical bob (a 3 px bob read as horse riding) |
 | Solid drawing | Keep volume and structure | Never rotate a body 90° to make it lie down. Never drop rows out of a face or helmet. Legs end on the ground or clearly off it |
 | Appeal | Charm at small size | The approved cute face. Big head, small body. Few, clear accents |
 
 **The lesson from the run review.** "Only the legs scurry, it doesn't feel like running." A motion that moves
 one part reads as twitching. Running needs the whole body: lean, a big bob, airborne frames and trailing parts. Then the user's next note:
 "don't add dust to show running, make the poses clearly different." Every key pose needs its own silhouette (V
-stride, kick-back, tuck, knee-up); if two frames look alike in silhouette, redraw one. Apply the same check to every motion: what do the head, body, loose parts and the ground do in each key
+stride, kick-back, tuck, knee-up); if two frames look alike in silhouette, redraw one.
+Then: "a still body with only the head and feet moving is horse riding, not running." A big up-down bob on a rigid
+torso reads as riding. Keep the bob at about 1 px, like the 0x72 knight, and move the body itself: it leans and
+straightens frame to frame (by blocks: head, chest, skirt), and the skirt swings against the stride. Apply the same check to every motion: what do the head, body, loose parts and the ground do in each key
 pose?
 
 ## Related

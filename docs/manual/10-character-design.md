@@ -288,19 +288,21 @@ with the rule above.
 
 - Legs hang from the hips and always end on the ground row. When the body rises 1 px, the legs gain a row.
   Never leave a gap under the skirt, and never let the body sink into the legs.
-- Run (4 frames, played twice). Sell the run with **four clearly different key poses**, not with extras: no
-  dust, no speed lines (user). Moving only the legs reads as scurrying, so the whole body takes part too. The head
-  leans 1 px ahead of the torso. The crest trails 1 px (2 px in the air), and the skirt flaps 1 px back in the air.
+- Run (4 frames, played twice). Two user corrections shaped it:
+  - "Only the legs scurry." The poses must differ clearly, without dust or speed lines.
+  - "A still body with only the head and feet moving is horse riding, not running." The body itself has to move:
+    it leans forward by blocks while the vertical bob stays at 1 px.
+
+  The body leans by **blocks**, never row by row; a row shear breaks the helmet. The blocks are head (rows 0–11),
+  chest (collar to belt, 12–15) and skirt (16). Each frame gives (head, chest, skirt) shifts in px, + = forward.
   Leg patterns start 1 px left of the hips; `a`/`b` = light/dark leg, `f`/`g` = left/right foot.
-  1. Contact, up 1, head dropped onto the collar: a wide V stride on the ground: `.KabKKbK / KabK..KbK / KfK....KgK`.
-  2. Push, up 2: back foot kicked up behind, front leg long and planted:
-     `.KabKKbK / KfK..KbK / .....KbK / .....KgK`.
-  3. Air, up 3: both legs tucked (`.KabKKbK / .KfK.KgK`), feet 2 px off the ground.
-  4. Reach, up 2, head leaning 2 px: front knee up with the foot 2 px forward, back leg long and planted:
-     `.KabKKbKK / .KabK..KgK / .KabK / .KfK`.
-  - The collar row moves with the head (it is the neck), so a leaning head never leaves collar ink behind. When
-    the crest shifts, re-close the ink around the helmet pixels it uncovers.
-  - Check: every pair of run frames differs by ≥ 28 silhouette px (the 0x72 knight's minimum); ours is 39.
+  1. Contact, up 1, (0, 0, −1): upright landing, skirt left behind; V stride `.KabKKbK / KabK..KbK / KfK....KgK`.
+  2. Push, up 1, (2, 1, −1): most lean; back foot kicked up, front leg planted `.KabKKbK / KfK..KbK / .....KgK`.
+  3. Air, up 2, (1, 1, 1): carried forward, skirt swings ahead, legs tucked and trailing `.KabKKbK / .KfK.KgK`.
+  4. Reach, up 1, (1, 1, 1): body over the front leg; the front foot swings forward and up, the back leg is
+     planted: `.KabKKbKK / .KabK..KgK / .KfK`.
+  - After a block shift, re-close the ink around uncovered pixels.
+  - Check: every pair of run frames differs by ≥ 28 silhouette px (the 0x72 knight's minimum); ours is ≥ 35.
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
   with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
   stretch upward to breathe; that reads as a hop.
