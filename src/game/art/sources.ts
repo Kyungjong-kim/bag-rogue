@@ -3,8 +3,9 @@ import type { AccessoryId } from '../../core/types'
 
 /** 0x72 animations: texture keys are `${name}_f0..f3` (the chests `_f0..f2`), animation key is `name`. */
 export const ANIMATIONS = [
-  'knight_m_idle_anim', 'knight_m_run_anim', 'elf_m_idle_anim', 'elf_m_run_anim',
-  'swampy_anim', 'imp_run_anim', 'goblin_run_anim', 'orc_warrior_run_anim', 'skelet_run_anim',
+  // the squire, goblin and skeleton use the original cast (ORIGINAL_SOURCES)
+  'elf_m_idle_anim', 'elf_m_run_anim',
+  'swampy_anim', 'imp_run_anim', 'orc_warrior_run_anim',
   'tiny_zombie_run_anim', 'necromancer_anim', 'big_zombie_run_anim', 'big_demon_run_anim', 'coin_anim',
   'slug_anim', 'tiny_slug_anim', 'muddy_anim', 'orc_shaman_run_anim', 'masked_orc_run_anim',
   // dungeon chests (3 frames each, `_f0..f2`): gold, empty, mimic
@@ -82,16 +83,14 @@ export const FX_SOURCES = [
 ] as const
 
 /**
- * Original 2-head cast (manual 10 §11, user-approved round 1, 2026-11-26), read from the motion kit's
- * `<motion-kit>/<name>/<name>_<motion>.piskel` (30×28 frames, ground row 24, 0x72 palette). Texture keys
- * `orig_${name}_${motion}_${i}`, animation key `orig_${name}_${motion}` at the file's fps. Only the motions the game
- * plays are listed (goblins and skeletons never stand still, so no idle).
+ * Original cast, round 1 (manual 13; user-approved 2026-11-26), read from the character session's export
+ * `<final-round1>/<dir>/<motion>_f<N>.png` + `manifest.json` (canvas, feet pivot, per-motion frames and timing; motions
+ * without frames, like `death`, are skipped). Texture keys `${key}_${motion}_${i}`, animation key `${key}_${motion}`.
  */
 export const ORIGINAL_SOURCES = [
-  { name: 'knight', motions: ['idle', 'run', 'hit'] },
-  { name: 'goblin', motions: ['run', 'hit'] },
-  { name: 'skeleton', motions: ['run', 'hit'] },
+  { dir: 'knight', key: 'orig_knight' },
+  { dir: 'goblin', key: 'orig_goblin' },
+  { dir: 'skeleton', key: 'orig_skeleton' },
+  // the shared death dust: animation `fx_dust_poof`
+  { dir: 'fx_dust', key: 'fx_dust' },
 ] as const
-
-/** The shared death dust: every `_death` file holds the same 6 frames; taken from this one as `fx_dust_poof_${i}`. */
-export const ORIGINAL_DUST = { name: 'knight', motion: 'death', key: 'fx_dust_poof' } as const

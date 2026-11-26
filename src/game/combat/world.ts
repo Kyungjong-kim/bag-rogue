@@ -24,8 +24,7 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { DUST_POOF_ORIGIN, ORIGINAL_HIT_TIME, feetY } from '../art/originalCast'
-import { ORIGINAL_DUST } from '../art/sources'
+import { DUST_POOF, DUST_POOF_ORIGIN } from '../art/originalCast'
 import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN, firstFrame } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
@@ -225,7 +224,7 @@ const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
   fortress_arrow_hit: [0.5, 0.5],
   bone_arrow_hit: [0.5, 0.5],
   bone_spikes: [11 / 22, 25 / 30],
-  [ORIGINAL_DUST.key]: DUST_POOF_ORIGIN,
+  [DUST_POOF]: DUST_POOF_ORIGIN,
 }
 /**
  * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
@@ -315,8 +314,6 @@ export class BattleWorld {
   private damageTexts = 0
   /** Baked pixel effects that are playing right now. */
   private readonly fxSprites = new Set<Phaser.GameObjects.Sprite>()
-  /** Original-cast enemies showing their hit frame: the timer that puts the run back. */
-  private readonly hitFrames = new Map<Enemy, Phaser.Time.TimerEvent>()
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter
   private sparksThisFrame = 0
   private deaths: Phaser.GameObjects.Particles.ParticleEmitter
@@ -450,7 +447,6 @@ export class BattleWorld {
     this.enemies.splice(index, 1)
     this.dropTelegraph(enemy)
     this.dropFilms(enemy)
-    this.dropHitFrame(enemy)
     this.scene.tweens.killTweensOf(enemy.sprite)
     enemy.sprite.destroy()
   }
@@ -633,13 +629,13 @@ export class BattleWorld {
     this.dropTelegraph(enemy)
     const s = enemy.sprite
     const boss = enemy.stats.boss
-    this.dropHitFrame(enemy)
-    // the original cast is gone at once and leaves a puff of dust where it stood (manual 10 §11)
-    if (ENEMY_ART[enemy.stats.id].dust && !boss) {
+    // the original cast is gone at once and leaves a puff of dust where it stood (manual 12 §5)
+    const feetPx = ENEMY_ART[enemy.stats.id].feet
+    if (feetPx !== undefined && !boss) {
       if (this.deathsThisFrame < MAX_DEATH_BURSTS_PER_FRAME) {
         this.deathsThisFrame += 1
-        const feet = feetY(s.y, s.originY, s.displayHeight)
-        this.playFx(ORIGINAL_DUST.key, s.x, feet, entityDepth(feet), enemy.baseScale)
+        const feet = s.y + feetPx * enemy.baseScale
+        this.playFx(DUST_POOF, s.x, feet, entityDepth(feet), enemy.baseScale)
       }
       this.scene.tweens.killTweensOf(s)
       s.destroy()
@@ -715,31 +711,11 @@ export class BattleWorld {
     if (enemy.structure) {
       enemy.sprite.setTintFill(0xffffff)
       enemy.structure.shake = STRUCTURE_SHAKE.time
-    } else {
-      enemy.sprite.setTint(0xff6b6b)
-      this.showHitFrame(enemy)
-    }
+    } else enemy.sprite.setTint(0xff6b6b)
     this.scene.time.delayedCall(enemy.structure ? STRUCTURE_FLASH * 1000 : 60, () => {
       if (!enemy.sprite.active || enemy.hp <= 0) return
       this.restTint(enemy)
     })
-  }
-
-  /** Original cast: the hit frame for ORIGINAL_HIT_TIME s (a new hit restarts it), then the run again. */
-  private showHitFrame(enemy: Enemy): void {
-    const art = ENEMY_ART[enemy.stats.id]
-    if (!art.hit || enemy.posed || enemy.hp <= 0) return
-    this.hitFrames.get(enemy)?.remove()
-    enemy.sprite.play(art.hit)
-    this.hitFrames.set(enemy, this.scene.time.delayedCall(ORIGINAL_HIT_TIME * 1000, () => {
-      this.hitFrames.delete(enemy)
-      if (enemy.sprite.active && enemy.hp > 0) enemy.sprite.play(art.anim)
-    }))
-  }
-
-  private dropHitFrame(enemy: Enemy): void {
-    this.hitFrames.get(enemy)?.remove()
-    this.hitFrames.delete(enemy)
   }
 
   /** The tint an enemy shows between hit flashes: enraged boss red, otherwise none. */
@@ -939,8 +915,6 @@ export class BattleWorld {
 
   /** Removes every enemy and projectile without rewards (round over). */
   clear(): void {
-    for (const t of this.hitFrames.values()) t.remove()
-    this.hitFrames.clear()
     this.structureBars?.clear()
     this.playerBurn = null
     this.clearBossHazards()

@@ -1,67 +1,78 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_FOOT_OFFSET } from '../../src/battle/constants'
 import { ORIGINAL_ANIMS, SPRITES_ORIGINALS } from '../../src/game/art/gen/originals'
-import { DUST_POOF_ORIGIN, ORIGINAL_FEET, ORIGINAL_FRAME, feetY, originalOrigin } from '../../src/game/art/originalCast'
+import { DUST_POOF, DUST_POOF_ORIGIN, ORIGINAL_FEET, originalOrigin } from '../../src/game/art/originalCast'
 import { CHARACTER_ANIMS, ENEMY_ART, firstFrame } from '../../src/game/assets'
 
 const frames = (key: string): (readonly string[])[] =>
   Array.from({ length: ORIGINAL_ANIMS[key]?.frames ?? 0 }, (_, i) => SPRITES_ORIGINALS[`${key}_${i}`]?.rows ?? [])
 const lowestInk = (rows: readonly string[]): number => rows.reduce((low, row, y) => (/[^.]/.test(row) ? y : low), -1)
 
-describe('original cast art', () => {
-  it('has the motion kit frame counts and rates', () => {
+describe('original cast art (final round 1)', () => {
+  it('has the manifest frame counts, timing and canvases', () => {
     expect(ORIGINAL_ANIMS).toEqual({
-      orig_knight_idle: { frames: 6, fps: 6 },
-      orig_knight_run: { frames: 8, fps: 11 },
-      orig_knight_hit: { frames: 1, fps: 3 },
-      orig_goblin_run: { frames: 8, fps: 11 },
-      orig_goblin_hit: { frames: 1, fps: 3 },
-      orig_skeleton_run: { frames: 8, fps: 11 },
-      orig_skeleton_hit: { frames: 1, fps: 3 },
-      fx_dust_poof: { frames: 6, fps: 12 },
+      orig_knight_idle: { frames: 6, ms: 160, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+      orig_knight_run: { frames: 8, ms: 90, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+      orig_knight_hit: { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+      orig_goblin_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
+      orig_skeleton_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
+      fx_dust_poof: { frames: 6, ms: 80, loop: false, holdLast: 400, size: [30, 28], pivot: [12, 24] },
     })
   })
 
-  it('draws every frame on the 30x28 kit canvas, standing on the ground row (runs: 6 of 8 frames, the rest in flight)', () => {
-    for (const key of Object.keys(ORIGINAL_ANIMS)) {
+  it('draws every frame on its canvas, never below the ground row (mob runs touch it in 2 of 4 frames)', () => {
+    for (const [key, art] of Object.entries(ORIGINAL_ANIMS)) {
       const all = frames(key)
       for (const rows of all) {
-        expect(rows).toHaveLength(ORIGINAL_FRAME.height)
-        for (const row of rows) expect(row).toHaveLength(ORIGINAL_FRAME.width)
+        expect(rows).toHaveLength(art.size[1])
+        for (const row of rows) expect(row).toHaveLength(art.size[0])
       }
-      if (key === 'fx_dust_poof') continue
+      if (key === DUST_POOF) continue
       const lows = all.map(lowestInk)
-      expect(Math.max(...lows)).toBe(ORIGINAL_FRAME.ground)
-      expect(lows.filter((y) => y === ORIGINAL_FRAME.ground).length).toBe(key.endsWith('_run') ? 6 : all.length)
+      expect(Math.max(...lows)).toBe(art.pivot[1])
+      const grounded = lows.filter((y) => y === art.pivot[1]).length
+      if (key.startsWith('orig_knight_run')) expect(grounded).toBe(6)
+      else if (key.endsWith('_run')) expect(grounded).toBe(2)
+      else expect(grounded).toBe(all.length)
     }
   })
 
-  it('centres the legs on column 12.5 when still', () => {
+  it('centres the still knight legs on the pivot column', () => {
     for (const rows of frames('orig_knight_idle')) {
-      const ground = rows[ORIGINAL_FRAME.ground] ?? ''
+      const ground = rows[24] ?? ''
       const ink = [...ground].flatMap((c, x) => (c === '.' ? [] : [x]))
       // the sink frame spreads the feet 1 px each way
-      expect((Math.min(...ink) + Math.max(...ink) + 1) / 2).toBe(ORIGINAL_FRAME.bodyX)
+      expect((Math.min(...ink) + Math.max(...ink)) / 2).toBe(12)
     }
   })
 })
 
 describe('original cast placement', () => {
+  /** Feet edge below the position for a sprite with this origin, on this animation's canvas. */
+  const feetBelow = (anim: string, origin: readonly [number, number] | undefined): number => {
+    const art = ORIGINAL_ANIMS[anim]
+    return (art?.pivot[1] ?? 0) + 1 - (origin?.[1] ?? 0) * (art?.size[1] ?? 0)
+  }
+  const pivotX = (anim: string, origin: readonly [number, number] | undefined): number =>
+    (origin?.[0] ?? 0) * (ORIGINAL_ANIMS[anim]?.size[0] ?? 0) - 0.5
+
   it('keeps the hero feet PLAYER_FOOT_OFFSET below its position and a mob 8 below, like the 0x72 art', () => {
-    const hero = CHARACTER_ANIMS.squire.origin
-    expect(hero).toEqual(originalOrigin(ORIGINAL_FEET.hero))
-    expect(feetY(100, hero?.[1] ?? 0, ORIGINAL_FRAME.height)).toBeCloseTo(100 + PLAYER_FOOT_OFFSET)
+    const squire = CHARACTER_ANIMS.squire
+    expect(feetBelow(squire.idle, squire.origin)).toBeCloseTo(PLAYER_FOOT_OFFSET)
+    expect(pivotX(squire.idle, squire.origin)).toBeCloseTo(12)
+    expect(squire.feet).toBe(PLAYER_FOOT_OFFSET)
     for (const id of ['goblin', 'skeleton'] as const) {
-      const origin = ENEMY_ART[id].origin
-      expect(feetY(100, origin?.[1] ?? 0, ORIGINAL_FRAME.height)).toBeCloseTo(100 + ORIGINAL_FEET.mob)
-      expect((origin?.[0] ?? 0) * ORIGINAL_FRAME.width).toBe(ORIGINAL_FRAME.bodyX)
-      expect(ENEMY_ART[id].hit).toBe(`orig_${id}_hit`)
+      const art = ENEMY_ART[id]
+      expect(feetBelow(art.anim, art.origin)).toBeCloseTo(ORIGINAL_FEET.mob)
+      expect(pivotX(art.anim, art.origin)).toBeCloseTo(8)
+      expect(art.feet).toBe(ORIGINAL_FEET.mob)
     }
   })
 
-  it('puts the dust pivot on the ground under the body', () => {
-    expect(DUST_POOF_ORIGIN[1] * ORIGINAL_FRAME.height).toBe(ORIGINAL_FRAME.ground + 1)
-    expect(DUST_POOF_ORIGIN[0] * ORIGINAL_FRAME.width).toBe(ORIGINAL_FRAME.bodyX)
+  it('puts the dust pivot (feet centre, ground row) on the feet', () => {
+    expect(DUST_POOF_ORIGIN).toEqual(originalOrigin(DUST_POOF, 0))
+    expect(DUST_POOF_ORIGIN[0] * 30).toBe(12.5)
+    expect(DUST_POOF_ORIGIN[1] * 28).toBe(25)
   })
 
   it('starts original animations on `_0` and 0x72 ones on `_f0`; the hunter keeps the elf', () => {
