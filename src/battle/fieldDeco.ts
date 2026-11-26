@@ -1,5 +1,5 @@
 import { createRandom, hashSeed } from '../core/rng'
-import { chunkDrums, chunkTents, firesIn } from './camp'
+import { chunkDrums, chunkTents, firesIn, tentsIn } from './camp'
 import { candlesIn, chestClear, chestsIn, chunkChests, ringShape } from './dungeon'
 import { chunkTowers, plateShape, spikesIn } from './fortress'
 import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
@@ -77,6 +77,17 @@ export interface FloorSetDef {
    * holds the ring's centre), props, chests and decals kept off the ring's clear area.
    */
   candleRings?: boolean
+  /**
+   * Camp ground marks laid in world space (`campMarksIn`, drawn by every chunk they overlap, so a chunk edge never cuts
+   * them): trodden earth round each tent and rack — the biggest `trodden` kind whose ellipse, grown by `fireGap`, holds
+   * no campfire, none if even the smallest does — and the scorch ring centred under each campfire.
+   */
+  groundMarks?: {
+    trodden: Readonly<Record<string, Size>>
+    near: readonly string[]
+    fireGap: number
+    scorch: { kind: string; size: Size }
+  }
   /** Dungeon: props of these kinds become living tombs (`PlacedProp.living`) with this chance, none within `safe` px of the start. */
   livingTombs?: { kinds: readonly string[]; chance: number; safe: number }
   /** Keep props, towers and decals off the fortress's spike plates (`spikesIn`, the battle's seed), a full gap from props. */
@@ -207,27 +218,40 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     avoidPuddles: true,
   },
   camp: {
-    base: [5, 3, 2, 2],
+    // four plain tiles, then the worn variants (two stones, trodden straw, a stone set in the earth, hoof dents) in clumps
+    base: [5, 3, 2, 2, 0, 0, 0, 0],
+    wear: { tiles: [4, 5, 6, 7], cell: 4, clump: 0.25, chance: 0.35 },
     patches: {
       kinds: {
         ruts_m: { size: [48, 14], weight: 2 }, ruts_l: { size: [80, 16], weight: 1 }, prints: { size: [52, 15], weight: 1 },
         straw_m: { size: [36, 20], weight: 2 }, straw_l: { size: [56, 28], weight: 1 },
-        ash_m: { size: [28, 16], weight: 1 }, ash_l: { size: [44, 22], weight: 1 },
+        ash_m: { size: [20, 12], weight: 1 }, ash_l: { size: [30, 16], weight: 1 },
         damp_m: { size: [36, 20], weight: 2 }, damp_l: { size: [56, 28], weight: 1 },
+        // broad soft value shifts over the open ground
+        dust: { size: [72, 36], weight: 2 }, dark: { size: [72, 36], weight: 1 },
       },
-      count: [1, 3, 3, 2],
+      count: [1, 3, 4, 3],
+    },
+    groundMarks: {
+      trodden: { trodden_xl: [104, 52], trodden_l: [80, 40], trodden_m: [56, 30] },
+      near: ['rack'],
+      fireGap: 30,
+      scorch: { kind: 'scorch', size: [40, 22] },
     },
     trails: null,
     clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
     decals: {
       bone: [12, 5], bones: [12, 8], skull: [8, 8], ribs: [12, 7], spear_broken: [17, 5], arrows: [13, 7], arrow_stuck: [9, 11],
       straw_a: [8, 6], straw_b: [12, 5], pebbles: [10, 6], cloth: [11, 6], shield_broken: [10, 7],
+      bone_s: [9, 5], rib_s: [10, 5], jaw_s: [9, 5], bone_heap: [14, 7],
     },
     // a little open-floor litter; most decals cluster at the props and tents (propDecals)
     clusters: [
       { kinds: ['pebbles', 'pebbles', 'straw_b'], count: [1, 2], weight: 3, onDirt: 1, spread: 10 },
       { kinds: ['bone', 'arrows', 'pebbles'], count: [1, 2], weight: 2, onDirt: 1, spread: 10 },
       { kinds: ['straw_a', 'straw_b'], count: [1, 2], weight: 1, onDirt: 1, spread: 8 },
+      // rare bone litter on the open floor
+      { kinds: ['bone_s', 'rib_s', 'jaw_s', 'bone_heap'], count: [1, 2], weight: 1, onDirt: 1, spread: 10 },
     ],
     decalCount: [8, 14],
     clumpOnly: { kinds: [], group: [], radius: 0 },
@@ -968,4 +992,74 @@ export function tombsIn(rect: { x: number; y: number; w: number; h: number }, se
 export function onDirt(set: FloorSet, cx: number, cy: number, seed: number, x: number, y: number): boolean {
   const def = FLOOR_SETS[set]
   return dirtDistance(def, cx, cy, seed, chunkLayout(set, cx, cy, seed).clearings, x, y) < 0
+}
+
+export interface GroundMark {
+  /** Patch kind (texture `${set}_patch_${kind}`). */
+  kind: string
+  /** Centre, world px. */
+  x: number
+  y: number
+}
+
+const markCache = new Map<string, GroundMark[]>()
+
+/**
+ * The camp's world-space ground marks (`FloorSetDef.groundMarks`) whose sprite overlaps `rect` (world px): trodden
+ * earth round tents and racks, kept a `fireGap` off every campfire, and the scorch under each campfire. Racks come from
+ * the chunk layouts round the rect (cached per chunk).
+ */
+export function campMarksIn(set: FloorSet, rect: { x: number; y: number; w: number; h: number }, seed: number): GroundMark[] {
+  const gm = FLOOR_SETS[set].groundMarks
+  if (!gm) return []
+  const pad = 64
+  const out: GroundMark[] = []
+  for (let cy = Math.floor((rect.y - pad) / FIELD_CHUNK); cy <= Math.floor((rect.y + rect.h + pad) / FIELD_CHUNK); cy++) {
+    for (let cx = Math.floor((rect.x - pad) / FIELD_CHUNK); cx <= Math.floor((rect.x + rect.w + pad) / FIELD_CHUNK); cx++) {
+      const key = `${set},${seed},${cx},${cy}`
+      let marks = markCache.get(key)
+      if (!marks) {
+        marks = chunkMarks(set, cx, cy, seed, gm)
+        if (markCache.size > 256) markCache.clear()
+        markCache.set(key, marks)
+      }
+      out.push(...marks)
+    }
+  }
+  const half = (m: GroundMark): Size => {
+    const [w, h] = gm.trodden[m.kind] ?? gm.scorch.size
+    return [w / 2, h / 2]
+  }
+  return out.filter((m) => {
+    const [hw, hh] = half(m)
+    return m.x + hw >= rect.x && m.x - hw <= rect.x + rect.w && m.y + hh >= rect.y && m.y - hh <= rect.y + rect.h
+  })
+}
+
+/** Marks belonging to chunk (cx, cy): its tents, its racks and its fire cells' fires (by centre). */
+function chunkMarks(set: FloorSet, cx: number, cy: number, seed: number, gm: NonNullable<FloorSetDef['groundMarks']>): GroundMark[] {
+  const ox = cx * FIELD_CHUNK
+  const oy = cy * FIELD_CHUNK
+  const own = { x: ox, y: oy, w: FIELD_CHUNK - 1, h: FIELD_CHUNK - 1 }
+  const inOwn = (x: number, y: number): boolean => x >= ox && x < ox + FIELD_CHUNK && y >= oy && y < oy + FIELD_CHUNK
+  const fires = firesIn({ x: ox - 160, y: oy - 160, w: FIELD_CHUNK + 320, h: FIELD_CHUNK + 320 }, seed)
+  const out: GroundMark[] = fires.filter((f) => inOwn(f.x, f.y)).map((f) => ({ kind: gm.scorch.kind, x: f.x, y: f.y }))
+  const kinds = Object.entries(gm.trodden)
+  const trodden = (x: number, y: number, salt: number): void => {
+    const jx = Math.round((latticeHash(x, y, seed, 0x7d1 + salt) - 0.5) * 12)
+    const jy = Math.round((latticeHash(x, y, seed, 0x7d2 + salt) - 0.5) * 6)
+    for (const [kind, [w, h]] of kinds) {
+      const mx = x + jx
+      const my = y + jy
+      const clear = fires.every((f) => Math.hypot((f.x - mx) / (w / 2 + gm.fireGap), (f.y - my) / (h / 2 + gm.fireGap)) >= 1)
+      if (clear) {
+        out.push({ kind, x: mx, y: my })
+        return
+      }
+    }
+  }
+  // tents: the trodden ground spreads round the doorway, centred a little below the pivot
+  for (const t of tentsIn(own, seed)) if (inOwn(t.x, t.y)) trodden(t.x, t.y + 2, 0)
+  for (const p of chunkLayout(set, cx, cy, seed).props) if (gm.near.includes(p.kind)) trodden(ox + p.x, oy + p.y, 1)
+  return out
 }

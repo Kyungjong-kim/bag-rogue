@@ -28,7 +28,7 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/custom/swamp.ts` | `SPRITES_SWAMP`: `frog_anim_f0..3`, `frog_open`, `mushroom_anim_f0..3`, `poison_glob` | hand-drawn |
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
 | `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..9`, `bog_patch_*` moss/muck/soil/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP`, `BOG_SOIL` | hand-drawn + seeded generators |
-| `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..3`, `camp_patch_*`, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP` | hand-drawn + seeded generators |
+| `src/game/art/custom/camp.ts` | `SPRITES_CAMP` (`camp_base_0..7`, `camp_patch_*` incl. trodden/scorch/dust/dark, `camp_decal_*`, `camp_prop_*`, `camp_tent`, `camp_tent_broken`, `camp_drum`, `camp_drum_beat_0..2`, `camp_drum_broken`, `camp_fire_{s,l}_0..5`), `CAMP_PROPS`, `CAMP_TENT`, `CAMP_DRUM`, `CAMP_FIRE`, `CAMP_PATCH_SIZES`, `CAMP_GROUND`, `CAMP_DAMP`, `CAMP_PACKED` | hand-drawn + seeded generators |
 | `src/game/art/custom/orcChief.ts` | `SPRITES_ORC_CHIEF`: `orc_chief_run_f0..3`, poses `orc_chief_slam` / `orc_chief_jump` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`, charge loop `orc_chief_charge_f0..1` (2 frames, made by `ENEMY_RUSH_ANIM`, not the 4-frame `_f0` rule), `ORC_CHIEF_SIZE` (24×24) | hand-drawn |
 | `src/game/art/custom/fortressFx.ts` | `SPRITES_FORTRESS_FX`: `fortress_arrow` (11×5, faces +x), `fortress_arrow_hit_0..2`, `shield_film_s_0..2` (20×20) / `shield_film_m_0..2` (20×27), `ogre_boulder` (24×22), `ogre_boulder_tilt_0..4` (flight, turned 0°..60° clockwise, centred), `ogre_boulder_embedded` / `ogre_boulder_crumble_0..3` (36×32, crater pivot 19, 26), `fortress_oil_glob_0..3` (9×7); `FORTRESS_FX_FRAMES` (frame counts) | hand-drawn |
 | `src/game/art/custom/draw.ts` | `Grid`, masks, `tidy`, `valueNoise`, `blobMask`, `ellipse` | shared drawing helpers (bog) |
@@ -129,7 +129,10 @@ embedded sprite in `BattleWorld.landBoulder`) and returns the sprite (or null wh
   there only;
   the camp ground colours `CAMP_GROUND` (`#6b4b3a`, camp base tiles only) and `CAMP_DAMP` (`#5b4134`: base-tile clods,
   `camp_patch_*`, and the shadow rim of `camp_prop_*` and the tents; never decals or the campfire), because 0x72's
-  earths are pink-grey or dark grey-brown (pending review; the camp art test must allow exactly these);
+  earths are pink-grey or dark grey-brown; plus `CAMP_PACKED` (`#7c5644`: trodden earth and dust patches only), a
+  third camp colour allowed by the user (2026-11-26, camp v3 「B로 승인」), because 0x72 has no warm brown one value
+  step above the ground — #8a503e reads as rust or blood, #775c55 as grey-pink, and the two mixed in clumps read as
+  camouflage (no camp art test checks the palette yet);
   the fortress stone colour `FORTRESS_STONE` (`#5f6061`: the lit edges of the flagstones, scuffs and dust in the
   patches, and the lit near lip of the spike plate and the oil pools; the ground itself is 0x72 `#545454`), because
   0x72's neutral greys stop at `#545454` and jump to the blue `#7b8994` (`custom/fortress.ts`, in `SPRITES`);

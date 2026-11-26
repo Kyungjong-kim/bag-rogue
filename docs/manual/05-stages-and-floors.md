@@ -323,7 +323,13 @@ props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`,
 
 ### Camp set
 
-Packed warm-brown earth (`CAMP_GROUND`), cart ruts, boot prints, trampled straw, soot and damp-earth patches. Props:
+Packed warm-brown earth (`CAMP_GROUND`) with few specks; worn variants (stones, trodden straw, a set stone, hoof dents)
+in rare `wear` clumps. Patches: cart ruts and boot prints (shaded as hollows), trampled straw, small ash beds with burnt
+sticks, damp earth, broad dust (`CAMP_PACKED`) and dark-earth stretches. World-space ground marks
+(`groundMarks` → `campMarksIn`, drawn by every chunk they overlap): trodden earth round each tent and rack (the biggest
+size that stays `fireGap` 30 px off every campfire, none if none fits) under the patches, and the scorch ring centred
+under each campfire over them. Dark marks step down campfire > scorch > ash > damp earth > dust. Rare bone litter
+(`bone_s`, `rib_s`, `jaw_s`, `bone_heap`). Props:
 `fence_h`, `fence_h2` (two pieces as one run, one collider), `fence_v`, `logpile`, `boulder`, `rack`, `totem` (a small
 camp corner of racks/woodpiles/totem + scattered fences and boulders), plus the tents and drums. Fences, rack and
 woodpile have rect colliders; boulder and totem circles; tents and drums ellipses. Litter clusters by
