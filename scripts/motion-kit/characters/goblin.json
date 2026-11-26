@@ -1,0 +1,75 @@
+{
+ "name": "goblin",
+ "note": "goblin: base sprite drawn on the knight body frame; holds its weapon (monster rule).",
+ "grid": [
+  ".............K............",
+  "............KmK...........",
+  ".K...KKKKKKKlYK...........",
+  "KmK.KmmmmllKKK..KKK.......",
+  "KmlKmmmmllllK..Kh%%K......",
+  "KYlmllllllllYKKh%%%%K.....",
+  ".KYmlllQQQQQQYK%%$%$K.....",
+  "..KlllllbllbKYlK%%%$K.....",
+  "..KllllllllllllY%%$K......",
+  "..KllllllllllYYK$KK.......",
+  "...KlYYYYYYYYKKK$K........",
+  "....KlYYYYYYK.K$K.........",
+  ".....KnYYYnK.KK$K.........",
+  ".....KonlnqKKllK..........",
+  ".....KonnnqKKYYK..........",
+  ".....KDDoDoK.KK...........",
+  ".....KAzzzyK..............",
+  ".....KlYKKYK..............",
+  ".....KQK.KZK..............",
+  ".........................."
+ ],
+ "rows": {
+  "head_last": 11,
+  "chest": [
+   12,
+   15
+  ],
+  "skirt": 16,
+  "legs": [
+   17,
+   18
+  ]
+ },
+ "legs": {
+  "x0": 4,
+  "near_x": 6,
+  "far_x": 10,
+  "colours": {
+   "a": "l",
+   "b": "Y",
+   "f": "Q",
+   "g": "Z"
+  }
+ },
+ "hurt": [
+  [
+   8,
+   7,
+   "Q"
+  ],
+  [
+   11,
+   7,
+   "K"
+  ],
+  [
+   12,
+   7,
+   "K"
+  ]
+ ],
+ "shut": [
+  [
+   8,
+   7,
+   "K"
+  ]
+ ],
+ "lean": 1,
+ "face_colour": "m"
+}

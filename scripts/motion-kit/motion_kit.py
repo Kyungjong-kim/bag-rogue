@@ -198,7 +198,7 @@ def run_frame(i, blob=False):
 def slump(body):
     out = Image.new('RGBA', body.size, (0, 0, 0, 0))
     out.paste(body.crop((0, 0, GW, CH0)), (0, 1)); out.paste(body.crop((0, CH0 + 1, GW, GH)), (0, CH0 + 1))
-    return out
+    return reink(out)                                       # a dropped row can uncover a fist or weapon edge
 ANIM = {
     'idle': [idle_frame(), idle_frame(), idle_frame(1), idle_frame(1, 1, spread=True), idle_frame(1), idle_frame()],
     'run': [run_frame(i) for i in range(8)],

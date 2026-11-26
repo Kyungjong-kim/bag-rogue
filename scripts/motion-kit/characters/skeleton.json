@@ -1,0 +1,70 @@
+{
+ "name": "skeleton",
+ "note": "skeleton: base sprite drawn on the knight body frame; holds its weapon (monster rule).",
+ "grid": [
+  "..........................",
+  "..........................",
+  ".....KKKKKK...............",
+  "....KccccccKK.............",
+  "...KccccccccDK............",
+  "..KcccccccccDK......K.....",
+  "..KccccKcKKKDK.....KSK....",
+  "..KDcccycKjKDK....KSK.....",
+  "..KDccccccccK....KSnK.....",
+  "...KDDDDDDDDDK..KSPK......",
+  "....KKDDDDDoK..KSnK.......",
+  "......KoooooK.KSPK........",
+  "......KoDoKK.KoooK........",
+  ".....KcoDoDKKcDKK.........",
+  ".....KDoDooKKDoK..........",
+  ".....KonnnnK.KK...........",
+  ".....KqnqqXK..............",
+  ".....KDoKKoK..............",
+  ".....KcK.KDK..............",
+  ".........................."
+ ],
+ "rows": {
+  "head_last": 11,
+  "chest": [
+   12,
+   15
+  ],
+  "skirt": 16,
+  "legs": [
+   17,
+   18
+  ]
+ },
+ "legs": {
+  "x0": 4,
+  "near_x": 6,
+  "far_x": 10,
+  "colours": {
+   "a": "D",
+   "b": "o",
+   "f": "c",
+   "g": "D"
+  }
+ },
+ "hurt": [
+  [
+   10,
+   7,
+   "K"
+  ],
+  [
+   7,
+   7,
+   "K"
+  ]
+ ],
+ "shut": [
+  [
+   9,
+   6,
+   "K"
+  ]
+ ],
+ "lean": 1,
+ "face_colour": "j"
+}
