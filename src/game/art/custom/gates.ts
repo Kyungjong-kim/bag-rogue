@@ -1,14 +1,19 @@
 import { createRandom } from '../../../core/rng'
 import type { Palette, Sprite } from '../grid'
 import { PALETTE_0X72 as C } from '../gen/0x72'
+import { DUNGEON_STONE } from './dungeon'
 import { Grid } from './draw'
+import { FORTRESS_STONE } from './fortress'
+import { HELL_STONE } from './hell'
 
 /**
  * Stage gates (stage gate spec §1-§2): the way into the next theme, rising out of the floor where the boss fell, drawn
- * from that theme's own look. 0x72 palette only. Each gate has `idle` frames (a 3-frame loop). The rise is made in code
+ * from that theme's own look. 0x72 palette, plus the fortress, dungeon and hell stone colours for the lit lip of the
+ * cracks on those floors (their documented exceptions, manual 03). Each gate has `idle` frames (a 3-frame loop). The rise is made in code
  * from one picture (masked at the floor line, pushed up, shaken), so there are no rise frames; gates that lead down
  * (stairs, hole, default ladder) have a standing frame that rises alone (`_frame`) and opens into the full gate at the
- * end. Common art: the floor cracking (2 frames), the torn scar left after, and debris chunks in each floor's colours.
+ * end. Common art, per floor (the theme the gate opens in): the floor cracking (3 stages), the torn scar left after,
+ * and debris chunks in that floor's colours.
  * No collider. Pivot = bottom centre. For review: not in `SPRITES` yet.
  */
 
@@ -26,6 +31,8 @@ const P: Palette = {
   O: C.O, A: C.A, b: C.b, f: C['5'], B: C.B, z: C.z, E: C.E, K: C.K,
   // abyss violets, light
   x: C.x, v: C.T, R: C.R, i: C.d, g: C.g,
+  // bog water shine; the floors' lit lips (one step above each ground)
+  U: C['7'], e: FORTRESS_STONE, j: DUNGEON_STONE, G: HELL_STONE,
 }
 
 const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...rows] })
@@ -76,35 +83,48 @@ function post(g: Grid, x0: number, y0: number, w: number, h: number, ramp: reado
 
 // ---------------------------------------------------------------- the gates
 
-/** Forest → swamp: an arch of two twisted vine trunks, leaves and hanging moss; murky bog green and a muddy slope inside. */
+/**
+ * Forest → swamp: two gnarled tree roots bending up out of the ground and meeting overhead in an arch, moss on their
+ * backs; through it the dark of the swamp and its still water, glints drifting on the surface (idle) and a firefly.
+ */
 function swampGate(f: number): Grid {
   const W = 40
   const H = 44
   const g = new Grid(W, H)
-  // inside the arch: the bog seen through it, darker down the slope
-  ellipse(g, 20, 30, 12, 16, (_, dy) => (dy > 0.45 ? 'w' : dy > 0.05 ? 'Z' : dy > -0.4 ? 'Q' : 'Z'))
-  for (let y = 33; y <= 40; y++) for (let x = 12; x <= 28; x++) if ((x + y) % 3 === 0 && g.get(x, y) !== '.') g.set(x, y, 'X')
-  // the trunks: twisting up and bending over into the arch
-  for (let y = 6; y <= 41; y++) {
-    const t = (41 - y) / 35
-    const lx = Math.round(6 + Math.sin(y * 0.45) * 1.2 + t * t * 6)
-    const rx = Math.round(33 - Math.sin(y * 0.45 + 1) * 1.2 - t * t * 6)
-    for (let k = 0; k < 4; k++) {
-      g.set(lx + k, y, k === 0 ? 'T' : k === 3 ? 'n' : 'd')
-      g.set(rx - k, y, k === 0 ? 'n' : k === 3 ? 'T' : 'd')
+  // the swamp through the arch: shadow above, still dark water below with drifting glints
+  ellipse(g, 20, 28, 11, 15, (_, dy) => (dy > 0.2 ? 'w' : dy > -0.2 ? 'Z' : 'L'))
+  const glints = [[[15, 34], [23, 37], [19, 40]], [[16, 34], [24, 37], [18, 40]], [[17, 34], [22, 37], [19, 39]]][f] ?? []
+  for (const [x, y] of glints) {
+    g.set(x, y, 'U')
+    g.set(x + 1, y, 'Y')
+  }
+  // the roots: thick and knotted, rising from the ground on each side and bending in to meet overhead
+  const root = (side: -1 | 1): void => {
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60
+      // up from the ground, bending inward faster near the top
+      const y = Math.round(41 - Math.sin(t * Math.PI * 0.5) * 33)
+      const x = Math.round(20 + side * (14 - Math.pow(t, 1.6) * 13) + Math.sin(t * 9) * 0.8)
+      const thick = Math.round(5 - t * 2)
+      for (let k = 0; k < thick; k++) {
+        const xx = x + side * (k - Math.floor(thick / 2))
+        const lit = side < 0 ? k === 0 : k === thick - 1
+        g.set(xx, y, lit ? 'o' : k === Math.floor(thick / 2) ? 'n' : 'q')
+      }
+      // moss on the root's back
+      if (i % 7 === 3) g.set(x, y - 1, 'Z')
+      if (i % 11 === 5) g.set(x + side, y - 1, 'Y')
     }
+    // rootlets spreading at the foot
+    stamp(g, side < 0 ? 2 : 33, 39, side < 0 ? ['q....', '.qq..', '...qq'] : ['....q', '..qq.', 'qq...'])
   }
-  // the crown: leaves along the top of the arch, hanging moss strands
-  for (let x = 6; x <= 34; x++) {
-    const top = 4 + Math.round(Math.abs(x - 20) * 0.18 + Math.sin(x * 1.3) * 1.2)
-    for (let y = top; y <= top + 4; y++) g.set(x, y, y === top ? 'm' : (x + y) % 4 === 0 ? 'Z' : y < top + 3 ? 'l' : 'Y')
-  }
-  for (const [x, len] of [[13, 8], [18, 5], [24, 9], [28, 6]] as const) for (let y = 9; y < 9 + len; y++) g.set(x + (y % 3 === 0 ? 1 : 0), y, y === 8 + len ? 'Y' : 'Z')
+  root(-1)
+  root(1)
+  // where they meet: a knot
+  stamp(g, 17, 6, ['.onn.', 'onnqq', '.nqq.'])
+  g.set(f === 1 ? 26 : 13, f === 2 ? 20 : 18, 'm')
   outline(g)
-  shadow(g, 21, 42, 16, 2)
-  // idle: fireflies drifting in the arch's mouth
-  const flies = [[[15, 22], [24, 18], [20, 28]], [[16, 20], [25, 21], [19, 26]], [[14, 23], [23, 17], [21, 29]]][f] ?? []
-  for (const [x, y] of flies) g.set(x, y, 'm')
+  shadow(g, 21, 42, 17, 2)
   return g
 }
 
@@ -135,7 +155,9 @@ function campGate(f: number): Grid {
   stamp(g, 19, 11, hide)
   g.set(21, 12, 'k')
   g.set(22, 12, 'k')
-  stamp(g, 20, 4, ['cDDo', 'DKKD', '.oo.'])
+  // a horned skull over the lintel, crossed bones lashed to the left post
+  stamp(g, 18, 2, ['c......c', 'Dc....cD', '.ocDDo..', '..DKKD..', '...oo...'])
+  stamp(g, 8, 17, ['c...c', '.D.D.', '..o..', '.D.D.', 'c...c'])
   // the doors: stake panels standing open outward, seen edge-on and darker (in their own shade)
   for (const [x0, lean] of [[3, 1], [36, -1]] as const) {
     for (let k = 0; k < 3; k++) {
@@ -265,43 +287,74 @@ function holeGate(f: number, open = true): Grid {
   return g
 }
 
-/** Hell → abyss: a tear in the air, violet at its ragged edges, black-indigo inside, pale sparks along it. */
+/**
+ * Hell → abyss: a violet tear in the air, ragged at its edges, black-indigo inside, with shards of obsidian torn loose
+ * floating round it (each with its shadow on the ground); sparks drift along the tear (idle) and the shards bob.
+ */
 function abyssGate(f: number): Grid {
-  const W = 32
-  const H = 44
+  const W = 38
+  const H = 46
   const g = new Grid(W, H)
-  for (let y = 2; y <= 40; y++) {
-    const t = (y - 2) / 38
-    const half = Math.round(Math.sin(t * Math.PI) * 9 + Math.sin(y * 0.9 + f * 1.7) * 1.2)
-    const cx = 16 + Math.round(Math.sin(y * 0.25) * 2)
+  // the shadows of the floating shards and of the tear on the ground
+  for (const [x, w] of [[6, 4], [27, 5], [15, 9]] as const) for (let k = 0; k < w; k++) g.set(x + k, 43, k === 0 || k === w - 1 ? 'W' : 'X')
+  for (let y = 4; y <= 40; y++) {
+    const t = (y - 4) / 36
+    const half = Math.round(Math.sin(t * Math.PI) * 10 + Math.sin(y * 0.9 + f * 1.7) * 1.2)
+    const cx = 19 + Math.round(Math.sin(y * 0.25) * 2)
     for (let x = cx - half; x <= cx + half; x++) {
       const d = Math.abs(x - cx) / Math.max(1, half)
       g.set(x, y, d > 0.85 ? 'x' : d > 0.65 ? 'v' : d > 0.3 ? 'R' : 'E')
     }
   }
-  const sparks = [[[10, 12], [22, 20], [14, 30], [19, 8]], [[11, 14], [21, 23], [15, 33], [18, 10]], [[9, 16], [23, 18], [13, 27], [20, 6]]][f] ?? []
+  // obsidian shards: black glass, a violet-lit facet, a pale glint; bobbing a pixel on idle
+  const shards: readonly (readonly [number, number, readonly string[]])[] = [
+    [3, 22, ['.v.', 'vER', 'ERR', 'ER.', '.R.']],
+    [29, 14, ['..v.', '.vER', 'vERR', 'ERR.', '.R..']],
+    [5, 6, ['.v', 'vE', 'ER']],
+    [30, 32, ['.v.', 'vER', '.R.']],
+    [12, 38, ['vEER', '.ER.']],
+  ]
+  shards.forEach(([x, y, rows], i) => {
+    const bob = (f + i) % 3 === 0 ? -1 : 0
+    stamp(g, x, y + bob, rows)
+    g.set(x + 1, y + bob, 'i')
+  })
+  const sparks = [[[12, 12], [25, 22], [16, 32], [21, 8]], [[13, 15], [24, 25], [17, 35], [20, 11]], [[11, 18], [26, 20], [15, 29], [22, 6]]][f] ?? []
   for (const [x, y] of sparks) g.set(x, y, 'i')
-  // a faint violet ring on the ground under it
-  ellipse(g, 16, 41, 11, 2.5, (_, __, d) => (g.get(16, 41) === '.' && d > 0.6 ? 'x' : null))
   return g
 }
 
-/** Abyss (the last theme): a pillar of light rising from a bright ring on the ground, sparks drifting up. */
+/**
+ * Abyss (the last theme): a round stone dais (lit top, carved front, glowing runes) with a broad pillar of light rising
+ * from it, a bright ring where it meets the stone, sparks drifting up (idle).
+ */
 function lightGate(f: number): Grid {
-  const W = 28
+  const W = 36
   const H = 48
   const g = new Grid(W, H)
-  ellipse(g, 14, 43, 12, 3.5, (_, __, d) => (d > 0.75 ? 'f' : d > 0.45 ? 'b' : 'c'))
-  for (let y = 2; y <= 43; y++) {
-    const half = 4 + Math.round(Math.sin(y * 0.5 + f * 2) * 0.6)
-    for (let x = 14 - half; x <= 13 + half; x++) {
-      const d = Math.abs(x + 0.5 - 14) / half
-      if (y < 6 && d > 0.6) continue
-      g.set(x, y, d < 0.4 ? 'c' : d < 0.75 ? 'i' : 'g')
+  // dais: front face, then the top face over it
+  for (let y = 38; y <= 43; y++) for (let x = 3; x <= 32; x++) {
+    const dx = (x + 0.5 - 18) / 15
+    if (Math.abs(dx) > 1 - (y - 38) * 0.0) continue
+    g.set(x, y, x < 8 ? 't' : x > 28 ? 'p' : (x + y) % 6 === 0 && y === 40 ? 'i' : 's')
+  }
+  ellipse(g, 18, 38, 15, 4.5, (dx, dy) => (dy < -0.5 || dx < -0.8 ? 'S' : 'P'))
+  // runes round the top glowing
+  for (const x of [7, 12, 24, 29]) g.set(x, 38, 'i')
+  // the beam
+  for (let y = 1; y <= 38; y++) {
+    const half = 6 + Math.round(Math.sin(y * 0.45 + f * 2) * 0.7)
+    for (let x = 18 - half; x <= 17 + half; x++) {
+      const d = Math.abs(x + 0.5 - 18) / half
+      if (y < 4 && d > 0.6) continue
+      g.set(x, y, d < 0.35 ? 'c' : d < 0.7 ? 'i' : 'g')
     }
   }
-  const sparks = [[[6, 30], [21, 22], [8, 14]], [[6, 26], [21, 18], [8, 10]], [[6, 22], [21, 14], [8, 6]]][f] ?? []
+  ellipse(g, 18, 38, 8, 2.2, (_, __, d) => (d < 0.6 ? 'c' : 'f'))
+  const sparks = [[[6, 28], [29, 20], [9, 12]], [[6, 24], [29, 16], [9, 8]], [[6, 20], [29, 12], [9, 4]]][f] ?? []
   for (const [x, y] of sparks) g.set(x, y, 'f')
+  outline(g)
+  shadow(g, 18, 45, 17, 2)
   return g
 }
 
@@ -333,42 +386,63 @@ function defaultGate(f: number, open = true): Grid {
 
 // ---------------------------------------------------------------- common: the floor cracking, the scar, debris
 
-/** The floor cracking where the gate will rise (2 frames: a small star, then wide cracks). Floor class, dark lines. */
-function riseCrack(frame: number): Grid {
-  const g = new Grid(48, 24)
+/** Per floor: the crack's lit lip (the ground one step lighter) and dark line. */
+const FLOOR_LIPS: Readonly<Record<string, readonly [lip: string, dark: string]>> = {
+  forest: ['Y', 'X'], swamp: ['Z', 'X'], camp: ['n', 'L'], fortress: ['e', 'X'], dungeon: ['j', 'X'], hell: ['G', 'E'], abyss: ['G', 'E'],
+}
+/** Crack and scar art size; the centre (the gate's pivot) is at its middle. */
+const CRACK_W = 56
+const CRACK_H = 28
+
+/** Draws a crack pixel as a depression: the dark line, its lit lip on the near (lower) side. */
+function crackAt(g: Grid, x: number, y: number, lip: string, dark: string): void {
+  g.set(x, y, dark)
+  if (g.get(x, y + 1) === '.' || g.get(x, y + 1) === lip) g.set(x, y + 1, lip)
+}
+
+/**
+ * The floor cracking (spec §1.3, 3 stages growing out from the middle): seven seeded arms, each grown to 35 / 65 /
+ * 100 % of its length, drawn as depressions (dark line, lit lip outside), widening near the middle in the last stage.
+ */
+function riseCrack(theme: string, stage: number, grid?: Grid): Grid {
+  const [lip, dark] = FLOOR_LIPS[theme] ?? ['G', 'E']
+  const g = grid ?? new Grid(CRACK_W, CRACK_H)
   const r = createRandom(0xc7a)
-  const arms = frame === 0 ? 5 : 8
-  for (let i = 0; i < arms; i++) {
-    let a = (i / arms) * Math.PI * 2 + r() * 0.5
-    let x = 24
-    let y = 12
-    const len = frame === 0 ? 7 + r() * 4 : 14 + r() * 8
+  const grow = [0.35, 0.65, 1][stage] ?? 1
+  for (let i = 0; i < 7; i++) {
+    let a = (i / 7) * Math.PI * 2 + r() * 0.5
+    let x = CRACK_W / 2
+    let y = CRACK_H / 2
+    const len = (12 + r() * 10) * grow
     for (let k = 0; k < len; k++) {
-      a += (r() - 0.5) * 0.5
+      a += (r() - 0.5) * 0.6
       x += Math.cos(a)
       y += Math.sin(a) * 0.5
-      g.set(Math.round(x), Math.round(y), k < len * 0.4 ? 'E' : 'K')
-      if (frame === 1 && k < len * 0.3) g.set(Math.round(x), Math.round(y) + 1, 'E')
+      crackAt(g, Math.round(x), Math.round(y), lip, dark)
+      if (stage === 2 && k < 4) crackAt(g, Math.round(x) + 1, Math.round(y), lip, 'E')
     }
   }
   return g
 }
 
-/** The torn ground left round the gate's foot: a ragged dark ring, upturned clods on its rim, cracks running out. */
-function riseScar(): Grid {
-  const g = new Grid(48, 24)
-  const r = createRandom(0x5ca)
-  ellipse(g, 24, 13, 20, 9, (_, __, d) => (d > 0.78 ? (r() < 0.7 ? 'E' : null) : d > 0.62 && r() < 0.4 ? 'K' : null))
-  for (let i = 0; i < 8; i++) {
-    const a = r() * Math.PI * 2
-    let x = 24 + Math.cos(a) * 20
-    let y = 13 + Math.sin(a) * 9
-    for (let k = 0; k < 4; k++) {
-      x += Math.cos(a)
-      y += Math.sin(a) * 0.5
-      g.set(Math.round(x), Math.round(y), 'K')
-    }
+/**
+ * The torn ground left round the gate's foot: the grown cracks, a broken rim round the foot (its near arc a dark line
+ * with the lit lip outside, the far arc a dark line), and clods of the floor lying on it.
+ */
+function riseScar(theme: string): Grid {
+  const [lip, dark] = FLOOR_LIPS[theme] ?? ['G', 'E']
+  const g = riseCrack(theme, 2)
+  const cx = CRACK_W / 2
+  const cy = CRACK_H / 2
+  for (let i = 0; i < 90; i++) {
+    const a = (i / 90) * Math.PI * 2
+    if (Math.sin(a * 5) > 0.75) continue // breaks in the rim
+    const x = Math.round(cx + Math.cos(a) * 15)
+    const y = Math.round(cy + 1 + Math.sin(a) * 6)
+    crackAt(g, x, y, lip, dark)
   }
+  const ramp = DEBRIS_RAMPS[theme] ?? DEBRIS_RAMPS.dungeon ?? ['o', 'n', 'q', 'D']
+  for (const [x, y] of [[8, 20], [45, 18], [14, 6], [42, 7], [30, 24]] as const) stamp(g, x, y, [`${ramp[0]}${ramp[1]}`, `${ramp[1]}${ramp[2]}`])
   return g
 }
 
@@ -404,13 +478,16 @@ export const GATES = {
   portcullis: { size: [44, 44], pivot: [22, 42], frameOnly: false },
   stairs: { size: [36, 40], pivot: [18, 38], frameOnly: true },
   hole: { size: [44, 36], pivot: [22, 34], frameOnly: true },
-  rift: { size: [32, 44], pivot: [16, 42], frameOnly: false },
-  light: { size: [28, 48], pivot: [14, 44], frameOnly: false },
+  rift: { size: [38, 46], pivot: [19, 43], frameOnly: false },
+  light: { size: [36, 48], pivot: [18, 44], frameOnly: false },
   default: { size: [30, 38], pivot: [15, 36], frameOnly: true },
 } as const
 export const GATE_IDLE_FPS = 6
-/** Common rise art: `gate_crack_{0,1}` and `gate_scar` (48×24, centred on the pivot), `gate_debris_{theme}_{0..2}`. */
-export const GATE_RISE_ART = { crack: { size: [48, 24] }, scar: { size: [48, 24] }, debrisThemes: Object.keys(DEBRIS_RAMPS), debrisKinds: 3 } as const
+/**
+ * Common rise art, per floor theme (the stage the gate opens in): `gate_crack_{theme}_{0..2}` and `gate_scar_{theme}`
+ * (centred on the pivot), `gate_debris_{theme}_{0..2}`.
+ */
+export const GATE_RISE_ART = { crack: { size: [CRACK_W, CRACK_H], stages: 3 }, scar: { size: [CRACK_W, CRACK_H] }, themes: Object.keys(DEBRIS_RAMPS), debrisKinds: 3 } as const
 
 const GATE_ART: Record<keyof typeof GATES, (f: number, open?: boolean) => Grid> = {
   vines: swampGate, palisade: campGate, portcullis: fortressGate, stairs: stairsGate, hole: holeGate, rift: abyssGate, light: lightGate, default: defaultGate,
@@ -418,7 +495,7 @@ const GATE_ART: Record<keyof typeof GATES, (f: number, open?: boolean) => Grid> 
 
 /**
  * Keys: `gate_{kind}_idle_{0..2}`, `gate_{kind}_frame` (gates that lead down: the standing frame without the opening),
- * `gate_crack_{0,1}`, `gate_scar`, `gate_debris_{theme}_{0..2}`.
+ * `gate_crack_{theme}_{0..2}`, `gate_scar_{theme}`, `gate_debris_{theme}_{0..2}`.
  */
 export const SPRITES_GATES: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries(
@@ -428,8 +505,7 @@ export const SPRITES_GATES: Readonly<Record<string, Sprite>> = {
       return GATES[id].frameOnly ? [...idle, [`gate_${id}_frame`, sprite(art(0, false).rows())] as const] : idle
     }),
   ),
-  gate_crack_0: sprite(riseCrack(0).rows()),
-  gate_crack_1: sprite(riseCrack(1).rows()),
-  gate_scar: sprite(riseScar().rows()),
+  ...Object.fromEntries(Object.keys(DEBRIS_RAMPS).flatMap((t) => [0, 1, 2].map((k) => [`gate_crack_${t}_${k}`, sprite(riseCrack(t, k).rows())] as const))),
+  ...Object.fromEntries(Object.keys(DEBRIS_RAMPS).map((t) => [`gate_scar_${t}`, sprite(riseScar(t).rows())] as const)),
   ...Object.fromEntries(Object.keys(DEBRIS_RAMPS).flatMap((t) => [0, 1, 2].map((k) => [`gate_debris_${t}_${k}`, sprite(debris(t, k).rows())] as const))),
 }

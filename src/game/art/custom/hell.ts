@@ -27,12 +27,15 @@ const P: Palette = {
   m: C.y,
   O: C.O, A: C.A, Y: C.b, y: C['5'], B: C.B, z: C.z, j: C.j,
   C: C['2'], w: C.c, k: C['!'],
+  // embers glowing at the foot of the basalt (dark reds, never lava orange)
+  i: C['!'],
 }
 
 /** Palette chars only the lava may use (pools, river, cracks, the vent's fire). */
 export const HELL_LAVA_CHARS = 'OAYyBzj'
 /** Palette chars only the altar's fire may use. */
-export const HELL_ALTAR_CHARS = 'Ck'
+/** The altar's fire core: `C` (red) only there; `k` (dark red) also marks its runes and the basalt's embers. */
+export const HELL_ALTAR_CHARS = 'C'
 
 const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...rows] })
 
@@ -71,11 +74,6 @@ function contactShadow(g: Grid): void {
       break
     }
   }
-}
-
-function line(g: Grid, x0: number, y0: number, x1: number, y1: number, ch: string): void {
-  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1)
-  for (let i = 0; i <= n; i++) g.set(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), ch)
 }
 
 const rectC = (w: number, h: number, x0: number, y0: number, x1: number, y1: number) =>
@@ -162,33 +160,35 @@ function ashPatch(kind: PatchKind, seed: number): Sprite {
 }
 
 /**
- * An old lava flow, cooled black: a dark crust in a lobed tongue, ropy ridges (pahoehoe) curving across it, lit on
- * their upper side; a few dark-red glints where it is still warm underneath (not lava orange: it is safe to walk).
+ * An old lava flow, cooled: flat black crust plates (two close darks) split by thin faint-red cracks, its edge
+ * breaking into loose flakes; safe to walk (no orange).
  */
 function crustPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = HELL_PATCH_SIZES[kind]
   const r = createRandom(seed)
   const m = blobMask(r, w, h, 1)
   const g = new Grid(w, h)
+  const seeds: [number, number][] = Array.from({ length: Math.round((w * h) / 45) }, () => [r() * w, r() * h])
+  const owner = (x: number, y: number): number => {
+    let best = 0
+    let bd = Infinity
+    seeds.forEach(([sx, sy], i) => {
+      const d = Math.hypot(x + 0.5 - sx, (y + 0.5 - sy) * 1.4)
+      if (d < bd) [bd, best] = [d, i]
+    })
+    return best
+  }
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) continue
-      if (n4(m, x, y) < 4 && r() < 0.4) continue
-      g.set(x, y, 'K')
+      const k = owner(x, y)
+      const edge = owner(x + 1, y) !== k || owner(x, y + 1) !== k
+      if (n4(m, x, y) < 4) {
+        if (!edge && r() < 0.6) g.set(x, y, 'D')
+        continue
+      }
+      g.set(x, y, edge ? (r() < 0.45 ? 'R' : 'K') : k % 3 === 0 ? 'K' : 'D')
     }
-  }
-  // ropy ridges: arcs bulging downstream (to the right)
-  for (let cx = 3; cx < w - 2; cx += int(r, 4, 8)) {
-    for (let y = 1; y < h - 1; y++) {
-      const x = Math.round(cx + Math.sin(((y + 0.5) / h) * Math.PI) * 3)
-      if (g.get(x, y) === 'K') g.set(x, y, 'H')
-      if (g.get(x + 1, y) === 'K' && r() < 0.6) g.set(x + 1, y, 'D')
-    }
-  }
-  for (let i = 0; i < (w * h) / 120; i++) {
-    const x = int(r, 2, w - 3)
-    const y = int(r, 2, h - 3)
-    if (g.get(x, y) === 'D' || g.get(x, y) === 'K') g.set(x, y, 'R')
   }
   return sprite(g.rows())
 }
@@ -292,21 +292,28 @@ export const HELL_DECAL_SIZES = {
 
 // ---------------------------------------------------------------- layer 4: obstacles
 
-/** One basalt column seen from above at 3/4: a hexagonal lit top, a lit left face and a shaded right face, cracks. */
+/**
+ * One basalt column at 3/4: a hexagonal lit top (`q` rim, `H` face), a red-black left face (`H`), a black right face
+ * (`K`), fractures across it; a glow of embers (`i`, `R`) at its foot.
+ */
 function column(g: Grid, cx: number, top: number, height: number, rx: number): void {
-  const faceTop = top + 2
+  const faceTop = top + 3
   for (let y = faceTop; y <= faceTop + height; y++) {
-    for (let x = cx - rx; x <= cx + rx; x++) g.set(x, y, x < cx - 1 ? 't' : x <= cx + 1 ? 's' : x < cx + rx ? 'r' : 'p')
+    for (let x = cx - rx; x <= cx + rx; x++) g.set(x, y, x < cx - 1 ? 'H' : x <= cx ? 'G' : x < cx + rx ? 'K' : 'D')
   }
-  // horizontal fractures across the column
-  for (let y = faceTop + 5; y < faceTop + height; y += 7) for (let x = cx - rx; x <= cx + rx; x++) if ((x + y) % 5 !== 0) g.set(x, y, x < cx ? 's' : 'p')
-  // hexagonal top: lit rim on the left, the far edge in light
+  for (let y = faceTop + 5; y < faceTop + height; y += 6) for (let x = cx - rx; x <= cx + rx; x++) if ((x + y) % 4 !== 0) g.set(x, y, x < cx ? 'K' : 'D')
+  // the hexagonal top: flat-topped hexagon seen from above at 3/4
   stamp(g, cx - rx, top, [
-    `.${'t'.repeat(rx * 2 - 1)}.`,
-    `t${'s'.repeat(rx * 2 - 1)}r`,
-    `t${'s'.repeat(rx - 1)}${'r'.repeat(rx)}r`,
-    `.${'r'.repeat(rx * 2 - 1)}.`,
+    `..${'q'.repeat(rx * 2 - 3)}..`,
+    `.q${'H'.repeat(rx * 2 - 3)}G.`,
+    `q${'H'.repeat(rx - 1)}${'G'.repeat(rx)}K`,
+    `.G${'G'.repeat(rx * 2 - 3)}K.`,
+    `..${'K'.repeat(rx * 2 - 3)}..`,
   ])
+  // embers at the foot
+  g.set(cx - rx + 1, faceTop + height, 'R')
+  g.set(cx + 1, faceTop + height, 'i')
+  g.set(cx + 2, faceTop + height, 'R')
 }
 
 function basaltColumn(): Sprite {
@@ -332,35 +339,37 @@ function basaltColumns(): Sprite {
 function boulder(): Sprite {
   const g = new Grid(18, 15)
   stamp(g, 1, 1, [
-    '....tttt........',
-    '..ttssssrr......',
-    '.tsssssrrrrp....',
-    'tsssssrrrrppp...',
-    'tssssrrrrrpppp..',
-    '.ssrrrrRrrpppp..',
-    '.rrrrrRppppppV..',
-    '..rrrppppppVV...',
-    '...pppppVVV.....',
+    '....qqqq........',
+    '..qqHHHHGG......',
+    '.qHHHHHGGGGK....',
+    'qHHHHHGGGGKKK...',
+    'qHHHHGGGGGKKKK..',
+    '.HHGGGGRGGKKKK..',
+    '.GGGGGRKKKKKKD..',
+    '..GGGKKKKKKDD...',
+    '...KKiKKDDD.....',
   ])
   outline(g)
   groundShadow(g, 9, 12.5, 8, 1.7)
   return sprite(g.rows())
 }
 
-/** An obelisk of black stone, tapering, faint red runes down its face, lit on the left. */
+/** An obelisk of red-black stone, tapering, faint red runes down its face, lit on the left, embers at its foot. */
 function obelisk(): Sprite {
   const g = new Grid(14, 38)
   for (let y = 2; y <= 31; y++) {
     const half = 2 + Math.floor((y - 2) / 10)
-    for (let x = 7 - half; x <= 6 + half; x++) g.set(x, y, x < 6 ? 't' : x === 6 ? 's' : x < 6 + half ? 'r' : 'p')
+    for (let x = 7 - half; x <= 6 + half; x++) g.set(x, y, x < 6 ? 'H' : x === 6 ? 'G' : x < 6 + half ? 'K' : 'D')
   }
-  stamp(g, 5, 0, ['.t.', 'tsr'])
+  stamp(g, 5, 0, ['.q.', 'qHG'])
   for (const y of [8, 13, 18, 23]) {
-    g.set(6, y, 'm')
+    g.set(6, y, 'k')
     g.set(7, y + 1, 'm')
     g.set(6, y + 2, 'm')
   }
-  for (let x = 2; x <= 11; x++) for (const y of [32, 33]) g.set(x, y, y === 32 ? (x < 6 ? 't' : 's') : x < 9 ? 'r' : 'p')
+  for (let x = 2; x <= 11; x++) for (const y of [32, 33]) g.set(x, y, y === 32 ? (x < 6 ? 'q' : 'H') : x < 9 ? 'G' : 'K')
+  g.set(4, 34, 'i')
+  g.set(9, 34, 'R')
   outline(g)
   groundShadow(g, 8, 35.5, 7, 1.6)
   return sprite(g.rows())
@@ -395,42 +404,43 @@ export const HELL_PROPS = {
 // ---------------------------------------------------------------- hazards: lava (pools, river, cracks)
 
 /**
- * Lava body tone at (x, y) for frame f: amber base, orange currents, yellow crests where it wells up, dark crust
- * plates drifting; the pattern shifts frame to frame (2–3 frame shimmer).
+ * Lava body tone at (x, y) for frame f: two tones (amber `A`, darker `z` in slow broad swirls) with sparse bright
+ * dots (`B`, a few `Y`) that drift frame to frame; only the dots move, so the shimmer stays calm.
  */
-function lavaAt(noise: (x: number, y: number) => number, x: number, y: number, f: number): string {
-  const v = noise(x + f * 2, y + (f % 2))
-  if (v > 0.78) return 'Y'
-  if (v > 0.62) return 'B'
-  if (v > 0.42) return 'O'
-  if (v < 0.12) return 'z'
-  return 'A'
+function lavaAt(broad: (x: number, y: number) => number, x: number, y: number, f: number, seed: number): string {
+  const dot = ((x * 73 + y * 151 + seed) * 2654435761) >>> 0
+  const moved = ((((x - f * 2) * 73 + y * 151 + seed) * 2654435761) >>> 0) % 37
+  if (moved === 0) return 'B'
+  if (moved === 1 && dot % 3 === 0) return 'Y'
+  return broad(x, y) < 0.38 ? 'z' : 'A'
 }
 
 /**
- * A lava pool, drawn as a depression (manual 04 §3): far (top) edge ground → darker ring → 2 px shadow band → lava;
- * near (bottom) edge lava → dark bank line → lit basalt lip outermost. `body` is the hit/collider ellipse.
+ * A lava pool, drawn as a depression (manual 04 §3) so it sits below the floor: far (top) edge ground → darker ring →
+ * 2 px shadow band (`K`, `z`) → lava; near (bottom) edge lava → dark bank line (`K`) → lit basalt lip (`H`) outermost;
+ * the sides blend the two. The outline is ragged, never a clean black ring.
  */
 function lavaPool(w: number, h: number, frame: number, seed: number): Sprite {
   const r = createRandom(seed)
-  const noise = valueNoise(r, w + 8, h + 4, 3)
-  const wob = valueNoise(r, w, h, 6)
+  const broad = valueNoise(r, w, h, 6)
+  const wob = valueNoise(r, w, h, 10)
   const cx = w / 2
   const cy = h / 2
   const rx = w / 2 - 1.5
   const ry = h / 2 - 1.5
-  const inside = (x: number, y: number, k: number): boolean => Math.hypot((x + 0.5 - cx) / (rx * k), (y + 0.5 - cy) / (ry * k)) * (1 + (wob(x, y) - 0.5) * 0.12) < 1
+  const inside = (x: number, y: number): boolean => Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry) * (1 + (wob(Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))) - 0.5) * 0.1) < 1
   const g = new Grid(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if (!inside(x, y, 1)) continue
+      if (!inside(x, y)) continue
       const near = y + 0.5 > cy
-      if (!inside(x, y + 1, 1) && near) g.set(x, y, 'H') // the lit lip, outermost on the near side
-      else if (!inside(x, y + 2, 1) && near) g.set(x, y, 'D') // the dark bank line inside it
-      else if (!inside(x, y - 1, 1) && !near) g.set(x, y, 'K') // a darker ring of ground at the far edge
-      else if ((!inside(x, y - 2, 1) || !inside(x, y - 3, 1)) && !near) g.set(x, y, 'D') // the far wall's shadow band
-      else if (!inside(x - 1, y, 1) || !inside(x + 1, y, 1)) g.set(x, y, 'D')
-      else g.set(x, y, lavaAt(noise, x, y, frame))
+      if (near && !inside(x, y + 1)) g.set(x, y, 'H') // the lit lip, outermost on the near side
+      else if (near && !inside(x, y + 2)) g.set(x, y, 'K') // the dark bank line inside it
+      else if (!near && !inside(x, y - 1)) g.set(x, y, 'K') // a darker ring of ground at the far edge
+      else if (!near && !inside(x, y - 2)) g.set(x, y, 'K') // the far wall's shadow band: dark, then crust red
+      else if (!near && !inside(x, y - 3)) g.set(x, y, 'z')
+      else if (!inside(x - 1, y) || !inside(x + 1, y)) g.set(x, y, near ? 'z' : 'K')
+      else g.set(x, y, lavaAt(broad, x, y, frame, seed))
     }
   }
   return sprite(g.rows())
@@ -449,25 +459,27 @@ export const HELL_POOLS = {
 } as const
 
 /**
- * A straight run of lava river, left to right, tileable (both banks repeat every `size[0]` px): far bank shadow band,
- * the flow with currents running along it, near bank dark line and lit lip. Frames shift the current downstream.
+ * A straight run of lava river, left to right, tileable (banks repeat every `size[0]` px): ragged banks from a
+ * periodic lumpy profile, far bank shadow, the same two-tone flow with bright dots drifting downstream, near bank dark
+ * line and lit lip.
  */
 function lavaRiver(frame: number): Sprite {
   const [W, H] = HELL_RIVER.size
   const g = new Grid(W, H)
   const r = createRandom(0x71e)
-  const noise = valueNoise(r, W + 16, H, 4)
-  const far = (x: number): number => 4 + Math.round(Math.sin((x / W) * Math.PI * 2) * 1.5 + Math.sin((x / W) * Math.PI * 4 + 1) * 0.8)
-  const near = (x: number): number => H - 4 + Math.round(Math.sin((x / W) * Math.PI * 2 + 2) * 1.5)
+  const broad = valueNoise(r, W, H, 6)
+  // periodic lumpy banks: a few harmonics plus a seeded step pattern, wrapping at W
+  const bumps = Array.from({ length: W }, () => r())
+  const lump = (x: number, ph: number): number => {
+    const i = ((x % W) + W) % W
+    return Math.sin((i / W) * Math.PI * 2 + ph) * 1.6 + Math.sin((i / W) * Math.PI * 6 + ph * 2) * 0.9 + ((bumps[i] ?? 0) > 0.82 ? 1 : 0)
+  }
   for (let x = 0; x < W; x++) {
-    const a = far(x)
-    const b = near(x)
+    const a = 4 + Math.round(lump(x, 0))
+    const b = H - 5 + Math.round(lump(x, 2))
     g.set(x, a - 1, 'K')
-    for (let y = a; y <= b; y++) {
-      const v = noise((x + frame * 3) % W, y)
-      g.set(x, y, y <= a + 1 ? 'D' : v > 0.75 ? 'Y' : v > 0.58 ? 'B' : v > 0.38 ? 'O' : v < 0.12 ? 'z' : 'A')
-    }
-    g.set(x, b + 1, 'D')
+    for (let y = a; y <= b; y++) g.set(x, y, y <= a + 1 ? (y === a ? 'K' : 'z') : lavaAt((xx, yy) => broad(xx % W, yy), (x + frame * 3) % W, y, 0, 0x71e))
+    g.set(x, b + 1, 'K')
     g.set(x, b + 2, 'H')
   }
   return sprite(g.rows())
@@ -477,34 +489,41 @@ function lavaRiver(frame: number): Sprite {
 export const HELL_RIVER = { size: [64, 28], band: { y0: 3, y1: 25 }, frames: 3, fps: 4 } as const
 
 /**
- * A lava crack in the floor (walkable, burns): a charred rim (`K`), dark walls, a 2–4 px glowing core; floor class, no
- * lip. Two frames: the glow pulses.
+ * A lava crack in the floor (walkable, burns): a thin zigzag split (2–4 px across with its dark walls), one or two
+ * branches, a 1–2 px glowing core inside the dark; floor class, no lip. Two frames: some core pixels flare.
  */
 function lavaCrack(kind: 'a' | 'b', frame: number): Sprite {
   const [w, h] = HELL_CRACKS[kind].size
   const g = new Grid(w, h)
   const r = createRandom(kind === 'a' ? 0xc4a : 0xc4b)
-  const path: [number, number, number][] = []
-  let y = kind === 'a' ? h / 2 : 3
-  for (let x = 2; x < w - 2; x++) {
-    y += kind === 'a' ? (r() - 0.5) * 1.2 : 0.4 + (r() - 0.5) * 0.9
-    y = Math.max(3, Math.min(h - 4, y))
-    const half = 1 + Math.round(Math.sin((x / w) * Math.PI) * 1.4)
-    path.push([x, Math.round(y), half])
-  }
-  if (kind === 'b') {
-    // a branch leaving the middle
-    const [bx, by] = path[Math.floor(path.length / 2)] ?? [w / 2, h / 2]
-    for (let k = 1; k < 9; k++) path.push([bx + k, by - Math.round(k * 0.6), k < 5 ? 1 : 0])
-  }
-  for (const [x, cy, half] of path) {
-    for (let dy = -half - 2; dy <= half + 2; dy++) {
-      const yy = cy + dy
-      const d = Math.abs(dy)
-      const ch = d <= half - 1 ? (frame === 1 && d === 0 ? 'Y' : d === 0 ? 'B' : 'O') : d <= half ? 'A' : d === half + 1 ? 'D' : r() < 0.6 ? 'K' : '.'
-      const cur = g.get(x, yy)
-      if (cur === '.' || 'KDA'.indexOf(cur) > 'KDA'.indexOf(ch)) g.set(x, yy, ch)
+  const split = (x0: number, y0: number, dx: number, len: number, wide: boolean): [number, number][] => {
+    const pts: [number, number][] = []
+    let x = x0
+    let y = y0
+    let dir = 1
+    for (let k = 0; k < len; k++) {
+      pts.push([x, y])
+      x += dx
+      if (k % int(r, 2, 4) === 0) dir = -dir
+      y += r() < 0.6 ? dir : 0
+      y = Math.max(2, Math.min(h - 3, y))
     }
+    for (const [px, py] of pts) {
+      // dark walls above and below, the glowing core
+      g.set(px, py - 1, g.get(px, py - 1) === '.' ? 'K' : g.get(px, py - 1))
+      g.set(px, py + 1, g.get(px, py + 1) === '.' ? 'K' : g.get(px, py + 1))
+      const flare = frame === 1 && (px * 7 + py) % 5 === 0
+      g.set(px, py, flare ? 'B' : wide ? 'O' : 'A')
+      if (wide && (px * 3) % 7 === 0 && g.get(px, py + 1) === 'K') g.set(px, py + 1, 'A')
+    }
+    return pts
+  }
+  const main = split(1, Math.floor(h / 2), 1, w - 2, true)
+  const at1 = main[Math.floor(main.length * 0.4)] ?? [w / 2, h / 2]
+  split(at1[0], at1[1], 1, Math.floor(w / 3), false)
+  if (kind === 'b') {
+    const at2 = main[Math.floor(main.length * 0.7)] ?? [w / 2, h / 2]
+    split(at2[0], at2[1], -1, Math.floor(w / 4), false)
   }
   return sprite(g.rows())
 }
@@ -514,19 +533,33 @@ export const HELL_CRACKS = { a: { size: [44, 12] }, b: { size: [36, 20] }, frame
 // ---------------------------------------------------------------- hazard: fire vents
 
 /**
- * Fire vent (spec §2): a small crater, pivot = the hole's centre. `cold`: a low basalt cone round a black hole.
- * `heat_{0,1}`: the hole glows red, smoke rising (warning). `burst_{0..2}`: a column of fire out of the hole, its
- * base spreading to the hit circle (radius 22, a 44×22 ellipse on the floor).
+ * Fire vent (spec §2): a small crater — a low mound of basalt with a cracked rim round a black throat; pivot = the
+ * throat's centre. `cold`: dark and still. `heat_0`: the throat glows and the rim's inner edge catches red, a wisp of
+ * smoke; `heat_1`: the glow spreads out through the rim's cracks in orange, more smoke (the warning is unmistakable).
+ * `burst_{0..2}`: a column of fire out of the throat, its base spreading to the hit circle (radius 22).
  */
 export const HELL_VENT = { size: [48, 56], pivot: [24, 46], hitRadius: 22, heatFrames: 2, burstFrames: 3, fps: 10 } as const
 
-function ventCone(g: Grid, px: number, py: number): void {
-  for (let y = py - 5; y <= py + 4; y++) {
-    for (let x = px - 9; x <= px + 9; x++) {
-      const d = Math.hypot((x + 0.5 - px) / 9, (y + 0.5 - py) / 4.5)
+/** The rim's cracks: angles (radians) where the mound is split from the throat to its foot. */
+const VENT_CRACKS = [0.5, 2.3, 3.9, 5.4] as const
+
+function crater(g: Grid, px: number, py: number, heat: number): void {
+  // mound: outer slope, a lit crest, the dark inner wall, the throat
+  for (let y = py - 6; y <= py + 5; y++) {
+    for (let x = px - 11; x <= px + 11; x++) {
+      const dx = (x + 0.5 - px) / 11
+      const dy = (y + 0.5 - py) / 5.5
+      const d = Math.hypot(dx, dy)
       if (d >= 1) continue
-      const hole = Math.hypot((x + 0.5 - px) / 4, (y + 0.5 - py + 0.5) / 2) < 1
-      g.set(x, y, hole ? 'D' : y < py - 1 ? (x < px ? 't' : 's') : x > px + 4 ? 'p' : 'r')
+      const a = (Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2)
+      const crack = VENT_CRACKS.some((c) => Math.abs(a - c) < 0.12) && d > 0.45
+      let ch: string
+      if (d < 0.32) ch = heat === 0 ? 'D' : heat === 1 ? (d < 0.18 ? 'R' : 'D') : d < 0.2 ? 'O' : 'j'
+      else if (d < 0.45) ch = heat >= 1 && dy < 0.3 ? (heat === 2 ? 'A' : 'i') : 'K'
+      else if (d < 0.58) ch = dy < 0 ? 'q' : 'H'
+      else ch = dy < -0.2 || dx < -0.5 ? 'H' : dy > 0.4 ? 'K' : 'G'
+      if (crack) ch = heat === 2 ? (d < 0.75 ? 'A' : 'z') : heat === 1 && d < 0.6 ? 'R' : 'K'
+      g.set(x, y, ch)
     }
   }
 }
@@ -536,7 +569,7 @@ function vent(state: 'cold' | 'heat' | 'burst', frame: number): Sprite {
   const [px, py] = HELL_VENT.pivot
   const g = new Grid(W, H)
   if (state === 'burst') {
-    // the burst's footprint on the floor: a ring of flame at the hit radius, brighter inward
+    // the burst's footprint on the floor: flame spreading to the hit circle, brighter inward
     const R = HELL_VENT.hitRadius * ([0.55, 0.9, 1][frame] ?? 1)
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
@@ -545,21 +578,18 @@ function vent(state: 'cold' | 'heat' | 'burst', frame: number): Sprite {
       }
     }
   }
-  ventCone(g, px, py)
+  crater(g, px, py, state === 'cold' ? 0 : state === 'heat' ? frame + 1 : 2)
   if (state === 'heat') {
-    for (let x = px - 3; x <= px + 3; x++) g.set(x, py - 1, frame === 0 ? 'R' : 'j')
-    g.set(px, py - 1, frame === 0 ? 'j' : 'O')
-    // smoke rising and drifting
-    const smoke: readonly (readonly [number, number])[] = frame === 0 ? [[0, -5], [1, -7], [0, -9], [-1, -11]] : [[1, -6], [0, -8], [1, -10], [2, -12], [1, -14]]
+    const smoke: readonly (readonly [number, number])[] =
+      frame === 0 ? [[0, -6], [1, -8], [0, -10]] : [[1, -6], [0, -8], [1, -10], [2, -12], [1, -14], [-1, -9]]
     for (const [dx, dy] of smoke) {
       g.set(px + dx, py + dy, 'r')
       g.set(px + dx + 1, py + dy, 'X')
     }
   }
   if (state === 'burst') {
-    // the column: wide at the hole, tapering and licking upward; yellow core, orange, red-brown edges
     const top = [30, 6, 14][frame] ?? 14
-    for (let y = top; y <= py; y++) {
+    for (let y = top; y <= py - 1; y++) {
       const t = (py - y) / (py - top)
       const half = Math.round((frame === 0 ? 3 : 6) * (1 - t * 0.7) + Math.sin(y * 0.9 + frame * 2) * 1.2)
       for (let dx = -half; dx <= half; dx++) {
@@ -575,74 +605,74 @@ function vent(state: 'cold' | 'heat' | 'burst', frame: number): Sprite {
 // ---------------------------------------------------------------- gimmick: demon altar
 
 /**
- * Demon altar (spec §3, a structure): a black stone slab on two thick legs, curled horns at its back corners, a horned
- * skull on the front, two iron bowls burning crimson (2 frames) — crimson, never lava orange. `broken`: the slab
- * split and fallen in, the fire out, rubble. Rect footprint (the legs' base).
+ * Demon altar (spec §3, a structure): a flat stone altar slab on a plinth (red-black basalt, lit top), a horned skull
+ * set on it, an iron fire bowl on a short stand to each side burning red round a white core (2 frames; red, never lava
+ * orange). `broken`: the slab cracked in two and sunk, the skull fallen, the bowls tipped and out. Rect footprint (the
+ * plinth and the bowls' stands).
  */
-export const HELL_ALTAR = { size: [32, 30], collider: rectC(32, 30, 3, 21, 28, 26), glyphRadius: 30, frames: 2, fps: 6 } as const
+export const HELL_ALTAR = { size: [44, 34], collider: rectC(44, 34, 4, 26, 39, 31), glyphRadius: 44, frames: 2, fps: 6 } as const
 
 function altar(state: 'lit' | 'broken', frame: number): Sprite {
   const [W, H] = HELL_ALTAR.size
   const g = new Grid(W, H)
-  if (state === 'lit') {
-    // curled horns rising behind the slab's back corners
-    stamp(g, 1, 1, ['c.....', 'ec....', '.eo...', '.oe...', '..oen.', '...nn.'])
-    stamp(g, 25, 1, ['.....c', '....ce', '...oe.', '...eo.', '.neo..', '.nn...'])
-    // slab: lit top face, front face
-    for (let y = 9; y <= 21; y++) {
-      for (let x = 4; x <= 27; x++) {
-        const top = y <= 13
-        g.set(x, y, top ? (y === 9 || x === 4 ? 't' : x === 27 ? 'r' : 's') : x === 27 ? 'p' : y === 21 ? 'p' : 'r')
+  const lit = state === 'lit'
+  // plinth and slab: lit top face, front face
+  const slab = (x0: number, x1: number, top: number, sag = 0): void => {
+    for (let x = x0; x <= x1; x++) {
+      const t = top + (sag && x > (x0 + x1) / 2 ? sag : 0)
+      for (let y = t; y <= 31; y++) {
+        const face = y <= t + 4
+        g.set(x, y, face ? (y === t || x === x0 ? 'q' : x === x1 ? 'G' : 'H') : y >= 29 ? (x === x0 ? 'G' : 'K') : x === x0 ? 'H' : x === x1 ? 'D' : 'G')
       }
     }
-    // legs
-    for (let y = 22; y <= 25; y++) for (const x0 of [6, 22]) for (let x = x0; x < x0 + 5; x++) g.set(x, y, x === x0 ? 's' : x === x0 + 4 ? 'V' : 'p')
-    // the skull on the front face, faint red runes
-    stamp(g, 13, 15, ['c....c', '.ceeo.', 'ceeeeo', 'eDReDR', '.eeeo.'])
-    for (const x of [7, 10, 21, 24]) g.set(x, 17, 'm')
-    // two iron bowls on the slab's front corners, burning red (not lava orange) round a white core
-    for (const bx of [8, 22]) {
-      stamp(g, bx - 2, 11, ['tssrp', '.srp.'])
-      const flame = frame === 0 ? ['..k..', '.kCk.', '.CwC.', 'kCwCk', '.CCC.'] : ['.k...', '..kk.', '.kCCk', 'kCwCk', '.CCC.']
-      stamp(g, bx - 2, 6, flame)
-    }
-  } else {
-    // split slab fallen in, the horns snapped, no fire
-    stamp(g, 3, 8, ['c..', 'ec.', '.o.'])
-    for (let y = 12; y <= 21; y++) {
-      for (let x = 4; x <= 27; x++) {
-        const gap = Math.abs(x - 15 - Math.round((y - 12) * 0.3)) < 1
-        if (gap) continue
-        const sag = x > 15 ? Math.round((x - 15) / 4) : 0
-        if (y < 12 + sag) continue
-        g.set(x, y, y <= 15 + sag ? (x < 15 ? 's' : 'r') : x === 27 ? 'p' : 'r')
-      }
-    }
-    for (let y = 22; y <= 25; y++) for (const x0 of [6, 22]) for (let x = x0; x < x0 + 5; x++) g.set(x, y, x === x0 ? 's' : 'p')
-    stamp(g, 1, 22, ['ts', 'rp'])
-    stamp(g, 28, 23, ['tsr', '.rp'])
-    stamp(g, 11, 17, ['ceeo', 'eDDe'])
+  }
+  if (lit) slab(10, 33, 17)
+  else {
+    slab(10, 20, 19)
+    slab(23, 33, 22)
+  }
+  // runes on the front face
+  for (const x of [13, 17, 26, 30]) g.set(x, 25, 'k')
+  // the horned skull on the slab (fallen to the side when broken)
+  const skull = ['c........c', 'ec......ce', '.oe.cc.eo.', '..ceeeeo..', '..eDReDRe.', '...eeeeo..', '....oeo...']
+  if (lit) stamp(g, 17, 9, skull)
+  else stamp(g, 32, 24, ['.cee.', 'eDReD', '.eeo.'])
+  // fire bowls on stands either side
+  for (const bx of [5, 38]) {
+    for (let y = 23; y <= 31; y++) g.set(bx, y, y === 31 ? 'G' : 'q')
+    g.set(bx + 1, 31, 'K')
+    g.set(bx - 1, 31, 'K')
+    if (lit) {
+      stamp(g, bx - 3, 20, ['ttssr', '.srp.', '..p..'])
+      const flame = frame === 0 ? ['..k..', '.kCk.', 'kCwCk', 'kCwCk', '.CCC.'] : ['.k...', '..kk.', '.kCCk', 'kCwCk', '.CCC.']
+      stamp(g, bx - 2, 15, flame)
+    } else stamp(g, bx - 3, 28, ['.tssr', 'tsrp.'])
   }
   outline(g)
-  groundShadow(g, 16.5, 27, 14, 1.8)
+  groundShadow(g, 22.5, 32, 20, 1.8)
   return sprite(g.rows())
 }
 
-/** The altar's floor glyph: a faint red circle (radius 30) with a five-pointed star, drawn on the floor (no outline). */
+/**
+ * The altar's floor glyph: a rune ring — two circles (radius 44 and 38) in dark red with a rune every 30° between them,
+ * a little brighter than a decoration so the summoning ground reads. Floor class (no outline).
+ */
 function altarGlyph(): Sprite {
   const R = HELL_ALTAR.glyphRadius
   const S = R * 2 + 3
   const c = S / 2
   const g = new Grid(S, S)
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (Math.abs(Math.hypot(x + 0.5 - c, y + 0.5 - c) - R) < 0.55) g.set(x, y, 'm')
-  const pts = Array.from({ length: 5 }, (_, i) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5
-    return [c - 0.5 + Math.cos(a) * (R - 1), c - 0.5 + Math.sin(a) * (R - 1)] as const
-  })
-  for (let i = 0; i < 5; i++) {
-    const [x0, y0] = pts[i] ?? [0, 0]
-    const [x1, y1] = pts[(i + 2) % 5] ?? [0, 0]
-    line(g, x0, y0, x1, y1, 'm')
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const d = Math.hypot(x + 0.5 - c, y + 0.5 - c)
+      if (Math.abs(d - R) < 0.55) g.set(x, y, 'k')
+      else if (Math.abs(d - (R - 6)) < 0.5) g.set(x, y, 'm')
+    }
+  }
+  const RUNES = [['k.k', '.k.', 'k.k'], ['kkk', '.k.', '.k.'], ['k..', 'kkk', '..k'], ['.k.', 'k.k', '.k.']]
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12
+    stamp(g, Math.round(c + Math.cos(a) * (R - 3) - 1.5), Math.round(c + Math.sin(a) * (R - 3) - 1.5), RUNES[i % RUNES.length] ?? ['k'])
   }
   return sprite(g.rows())
 }
