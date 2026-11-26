@@ -215,7 +215,7 @@ What each kind of sprite carries:
 
 | Kind | Weapon in the sprite | Frames |
 |---|---|---|
-| Player character | **none**: weapons are bag items with their own art and swing; the front floating hand holds them | idle 6, walk 8, hit 1, death 4 |
+| Player character | **none**: weapons are bag items with their own art and swing | idle 6, walk 8, hit 1, death 4 |
 | Monster | yes: it holds its weapon and moves with it | run/walk with the weapon (the 0x72 cast uses 4 frames) |
 | Boss | yes | its run cycle plus one motion set per attack pattern (§7) |
 
@@ -268,14 +268,9 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
   the window the same way. Monster heads take their own shape (flat goblin skull with a wide jaw, boxy skull
   with a narrow jaw) and get no mouth or teeth, only their telling features.
 
-**Arms and hands.** No arms. Hands float beside the body, cut off from it (limbless style):
-
-- Each hand is a 2×2 glove with its own ink. The front hand (`%%` / `%$`) is 1 px clear in front of the body at
-  hip height and is drawn over everything. The game puts the weapon item there. The back hand (`%$` / `$$`,
-  farther away, so darker) is on the back side and drawn behind the body.
-- Hands bob with the body and swing opposite to the feet when walking (±1 px). They fly up and out on a hit.
-  They drop to the ground beside the body on death.
-- Monsters and bosses use the same floating fists where they hold a weapon (§7.1: fists, not arms).
+**Arms and hands.** Player characters have none: no arms, no hands, not even floating ones (tried and dropped,
+2026-11-26). The torso is a plain 5 px box under a navy collar as wide as the gorget, and weapon items are placed
+beside it by the game. Monsters and bosses may show floating fists where they hold a weapon (§7.1).
 
 **Helmet.** A crest curls back (`j` `k` `y` with a gold `B`/`3` tip). The dome is lit top-left (`c` `S`) and
 shaded right (`P` `4` `t`). The gold brim (`b`) darkens toward the front and shade (`3` `A`).
@@ -295,10 +290,12 @@ with the rule above.
 - Walk (8 = 4 × 2): rest `KabKKbK / KfK.KgK` → up 1, back foot raised (`KabKKbK / KfK.KbK / ....KgK`) → rest →
   up 1, front foot raised (`KabKKbK / KaK.KgK / KfK....`). `a`/`b` = light/dark leg, `f`/`g` = left/right foot.
 - Idle: rest ×2, up 1 with both feet planted (`KabKKbK / KabKKbK / KfK.KgK`) ×2, rest ×2.
-- Hit (1 frame, as in the earlier character preset): body 1 px back, back eye squeezed to a 2 px line, hands
-  flung up. The game adds the red tint and shake.
-- Death (4 frames, as in the earlier preset): hurt face → squashed (rows dropped, no legs, on the ground) → flat →
-  flat + a dust puff (`D` / `o`). Never rotate the body 90° to make it lie down.
+- Hit (1 frame, as in the earlier character preset): body 1 px back, back eye squeezed to a 2 px line. The game
+  adds the red tint and shake.
+- Death (4 frames): wince (the hit frame) → knees give (body 1 px down onto the skirt, no legs, both eyes shut)
+  → the head sinks onto the shoulders (collar row dropped) with dust rising round the hips → the figure is gone,
+  and a loose dust cloud (`D` `c` / `o`) lifts off the ground. Never rotate the body 90° or drop rows from the
+  face or helmet; both looked wrong.
 
 **Swing effects** (weapon items, monster and boss attacks):
 
