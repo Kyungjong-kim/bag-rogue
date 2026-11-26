@@ -61,18 +61,23 @@ def parts(grid):
             if p: P[p].append((x, y, c))
     return P
 
-def compose(P, moves, leg_dx, torso_dy, lean=0, graded=False):
-    """moves: part -> (dx, dy). Legs keep their feet on the last row; a raised torso stretches them by repeating each
-    leg's top row, a lowered torso covers their top. `lean` shifts the head, the shoulders and the upper half of the
-    torso forward; the lower torso and the hip stay. Each part is drawn with its ink, back to front."""
-    g = [['.'] * W for _ in range(H)]
-    # the lean breaks the torso at the first row from its middle down where the left (lit) edge already steps in,
-    # so the shifted upper part leaves no notch on that edge
+def lean_break(P):
+    """(top, break) rows of the torso lean: it breaks at the first row from the torso's middle down where the left
+    (lit) edge already steps in, so the shifted upper part leaves no notch on that edge."""
     left = {}
     for x, y, c in P['t']:
         if c != 'a': left[y] = min(left.get(y, W), x)
     ys = sorted(left); mid = (ys[0] + ys[-1]) / 2
-    mid = next((y for y in ys[1:] if y >= mid and left[y] >= left[y - 1] + 1), mid)
+    return ys[0], next((y for y in ys[1:] if y >= mid and left[y] >= left[y - 1] + 1), mid)
+
+def compose(P, moves, leg_dx, torso_dy, lean=0, graded=False, paint=None):
+    """moves: part -> (dx, dy). Legs keep their feet on the last row; a raised torso stretches them by repeating each
+    leg's top row, a lowered torso covers their top. `lean` shifts the head, the shoulders and the upper half of the
+    torso forward; the lower torso and the hip stay. Each part is drawn with its ink, back to front. With `paint`
+    (a dict), the source char of every placed cell is recorded there, for painted characters."""
+    g = [['.'] * W for _ in range(H)]
+    top0, mid = lean_break(P); ys = [top0]
+    put = paint.__setitem__ if paint is not None else (lambda k, v: None)
     for p in ORDER:
         cells = P[p]
         if p in 'Ll':
@@ -81,7 +86,8 @@ def compose(P, moves, leg_dx, torso_dy, lean=0, graded=False):
             hip = top - max(0, -torso_dy)
             for x, y, c in cells + extra:   # the hip stays; the rows below shear toward the foot (user 2026-11-26)
                 off = dx * min(y - hip, H - 2 - hip) / (H - 2 - hip)   # the last two rows share the foot's offset
-                g[y][x + int(math.copysign(math.floor(abs(off) + 0.5), off))] = p if c != 'a' else 'a'
+                nx = x + int(math.copysign(math.floor(abs(off) + 0.5), off))
+                g[y][nx] = p if c != 'a' else 'a'; put((nx, y), c)
         else:
             dx, dy = moves[p]
             for x, y, c in cells:
@@ -89,7 +95,7 @@ def compose(P, moves, leg_dx, torso_dy, lean=0, graded=False):
                 # the shoulders, lean by row down to the break
                 lx = (lean if p == 'h' or (p in 'Ss' and not graded) else
                       math.ceil(lean * (mid - y) / (mid - ys[0])) if p in 'tSs' and y < mid else 0)
-                g[y + dy][x + dx + lx] = p if c != 'a' else 'a'
+                g[y + dy][x + dx + lx] = p if c != 'a' else 'a'; put((x + dx + lx, y + dy), c)
     return [''.join(r) for r in close_leg_ink(fill_holes(g))]
 
 def close_leg_ink(g):
