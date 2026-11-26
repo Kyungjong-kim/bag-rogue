@@ -160,6 +160,10 @@ template's motion is the starting point, not frame offsets to copy: the ogre's o
 body (leg gap and the tabard tail between the legs, hammer weight and ground clearance, where the fists grip) and
 written here before the frames are made.
 
+**Ogre run 4 + idle 4 approved** (2026-11-26): "승인" — `scripts/motion-kit/characters/ogre_r3_motion.py` (commit
+0725e92). Next: the attack poses (quake, swing_up / swing / swing_end, lift, slam; hexagonal boulder; the hammer head
+grows mid-swing), requirements asked first.
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
