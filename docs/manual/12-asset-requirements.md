@@ -5,6 +5,11 @@ before you start. Check the result against §9 before showing the user. Measured
 in [10-character-design.md](10-character-design.md): §1–§6 for the 0x72 cast rules, §7.1 for the boss lessons,
 §11 for original characters. Step lists are in [09-recipes.md](09-recipes.md) recipe 11.
 
+**This page holds only the shared rules:** base proportions, generation rules, and the features every character
+of a kind has. Anything one character owns is in its sheet in [13-character-sheets.md](13-character-sheets.md):
+the knight's helmet framing its face, a goblin's ears, an archer's hood. A new archer or mage follows this page and
+gets its own sheet.
+
 Two rules override everything else:
 
 - **The user's own drawing wins.** It beats our drafts and any reference image.
@@ -52,76 +57,65 @@ Files and tools:
 | Boss | Small base × integer scale 2–3 (10 §7) | its base canvas, wider pose canvases | Held; fists, no arms | run + one motion set per attack pattern | hand-drawn grids |
 | Effect | pixelfx bake or code grid | as needed | — | — | pixelfx / grid |
 
-## 3. Player characters (original 2-head)
+## 3. Player characters: the common base (original 2-head)
 
-Full specs and the reference grid are in 10 §11.
+The reference grid (the knight) is in 10 §11. Its row map and proportions are common; its helmet, crest and face
+framing are the knight's own (13).
 
 - **Proportion.**
-  - Head big: 12 of 19 rows, with the crest.
-  - Torso small: a 5 px box, or a trapezoid with the short edge on top. Never a rounded blob.
-  - Legs short: 2 rows.
+  - Frame 30×28 (26×20 grid), 19 rows tall.
+  - Head zone rows 0–11 (~60 %), including the headgear or hair.
+  - Collar row 12, torso rows 13–15, skirt or hem row 16, legs rows 17–18.
+  - The torso is a small 5 px box, or a trapezoid with the short edge on top. Never a rounded blob.
 - **Legs and feet.** `K c c K K c K` / `K c K . K c K`.
-  - The screen-left leg is 4 px including ink; the screen-right leg is 3 px.
-  - Feet are a colour change only: no foot shape, no toe, and no ink row under them.
-  - The far (screen-right) leg is the dark one.
-- **Arms.** None. Players have no arms and no hands, not even floating ones (tried, then dropped).
-- **Face, 3/4 facing right.** The face is a window framed by the headgear, not a circle.
-  - The headgear casts a shadow row on the face, and the shading is uneven: two lit guard columns at the back,
-    one shaded column at the front.
-  - The brim dips 1 px toward the front.
-  - The eye on the facing side is the bigger one (2 px / 1 px).
-  - The nose is one shadow pixel. The cheeks get blush. There is no chin line.
-- **Helmet design.** The user's design: a crest curling back, a dome lit top-left in one highlight block, a gold
-  brim.
-  - A full-face helmet is not a grey-painted face.
-  - Keep wings small if any.
+  - The screen-left leg is 4 px including ink; the screen-right (far) leg is 3 px and dark.
+  - Feet are a colour change only: no foot shape, no toe, and no ink row under the feet.
+  - A cloak, skirt or shield stops at the hem row.
+- **Arms.** None. No hands either, not even floating ones.
+- **Face, in general.** 3/4 facing right, never front. The face sits in the lower part of the head zone and is not
+  a plain circle: what frames it (hair, hood, hat, helmet) is custom per character.
+  - The eye on the facing side is the bigger one (2 px / 1 px), and the eyes sit low and apart.
+  - The nose is one shadow pixel. Blush is optional. There is no mouth line.
+- **Identity.** 1–3 silhouette features per character (headgear, ears, a quiver…), which go in its sheet. Give
+  each one its own head shape.
 - **Light and colour.**
   - Light comes from the top-left.
   - Use 0x72 palette colours only. 3–4 steps per ramp are allowed on originals.
-  - The outline is `#111111` (`K`), from the user's drawing.
+  - The outline is `#111111` (`K`).
+  - Highlights go in blocks, not scattered dots. Accents ≤ 3.
 
-## 4. Monsters
+## 4. Monsters: the common base
 
-- **Small mobs follow the 0x72 cast, not the human pipeline.** They don't need human proportions.
+- **Small mobs follow the 0x72 cast, not the human pipeline.**
   - 16×16 head-body blob, `#222222` outline.
   - 2 tones per material, with the dark tone on the back column and lower band.
   - Two equal 2×2 eyes or sockets.
-- **Faces.** No mouth line. Orc and goblin tusks are fine (1 px each). Show only the telling features:
-  - goblin: ears, nose, tusks;
-  - skeleton: keyhole skull, sockets, nose hole.
-
-  Give each species its own head shape. Don't reuse the knight's round head.
-- **Not on small mobs.** No weapon and no red band: a red loincloth under the face reads as a mouth.
-- **Ears and horns.** Short taper, no tip sticking out.
+- **Faces.** No mouth line; tusks are fine. Show only the species' telling features (listed in its sheet), and
+  give each species its own head shape.
+- **Not on small mobs.** No weapon and no red band under the face (it reads as a mouth).
+- **Silhouette breaks** (ears, horns): short tapers, no tips sticking out.
 - **Size.** Smaller than the player; compare at game scale.
 - **Elites.** Bigger, with a weapon in a floating fist and a little extra detail. The weapon is its own piece with
-  its own ink, with at least one clear column between it and the body. A weapon stuck to the body doesn't read.
-- **Bosses (10 §7.1).**
-  - The face is 3/4 and evil, never front-on. A crown sits properly on the head. Crowns and capes are not childish.
-  - On a skull, the keyhole silhouette matters more than the teeth.
-  - Show fists, never arms. One hand when summoning.
-  - Check the height against the other bosses (the skull king went from ×3 to ×2).
-  - A big weapon is a slab blade with a dark fuller, a lit rim and 1–2 decorations.
-  - The ogre's legs only (not the whole lower body) are darker than the body.
+  its own ink, with at least one clear column between it and the body.
+- **Bosses** (10 §7.1). Each boss's own notes are in its sheet. In common:
+  - The face is 3/4 and menacing, never front-on.
+  - Show fists, never arms.
+  - Use an integer scale, and check the height against the other bosses.
+  - A big weapon is a slab with a dark fuller, a lit rim and 1–2 decorations.
+  - Headgear and capes are drawn with care, not childish.
 
 ## 5. Weapons and effects
 
 - **Swings.**
   - A swing stays outside the body, in front. It never passes over the head or across the chest.
   - The effect must be strong: a thick crescent smear (≤ 7 px, white → ice blue → grey) plus a thin speed arc.
-  - Big swings need in-between angle frames. A hammer head grows during the swing.
+  - Big swings need in-between angle frames. A heavy weapon's head may grow during the swing (exaggeration).
   - Mid-swing or at a slant, don't keep the weapon's exact shape. Draw a stretched 2 px streak; the full weapon
     is drawn only at rest or straight up.
   - Weapon ink never paints over the body.
-- **Projectiles fly straight.**
-  - A thrown boulder goes on a straight diagonal from the raised hands to above the player's head, tilting along
-    its flight. Never a parabola.
-  - Flame breath is a straight, long forward jet.
-- **Impacts.**
-  - A boulder is a hexagonal rock with real shading.
-  - It embeds in the ground like a meteor in a crater, then breaks quickly into real fragments, not an egg-shell
-    crack.
-- **Bone attacks.** One thin spear per cell, with joints. A bone hand has 3 fingers.
+- **Projectiles fly straight** at their target, never on a parabola. They tilt along their flight.
+- **Impacts** hit fast. A thrown object embeds in the ground, then breaks into real fragments, not an egg-shell
+  crack. Specific boss projectiles (the ogre's boulder, the bone spears) are in their sheets.
 - **Death.** One shared dust-poof effect for every character and monster.
   - The figure vanishes at once.
   - A lumpy dust burst spreads along the ground and up, splits into separate puffs and shrinks away: 6 frames at
@@ -218,7 +212,9 @@ The user also gave two references, and their advice is part of this pipeline:
 
 - [ ] The base sprite is approved (or the user drew it). The palette is 0x72 only. Highlights are in blocks.
 - [ ] The style matches the kind (§2): an original 2-head player, or a 0x72-style mob.
-- [ ] 3/4 facing right. The face follows §3 / §4. No mouth line. Species shapes, not the knight's head.
+- [ ] The common rules hold (§3 / §4). The custom features match the character's sheet (13), and a new character
+      has a filled-in sheet.
+- [ ] 3/4 facing right. No mouth line. Its own head shape.
 - [ ] Small mobs: no weapon, no red band. Elites: the weapon is 1 clear column from the body.
 - [ ] The legs follow the leg rule. No ink under the feet. Nothing floats detached.
 - [ ] The motion went through all pipeline stages, and the stage previews exist.
@@ -234,7 +230,7 @@ User notes in order, each with the rule it became. Add new rounds below.
    hands a bit big. (Hands were later dropped.)
 2. Legs: plain cylinders, the exact leg rule, no feet drawn, no ink under the feet.
 3. Face: cute is approved. 3/4 view, not front. Don't fixate on round faces.
-4. Helmet: not a grey-painted face. The user's own design is the reference (crest, dome, gold brim).
+4. Helmet (knight's sheet): not a grey-painted face. The user's own design is the reference.
 5. Weapons: the player sprite carries none. Monsters may; only bosses get per-pattern motions.
 6. Arms: none. Floating hands were tried and removed.
 7. Run: four corrections in a row, then built from a real human reference (§6, §7). Approved as "stable".
@@ -242,9 +238,12 @@ User notes in order, each with the rule it became. Add new rounds below.
 9. Monsters: the 0x72 style. Equal eyes are fine. Tusks, no mouth. No weapon and no red band on small mobs.
    Trimmed ears.
 10. Documentation: write every rule down so the next asset comes out at the same quality.
+11. Keep shared rules (proportions, generation rules, common features) separate from one character's custom
+    requirements (the knight's helmet framing, the goblin's ears). Archers, mages and other monsters look
+    different, so only the common features go in 12 and the rest goes in a sheet (13).
 
 ## Related
 
-[10 character design](10-character-design.md) (§7.1 boss lessons, §11 original characters) ·
-[09 recipes](09-recipes.md) (11: original character motions) · [04 art style guide](04-art-style-guide.md) ·
+[13 character sheets](13-character-sheets.md) · [10 character design](10-character-design.md) (§7.1 boss lessons,
+§11 original characters) · [09 recipes](09-recipes.md) (11: original character motions) · [04 art style guide](04-art-style-guide.md) ·
 [03 art pipeline](03-art-pipeline.md) · [02 dev process](02-dev-process.md) (art review workflow)

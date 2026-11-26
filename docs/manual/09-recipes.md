@@ -136,7 +136,8 @@ Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
 
 ## 11. Make an original character's motions
 
-1. Get the base sprite approved (the user's own drawing wins; read it into a grid from a Piskel screenshot or file).
+1. Fill in a sheet for the character in [13](13-character-sheets.md) from the template. Get the base sprite approved
+   (the user's own drawing wins; read it into a grid from a Piskel screenshot or file).
 2. Copy `scripts/motion-kit/characters/knight.json` to `<name>.json`. Fill in:
    - the grid;
    - the row map;
