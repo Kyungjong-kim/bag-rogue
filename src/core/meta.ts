@@ -5,7 +5,7 @@ import { unlockedStages } from './unlocks'
 
 export function createMeta(): MetaState {
   return {
-    version: 4,
+    version: 5,
     stars: 0,
     gold: 0,
     level: 0,

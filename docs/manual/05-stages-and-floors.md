@@ -239,7 +239,7 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   `dungeon_gem_sparkle` shimmer). Opened state lasts the round. Gem art: `custom/dungeonUnits.ts`.
   Visibility (`DungeonGimmicks.markChests`): a closed chest glints (`chestGlint`: `CHEST_GLINT_TIME` 0.4 s every
   `CHEST_GLINT_EVERY` 1.2 s, phase per key): three small yellow stars on it light up `CHEST_GLINT_STAGGER` 0.08 s apart
-  and the whole chest brightens (a white copy of its art up to `CHEST_SHINE` 0.3 alpha); every closed chest within
+  and the whole chest brightens (an additive copy of its art on the same spot and origin, up to `CHEST_SHINE` 0.5 alpha); every closed chest within
   `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets an arrow `EDGE_ARROW_INSET` 8 px inside
   the view edge pointing at it (`edgeArrow`; `drawEdgeArrow` in `src/game/combat/marker.ts`: 0x72 yellow `#facb3e`, `#222222`
   outline, alpha never below `EDGE_ARROW.minAlpha` 0.85, the same arrow for the stage gate): placed chests plus, outside the boss round, the nearest candidates

@@ -27,6 +27,9 @@ export type EnemyId =
   | 'skeleton-soldier'
   | 'skeleton-archer'
   | 'skeleton-king'
+  | 'chort'
+  | 'wogol'
+  | 'chort-brute'
 
 export interface EnemyDef {
   id: EnemyId
@@ -239,14 +242,43 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   },
 }
 
+/**
+ * Themes being built that are not playable yet (not in STAGES, so no unlock, no menu): reachable only through dev
+ * battles (`?dev=battle&stage=hell`). Hell (hell spec §0) waits for its approved floor before it moves into STAGES;
+ * its waves are a first pass for the balance session.
+ */
+export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
+  hell: {
+    id: 'hell',
+    name: '지옥',
+    hpScale: 1.35,
+    theme: { puddles: false, layers: null },
+    enemies: {
+      imp: late(enemy('imp', '임프', 8, 75, 4)),
+      chort: late(enemy('chort', '초르트', 36, 40, 10)),
+      wogol: late(enemy('wogol', '워골', 22, 34, 8, true)),
+      'chort-brute': elite('chort-brute', '성난 초르트', 150, 38, 14),
+      'big-demon': boss('big-demon', '대악마', 1, 30, 18),
+    },
+    waves: [
+      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'imp', every: 0.8 }, { enemyId: 'chort', every: 3 }] },
+      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'imp', every: 0.7 }, { enemyId: 'chort', every: 2.5 }, { enemyId: 'wogol', every: 6 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'imp', every: 0.6 }, { enemyId: 'chort', every: 2 }, { enemyId: 'wogol', every: 5 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'imp', every: 0.5 }, { enemyId: 'chort', every: 1.6 }, { enemyId: 'wogol', every: 4.5 }, { enemyId: 'chort-brute', every: 12 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'imp', every: 0.4 }, { enemyId: 'chort', every: 1.3 }, { enemyId: 'wogol', every: 4 }, { enemyId: 'chort-brute', every: 8 }] },
+    ],
+    boss: { enemyId: 'big-demon', hp: 5000, minionHpMult: hpMult(5), minions: [{ enemyId: 'imp', every: 1.0 }, { enemyId: 'wogol', every: 4 }] },
+  },
+}
+
 /** The theme has playable content. */
 export function isAvailable(id: StageId): boolean {
   return Object.hasOwn(STAGES, id) && STAGES[id] !== undefined
 }
 
-/** The content of a theme; throws for a theme that has none yet. */
+/** The content of a theme (a draft one too, for dev battles); throws for a theme that has none yet. */
 export function stageDef(id: StageId): StageDef {
-  const def = STAGES[id]
+  const def = STAGES[id] ?? DRAFT_STAGES[id]
   if (!def) throw new Error(`No content for stage ${id}`)
   return def
 }
