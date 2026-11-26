@@ -37,12 +37,14 @@ const P: Palette = {
   K: C.E,
   // cursed candle ring only: violet-pink flames, pale core, the faint purple floor glyph
   C: C.C, I: C.T, j: C.d, x: C.x,
+  // the glyph's pulse only: the bright violet lines
+  U: C.T,
 }
 
 /** Palette chars only the living tombs may use (their green glow). */
 export const DUNGEON_TOMB_CHARS = 'EFe'
 /** Palette chars only the cursed candle ring may use (its violet flames and glyph). */
-export const DUNGEON_CURSE_CHARS = 'CIjx'
+export const DUNGEON_CURSE_CHARS = 'CIjxU'
 
 const sprite = (rows: readonly string[]): Sprite => ({ palette: P, rows: [...rows] })
 
@@ -851,10 +853,36 @@ function glyphRing(): Sprite {
 }
 
 /**
+ * The glyph's pulse (spec §3 「문양 맥동」): the same circles and runes as `glyphRing`, same size and centre, drawn
+ * whole (no dashes) in bright violet, with a 1 px faint-purple glow just outside every line. Laid over the plain glyph,
+ * only its alpha changes (`glyphPulse`), so it needs no extra frames.
+ */
+function glyphRingGlow(): Sprite {
+  const base = glyphRing()
+  const R = DUNGEON_CANDLES.ringRadius
+  const S = R * 2 + 3
+  const c = S / 2
+  const g = new Grid(S, S)
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const d = Math.hypot(x + 0.5 - c, y + 0.5 - c)
+      if (Math.abs(d - R) < 0.55 || Math.abs(d - (R - 5)) < 0.5 || base.rows[y]?.[x] === 'x') g.set(x, y, 'U')
+    }
+  }
+  const lit = (x: number, y: number): boolean => g.get(x, y) === 'U'
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      if (g.get(x, y) === '.' && (lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1))) g.set(x, y, 'x')
+    }
+  }
+  return sprite(g.rows())
+}
+
+/**
  * Cursed candle ring geometry (spec §3), relative to the ring centre: the candelabrum stands on the centre (pivot = its
  * bottom centre at the ring centre; circle footprint), `candles` floor candles on the circle of `ringRadius` (pivot =
  * bottom centre), the glyph sprite centred. Animated keys: `dungeon_candelabrum_{0..2}` / `_out`,
- * `dungeon_ring_candle_{0..2}` / `_out` at `fps`; `dungeon_glyph_ring`.
+ * `dungeon_ring_candle_{0..2}` / `_out` at `fps`; `dungeon_glyph_ring` and its pulse overlay `dungeon_glyph_ring_glow`.
  */
 export const DUNGEON_CANDLES = {
   ringRadius: 48,
@@ -930,4 +958,5 @@ export const SPRITES_DUNGEON: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2].map((f) => [`dungeon_ring_candle_${f}`, ringCandle(f)])),
   dungeon_ring_candle_out: ringCandle('out'),
   dungeon_glyph_ring: glyphRing(),
+  dungeon_glyph_ring_glow: glyphRingGlow(),
 }
