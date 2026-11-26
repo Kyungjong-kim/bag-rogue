@@ -204,6 +204,10 @@ Confirmed (2026-11-26): "확정, 그려". Also relayed by the coordinator from t
 Review of the 12 keys, 1 (2026-11-26): "일단 망치 부터 휘두르는 각도에 맞춰 변경이 필요함. 망지 자루와 망치머리는 ㅜ
 형태잖아. 이걸 명심해두고 있어야함." — the hammer is a T: the head is a crossbar across the end of the handle, so it
 turns with the handle at every swing angle (not one head stamp pasted at every angle). Fix the hammer first.
+Then: "기본 idle 상태에선 망치의 앞부분이 더 많이보이고 측면이 조금 보이는 상황인거고, 휘두를땐 각 프레임마다 망치의
+형태가 바뀌어야겠지?" — the head is a 3D block: at rest (the base) we see mostly its striking face and a little of
+its side; in a swing its outline changes every frame with the angle it is seen at (face, side, top), so each key
+draws the head from its own 3D orientation.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
