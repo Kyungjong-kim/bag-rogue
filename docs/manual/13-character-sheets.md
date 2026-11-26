@@ -288,6 +288,9 @@ shoulder moves the other way).
 | slam impact | +3 | +32 | 0 | knee 70, foot 3 back | knee 70, foot 3 forward | low in front, hammer face on the ground |
 
 Joint table confirmed (2026-11-26): "확정, 블롭 그려".
+Then (2026-11-26): "관절리그를 만든상태로 애니메이션 모션을 보고 색칠을하면될거같은데" — the rig's blob keys are played
+as animations (keys with in-betweens worked out by the rig) to judge the motion; painting starts once the motion is
+approved.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
