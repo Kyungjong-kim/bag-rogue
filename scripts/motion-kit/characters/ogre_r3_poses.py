@@ -8,8 +8,8 @@ slam: crouch, hammer overhead -> in the air -> impact, hammer head on the ground
 
 The body is the approved base's parts (head, shoulders, torso, legs, with their paint). The fists are the user's own
 pixels used as stamps. The hammer is a T at every angle (user 2026-11-26): the handle, then the head as a crossbar
-across its end (`hammer_head`); the quake keys keep the base's own hammer, which is level. The hexagonal grey rock is
-drawn here. Legs keep the hip on
+across its end (`hammer_head`); the quake keys keep the base's own hammer, which is level. The rock is drawn here:
+the faceted warm grey-brown boulder of the user's reference (2026-11-26). Legs keep the hip on
 the torso and the foot on the ground (or lifted), folding or stretching in the middle; feet are colour only.
 
 Usage: python3 ogre_r3_poses.py <out_dir>   (needs Pillow)
@@ -109,15 +109,35 @@ def size(st):
     return max(x for x, _ in st) + 1, max(y for _, y in st) + 1
 
 def rock():
-    """Hexagonal grey stone, 14 x 12: light band on top, dark back and lower band, a crack (0x72 grey-blue ramp)."""
-    w, h = 14, 12; cells = {}
-    for y in range(h):
-        inset = max(0, 3 - y, y - (h - 4))
-        for x in range(inset, w - inset):
-            dark = x >= w - inset - 2 or y >= h - 2
-            cells[(x, y)] = 'S' if y <= 1 and not dark else '#' if dark else 'P'
-    for x, y in ((5, 4), (6, 5), (6, 6), (7, 7)):
-        cells[(x, y)] = '#'
+    """The boulder the user asked for (reference 2026-11-26): roundish and faceted, warm grey-brown, flat facets lit
+    from the top-left (`o` light, `n` mid, `q` dark toward the bottom-right), thin `q` cracks; 16 x 15. The game's
+    #222222 ink goes on its right and bottom when it is stamped."""
+    poly = [(5, 0), (11, 0), (15, 4), (16, 9), (13, 14), (7, 15), (2, 13), (0, 8), (1, 3)]
+    def inside(px, py):
+        sg = 0
+        for i in range(len(poly)):
+            (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % len(poly)]
+            cr = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+            if cr == 0: continue
+            if sg == 0: sg = 1 if cr > 0 else -1
+            elif (cr > 0) != (sg > 0): return False
+        return True
+    cells = {}
+    cx, cy = 7.5, 7.0
+    for y in range(16):
+        for x in range(17):
+            if not inside(x + 0.5, y + 0.5): continue
+            ax = math.atan2(y + 0.5 - cy, x + 0.5 - cx)           # facets by direction from the middle
+            d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+            if d < 3.2: tone = 'n'                                # the middle facet
+            elif -2.6 < ax < -0.9: tone = 'o'                     # top
+            elif ax <= -2.6 or ax > 2.7: tone = 'o'               # left
+            elif -0.9 <= ax < 0.6: tone = 'n'                     # right
+            elif 0.6 <= ax < 2.0: tone = 'q'                      # bottom-right, away from the light
+            else: tone = 'n'                                      # bottom-left
+            cells[(x, y)] = tone
+    for x, y in ((4, 4), (5, 5), (5, 6), (10, 3), (11, 4), (9, 9), (10, 10), (3, 10)):   # cracks
+        if cells.get((x, y)) in ('o', 'n'): cells[(x, y)] = 'q'
     return cells
 
 ROCK = rock()
@@ -249,9 +269,9 @@ def keys():
 
     # boulder: hammer hidden; grab low -> military press -> hurl forward and down
     out['lift_f0'] = frame({'h': (1, 1), 't': (0, 1), 'S': (0, 1), 's': (0, 1)}, (G, -1), (G, 1), 1,
-                           items_front=(lambda cv: cv.item(ROCK, 30, 22), fists(29, 27, 44, 27)))
+                           items_front=(lambda cv: cv.item(ROCK, 30, 20), fists(29, 27, 46, 27)))
     out['lift_f1'] = frame(up(0, 0), (G, 0), (G, 0), 0,
-                           items_front=(lambda cv: cv.item(ROCK, 28 - rw // 2, -3), fists(22, 9, 35, 8)))
+                           items_front=(lambda cv: cv.item(ROCK, 28 - rw // 2, -5), fists(21, 9, 36, 8)))
     out['lift_f2'] = frame({'h': (2, 1), 't': (1, 1), 'S': (1, 1), 's': (1, 1)}, (G, -1), (G, 2), 1,
                            items_front=(lambda cv: cv.item(ROCK, 40, 16), fists(37, 19, 41, 15)))
 
@@ -274,7 +294,8 @@ def lint(g, meta, tag):
     w, h = meta['canvas']
     return [l for l in subprocess.run([sys.executable, os.path.join(bt.ROOT, 'scripts/motion-kit/lint72.py'), path,
                                        '--canvas', f'{w}x{h}', '--accents', '3', '--skin', 'YZl', '--legs', '8', '--ink', 'rb',
-                                       '--skip', 'eyes,toe'], capture_output=True, text=True).stdout.splitlines() if l.startswith('FAIL')]
+                                       '--skip', 'eyes,toe', '--material', 'onq'], capture_output=True, text=True).stdout.splitlines()
+            if l.startswith('FAIL')]
 
 def main():
     os.makedirs(OUT, exist_ok=True)
