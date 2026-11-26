@@ -58,6 +58,11 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'skeleton-archer': { anim: 'skeleton_archer_run', scale: 1, radius: 6, color: 0xdeeed6 },
   // 30x34 base at scale 2 (the top 6 rows are the greatsword)
   'skeleton-king': { anim: 'skeleton_king_run', scale: 2, radius: 18, color: 0xdeeed6 },
+  // Hell (draft, dev battles only): placeholders until the 0x72 chort / wogol frames and the brute variant are approved
+  // (hell spec §0); chort and its brute are a big imp, the wogol a necromancer.
+  chort: { anim: 'imp_run_anim', scale: 1.4, radius: 7, color: 0xd04648 },
+  wogol: { anim: 'necromancer_anim', scale: 1, radius: 6, color: 0xd04648 },
+  'chort-brute': { anim: 'imp_run_anim', scale: 2.1, radius: 10, color: 0xd04648 },
 }
 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
