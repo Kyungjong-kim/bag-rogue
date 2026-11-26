@@ -104,8 +104,23 @@ user's form answers, confirmed before drawing.
   - The old note "darker legs" is replaced by the leg rule above.
 - **Review notes:**
   - Round 1 (v5–v12) was rejected: it was drawn without asking, and the front view was wrong.
-  - Round 2: the base `ogre_r2` passes lint and has been shown. **It waits for the user's approval** (status
-    2026-11-26). Handoff: [13a](13a-character-handoff.md).
+  - Round 2: the base `ogre_r2` passes lint and was shown with the comparison table (figure 28 rows against the
+    sheet's 26–27; hammer nearly flat; lion hidden by the handle; front fist touches the pauldron; iron blends on
+    the fortress floor). **On hold** (user 2026-11-26, "템플릿 나온 뒤 다시"): the ogre is remade on the big-mob
+    blob template below. Handoff: [13a](13a-character-handoff.md).
+
+## Big-mob blob template — requirements (in progress, 2026-11-26)
+
+A per-type silhouette template made of part blobs (12 §11). Not confirmed yet: nothing is drawn until it is.
+
+User answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Which mobs share it | "오거 하나로 시작" — build it on the ogre first, widen to other bosses once confirmed |
+| Base size and scale | "몸 26행, 표시 ×2 통일" — body 26 rows (the old ogre), canvas 36 tall, wider only for the weapon, every big mob shown at ×2 |
+| Body types | "2종 (덩치형 + 마른형)" — a bulky type and a lean type |
+| Ogre `ogre_r2` | "템플릿 나온 뒤 다시" — r2 is on hold; the ogre is remade on the template's blobs |
 
 ## Template for a new character
 
