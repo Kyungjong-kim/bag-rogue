@@ -92,13 +92,17 @@ export const FX_SOURCES = [
 ] as const
 
 /**
- * Original cast, round 1 (manual 13; user-approved 2026-11-26), read from the character session's export
- * `<final-round1>/<dir>/<motion>_f<N>.png` + `manifest.json` (canvas, feet pivot, per-motion frames and timing; motions
- * without frames, like `death`, are skipped). Texture keys `${key}_${motion}_${i}`, animation key `${key}_${motion}`.
+ * Original cast (manual 13; user-approved), read from the character session's exports under
+ * `.superpowers/previews/character-design/` (`<dir>/manifest.json` + its PNGs; frames listed as files, or as objects with
+ * their own ms, canvas and feet pivot; motions without frames, like `death`, are skipped; `fx` trails and `rock` stills
+ * too). Texture keys `${key}_${motion}_${i}` (fx: `${key}_${fx}_${i}`; rock stills by their own keys), animation key
+ * `${key}_${motion}`.
  */
 export const ORIGINAL_SOURCES = [
-  { dir: 'knight', key: 'orig_knight' },
-  { dir: 'goblin', key: 'orig_goblin' },
-  { dir: 'skeleton', key: 'orig_skeleton' },
-  // not `fx_dust`: the originals die with the 0x72 death look (user, 2026-11-26), so the dust is not converted
+  { dir: 'final-round1/knight', key: 'orig_knight' },
+  { dir: 'final-round1/goblin', key: 'orig_goblin' },
+  { dir: 'final-round1/skeleton', key: 'orig_skeleton' },
+  // not `final-round1/fx_dust`: the originals die with the 0x72 death look (user, 2026-11-26)
+  // the ogre, round 3 (character design 2): run, idle, the four attacks with their own frames, the swing trail, the rock
+  { dir: 'final-round2/ogre', key: 'orig_ogre' },
 ] as const
