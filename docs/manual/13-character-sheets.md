@@ -109,9 +109,10 @@ user's form answers, confirmed before drawing.
     the fortress floor). **On hold** (user 2026-11-26, "템플릿 나온 뒤 다시"): the ogre is remade on the big-mob
     blob template below. Handoff: [13a](13a-character-handoff.md).
 
-## Big-mob blob template — requirements (in progress, 2026-11-26)
+## Big-mob blob template — requirements (confirmed 2026-11-26)
 
-A per-type silhouette template made of part blobs (12 §11). Not confirmed yet: nothing is drawn until it is.
+A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
+including the draft plan below.
 
 User answers (form, 2026-11-26):
 
@@ -126,7 +127,7 @@ User answers (form, 2026-11-26):
 | Shared motions | "달리기 4 + 대기 4" — run 4 (0x72 walker) and idle 4 in the template; attack poses stay in each boss's sheet; wiring the idle is the coordinator's call |
 | Who makes the blob | "기본 안 먼저 만들어주면 내가 조정하고 네가 다시 수정하는 식으로" — I draw a base draft, the user adjusts it, I revise from the user's edit |
 
-Draft plan from these answers (to be confirmed before drawing):
+Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
   attachment later). The lean type comes when a lean boss (skeleton king) is redone.
