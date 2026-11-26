@@ -33,6 +33,8 @@ const P: Palette = {
   b: C.b, f: C['5'], A: C.A,
   // living tombs only: the green glow leaking from the cracks
   E: C.Q, F: C['6'], e: C.m,
+  // the darkest split (living tombs' cracks, holes in the floor)
+  K: C.E,
   // cursed candle ring only: violet-pink flames, pale core, the faint purple floor glyph
   C: C.C, I: C.T, j: C.d, x: C.x,
 }
@@ -98,8 +100,8 @@ interface Slabs {
   pits: number
   /** Moss on seam pixels: [x, y]. */
   moss: readonly (readonly [number, number])[]
-  /** v2 variant wear: a long crack, a chunk knocked out of a corner (a small depression), a damp darker slab. */
-  wear?: 'crack' | 'chunk' | 'damp'
+  /** Variant wear: a cracked slab, a missing stone (a hollow, manual 04 §3), moss growing along the seams. */
+  wear?: 'crack' | 'missing' | 'moss'
 }
 /** Columns of a long slab crossing an open course edge. */
 export const DUNGEON_OPEN_SPAN = [5, 12] as const
@@ -114,10 +116,10 @@ const BASE_SLABS: readonly Slabs[] = [
   // a long slab starts on row 9 and runs on into the tile below
   { top: 0, bottom: 1, v: [[4, 9, 15], [13, 1, 15]], h: [[8, 5, 12]], cracks: [], pits: 1, moss: [] },
   { top: 1, bottom: 1, v: [[4, 0, 15], [13, 0, 15]], h: [[7, 5, 12]], cracks: [], pits: 0, moss: [[13, 3]] },
-  // v2 variants (closed edges), to break the grid: a cracked slab, a slab with a chunk knocked out, a damp slab
-  { top: 0, bottom: 0, v: [[9, 1, 15]], h: [], cracks: [[1, 9, 'rrurrr'], [10, 4, 'rrdrr']], pits: 0, moss: [], wear: 'crack' },
-  { top: 0, bottom: 0, v: [[7, 1, 15]], h: [], cracks: [], pits: 1, moss: [], wear: 'chunk' },
-  { top: 0, bottom: 0, v: [[11, 1, 15]], h: [], cracks: [], pits: 0, moss: [[11, 6]], wear: 'damp' },
+  // v3 variants (closed edges), laid in rare clumps to break the grid: a cracked slab, a missing stone, moss in the seams
+  { top: 0, bottom: 0, v: [[9, 1, 15]], h: [], cracks: [], pits: 0, moss: [], wear: 'crack' },
+  { top: 0, bottom: 0, v: [[11, 1, 15]], h: [], cracks: [], pits: 0, moss: [], wear: 'missing' },
+  { top: 0, bottom: 0, v: [[7, 1, 15]], h: [], cracks: [], pits: 1, moss: [], wear: 'moss' },
 ]
 
 function baseTile(n: number): Sprite {
@@ -167,20 +169,33 @@ function baseTile(n: number): Sprite {
     g.set(x, y, 'Z')
     g.set(x, y + 1, 'Z')
   }
-  if (s.wear === 'chunk') {
-    // a corner knocked out of the slab: a small hollow — dark at its far (top-left) edge, the lit lip on its near side
-    for (const [x, y, ch] of [[1, 1, 'X'], [2, 1, 'X'], [3, 1, 'X'], [1, 2, 'X'], [2, 2, 'L'], [3, 2, 'L'], [1, 3, 'L'], [2, 3, 'L'], [3, 3, 'W'], [1, 4, 'H'], [2, 4, 'H'], [3, 4, 'H'], [4, 2, 'H'], [4, 3, 'H']] as const) g.set(x, y, ch)
+  if (s.wear === 'crack') {
+    // a slab split across: the dark split, its lit lower lip, a branch
+    for (const [x, y] of [[1, 6], [2, 6], [3, 7], [4, 7], [5, 8], [6, 8], [7, 8], [8, 9], [10, 10], [11, 10], [12, 11], [13, 11], [14, 11], [5, 9], [4, 10], [4, 11]] as const) {
+      g.set(x, y, 'X')
+      if (g.get(x, y + 1) === 'G' || g.get(x, y + 1) === 'H') g.set(x, y + 1, 'H')
+    }
   }
-  if (s.wear === 'damp') {
-    // the slab gone darker in a soft patch, two wet glints
-    const lobes = [[4, 5, 2.4, 1.3], [5.5, 6, 1.6, 1.1], [6.5, 11, 2.8, 1.5]] as const
-    for (let y = 2; y <= 14; y++) {
+  if (s.wear === 'missing') {
+    // a stone gone: a hollow (far wall in shadow, the dark bottom, the near bank dark then the lit lip outermost)
+    // an irregular outline (not a square pit), rubble lying in its bottom
+    const inHole = (x: number, y: number): boolean => x >= 2 && x <= 9 && y >= 4 && y <= 10 && x + y <= 16 && !(x <= 3 && y <= 5) && !(x >= 8 && y <= 5)
+    for (let y = 3; y <= 12; y++) {
       for (let x = 1; x <= 10; x++) {
-        const inside = lobes.some(([lx, ly, rx, ry]) => Math.hypot((x + 0.5 - lx) / rx, (y + 0.5 - ly) / ry) < 1)
-        if (inside && g.get(x, y) === 'G') g.set(x, y, 'W')
+        if (!inHole(x, y)) {
+          if (inHole(x, y - 1) && !inHole(x, y - 2) === false && g.get(x, y) === 'G') g.set(x, y, 'H')
+          continue
+        }
+        const far = !inHole(x, y - 1) || !inHole(x, y - 2) || !inHole(x - 1, y)
+        const near = !inHole(x, y + 1)
+        g.set(x, y, near ? 'L' : far ? 'K' : 'X')
       }
     }
-    g.set(3, 5, 'w')
+    for (const [x, y] of [[5, 8], [6, 8], [4, 9]] as const) g.set(x, y, x === 6 ? 'n' : 'W')
+  }
+  if (s.wear === 'moss') {
+    // moss cushions along the seams: dark under, lit on top, in two clumps
+    for (const [x, y, ch] of [[7, 3, 'Y'], [7, 4, 'Z'], [6, 4, 'Z'], [8, 5, 'Z'], [7, 5, 'Z'], [7, 9, 'Y'], [7, 10, 'Z'], [8, 10, 'Z'], [6, 11, 'Z'], [2, 0, 'Y'], [3, 0, 'Z'], [4, 0, 'Z'], [3, 1, 'Z']] as const) g.set(x, y, ch)
   }
   return sprite(g.rows())
 }
@@ -465,17 +480,27 @@ function chips(g: Grid, at: readonly (readonly [number, number])[], lit: string,
 }
 
 /**
- * The living-tomb glow (rule C, the same on coffins and tombstones): a zigzag crack, 1 px of bright green in the gap,
- * 1 px of dark green round it; 2-frame pulse (frame 1 brighter, a few glow pixels spilling out).
+ * The living-tomb crack (rule C, the same on coffins and tombstones): first a dark split (`K`, 1 px, angular, two or
+ * three branches), then bright green in it here and there — under half its length, in broken runs, so it reads as
+ * light leaking out of the crack, not a green line — and a dark green speck or two beside it. The 2-frame pulse only
+ * changes the bright pixels (frame 1: brighter, one more lit).
  */
-function lifeCrack(g: Grid, pts: readonly (readonly [number, number])[], frame: 0 | 1): void {
-  for (const [x, y] of pts) {
-    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
-      const c = g.get(x + dx, y + dy)
-      if (c !== '.' && c !== 'a' && !pts.some(([px, py]) => px === x + dx && py === y + dy)) g.set(x + dx, y + dy, 'E')
-    }
+function lifeCrack(g: Grid, branches: readonly (readonly (readonly [number, number])[])[], lit: readonly number[], frame: 0 | 1): void {
+  const cells = branches.flat()
+  for (const [x, y] of cells) g.set(x, y, 'K')
+  lit.forEach((i, k) => {
+    const c = cells[i]
+    if (c) g.set(c[0], c[1], frame === 1 && k % 2 === 0 ? 'e' : 'F')
+  })
+  if (frame === 1) {
+    const c = cells[(lit[lit.length - 1] ?? 0) + 1]
+    if (c) g.set(c[0], c[1], 'F')
   }
-  pts.forEach(([x, y], i) => g.set(x, y, frame === 1 ? (i % 3 === 0 ? 'e' : 'F') : 'F'))
+  // dark green specks beside the crack, where the light catches the stone
+  for (const i of [lit[0] ?? 0, lit[lit.length - 1] ?? 0]) {
+    const c = cells[i]
+    if (c && g.get(c[0] + 1, c[1] - 1) !== '.' && g.get(c[0] + 1, c[1] - 1) !== 'K') g.set(c[0] + 1, c[1] - 1, 'E')
+  }
 }
 
 // ---------------------------------------------------------------- layer 4: obstacles (v2)
@@ -524,8 +549,10 @@ function coffin(state: TombState = 'plain'): Sprite {
     for (const x of [3, 17, 22]) g.set(x, cy - 2, 't')
   }
   if (state === 'glow0' || state === 'glow1') {
-    lifeCrack(g, [[14, 3], [15, 4], [16, 4], [17, 5], [18, 5], [19, 4], [20, 4], [21, 5], [22, 6]], state === 'glow1' ? 1 : 0)
-    if (state === 'glow1') for (const [x, y] of [[16, 1], [20, 2]] as const) g.set(x, y, 'E')
+    const f = state === 'glow1' ? 1 : 0
+    lifeCrack(g, [[[13, 3], [14, 4], [15, 4], [16, 5], [17, 5], [18, 6], [19, 6]], [[16, 5], [17, 4], [18, 3]], [[18, 6], [19, 7], [20, 7]]], [1, 3, 8, 11], f)
+    // light seeping out of the seam between lid and body
+    for (const x of f ? [11, 15, 19] : [15, 19]) g.set(x, Math.round(cy + half(x)) + 1, 'F')
   }
   outline(g)
   if (state === 'broken') chips(g, [[0, 13], [23, 13]], 'T', 'd', 'q')
@@ -552,7 +579,7 @@ function tombstone(state: TombState = 'plain'): Sprite {
     for (let x = 0; x < W; x++) {
       if (!inSlab(x, y)) continue
       const rim = !inSlab(x, y - 1) || !inSlab(x - 1, y)
-      g.set(x, y, rim ? (x < 7 && !inSlab(x, y - 1) ? 'P' : 't') : x >= 10 ? 'r' : 's')
+      g.set(x, y, rim ? (state === 'broken' && !inSlab(x, y - 1) ? 'S' : x < 7 && !inSlab(x, y - 1) ? 'P' : 't') : x >= 10 ? 'r' : 's')
     }
   }
   if (state !== 'broken') {
@@ -564,10 +591,10 @@ function tombstone(state: TombState = 'plain'): Sprite {
   for (let x = 1; x <= 12; x++) g.set(x, 16, x === 1 || x === 2 ? 't' : x >= 11 ? 'r' : 's')
   for (const [x, ch] of [[3, 'Z'], [4, 'Y'], [5, 'Z'], [9, 'Z']] as const) g.set(x, 15, ch)
   if (state === 'glow0' || state === 'glow1') {
-    lifeCrack(g, [[8, 2], [8, 3], [9, 4], [9, 5], [8, 6], [8, 7], [9, 8], [9, 9], [8, 10], [7, 11], [7, 12], [8, 13], [8, 14]], state === 'glow1' ? 1 : 0)
+    lifeCrack(g, [[[8, 2], [8, 3], [9, 4], [9, 5], [8, 6], [8, 7], [9, 8], [9, 9], [8, 10]], [[8, 6], [7, 7], [6, 8]], [[8, 10], [7, 11], [7, 12], [8, 13]]], [2, 5, 7, 11, 14], state === 'glow1' ? 1 : 0)
   }
   outline(g)
-  if (state === 'broken') chips(g, [[0, 18], [12, 18]], 't', 's', 'r')
+  if (state === 'broken') chips(g, [[0, 18], [12, 18], [4, 19]], 'P', 't', 's')
   ground(g, 2)
   return sprite(g.rows())
 }
@@ -580,19 +607,22 @@ function sarcophagus(): Sprite {
   const W = 28
   const H = 23
   const g = new Grid(W, H)
+  // the lid, a pixel wider than the body on each side: lit top and left edge, a quiet effigy ridge
   for (let y = 1; y <= 8; y++) {
     for (let x = 1; x < W - 1; x++) {
       const ridge = y >= 3 && y <= 6 && x >= 6 && x <= W - 7
-      g.set(x, y, y === 1 ? (x < 10 ? 'P' : 'S') : x === 1 ? 'P' : x === W - 2 ? 's' : ridge ? (y === 3 ? 'P' : y === 6 ? 's' : 't') : 't')
+      g.set(x, y, y === 1 ? (x < 10 ? 'S' : 'P') : x === 1 ? 'P' : x === W - 2 ? 's' : y === 8 ? 's' : ridge ? (y === 3 ? 'P' : y === 6 ? 's' : 't') : 't')
     }
   }
   for (const [x, y, ch] of [[7, 4, 'S'], [8, 4, 'P'], [15, 5, 's'], [16, 5, 's']] as const) g.set(x, y, ch)
+  // the body under it, a step darker; the lid's overhang casts a dark line along its top
   for (let y = 9; y <= 17; y++) {
-    for (let x = 1; x < W - 1; x++) {
+    for (let x = 2; x < W - 2; x++) {
       const panel = y >= 11 && y <= 15 && ((x >= 4 && x <= 11) || (x >= 15 && x <= 22))
-      const inTop = panel && (y === 11 || x === 4 || x === 15)
-      const inLip = panel && (y === 15 || x === 11 || x === 22)
-      g.set(x, y, y === 9 ? 'r' : x === W - 2 ? 'r' : y >= 16 ? 'r' : inTop ? 'p' : inLip ? 't' : panel ? 'r' : x === 1 ? 't' : 's')
+      // each panel a hollow: dark far wall (top, left), the lit lip along its bottom (manual 04 §3)
+      const far = panel && (y === 11 || x === 4 || x === 15)
+      const lip = panel && y === 15
+      g.set(x, y, y === 9 ? 'V' : x === W - 3 ? 'r' : y >= 16 ? 'r' : far ? 'p' : lip ? 'P' : panel ? 'r' : x === 2 ? 't' : 's')
     }
   }
   outline(g)
@@ -610,8 +640,8 @@ function brickColumn(g: Grid, cx: number, rx: number, base: number, top: (x: num
     const arc = Math.sqrt(Math.max(0, 1 - u * u)) * 2
     for (let y = top(x); y <= base + arc; y++) {
       const joint = (y - 1) % 4 === 0 || (Math.round(x + Math.floor(y / 4) * 2) % 5 === 0 && y > top(x) + 1)
-      // the broken top face, bright (rule D): pale where it faces the light, sand where it turns away
-      g.set(x, y, y <= top(x) + 1 ? (u < 0.2 ? 'c' : 'D') : joint ? (u < 0.2 ? 'q' : 'L') : ramp)
+      // the broken top: one line one step above the brick highlight (rule D) — a lit edge, not a cap of snow
+      g.set(x, y, y === top(x) ? (u < 0.4 ? 'D' : 'o') : joint ? (u < 0.2 ? 'q' : 'L') : ramp)
     }
   }
 }
@@ -662,7 +692,7 @@ function statue(): Sprite {
   const g = new Grid(W, H)
   // plinth: lit top face, a darker front
   for (let y = 20; y <= 27; y++) {
-    for (let x = 3; x <= 17; x++) g.set(x, y, y <= 21 ? (y === 20 && x < 9 ? 'P' : x === 3 ? 't' : x === 17 ? 's' : 't') : x === 17 ? 'p' : y === 27 ? 'p' : x === 3 ? 's' : 'r')
+    for (let x = 3; x <= 17; x++) g.set(x, y, y <= 21 ? (y === 20 ? (x < 10 ? 'S' : 'P') : x === 3 ? 'P' : x === 17 ? 'r' : 't') : x >= 16 ? 'p' : y >= 26 ? 'p' : x === 3 ? 't' : 's')
   }
   // the bust: hood, face shadow, shoulders
   const inBust = (x: number, y: number): boolean => {
@@ -676,7 +706,7 @@ function statue(): Sprite {
       if (!inBust(x, y)) continue
       const u = (x + 0.5 - 10.5) / 7
       const rim = !inBust(x, y - 1) || !inBust(x - 1, y)
-      g.set(x, y, rim && u < 0.2 ? (y < 8 || u < -0.5 ? 'S' : 'P') : u < -0.35 ? 'P' : u < 0.3 ? 't' : 's')
+      g.set(x, y, rim && u < 0.2 ? (y < 8 || u < -0.5 ? 'S' : 'P') : u < -0.35 ? 'P' : u < 0.25 ? 't' : y > 15 ? 'r' : 's')
     }
   }
   // the face in the hood's shadow, the fold of the hood down the front
