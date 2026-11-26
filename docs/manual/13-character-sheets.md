@@ -258,6 +258,34 @@ Then: "인체 아나토미를 고려한 동작 모션을 생각해주고, 각 �
 enough: each key starts from an anatomical pose (pelvis, spine, chest, neck, head, shoulders, hands, hips, knees,
 ankles) and the base's pixels are reshaped to fit it (torso bending and twisting, legs bending at the knee, shoulders
 rolling), keeping the base's look.
+Method answers (form, 2026-11-26): "관절 리그 + 블롭 먼저" — a joint rig on the ogre; each key posed by real joint
+angles; torso and legs redrawn to the pose; the keys shown as flat-colour blobs first and painted only after the
+motion is approved. "내가 표로 제안" (the user's pick: I propose the joint table, the user checks it, then I draw).
+
+Rig (base coords, the approved base 53×36, he faces right): pelvis (26.5, 30); chest (27, 22), so the spine is 8 px;
+head centre (28, 14), neck 4 px above the chest; shoulders near (20, 17) / far (35, 16); hips near (23.5, 31) / far
+(30, 31); knees 2 px below the hips; feet on row 35. Legs are 5 px, so a knee bend shows as the foot moving and
+the leg folding; the torso bends at the pelvis and twists about the spine (the twist shows as the shoulders sliding
+in opposite directions).
+
+Proposed joint table (to check before drawing). Angles in degrees: spine + forward / - back from upright; knee 0 =
+straight; pelvis and feet in px (+ down / + forward); twist in px of near-shoulder travel (+ forward, the far
+shoulder moves the other way).
+
+| Key | Pelvis | Spine | Twist | Near leg (back) | Far leg (front) | Hands, hammer or rock |
+|---|---|---|---|---|---|---|
+| quake f0 lift | 0 | -10 | 0 | knee 90, foot up 3, back 1 | knee 15, planted | at the chest, hammer level, head low behind |
+| quake f1 top | -1 | -12 | 0 | thigh up: knee 4 px up, shin hanging, foot up 5 | knee 10, planted | a little higher |
+| quake f2 stomp | +2 | +12 | 0 | knee 30, foot slammed down 1 forward | knee 30 | pushed down with the stomp |
+| swing load | +1 | -12 | -2 (closed) | knee 30, foot 2 back, weight on it | knee 20, foot up 2, 1 forward | high at the back shoulder; hammer cocked up-back 45 deg |
+| swing contact | +1 | -6 (leaning back against the hammer) | +3 (open) | knee 30, heel up, foot 2 back | knee 0 (braced), foot 4 forward | out front at chest height; hammer level and long |
+| swing follow | 0 | +15 (pulled round) | +4 | knee 40, on the toe, foot 1 forward, up 1 | knee 10, foot 3 forward, weight on it | high by the front shoulder; hammer wrapped behind it |
+| lift grab | +3 (squat) | +25 | 0 | knee 70 | knee 70 | low at the rock's sides, rock on the ground line in front |
+| lift press | 0 | -6 (tall, arched) | 0 | knee 0 | knee 0 | straight up, rock overhead |
+| lift hurl | +2 | +30 | +2 | knee 10, extended back 2 | knee 30, step 2 forward | forward and down, rock leaving in front |
+| slam gather | +3 | +15 | 0 | knee 70, foot 1 back | knee 70, foot 1 forward | beside the head, hammer cocked behind the head |
+| slam air | -6 (feet up 3) | -12 (arched) | 0 | knee 20 | knee 20 | overhead and back, hammer up |
+| slam impact | +3 | +32 | 0 | knee 70, foot 3 back | knee 70, foot 3 forward | low in front, hammer face on the ground |
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
