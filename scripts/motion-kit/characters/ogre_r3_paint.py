@@ -45,11 +45,8 @@ def put_stamp(cv, st, at, code):
     for (dx, dy), c in st.items(): cv.put(ax + dx + op.OX, ay + dy + op.OY, code, c)
 
 def torso(cv, j, k):
-    a = j['a']; pel, ch = j['pel'], j['chest']; R = orig.RIG
-    w = lambda c0, hw, dy: (c0[0] + rig.rot((hw, dy), a)[0], c0[1] + rig.rot((hw, dy), a)[1])
-    sw = 1 - 0.06 * k.get('stretch', 0)
-    (cl, cr, cdy), (ph, pdy), (tl, tr) = R['torso_chest'], R['torso_pelvis'], R['torso_twist']
-    poly = [w(ch, (cl + k['twist'] * tl) * sw, cdy), w(ch, (cr - k['twist'] * tr) * sw, cdy), w(pel, ph * sw, pdy), w(pel, -ph * sw, pdy)]
+    a = j['a']; pel = j['pel']
+    poly = rig.torso_poly(orig.RIG, j, k)   # the rig's torso: its top follows the turning shoulders
     floor = min(pel[1] + 1, orig.RIG['ground'] - 3)   # the tabard stops at the hips, at least 3 rows above the ground
     cells = {(x, y) for x, y in props._fill(poly) if y <= floor}
     if not cells: return
@@ -130,10 +127,13 @@ def paint_key(k):
     for rc in k.get('smear_rock', ()): rock(cv, rc, smear=True)
     if k.get('hammer') and k.get('back'): hands = hammer(cv, k['hammer'])
     leg(cv, j['hip_f'], j['foot_f'], 'l'); leg(cv, j['hip_n'], j['foot_n'], 'L')
-    put_stamp(cv, PAULDRON_F, j['sh_f'], 's')
+    sh = sorted([(j['z_f'], 1, PAULDRON_F, j['sh_f'], 's'), (j['z_n'], 0, PAULDRON_N, j['sh_n'], 'S')])
+    for z, _, st, at, c in sh:   # the shoulder turned away goes behind the torso (user review 3)
+        if z < 0: put_stamp(cv, st, at, c)
     torso(cv, j, k)
-    put_stamp(cv, HEAD, j['head'], 'h')
-    put_stamp(cv, PAULDRON_N, j['sh_n'], 'S')
+    for z, _, st, at, c in sh:
+        if z >= 0: put_stamp(cv, st, at, c)
+    put_stamp(cv, HEAD, j['head'], 'h')   # the head over the shoulders: a shoulder never covers the face
     if k.get('hammer') and not k.get('back'): hands = hammer(cv, k['hammer'])
     if k.get('hold'):
         hx, hy = round(j['chest'][0] - 27), round(j['chest'][1] - 22)

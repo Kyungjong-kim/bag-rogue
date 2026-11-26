@@ -4,7 +4,9 @@ A rig is a dict of joint positions and part sizes on a character's approved base
 
   pelvis (x, y)            chest_d, head_d   spine length to the chest and to the head centre
   head_cells [(dx, dy)]    the base head's outline relative to the head centre (ears included)
-  sh_near / sh_far (dx, dy) relative to the chest; sh_near_r / sh_far_r (rx, ry); twist_far (far-shoulder share)
+  sh_ring {r, near (deg, the near shoulder's angle at rest, 90 = toward the viewer), h (dy from the chest),
+  deg_per_px (twist px -> degrees)}: the shoulders on a ring about the spine, turned by the twist (the far one is
+  opposite); sh_near_r / sh_far_r (rx, ry). Without a ring: sh_near / sh_far (dx, dy) and twist_far slide them.
   hip_near / hip_far (dx, dy) relative to the pelvis; foot_near_x / foot_far_x; ground (feet row)
   leg (hip-to-foot length), leg_w (px)
   torso_chest (left, right, dy) half-widths at the shoulder line; torso_pelvis (half, dy); torso_twist (l, r)
@@ -37,13 +39,31 @@ def joints(rig, k):
     up = lambda d: (pel[0] + rot((0, -d), a)[0], pel[1] + rot((0, -d), a)[1])
     st = k.get('stretch', 0)   # squash and stretch: + longer spine and neck, - squashed
     chest = up(rig['chest_d'] + st); head = up(rig['head_d'] + 1.5 * st)
-    (nx, ny), (fx, fy) = rig['sh_near'], rig['sh_far']
-    sh_n = (chest[0] + rot((nx + tw, ny), a)[0], chest[1] + rot((nx + tw, ny), a)[1])
-    sh_f = (chest[0] + rot((fx - rig['twist_far'] * tw, fy), a)[0], chest[1] + rot((fx - rig['twist_far'] * tw, fy), a)[1])
+    ring = rig.get('sh_ring')
+    if ring:   # the shoulders on a ring about the spine; the twist turns the ring (user review 3)
+        tn = math.radians(ring['near'] - tw * ring['deg_per_px']); tf = tn - math.pi
+        loc = lambda t: (ring['r'] * math.cos(t), ring['h'] - 0.4 * ring['r'] * math.sin(t))   # nearer (z+) is lower
+        (nx, ny), (fx, fy) = loc(tn), loc(tf); zn, zf = math.sin(tn), math.sin(tf)
+        top = (min(min(nx, fx) - 1, -4), max(max(nx, fx) + 1, 4))
+    else:
+        (nx, ny), (fx, fy) = rig['sh_near'], rig['sh_far']; nx += tw; fx -= rig['twist_far'] * tw; zn, zf = 1, -1; top = None
+    sh_n = (chest[0] + rot((nx, ny), a)[0], chest[1] + rot((nx, ny), a)[1])
+    sh_f = (chest[0] + rot((fx, fy), a)[0], chest[1] + rot((fx, fy), a)[1])
     hip_n = (pel[0] + rig['hip_near'][0], pel[1] + rig['hip_near'][1]); hip_f = (pel[0] + rig['hip_far'][0], pel[1] + rig['hip_far'][1])
     g = rig['ground']
     foot_n = (rig['foot_near_x'] + k['near'][0], g - k['near'][1]); foot_f = (rig['foot_far_x'] + k['far'][0], g - k['far'][1])
-    return dict(pel=pel, chest=chest, head=head, sh_n=sh_n, sh_f=sh_f, hip_n=hip_n, hip_f=hip_f, foot_n=foot_n, foot_f=foot_f, a=a)
+    return dict(pel=pel, chest=chest, head=head, sh_n=sh_n, sh_f=sh_f, z_n=zn, z_f=zf, top=top,
+                hip_n=hip_n, hip_f=hip_f, foot_n=foot_n, foot_f=foot_f, a=a)
+
+def torso_poly(rig, j, k):
+    """The torso from the shoulder line to the pelvis along the spine; with a shoulder ring its top follows the
+    shoulders (the twist narrows or widens it)."""
+    a = j['a']; pel, ch = j['pel'], j['chest']
+    w = lambda c0, hw, dy: (c0[0] + rot((hw, dy), a)[0], c0[1] + rot((hw, dy), a)[1])
+    sw = 1 - 0.06 * k.get('stretch', 0)   # a squashed torso widens, a stretched one narrows
+    (cl, cr, cdy), (ph, pdy), (tl, tr) = rig['torso_chest'], rig['torso_pelvis'], rig['torso_twist']
+    left, right = j['top'] if j.get('top') else (cl + k['twist'] * tl, cr - k['twist'] * tr)
+    return [w(ch, left * sw, cdy), w(ch, right * sw, cdy), w(pel, ph * sw, pdy), w(pel, -ph * sw, pdy)]
 
 def knee(rig, hip, foot):
     """Two-bone solve: the knee comes forward (+x) when the hip is closer to the foot than the leg's length."""
@@ -89,14 +109,13 @@ def draw(rig, k):
     for rc in k.get('smear_rock', ()): b.ell(rc, 8, 7, 'R')
     if k.get('hammer') and k.get('back'): hands = hammer()
     leg(j['hip_f'], j['foot_f'], 'l'); leg(j['hip_n'], j['foot_n'], 'L')
-    b.ell(j['sh_f'], *rig['sh_far_r'], 's')
-    a = j['a']; pel, ch = j['pel'], j['chest']
-    w = lambda c0, hw, dy: (c0[0] + rot((hw, dy), a)[0], c0[1] + rot((hw, dy), a)[1])
-    sw = 1 - 0.06 * k.get('stretch', 0)   # a squashed torso widens, a stretched one narrows
-    (cl, cr, cdy), (ph, pdy), (tl, tr) = rig['torso_chest'], rig['torso_pelvis'], rig['torso_twist']
-    b.poly([w(ch, (cl + k['twist'] * tl) * sw, cdy), w(ch, (cr - k['twist'] * tr) * sw, cdy), w(pel, ph * sw, pdy), w(pel, -ph * sw, pdy)], 't')
-    b.cells(rig['head_cells'], j['head'], 'h')
-    b.ell(j['sh_n'], *rig['sh_near_r'], 'S')
+    sh = [(j['z_f'], j['sh_f'], rig['sh_far_r'], 's'), (j['z_n'], j['sh_n'], rig['sh_near_r'], 'S')]
+    for z, at, r, c in sorted(sh):   # the shoulder turned away goes behind the torso
+        if z < 0: b.ell(at, *r, c)
+    b.poly(torso_poly(rig, j, k), 't')
+    for z, at, r, c in sorted(sh):
+        if z >= 0: b.ell(at, *r, c)
+    b.cells(rig['head_cells'], j['head'], 'h')   # the head over the shoulders: a shoulder never covers the face
     if k.get('hammer') and not k.get('back'): hands = hammer()
     if k.get('hold'): hands = rig['hold_draw'](b, j)
     if k.get('rock'):
@@ -203,6 +222,8 @@ def rig_from_template(tpl):
         pelvis=pel, chest_d=pel[1] - chest[1], head_d=pel[1] - head[1],
         head_cells=[(x - head[0], y - head[1]) for y, r in enumerate(grid) for x, ch in enumerate(r) if ch == 'h'],
         sh_near=(c('S')[0] - chest[0], c('S')[1] - chest[1]), sh_far=(c('s')[0] - chest[0], c('s')[1] - chest[1]), twist_far=0.6,
+        sh_ring=dict(r=(abs(c('S')[0] - chest[0]) + abs(c('s')[0] - chest[0])) / 2, near=160,
+                     h=(c('S')[1] + c('s')[1]) / 2 - chest[1], deg_per_px=12),
         sh_near_r=(max(2, (ext['S']['x'][1] - ext['S']['x'][0] + 1) // 2), max(2, (ext['S']['y'][1] - ext['S']['y'][0] + 1) // 2)),
         sh_far_r=(max(2, (ext['s']['x'][1] - ext['s']['x'][0] + 1) // 2), max(2, (ext['s']['y'][1] - ext['s']['y'][0] + 1) // 2)),
         hip_near=((legs[0]['x'][0] + legs[0]['x'][1]) / 2 - pel[0], 1), hip_far=((legs[1]['x'][0] + legs[1]['x'][1]) / 2 - pel[0], 1),

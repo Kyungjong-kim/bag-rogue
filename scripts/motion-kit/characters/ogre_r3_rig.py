@@ -46,6 +46,7 @@ def hold_prop(j):
 RIG = dict(
     pelvis=(26.5, 30), chest_d=8, head_d=16, head_cells=HEAD,
     sh_near=(-7, -4), sh_far=(8, -5), twist_far=0.6, sh_near_r=(4, 4), sh_far_r=(3, 4),
+    sh_ring=dict(r=7.5, near=160, h=-4.5, deg_per_px=12),   # the base's shoulders: near (-7, -4), far (7, -5)
     hip_near=(-3, 1), hip_far=(3.5, 1), foot_near_x=23, foot_far_x=30.5, ground=35, leg=5.4, leg_w=4,
     torso_chest=(-8, 8, -3), torso_pelvis=(4.5, 1), torso_twist=(0.5, 0.3),
     fist_near_r=(4, 4), fist_far_r=(3, 4),
