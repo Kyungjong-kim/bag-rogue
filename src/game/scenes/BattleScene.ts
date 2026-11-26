@@ -24,8 +24,10 @@ import { copySlots, createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
 import { stageDef, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
-import { CHARACTER_ANIMS } from '../assets'
+import { CHARACTER_ANIMS, firstFrame } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
+import { ORIGINAL_HIT_TIME, feetY } from '../art/originalCast'
+import { ORIGINAL_DUST } from '../art/sources'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld, type Enemy } from '../combat/world'
@@ -83,6 +85,8 @@ export class BattleScene extends Phaser.Scene {
   private timers: { left: number }[] = []
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>
   private elapsed = 0
+  /** Battle time until which the player shows its hit frame. */
+  private hitFrameUntil = 0
   private over = false
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
@@ -182,7 +186,8 @@ export class BattleScene extends Phaser.Scene {
     this.drawFloor()
 
     const anims = CHARACTER_ANIMS[characterId]
-    this.player = this.add.sprite(0, 0, `${anims.idle}_f0`).play(anims.idle)
+    this.player = this.add.sprite(0, 0, firstFrame(anims.idle)).play(anims.idle)
+    if (anims.origin) this.player.setOrigin(anims.origin[0], anims.origin[1])
     this.state = createPlayerState(loadout.player)
     this.world = new BattleWorld({
       scene: this,
@@ -480,6 +485,7 @@ export class BattleScene extends Phaser.Scene {
     this.world.floatNumber(this.player.x, this.player.y - 16, damage, { color: '#ff5d5d', size: 10, prefix: '-', force: true })
     this.player.setTint(0xff3b3b)
     this.time.delayedCall(110, () => this.player.clearTint())
+    this.hitFrameUntil = this.elapsed + ORIGINAL_HIT_TIME
     this.cameras.main.shake(120, 0.006)
     this.hitStop = requestHitStop(this.hitStop, HIT_STOP.playerHit, this.elapsed)
     this.events.emit('player-hit', damage)
@@ -738,10 +744,10 @@ export class BattleScene extends Phaser.Scene {
     }
     this.player.setDepth(entityDepth(this.player.y))
     const anims = CHARACTER_ANIMS[this.config.characterId]
-    if (len > 0.1) {
-      this.player.play(anims.run, true)
-      if (Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
-    } else this.player.play(anims.idle, true)
+    if (len > 0.1 && Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
+    // the original knight holds its hit frame for a moment after a hit (manual 10 §11)
+    if (anims.hit && this.elapsed < this.hitFrameUntil) this.player.play(anims.hit, true)
+    else this.player.play(len > 0.1 ? anims.run : anims.idle, true)
   }
 
   /** The boss walks in from just above the view; minions start spawning from now on. */
@@ -754,7 +760,10 @@ export class BattleScene extends Phaser.Scene {
 
   private checkEnd(): void {
     const round = this.config.round
-    if (isDead(this.state)) return this.finish({ kind: 'died' })
+    if (isDead(this.state)) {
+      this.finish({ kind: 'died' })
+      return this.dieInDust()
+    }
     if (round.kind === 'boss') {
       if (this.world.bossDefeated) return this.openGate()
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
@@ -781,6 +790,15 @@ export class BattleScene extends Phaser.Scene {
     }
     this.events.emit('battle-finishing', result, { timedOut })
     this.time.delayedCall(1200, () => this.game.events.emit(BATTLE_ENDED, result))
+  }
+
+  /** The original knight is gone at once and leaves a puff of dust at its feet (manual 10 §11); other heroes stay. */
+  private dieInDust(): void {
+    if (!CHARACTER_ANIMS[this.config.characterId].dust) return
+    const p = this.player
+    const feet = feetY(p.y, p.originY, p.displayHeight)
+    p.setVisible(false)
+    this.world.playFx(ORIGINAL_DUST.key, p.x, feet, entityDepth(feet))
   }
 
   /** Dev overlay: seconds a boss was on the field, and of those, seconds one stood within the shortest weapon's reach. */

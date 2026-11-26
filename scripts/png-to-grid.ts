@@ -4,16 +4,20 @@
  * or a half-transparent pixel, aborts the run.
  * Run from the repo root (outDir is cwd-relative): node scripts/png-to-grid.ts <0x72 frames folder> <item pack 1 folder> <item pack 2 folder> [pixelfx records/bagrogue folder]
  * The optional 4th folder holds the baked pixelfx effects (<name>/<name>.png + <name>.json); without it gen/fx.ts is left as it is.
+ * `--originals=<motion-kit folder>` (anywhere in the arguments) also converts the original cast's .piskel files
+ * (ORIGINAL_SOURCES, ORIGINAL_DUST) into gen/originals.ts; without it that file is left as it is.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import pngjs from 'pngjs'
-import { ANIMATIONS, FX_SOURCES, IMAGES, ITEM_ICON_SOURCES } from '../src/game/art/sources.ts'
+import { ANIMATIONS, FX_SOURCES, IMAGES, ITEM_ICON_SOURCES, ORIGINAL_DUST, ORIGINAL_SOURCES } from '../src/game/art/sources.ts'
 import { gridToRgba, packRow, unpackRow, type Palette } from '../src/game/art/grid.ts'
 
-const [frames, pack1, pack2, fxDir] = process.argv.slice(2)
-if (!frames || !pack1 || !pack2 || ![frames, pack1, pack2, ...(fxDir ? [fxDir] : [])].every((p) => existsSync(p))) {
-  console.error('usage: node scripts/png-to-grid.ts <0x72 frames> <item pack 1> <item pack 2> [pixelfx records/bagrogue]')
+const args = process.argv.slice(2)
+const originalsDir = args.find((a) => a.startsWith('--originals='))?.slice('--originals='.length)
+const [frames, pack1, pack2, fxDir] = args.filter((a) => !a.startsWith('--'))
+if (!frames || !pack1 || !pack2 || ![frames, pack1, pack2, ...(fxDir ? [fxDir] : []), ...(originalsDir ? [originalsDir] : [])].every((p) => existsSync(p))) {
+  console.error('usage: node scripts/png-to-grid.ts <0x72 frames> <item pack 1> <item pack 2> [pixelfx records/bagrogue] [--originals=<motion-kit folder>]')
   process.exit(1)
 }
 
@@ -189,4 +193,83 @@ if (fxDir) {
   fxCount = `, ${frameLines.length} fx frames in ${FX_SOURCES.length} effects`
 }
 
-console.log(`converted ${sprites0x72.length} 0x72 sprites (${chars0x72.size} colours) and ${spritesItems.length} icons (${charsItems.size} colours)${fxCount}`)
+// Original cast: frames cut from each .piskel (its PNG strip and layout), in the 0x72 palette, rows packed like fx.
+let originalsCount = ''
+if (originalsDir) {
+  interface PiskelLayer { chunks: { layout: number[][]; base64PNG: string }[] }
+  /** Frames of one .piskel, each as rows in the 0x72 palette; and its fps. */
+  const piskelFrames = (file: string): { fps: number; frames: string[][] } => {
+    const doc = JSON.parse(readFileSync(file, 'utf8')) as { piskel: { width: number; height: number; fps: number; layers: string[] } }
+    const { width, height, fps, layers } = doc.piskel
+    if (layers.length !== 1) throw new Error(`${file}: expected one layer`)
+    const layer = JSON.parse(layers[0] ?? '{}') as PiskelLayer
+    const out: string[][] = []
+    for (const chunk of layer.chunks) {
+      const png = pngjs.PNG.sync.read(Buffer.from(chunk.base64PNG.split(',')[1] ?? '', 'base64'))
+      chunk.layout.forEach((column, cx) => column.forEach((index, cy) => {
+        const rows: string[] = []
+        for (let y = 0; y < height; y++) {
+          let row = ''
+          for (let x = 0; x < width; x++) {
+            const at = ((cy * height + y) * png.width + cx * width + x) * 4
+            const a = png.data[at + 3]
+            if (a !== 0 && a !== 255) throw new Error(`${file} ${index}: half-transparent pixel at ${x},${y}`)
+            if (a === 0) { row += '.'; continue }
+            const ch = chars0x72.get(hexAt(png.data, at))
+            if (!ch) throw new Error(`${file} ${index}: colour ${hexAt(png.data, at)} at ${x},${y} is not in the 0x72 palette`)
+            row += ch
+          }
+          rows.push(row)
+        }
+        // Round trip: the grid decodes to the strip's pixels.
+        const { data } = gridToRgba({ palette: palette0x72, rows })
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+          const at = ((cy * height + y) * png.width + cx * width + x) * 4
+          const o = (y * width + x) * 4
+          const same = png.data[at + 3] === 0 ? data[o + 3] === 0 : [0, 1, 2, 3].every((k) => png.data[at + k] === data[o + k])
+          if (!same) throw new Error(`${file} ${index}: pixel ${x},${y} differs after conversion`)
+        }
+        out[index] = rows
+      }))
+    }
+    if (out.length === 0 || out.some((f) => !f)) throw new Error(`${file}: missing frames`)
+    return { fps, frames: out }
+  }
+  const sets: { key: string; fps: number; frames: string[][] }[] = []
+  for (const { name, motions } of ORIGINAL_SOURCES) {
+    for (const motion of motions) sets.push({ key: `orig_${name}_${motion}`, ...piskelFrames(join(originalsDir, name, `${name}_${motion}.piskel`)) })
+  }
+  sets.push({ key: ORIGINAL_DUST.key, ...piskelFrames(join(originalsDir, ORIGINAL_DUST.name, `${ORIGINAL_DUST.name}_${ORIGINAL_DUST.motion}.piskel`)) })
+  const frameLines = sets.flatMap(({ key, frames: fs }) => fs.map((rows, i) => {
+    const packed = rows.map((r) => {
+      const p = packRow(r)
+      if (unpackRow(p) !== r) throw new Error(`${key} ${i}: packed row does not unpack to the same row`)
+      return p
+    })
+    return `  ${JSON.stringify(`${key}_${i}`)}: frame([\n${packed.map((r) => `    ${JSON.stringify(r)},`).join('\n')}\n  ]),`
+  }))
+  writeFileSync(join(outDir, 'originals.ts'), [
+    '// Original 2-head cast (Bag Rogue, user-approved round 1): the motion kit\'s .piskel frames, converted here.',
+    '// Generated by scripts/png-to-grid.ts — do not edit; change ORIGINAL_SOURCES in src/game/art/sources.ts and re-run with --originals=<motion-kit folder>.',
+    "import { unpackRow, type Sprite } from '../grid'",
+    "import { PALETTE_0X72 } from './0x72'",
+    '',
+    'const P = PALETTE_0X72',
+    '/** Rows are run-length packed (`packRow` in grid.ts) and unpacked once on load. */',
+    'const frame = (rows: readonly string[]): Sprite => ({ palette: P, rows: rows.map(unpackRow) })',
+    '',
+    '/** Frames of every original animation, keys `${key}_${i}`. */',
+    'export const SPRITES_ORIGINALS: Readonly<Record<string, Sprite>> = {',
+    ...frameLines,
+    '}',
+    '',
+    '/** Per animation: frame count and frames per second (from the .piskel). */',
+    'export const ORIGINAL_ANIMS: Readonly<Record<string, { frames: number; fps: number }>> = {',
+    ...sets.map(({ key, fps, frames: fs }) => `  ${JSON.stringify(key)}: { frames: ${fs.length}, fps: ${fps} },`),
+    '}',
+    '',
+  ].join('\n'))
+  originalsCount = `, ${frameLines.length} original frames in ${sets.length} animations`
+}
+
+console.log(`converted ${sprites0x72.length} 0x72 sprites (${chars0x72.size} colours) and ${spritesItems.length} icons (${charsItems.size} colours)${fxCount}${originalsCount}`)

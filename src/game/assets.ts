@@ -6,10 +6,12 @@ import type { BossPose } from '../battle/bossAi'
 import { BOULDER_CRUMBLE_FRAME } from '../battle/ogre'
 import { BONE_SPIKE_FPS, BONE_HAND_FPS, SPIN_SLASH_FPS } from '../battle/skeletonKing'
 import { CHEST_OPEN_TIME } from '../battle/dungeonGimmicks'
-import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES } from './art/sources'
+import { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES, ORIGINAL_DUST } from './art/sources'
 
 import { SPRITES } from './art'
 import { FX_ANIMS } from './art/gen/fx'
+import { ORIGINAL_ANIMS } from './art/gen/originals'
+import { ORIGINAL_FEET, originalOrigin } from './art/originalCast'
 import { CAMP_DRUM, CAMP_FIRE } from './art/custom/camp'
 import { DUNGEON_CANDLES, DUNGEON_TOMBS } from './art/custom/dungeon'
 import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
@@ -22,17 +24,34 @@ export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
 
 const FRAMES = [0, 1, 2, 3] as const
 
-export const CHARACTER_ANIMS: Readonly<Record<CharacterId, { idle: string; run: string }>> = {
-  squire: { idle: 'knight_m_idle_anim', run: 'knight_m_run_anim' },
+/** First texture of an animation: `_0` for the original cast (`gen/originals.ts`), `_f0` for the 0x72 loops. */
+export const firstFrame = (anim: string): string => (ORIGINAL_ANIMS[anim] ? `${anim}_0` : `${anim}_f0`)
+
+/**
+ * Original-cast extras (manual 10 §11): the hit frame shown over the red flash, the sprite origin that keeps feet and
+ * body where the 0x72 art had them (`originalCast.ts`), and the death dust in place of the old death effect.
+ */
+interface OriginalArt {
+  hit?: string
+  origin?: readonly [number, number]
+  dust?: boolean
+}
+
+/** The squire is the original knight (no weapon in the sprite); the hunter keeps the 0x72 elf. */
+export const CHARACTER_ANIMS: Readonly<Record<CharacterId, { idle: string; run: string } & OriginalArt>> = {
+  squire: { idle: 'orig_knight_idle', run: 'orig_knight_run', hit: 'orig_knight_hit', origin: originalOrigin(ORIGINAL_FEET.hero), dust: true },
   hunter: { idle: 'elf_m_idle_anim', run: 'elf_m_run_anim' },
 }
 
+const ORIGINAL_MOB = { origin: originalOrigin(ORIGINAL_FEET.mob), dust: true } as const
+
 /** Animation, display scale and body radius (world px) per enemy. */
 /** Battle art per enemy; `color` is its dominant colour, used for the death burst. */
-export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; radius: number; color: number }>> = {
+export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; radius: number; color: number } & OriginalArt>> = {
   slime: { anim: 'swampy_anim', scale: 1, radius: 6, color: 0x38b764 },
   imp: { anim: 'imp_run_anim', scale: 1, radius: 5, color: 0xd04648 },
-  goblin: { anim: 'goblin_run_anim', scale: 1, radius: 6, color: 0x6daa2c },
+  // original cast: the goblin and skeleton carry their weapons in the frames
+  goblin: { anim: 'orig_goblin_run', hit: 'orig_goblin_hit', ...ORIGINAL_MOB, scale: 1, radius: 6, color: 0x6daa2c },
   orc: { anim: 'orc_warrior_run_anim', scale: 1.25, radius: 8, color: 0x7a9e3c },
   'giant-slime': { anim: 'swampy_anim', scale: 3, radius: 18, color: 0x38b764 },
   frog: { anim: 'frog_anim', scale: 1, radius: 6, color: 0x4ba747 },
@@ -41,7 +60,7 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   mushroom: { anim: 'mushroom_anim', scale: 1, radius: 6, color: 0xda4e38 },
   muddy: { anim: 'muddy_anim', scale: 1.5, radius: 9, color: 0x775c55 },
   'giant-frog': { anim: 'frog_anim', scale: 3, radius: 18, color: 0x4ba747 },
-  skeleton: { anim: 'skelet_run_anim', scale: 1, radius: 6, color: 0xdeeed6 },
+  skeleton: { anim: 'orig_skeleton_run', hit: 'orig_skeleton_hit', ...ORIGINAL_MOB, scale: 1, radius: 6, color: 0xdeeed6 },
   zombie: { anim: 'tiny_zombie_run_anim', scale: 1, radius: 5, color: 0x6daa2c },
   necromancer: { anim: 'necromancer_anim', scale: 1, radius: 6, color: 0x8a5fbf },
   'big-zombie': { anim: 'big_zombie_run_anim', scale: 1, radius: 12, color: 0x6daa2c },
@@ -214,6 +233,10 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
     const name = key.endsWith('_f0') ? key.slice(0, -3) : null
     if (!name || anims.exists(name)) continue
     anims.create({ key: name, frames: FRAMES.map((f) => ({ key: `${name}_f${f}` })), frameRate: 8, repeat: -1 })
+  }
+  // Original cast: run, idle and hit loop (the hit frame is swapped back by time), the death dust plays once.
+  for (const [key, { frames, fps }] of Object.entries(ORIGINAL_ANIMS)) {
+    if (!anims.exists(key)) anims.create({ key, frames: Array.from({ length: frames }, (_, i) => ({ key: `${key}_${i}` })), frameRate: fps, repeat: key === ORIGINAL_DUST.key ? 0 : -1 })
   }
   // Baked pixelfx effects play once unless `loop` is set (`${key}_${i}` never ends in `_f0`, so the loop above skips them).
   for (const [key, fx] of Object.entries(FX_ANIMS)) {

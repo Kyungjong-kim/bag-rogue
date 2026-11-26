@@ -208,8 +208,16 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 ## 11. Original 2-head characters (draft, 2026-11-26)
 
 The planned replacement for the 0x72 cast. These rules come from the **knight the user drew** (Piskel, second pass)
-and the user's review corrections. They override §2–§5 for original characters only. Nothing is in the game yet;
-drafts, GIFs and `.piskel` files are in `.superpowers/previews/character-design/originals/v4/`.
+and the user's review corrections. They override §2–§5 for original characters only. Drafts, GIFs and `.piskel`
+files are in `.superpowers/previews/character-design/originals/v4/`.
+
+**In the game (round 1, 2026-11-26):** the squire (idle, run, hit), the goblin and the skeleton (run, hit; they never
+stand still, so no idle) and the shared death dust, converted from the motion kit's `.piskel` files into
+`gen/originals.ts` (manual 03). Each sprite keeps the kit's 30×28 canvas; its origin (`originalOrigin` in
+`src/game/art/originalCast.ts`) puts the torso centre (column 12.5) on the position and the feet where the 0x72 art had
+them (hero 14 px below, mob 8), so collision, ground hazards and HP bars are unchanged. A hit shows the hit frame for
+0.3 s over the red flash; a death hides the figure and plays `fx_dust_poof` at its feet. The hunter and every other
+enemy and boss are still 0x72.
 
 What each kind of sprite carries:
 

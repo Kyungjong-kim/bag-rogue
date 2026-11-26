@@ -80,3 +80,18 @@ export const FX_SOURCES = [
   { name: 'gate-crack-abyss', key: 'fx_gate_crack_abyss' },
   { name: 'gate-debris', key: 'fx_gate_debris' },
 ] as const
+
+/**
+ * Original 2-head cast (manual 10 §11, user-approved round 1, 2026-11-26), read from the motion kit's
+ * `<motion-kit>/<name>/<name>_<motion>.piskel` (30×28 frames, ground row 24, 0x72 palette). Texture keys
+ * `orig_${name}_${motion}_${i}`, animation key `orig_${name}_${motion}` at the file's fps. Only the motions the game
+ * plays are listed (goblins and skeletons never stand still, so no idle).
+ */
+export const ORIGINAL_SOURCES = [
+  { name: 'knight', motions: ['idle', 'run', 'hit'] },
+  { name: 'goblin', motions: ['run', 'hit'] },
+  { name: 'skeleton', motions: ['run', 'hit'] },
+] as const
+
+/** The shared death dust: every `_death` file holds the same 6 frames; taken from this one as `fx_dust_poof_${i}`. */
+export const ORIGINAL_DUST = { name: 'knight', motion: 'death', key: 'fx_dust_poof' } as const
