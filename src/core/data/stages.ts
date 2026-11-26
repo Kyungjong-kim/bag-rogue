@@ -173,7 +173,7 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       orc: late(enemy('orc', '오크 전사', 30, 38, 9)),
       'orc-shaman': late(enemy('orc-shaman', '오크 주술사', 26, 32, 7, true)),
       'masked-orc': elite('masked-orc', '가면 오크', 120, 30, 13),
-      'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 15),
+      'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 17),
     },
     waves: [
       // wave 1 is goblins only (orcs from wave 2): about the swamp's opening pressure at 1.25× HP
@@ -206,7 +206,7 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'goblin', every: 0.5 }, { enemyId: 'orc-soldier', every: 2 }, { enemyId: 'orc-archer', every: 3 }, { enemyId: 'orc-shaman', every: 6 }, { enemyId: 'masked-orc', every: 10 }] },
       { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'goblin', every: 0.4 }, { enemyId: 'orc-soldier', every: 1.5 }, { enemyId: 'orc-archer', every: 3.5 }, { enemyId: 'orc-shaman', every: 5 }, { enemyId: 'masked-orc', every: 6 }] },
     ],
-    boss: { enemyId: 'ogre', hp: 4000, minionHpMult: hpMult(5), minions: [{ enemyId: 'orc-soldier', every: 1.7 }, { enemyId: 'orc-archer', every: 8 }] },
+    boss: { enemyId: 'ogre', hp: 4500, minionHpMult: hpMult(5), minions: [{ enemyId: 'orc-soldier', every: 1.7 }, { enemyId: 'orc-archer', every: 8 }] },
   },
   dungeon: {
     id: 'dungeon',

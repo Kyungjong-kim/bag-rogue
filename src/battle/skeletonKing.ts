@@ -62,7 +62,7 @@ export function boneSpikeZones(cells: readonly Point[], from: number, playerRadi
 export const SPIN_SLASH_SPEED = 70
 export const SPIN_SLASH_RADIUS = 40
 export const SPIN_SLASH_TICK = 0.4
-export const SPIN_SLASH_DAMAGE = 0.8
+export const SPIN_SLASH_DAMAGE = 0.7
 /** Spin frames per second (`skeleton_king_spin_0..7` loop). */
 export const SPIN_SLASH_FPS = 20
 
