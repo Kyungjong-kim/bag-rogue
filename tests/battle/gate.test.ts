@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GATE_DELAY, GATE_MIN_PLAYER_DIST, GATE_RISE, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../src/battle/gate'
+import { GATE_DELAY, GATE_MIN_PLAYER_DIST, GATE_OVERSHOOT, GATE_RISE, GATE_VIEW_MARGIN, gateCracks, gateDebris, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../src/battle/gate'
 
 const never = () => false
 
@@ -28,15 +28,38 @@ describe('gate', () => {
     expect(gatePhase(GATE_DELAY + GATE_RISE.settle)).toBe('open')
   })
 
-  it('cracks the floor, pushes up shaking less and less, hops and settles', () => {
-    expect(gateRise(0.1)).toMatchObject({ stage: 'crack', risen: 0 })
-    const early = gateRise(GATE_RISE.crack + 0.05)
+  it('cracks the floor in 3 steps, bursts up shaking less and less, overshoots, thumps down and idles', () => {
+    expect(gateRise(0.05)).toMatchObject({ stage: 'crack', crack: 1, risen: 0 })
+    expect(gateRise(GATE_RISE.crack - 0.01).crack).toBe(3)
+    const early = gateRise(GATE_RISE.crack + 0.15)
     const late = gateRise(GATE_RISE.up - 0.05)
     expect(early.stage).toBe('up')
+    expect(early.risen).toBeGreaterThan(0.3) // ease-out: fast at first
     expect(late.risen).toBeGreaterThan(early.risen)
-    expect(Math.abs(late.shakeX)).toBeLessThanOrEqual(1)
-    expect(gateRise(GATE_RISE.up + 0.05)).toMatchObject({ stage: 'settle', risen: 1, hopY: -1 })
-    expect(gateRise(GATE_RISE.settle + 1)).toEqual({ stage: 'idle', risen: 1, shakeX: 0, hopY: 0 })
+    expect(early.quake).toBeGreaterThan(late.quake)
+    expect(Math.abs(late.shakeX)).toBeLessThanOrEqual(1.5)
+    expect(gateRise(GATE_RISE.peak).hopY).toBe(-GATE_OVERSHOOT)
+    expect(gateRise(GATE_RISE.land + 0.01)).toMatchObject({ stage: 'land', hopY: 0 })
+    expect(gateRise(GATE_RISE.settle + 1)).toMatchObject({ stage: 'idle', risen: 1, shakeX: 0, hopY: 0 })
+  })
+
+  it('throws debris out and up, which falls back below the floor line', () => {
+    const foot = { x: 0, y: 0 }
+    const up = gateDebris(0, 0.1, foot)
+    expect(up && up.y).toBeLessThan(0)
+    expect(gateDebris(0, 2, foot)).toBeNull()
+    expect(gateCracks(foot, 3)).toHaveLength(5)
+    expect(gateCracks(foot, 3)[0]!.length).toBeGreaterThan(gateCracks(foot, 1)[0]!.length)
+  })
+
+  it('keeps the gate inside the view below the HUD, pulled toward the player', () => {
+    const view = { x: -90, y: -160, width: 180, height: 320 }
+    const p = pickGateSpot({ x: 0, y: -170 }, { x: 0, y: 0 }, () => false, view)
+    expect(p.y).toBeGreaterThanOrEqual(view.y + GATE_VIEW_MARGIN.top)
+    expect(Math.hypot(p.x, p.y)).toBeGreaterThanOrEqual(GATE_MIN_PLAYER_DIST)
+    const side = pickGateSpot({ x: -200, y: 0 }, { x: 0, y: 0 }, () => false, view)
+    expect(side.x).toBeGreaterThanOrEqual(view.x + GATE_VIEW_MARGIN.side)
+    expect(Math.hypot(side.x, side.y)).toBeGreaterThanOrEqual(GATE_MIN_PLAYER_DIST)
   })
 
   it('is entered by the feet within 20 px', () => {

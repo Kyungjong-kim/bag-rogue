@@ -82,13 +82,18 @@ After the boss falls the round does not end at once (stage-gate spec; rules in `
 (`BattleWorld.vanishMobs`), every coin on the field flies to the player (`magnetAll`), the fortress/dungeon gimmicks
 are cleared and stop updating (camp too), spawns stop, the player takes no damage and the HUD timer hides. After
 `GATE_DELAY` 1.2 s the gate breaks out of the floor where the boss fell (`BattleWorld.bossFellAt`), at least
-`GATE_MIN_PLAYER_DIST` 80 px from the player and off props (`pickGateSpot`). The rise (`gateRise`, `GATE_RISE`): cracks
-for 0.3 s, then it pushes up out of the floor line until 1.2 s (eased, cut at the line, shaking up to `GATE_SHAKE.px` 2 px
-and dying out, dust puffs, a light camera shake), a 1-px hop until 1.4 s, then idle; it can be entered only after that. Off screen it gets a view-edge arrow
+`GATE_MIN_PLAYER_DIST` 80 px from the player and off props (`pickGateSpot`). The rise (`gateRise`, `GATE_RISE`, spec 2026-11-26 「더 손보기」): floor cracks grow
+out in 3 steps for 0.3 s (`gateCracks`: five zigzag rays, dark 2-px line over a light lip), it bursts up out of the floor
+line until 1.1 s (ease-out, cut at the line, shaking ±`GATE_SHAKE.from` 3 → `to` 1 px, `GATE_DEBRIS` 7 floor-coloured
+bits on gravity arcs (`gateDebris`), dust puffs, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT`
+2 px until 1.2 s, thumps down at 1.3 s (a ring of dust and a short shake), idle from 1.4 s; it can be entered only after
+that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 44 = HUD + gate height, sides and bottom 24),
+pulled toward the player when the boss fell near the edge. Off screen it gets a view-edge arrow
 (`edgeArrow` in `src/battle/field.ts`, drawn by `drawEdgeArrow` in `src/game/combat/marker.ts`, shared with the chests).
 Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is pulled in and shrinks over `GATE_PULL`
 0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
-`BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Abandoning while the gate is open
+`BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Once the boss is down, later hits show no damage numbers (`floatNumber` skips them
+unless forced), so numbers do not pile up on the kill. Abandoning while the gate is open
 still records a clear. Art: `gateFor(stageId).kind` names the next theme's gate (spec §2); until the map session's gates
 are approved every gate is drawn by `BattleScene.drawGate`: floor cracks, two grey stone posts that rise, and a dark
 hole ringed in that colour between them (`GATE_RADIUS` 14). The bot walks straight to it.
