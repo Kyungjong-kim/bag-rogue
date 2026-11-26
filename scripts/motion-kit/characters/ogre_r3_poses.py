@@ -174,9 +174,10 @@ class Canvas:
                     if (dx + ex, dy + ey) not in cells: self.put(x0 + dx + ex + OX, y0 + dy + ey + OY, code, 'a')
 
     def hammer(self, grip, H, length, A):
-        """Handle `length` px from the fists' grip along the 3D direction H, then the 3D head across its end."""
+        """Handle from 2 px behind the lower hand's grip to `length` px along the 3D direction H, then the 3D head
+        across its end."""
         dx, dy = proj(_n(H)); end = (round(grip[0] + dx * length), round(grip[1] + dy * length))
-        self.handle(grip, end)
+        self.handle((round(grip[0] - dx * 2), round(grip[1] - dy * 2)), end)
         head = hammer_head(end, H, A); x0 = min(x for x, _ in head); y0 = min(y for _, y in head)
         self.item({(x - x0, y - y0): c for (x, y), c in head.items()}, end[0] + x0, end[1] + y0)
 
@@ -269,6 +270,11 @@ def keys():
     G = 35
     nf, ff = size(NEAR_FIST), size(FAR_FIST); hw, hh = size(HAMMER_HEAD); rw, rh = size(ROCK)
     fists = lambda nx, ny, fx, fy: (lambda cv: (cv.item(FAR_FIST, fx - ff[0] // 2, fy - ff[1] // 2), cv.item(NEAR_FIST, nx - nf[0] // 2, ny - nf[1] // 2)))
+    def on_handle(grip, H, gap=5):
+        """One hand above the other on the handle (user: "윗손 아랫손처럼"): the near fist at the grip, the far fist
+        `gap` px further along the handle."""
+        dx, dy = proj(_n(H))
+        return fists(grip[0], grip[1], round(grip[0] + dx * gap), round(grip[1] + dy * gap))
 
     # quake: near foot up, leaning back; the hammer group stays in the fists
     out['quake_f0'] = frame(up(-1, 0), (G - 2, -1), (G, 0), 0, base_hammer=(-1, 0))
@@ -278,13 +284,13 @@ def keys():
     # hammerSwing: a baseball swing
     def swing_up(cv):   # wind-up: fists at the back shoulder, the hammer level behind, pointing back
         H = (-0.8, 0.3, -0.5); cv.hammer((17, 18), H, 12, lead_level(H))
-    out['swing_up'] = frame(up(-1, 0), (G, -1), (G, 1), 0, items_back=(swing_up,), items_front=(fists(17, 19, 21, 17),))
+    out['swing_up'] = frame(up(-1, 0), (G, -1), (G, 1), 0, items_back=(swing_up,), items_front=(on_handle((17, 18), (-0.8, 0.3, -0.5)),))
     def swing_hit(cv):  # the hit: fists far out front, hammer level
         H = (0.75, -0.05, 0.65); cv.hammer((43, 23), H, 10, lead_level(H))  # level, far out in front, face leading
-    out['swing'] = frame(up(1, 0), (G, 1), (G, -1), 0, items_front=(swing_hit, fists(39, 23, 43, 23)))
+    out['swing'] = frame(up(1, 0), (G, 1), (G, -1), 0, items_front=(swing_hit, on_handle((43, 23), (0.75, -0.05, 0.65))))
     def swing_end(cv):  # follow-through: carried on round to the right and away, behind the front shoulder
         H = (0.5, 0.25, -0.8); cv.hammer((37, 17), H, 11, lead_level(H))
-    out['swing_end'] = frame(up(1, 0), (G, 0), (G, 0), 0, items_back=(swing_end,), items_front=(fists(36, 18, 39, 16),))
+    out['swing_end'] = frame(up(1, 0), (G, 0), (G, 0), 0, items_back=(swing_end,), items_front=(on_handle((37, 17), (0.5, 0.25, -0.8)),))
 
     # boulder: hammer hidden; grab low -> military press -> hurl forward and down
     out['lift_f0'] = frame({'h': (1, 1), 't': (0, 1), 'S': (0, 1), 's': (0, 1)}, (G, -1), (G, 1), 1,
@@ -297,12 +303,12 @@ def keys():
     # slam: crouch, hammer overhead -> air -> impact in front
     def overhead(dy):
         return lambda cv: cv.hammer((27, 7 + dy), (0, 1, -0.15), 9, lead_overhead((0, 1, -0.15)))
-    out['slam_f0'] = frame(up(0, 2), (G, -1), (G, 1), 2, items_back=(overhead(2),), items_front=(fists(24, 10, 31, 9),))
-    out['slam_f1'] = frame(up(0, -4), (G - 4, -1), (G - 4, 1), -4, items_back=(overhead(-4),), items_front=(fists(24, 4, 31, 3),))
+    out['slam_f0'] = frame(up(0, 2), (G, -1), (G, 1), 2, items_back=(overhead(2),), items_front=(on_handle((27, 9), (0, 1, -0.15)),))
+    out['slam_f1'] = frame(up(0, -4), (G - 4, -1), (G - 4, 1), -4, items_back=(overhead(-4),), items_front=(on_handle((27, 3), (0, 1, -0.15)),))
     def impact(cv):
         H = (1, -0.25, 0.2); cv.hammer((40, 22), H, 8, lead_overhead(H))   # the face down on the ground
     out['slam_f2'] = frame({'h': (2, 2), 't': (1, 2), 'S': (1, 2), 's': (1, 2)}, (G, -2), (G, 1), 2,
-                           items_front=(impact, fists(36, 22, 40, 21)))
+                           items_front=(impact, on_handle((40, 22), (1, -0.25, 0.2))))
     return out
 
 ATTACKS = {'quake': (['quake_f0', 'quake_f1', 'quake_f2'], 267), 'hammerSwing': (['swing_up', 'swing', 'swing_end'], 300),
