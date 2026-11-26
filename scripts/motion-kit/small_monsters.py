@@ -1,73 +1,81 @@
-"""Monsters in the 0x72 cast's way (manual 10 §1-§6): 16x16, head-body blob, #222222 outline, 2 tones per
-material with the dark tone on the back column and lower band, 2x2 pupils on the front half with the far eye
-notching the front outline, no mouth (user rule), a small weapon held at the front. Run = 4 walker frames:
-head top 0/-1/0/+1, feet gap 1/2/0/0, f1 back leg kicks out, f2 1 px taller."""
+"""Monsters in the 0x72 cast's way (manual 10 §1-§6): head-body blob, #222222 outline, 2 tones per material with
+the dark tone on the back column and lower band, two equal 2x2 eyes, no mouth (tusks allowed), 4-frame walker run
+(head top 0/-1/0/+1, feet gap 1/2/0/0, f1 stride 1 px wider each side, f2 1 px taller).
+The weapon is a separate piece with its own ink and at least 1 transparent column between it and the body (user:
+a weapon stuck to the body doesn't read). Canvas 26x16 so the body stays centred and the weapon fits.
+Usage: python3 scripts/motion-kit/small_monsters.py <out_dir>   (writes monsters_small.json)"""
 import json, sys
-S = sys.argv[1]
-W = H = 16
+OUT = sys.argv[1]
+W, H, OX = 26, 16, 4                     # body drawn in 16-wide coordinates, placed 4 px in (centred within 1 px)
+WX = 1                                   # weapon shift right, so even the goblin's nose keeps a clear column
 def blank(): return [['.'] * W for _ in range(H)]
 def outline(g):
     add = [(x, y) for y in range(H) for x in range(W) if g[y][x] == '.' and any(
         0 <= x + dx < W and 0 <= y + dy < H and g[y + dy][x + dx] not in '.a' for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
     for x, y in add: g[y][x] = 'a'
     return g
+def put(g, x, y, c):
+    if 0 <= x < W and 0 <= y < H: g[y][x] = c
 def body_goblin(g, dy):
     spans = {5: (6, 10), 6: (5, 11), 7: (5, 12), 8: (5, 12), 9: (5, 12), 10: (5, 11), 11: (5, 11), 12: (6, 10)}
     for y, (a, b) in spans.items():
-        for x in range(a, b + 1): g[y + dy][x] = 'Q'
-    for y in range(6, 12): g[y + dy][5 if y > 5 else 6] = 'J'                     # back column dark
-    for x in range(6, 11): g[12 + dy][x] = 'J'                                     # lower band dark
-    for x, y in [(4, 7), (3, 7), (2, 6)]: g[y + dy][x] = 'Q'                       # long back ear (the front one is hidden in 3/4)
-    g[7 + dy][2] = '.'; g[6 + dy][2] = 'Q'; g[7 + dy][3] = 'J'
-    for x, y in [(7, 7), (8, 7), (7, 8), (8, 8), (10, 7), (11, 7), (10, 8), (11, 8)]: g[y + dy][x] = 'a'   # two equal 2x2 eyes (0x72 style)
-    g[9 + dy][13] = 'Q'                                                            # hooked nose, 1 px
-    for x in range(6, 11): g[11 + dy][x] = 'z'
-    g[11 + dy][6] = 'y'                                                            # loincloth, back dark
-    for x, y, c in [(12, 10, 'Q'), (13, 9, '$'), (13, 8, '$'), (13, 7, '%'), (14, 7, '%'), (13, 6, '%'), (14, 6, '$')]:
-        g[y + dy][x] = c                                                           # fist + small club
+        for x in range(a, b + 1): put(g, OX + x, y + dy, 'Q')
+    for y in range(6, 12): put(g, OX + 5, y + dy, 'J')                              # back column dark
+    for x in range(6, 11): put(g, OX + x, 12 + dy, 'J')                             # lower band dark
+    for x, y in [(4, 7), (3, 7), (2, 6)]: put(g, OX + x, y + dy, 'Q')               # long back ear
+    put(g, OX + 3, 7 + dy, 'J')
+    for x, y in [(7, 7), (8, 7), (7, 8), (8, 8), (10, 7), (11, 7), (10, 8), (11, 8)]: put(g, OX + x, y + dy, 'a')   # eyes
+    put(g, OX + 8, 10 + dy, 'c'); put(g, OX + 11, 10 + dy, 'c')                    # two tusks, no mouth line
+    put(g, OX + 13, 9 + dy, 'Q')                                                    # nose
+    for x in range(6, 11): put(g, OX + x, 11 + dy, 'z')
+    put(g, OX + 6, 11 + dy, 'y')                                                    # loincloth
+def weapon_goblin(g, dy):
+    # floating fist + club, upright, one clear column right of the body
+    for x, y, c in [(20, 10, 'Q'), (21, 10, 'Q'), (20, 11, 'J'), (21, 11, 'J'),
+                    (20, 9, '$'), (20, 8, '$'), (20, 7, '$'),
+                    (19, 4, '%'), (20, 4, '%'), (21, 4, '$'), (19, 5, '%'), (20, 5, '%'), (21, 5, '$'), (20, 6, '$')]:
+        put(g, x + WX, y + dy, c)
 def body_skeleton(g, dy):
     for y, (a, b) in {2: (5, 11), 3: (4, 12), 4: (4, 12), 5: (4, 12), 6: (4, 12), 7: (4, 12), 8: (5, 11), 9: (6, 10)}.items():
-        for x in range(a, b + 1): g[y + dy][x] = 'c'
-    for y in range(3, 8): g[y + dy][4] = 'D'                                       # back column
-    for x in range(5, 12): g[8 + dy][x] = 'D'
-    g[9 + dy][6] = 'D'
-    for x, y in [(6, 4), (7, 4), (6, 5), (7, 5), (9, 4), (10, 4), (9, 5), (10, 5)]: g[y + dy][x] = 'a'   # two equal 2x2 sockets (0x72 style)
-    g[7 + dy][8] = 'a'                                                             # nose hole between, below
-    g[10 + dy][8] = 'c'                                                            # neck
-    for x in range(6, 11): g[11 + dy][x] = 'c'                                     # ribs
-    g[11 + dy][8] = 'D'; g[11 + dy][6] = 'D'
-    for x in range(7, 10): g[12 + dy][x] = 'D'                                     # pelvis
-    for x, y, c in [(11, 11, 'c'), (12, 10, 'o'), (12, 9, 'S'), (12, 8, 'S'), (12, 7, 'S'), (12, 6, 'P')]:
-        g[y + dy][x] = c                                                           # bony fist + short blade
-    g[6 + dy][12] = 'P'
+        for x in range(a, b + 1): put(g, OX + x, y + dy, 'c')
+    for y in range(3, 8): put(g, OX + 4, y + dy, 'D')
+    for x in range(5, 12): put(g, OX + x, 8 + dy, 'D')
+    put(g, OX + 6, 9 + dy, 'D')
+    for x, y in [(6, 4), (7, 4), (6, 5), (7, 5), (9, 4), (10, 4), (9, 5), (10, 5)]: put(g, OX + x, y + dy, 'a')   # sockets
+    put(g, OX + 8, 7 + dy, 'a')                                                     # nose hole
+    put(g, OX + 8, 10 + dy, 'c')
+    for x in range(6, 11): put(g, OX + x, 11 + dy, 'c')
+    put(g, OX + 8, 11 + dy, 'D'); put(g, OX + 6, 11 + dy, 'D')
+    for x in range(7, 10): put(g, OX + x, 12 + dy, 'D')
+def weapon_skeleton(g, dy):
+    # floating bony fist + short rusty sword pointing up, one clear column right of the skull
+    for x, y, c in [(20, 10, 'c'), (21, 10, 'D'), (20, 11, 'D'), (21, 11, 'D'),
+                    (19, 9, 'o'), (20, 9, 'o'), (21, 9, 'o'),
+                    (20, 8, 'S'), (20, 7, 'S'), (20, 6, 'S'), (20, 5, 'S'), (20, 4, 'P'), (21, 7, 'P'), (21, 6, 'n')]:
+        put(g, x + WX, y + dy, c)
 def legs(g, frame, top, colours):
     back, front = colours
-    if frame == 1:   # stride: back leg kicks out behind, front leg reaches forward (both 1 px wider), like 0x72 f1
-        for x in (4, 5, 6): g[top][x] = back
-        for x in (9, 10, 11): g[top][x] = front
+    if frame == 1:
+        for x in (4, 5, 6): put(g, OX + x, top, back)
+        for x in (9, 10, 11): put(g, OX + x, top, front)
         return
-    rows = 2 if frame == 2 else 1                                                  # f2 is 1 px taller
-    for r in range(rows):
-        g[top + r][6] = back; g[top + r][7] = back
-        g[top + r][9] = front; g[top + r][10] = front
-def build(kind):
+    for r in range(2 if frame == 2 else 1):
+        for x in (6, 7): put(g, OX + x, top + r, back)
+        for x in (9, 10): put(g, OX + x, top + r, front)
+def build(body, weapon, legc):
     frames = []
-    cfg = {'goblin': (body_goblin, ('J', 'Q'), 13), 'skeleton': (body_skeleton, ('D', 'c'), 13)}[kind]
-    body, legc, leg_top = cfg
     for f, (dy, gap) in enumerate([(0, 1), (-1, 2), (0, 0), (1, 0)]):
-        g = blank(); body(g, dy)
-        top = leg_top + dy
-        legs(g, f, top, legc)
-        outline(g)
-        # feet gap: the lowest drawn row must sit `gap` rows above the canvas bottom; shift the whole frame if needed
-        low = max(y for y in range(H) for x in range(W) if g[y][x] != '.')
+        b = blank(); body(b, dy); legs(b, f, 13 + dy, legc); outline(b)
+        w = blank(); weapon(w, dy); outline(w)
+        g = [[w[y][x] if b[y][x] == '.' else b[y][x] for x in range(W)] for y in range(H)]
+        low = max(y for y in range(H) for x in range(W) if b[y][x] != '.')
         shift = (H - 1 - gap) - low
-        if shift:
-            g = [['.'] * W for _ in range(shift)] + g[:H - shift] if shift > 0 else g[-shift:] + [['.'] * W for _ in range(-shift)]
+        if shift > 0: g = [['.'] * W for _ in range(shift)] + g[:H - shift]
+        elif shift < 0: g = g[-shift:] + [['.'] * W for _ in range(-shift)]
         frames.append([''.join(r) for r in g])
     return frames
-out = {k: build(k) for k in ('goblin', 'skeleton')}
-json.dump(out, open(f'{S}/monsters_small.json', 'w'))
+out = {'goblin': build(body_goblin, weapon_goblin, ('J', 'Q')), 'skeleton': build(body_skeleton, weapon_skeleton, ('D', 'c'))}
+json.dump(out, open(f'{OUT}/monsters_small.json', 'w'))
 for k, fr in out.items():
     print(k)
-    for y in range(H): print('   '.join(f[y] for f in fr))
+    for y in range(H): print('  '.join(f[y] for f in fr))

@@ -25,7 +25,7 @@ disagree, the user's drawing wins.
 | Kind | Weapon | Motions |
 |---|---|---|
 | Player character | none (weapons are bag items with their own art and swing) | idle, run, hit; death = the shared dust effect |
-| Monster | holds a small weapon; built like the 0x72 cast (16×16 head-body blob), not human-proportioned | 4-frame walker run; death = the shared dust effect |
+| Monster | a small weapon in a floating fist, 1 clear column away from the body; built like the 0x72 cast (head-body blob), not human-proportioned | 4-frame walker run; death = the shared dust effect |
 | Boss | holds its weapon | run + one motion set per attack pattern |
 
 ## 3. Bodies and faces
@@ -40,7 +40,7 @@ Original characters (details and the reference grid: 10 §11):
   show fists only, never arms.
 - **Faces.** 3/4 view facing right, never straight front. The face is a window framed by headgear, not a
   circle. The helmet casts a shadow on the face. The brim dips 1 px toward the front. The eyes are asymmetric.
-  Don't use one round head for every species. Monsters get no mouth or teeth, only their telling features:
+  Don't use one round head for every species. Monsters get no mouth line (orc/goblin tusks are fine), only their telling features:
   - goblin: ears, nose, eyes;
   - skeleton: keyhole skull, big sockets, thin jaw.
 
