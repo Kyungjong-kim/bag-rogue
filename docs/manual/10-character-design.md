@@ -219,33 +219,35 @@ What each kind of sprite carries:
 | Monster | yes: it holds its weapon and moves with it | run/walk with the weapon (the 0x72 cast uses 4 frames) |
 | Boss | yes | its run cycle plus one motion set per attack pattern (§7) |
 
-Reference grid of the player knight: no weapon and no arms (the user's third pass). It is 15 wide; rows 18–19
-are empty. The plume hole at row 2, x 6 is transparent in the user's drawing. The earlier pass with arms and a
-sword survives only as the weapon-item reference further down.
+Reference grid of the player knight: no weapon and no arms (the user's third pass). It is 15 wide; row 19 is
+empty. Two fixes were made to the drawing: its top ink row was restored (the screenshot cut it off) and one
+transparent plume pixel was filled (row 3, x 6). The earlier pass with arms and a sword survives only as the
+weapon-item reference further down.
 
 ```text
- 0 .....KkjjkkK
- 1 ....KkjjjBkK
- 2 ...Kkj.kj3K
- 3 ..KkjKcPSbPKK
- 4 .KkkScPSSS3P4K
- 5 .KyScPSSccSP4K
- 6 ..Kbbbbbbb33AK
- 7 ..KSP%%K%b3%4K
- 8 ..KSP%fKf%Kh4K
- 9 ..KSP%0ffff04K
-10 ...KPPSSSSS4K
-11 ...KKKKwwwwKK
-12 .....KjjjbjK
-13 .....Kkkk3kK
-14 .....KbWbWbK
-15 .....KkkkkkK
-16 .....KP4KK4K
-17 .....KSK.KPK
+ 0 ......KKKKK
+ 1 .....KkjjkkK
+ 2 ....KkjjjBkK
+ 3 ...Kkjkkj3K
+ 4 ..KkjKcPSbPKK
+ 5 .KkkScPSSS3P4K
+ 6 .KyScPSSccSP4K
+ 7 ..Kbbbbbbb33AK
+ 8 ..KSP%%K%b3%4K
+ 9 ..KSP%fKf%Kh4K
+10 ..KSP%0ffff04K
+11 ...KPPSSSSS4K
+12 ...KKKKwwwwKK
+13 .....KjjjbjK
+14 .....Kkkk3kK
+15 .....KbWbWbK
+16 .....KkkkkkK
+17 .....KP4KK4K
+18 .....KSK.KPK
 ```
 
-**Proportion (2-head).** 18 rows tall: head with helmet and crest rows 0–10 (~60 %), collar 11, tunic 12–13,
-belt 14, skirt 15, legs 16–17. The head is big; the torso (5 px wide) and legs are small and stubby. The torso is a box or a
+**Proportion (2-head).** 19 rows tall: head with helmet and crest rows 0–11 (~60 %), collar 12, tunic 13–14,
+belt 15, skirt 16, legs 17–18. The head is big; the torso (5 px wide) and legs are small and stubby. The torso is a box or a
 trapezoid with the short edge on top, never a rounded blob.
 
 **Lower body.** Two leg rows exactly `K c c K K c K` / `K c K . K c K` (screen-left leg 4 px wide including ink,
@@ -255,14 +257,14 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
 **The face is a window, not a circle** (3/4 view, facing right):
 
 - Headgear frames the face unevenly. On the back side (left) there are two lit cheek-guard columns (`S` `P`).
-  On the front side (right) there is one shaded column (`4`). The visible skin is only 7 × 3 px (x 6–12, rows 7–9).
+  On the front side (right) there is one shaded column (`4`). The visible skin is only 7 × 3 px (x 6–12, rows 8–10).
 - The helmet casts a shadow on the face. The row under the brim is a skin-shadow tone (`%`), and so is the
   back-side column (x 6). Lit skin (`f`) is only the lower middle. Use the front-cheek mid tone (`h`) at the front edge.
-- The brim dips toward the front: the gold drops one row on the front half (row 7, x 10–11). This one pixel step
+- The brim dips toward the front: the gold drops one row on the front half (row 8, x 10–11). This one pixel step
   makes the head read as turned.
 - The eyes are asymmetric. The back eye is 2 px tall and starts in the shadow row. The front eye is 1 px, under
-  the dipped brim. One shadow pixel between them is the nose (row 8, x 10). Blush is `0` on both cheeks (row 9).
-- No chin outline: a steel gorget (row 10) cuts the face off. Without headgear, hair or species features frame
+  the dipped brim. One shadow pixel between them is the nose (row 9, x 10). Blush is `0` on both cheeks (row 10).
+- No chin outline: a steel gorget (row 11) cuts the face off. Without headgear, hair or species features frame
   the window the same way. Monster heads take their own shape (flat goblin skull with a wide jaw, boxy skull
   with a narrow jaw) and get no mouth or teeth, only their telling features.
 
@@ -284,7 +286,11 @@ the §3 2-tone rule is for the 0x72-style cast.
 **Motion.** Keep one hand-drawn body layer (the player grid above, legs removed) and draw the legs each frame
 with the rule above.
 
-- Walk: body bob 0 / −1 / 0 / +1; only the leg rows change.
+- Legs hang from the hips and always end on the ground row. When the body rises 1 px, the legs gain a row.
+  Never leave a gap under the skirt, and never let the body sink into the legs.
+- Walk (8 = 4 × 2): rest `KabKKbK / KfK.KgK` → up 1, back foot raised (`KabKKbK / KfK.KbK / ....KgK`) → rest →
+  up 1, front foot raised (`KabKKbK / KaK.KgK / KfK....`). `a`/`b` = light/dark leg, `f`/`g` = left/right foot.
+- Idle: rest ×2, up 1 with both feet planted (`KabKKbK / KabKKbK / KfK.KgK`) ×2, rest ×2.
 - Hurt: pushed back 2 px, then recovers.
 - A lying (death) pose must be drawn by hand; a plain 90° rotation looks wrong.
 
