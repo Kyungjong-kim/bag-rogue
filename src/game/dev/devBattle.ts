@@ -37,7 +37,7 @@ export function perksFromParam(param: string | null): PerkId[] {
 
 /**
  * Builds a battle from URL params: ?stage=<available stage id; crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N
- * &level=0..GROWTH_MAX&perks=none|all|tier1|tier2|tier3|<id,id>. Level and perks go through `runModsFor` (the same run
+ * &level=0..GROWTH_MAX&perks=none|all|tier1|tier2|tier3|<id,id>&gate=1 (boss round: the stage gate opens at once). Level and perks go through `runModsFor` (the same run
  * mods a menu run gets from that meta) into `computeLoadout`; both default to none (no growth, today's dev battle).
  */
 export function configFromUrl(search: string): BattleConfig {
@@ -53,7 +53,8 @@ export function configFromUrl(search: string): BattleConfig {
   const level = Math.min(GROWTH_MAX, Math.max(0, Math.floor(Number(q.get('level') ?? 0) || 0)))
   const mods = runModsFor({ level, perks: perksFromParam(q.get('perks')) })
   const loadout = computeLoadout(bag, characterId, mods)
-  return { stageId, round, characterId, loadout, seed: Number(q.get('seed') ?? 1) >>> 0 }
+  const devGate = round.kind === 'boss' && q.get('gate') === '1'
+  return { stageId, round, characterId, loadout, seed: Number(q.get('seed') ?? 1) >>> 0, ...(devGate ? { devGate } : {}) }
 }
 
 /** Dev harness: starts a battle from the URL and shows the result in a DOM overlay. */
