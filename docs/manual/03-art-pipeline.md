@@ -203,7 +203,7 @@ effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the 
 From the hell theme on (2026-11-26, user: the code-grid map art looked much flatter than the pixelfx effects), map
 art — floor tiles, patches, decals, obstacles, gimmick objects, hazards and stage gates — is made in pixelfx with the
 shared material library `src/fx/bagrogue/_material.js`, not drawn as `custom/*.ts` grids. Characters and units keep
-the flat 2-tone grids of [10-character-design.md](10-character-design.md).
+the flat ≤ 3-tone grids of [10-character-design.md](10-character-design.md).
 
 - **Materials** (`_material.js`): `solid` (a mask shaded as a rounded mass from its distance field: top-left light,
   fbm grain, ink outline), `blocks` (dressed stone courses), `floorTile` (seamless via `tileFbm`), `crackLine` /

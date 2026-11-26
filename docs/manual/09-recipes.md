@@ -31,7 +31,7 @@ Details: [06 Bosses](06-combat-content.md#bosses).
    (`enemyId`, `hp`, `minionHpMult`, `minions`).
 2. `BOSS_ATTACKS[id]` in `src/battle/bossAi.ts` (existing attacks, or recipe 3 first).
 3. Art per [10 §7](10-character-design.md#7-bosses): a small base (≈16–32 px) from the nearest 0x72 enemy's frames and
-   2-tone ramp, ≤ 3 accents, pose frames derived from a run frame; catalog review before wiring.
+   ≤ 3-tone ramp, ≤ 3 accents, pose frames derived from a run frame; catalog review before wiring.
 4. `ENEMY_ART[id]`: integer scale 2–3 (giant slime/frog/orc chief scale 3, radius 18; big demon scale 2, radius 22);
    `ENEMY_LASH_FRAME` if it opens its mouth.
 5. Tests: `tests/battle/bossAi.test.ts` (attack cycle), `tests/battle/enemies.test.ts`, balance cases; tune boss HP

@@ -17,7 +17,7 @@ Rules every sprite, tile and effect must meet. They are the generalised lessons 
   a lit bottom edge reads as lit from below. In pixelfx, `solid()` defaults to `relief: "raised"`; use `"sunken"` only
   for hollows.
 - Props and environment objects (trees, rocks, tents, fences): at least 3 tone steps (highlight, mid, shade) plus a dark outline.
-- **Characters (player, enemies, bosses) follow the 0x72 character style instead:** 2 tones per material (base + dark side) plus the black outline, flat fills, few details. A boss built from a 0x72 enemy keeps that enemy's silhouette, proportions and 2-tone shading and only adds a few accents that read at ×1 (a weapon, horns, shoulder pads). More shading steps or many small details make characters look foreign next to the 0x72 cast. Measured sizes, ramps, faces and run cycles: [10-character-design.md](10-character-design.md); characters shade relative to their facing (back column dark), not the top-left light.
+- **Characters (player, enemies, bosses) follow the 0x72 character style instead:** up to 3 tones per material (base + dark side + an optional light band, 10 §3) plus the black outline, flat fills, few details. A boss built from a 0x72 enemy keeps that enemy's silhouette, proportions and its ≤ 3-tone shading and only adds a few accents that read at ×1 (a weapon, horns, shoulder pads). More shading steps or many small details make characters look foreign next to the 0x72 cast. Measured sizes, ramps, faces and run cycles: [10-character-design.md](10-character-design.md); characters shade relative to their facing (back column dark), not the top-left light.
 - Avoid flat, symmetric, "cut-out" shapes. Lean or twist silhouettes slightly, taper branches and blades to their tips, vary lengths, break symmetry (no clean "Y" trees, no identical blades).
 - Depth inside one object: parts behind (back branches) darker and partly hidden; parts in front lighter and overlapping.
 - Clusters over noise: group texture into a few readable masses (canopy clumps, moss cushions) instead of evenly scattered specks.
@@ -53,8 +53,8 @@ Near-edge order matters: the protruding ground lip is what catches light, so the
 - Never fake an in-between colour with a 1px checker dither over large areas: it reads as a grid when zoomed and shimmers when the camera moves.
 - Map art (floors, obstacles, gimmicks, hazards, gates) is built from the pixelfx material library (`_material.js`,
   [03](03-art-pipeline.md#map-assets-from-pixelfx-materials)) and snapped to the 0x72 palette (`snap0x72`); soft light
-  and spill come from `glow`/`dot` and land as one or two palette steps after the snap. Characters stay flat 2-tone
-  grids ([10](10-character-design.md)).
+  and spill come from `glow`/`dot` and land as one or two palette steps after the snap. Characters stay flat grids of ≤ 3 tones per material
+   ([10](10-character-design.md)).
 
 ## 7. Placement and composition
 

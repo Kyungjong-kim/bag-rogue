@@ -33,7 +33,8 @@ Base: the user's armless knight (Piskel, third pass). Grid: 10 §11 and `scripts
 
 Built by `scripts/motion-kit/small_monsters.py` (16×16, the 0x72 style).
 
-- Flat skull with a head-body blob, goblin ramp `Q` / `J` (dark tone on the back column and lower band).
+- Flat skull with a head-body blob. Skin ramp `l` / `Q` (#4ba747 / #3d734f, the 0x72 frog/slug ramp; the orc ramp
+  vanished on the dark-green forest floor — user pick A, 2026-11-26). Dark tone on the back column and lower band.
 - One back ear, short and tapered, with no tip sticking out. The front ear is hidden in 3/4.
 - A 1 px nose poke at the front. Two 2×2 eyes. Two 1 px tusks `c` and no mouth line.
 - No weapon and no loincloth: a red band read as a mouth.

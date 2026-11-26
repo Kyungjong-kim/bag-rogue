@@ -90,7 +90,8 @@ framing are the knight's own (13).
 
 - **Small mobs follow the 0x72 cast, not the human pipeline.**
   - 16×16 head-body blob, `#222222` outline.
-  - 2 tones per material, with the dark tone on the back column and lower band.
+  - Up to 3 tones per material: base, dark on the back column and lower band, an optional light band on the lit
+    top/front. No single-pixel highlight dots.
   - Two equal 2×2 eyes or sockets.
 - **Faces.** No mouth line; tusks are fine. Show only the species' telling features (listed in its sheet), and
   give each species its own head shape.
@@ -212,6 +213,15 @@ The user also gave two references, and their advice is part of this pipeline:
 
 ## 9. Checklist before showing the user
 
+- [ ] **Before drawing, write down the rules that apply** (kind → 12 §2; 0x72 style → 10 §2–§7) and draw against
+      them. Never start from the reference image's own style. A reference supplies the design, not the rendering
+      (user, ogre review: "what use are the docs if you draw like this").
+- [ ] 0x72-style sprites (mobs, bosses) pass `python3 scripts/motion-kit/lint72.py <grid.json>`:
+      - canvas size and edge ink;
+      - only family, armour and accent ramps, at most 2 accent ramps, ≤ 3 tones each;
+      - white use;
+      - pupils on the front half;
+      - feet on the last row.
 - [ ] The base sprite is approved (or the user drew it). The palette is 0x72 only. Highlights are in blocks.
 - [ ] The style matches the kind (§2): an original 2-head player, or a 0x72-style mob.
 - [ ] The common rules hold (§3 / §4). The custom features match the character's sheet (13), and a new character

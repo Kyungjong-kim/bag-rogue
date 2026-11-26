@@ -145,9 +145,10 @@ def frame(body=BODY, dx=0, dy=0, legs=True, dust=0, gone=False):
     if dust == 1: stamp(im, ['..D..D..D...', '.DcD.DoD.DD.', 'DDoDDDDoDDoD', '.oooooooooo.'], bx + 2, GROUND - 4)
     if dust == 2: stamp(im, ['..DD...DD...', '.DcDD.DcDD..', 'DDDoD.DDDoD.', '.oooo..oooo.', '....DD......', '...DooD.....'], bx + 2, GROUND - 7)
     return im
+IDLE_DX = 1   # QA 2026-11-26: idle/hit torso was 1-2 px left of the run's, so flipping shifted the body
 def idle_frame(sink=0, head_lag=0, spread=False):
     # breathing out like the 0x72 knight: the body sinks onto the feet, the head follows a frame late
-    im = Image.new('RGBA', (W, Hh), (0, 0, 0, 0)); bx, by = OX, OY + sink
+    im = Image.new('RGBA', (W, Hh), (0, 0, 0, 0)); bx, by = OX + IDLE_DX, OY + sink   # IDLE_DX: torso centre on the run's column
     im.alpha_composite(BODY.crop((0, CH0, GW, GH)), (bx, by + CH0))
     im.alpha_composite(BODY.crop((0, 0, GW, CH0)), (bx, by + head_lag))
     rows = REST if not sink else (['KfK...KgK'] if spread else ['.KfK.KgK'])
@@ -233,7 +234,7 @@ DUST = dust_poof()
 ANIM = {
     'idle': [idle_frame(), idle_frame(), idle_frame(1), idle_frame(1, 1, spread=True), idle_frame(1), idle_frame()],
     'run': [run_frame(i) for i in range(8)],
-    'hit': [frame(HURT, dx=-1)],
+    'hit': [frame(HURT, dx=IDLE_DX)],                 # torso centred like the run; the knock-back is code
     'death': DUST,
 }
 TIMING = {'idle': 160, 'run': 90, 'hit': 300, 'death': 80}
