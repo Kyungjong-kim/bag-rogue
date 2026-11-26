@@ -109,6 +109,61 @@ user's form answers, confirmed before drawing.
     the fortress floor). **On hold** (user 2026-11-26, "템플릿 나온 뒤 다시"): the ogre is remade on the big-mob
     blob template below. Handoff: [13a](13a-character-handoff.md).
 
+### Ogre round 3 — on the bulky template (requirements in progress, 2026-11-26)
+
+Started by the user: "오거 시작". The ogre is remade on `big_bulky` (run v2 + idle). Where these answers differ from
+round 2 above, they win.
+
+| Question | Answer (verbatim) |
+|---|---|
+| Hammer grip | "두 주먹 앞으로 모음" — both fists come to the front of the body and hold the handle slanted (as round 2); the template's fist positions change for this |
+| Legs | "5행 + 색 띠" — the template's 5-row cylinders with colour bands: trousers on top, knee guard in the middle, boot at the bottom, told apart by colour only |
+| Ink | "템플릿 잉크 그대로" — the template's ink (the user's, right and bottom), no ink on the lit left side |
+| Head size | "템플릿 그대로" — the bulky head (9 rows, ≈ 35 %), with ears and tusks added |
+| Features kept from the reference | "대머리 초록·뾰족 귀·엄니, 큰 어깨갑옷, 빨강\|파랑 망토 + 금테, 가시 해머" — all four |
+| Iron on the grey fortress floor | "푸른빛 쇠" — the 0x72 blue steel ramp (`P` #7b8994 / `#` #414859 family) instead of dark iron |
+| Canvas | "해머만큼 넓힘" — widen sideways only as far as the hammer reaches, feet centred |
+| Hammer in the run | "몸과 같이만" — both fists and the hammer move only with the upper body (bob), no swing |
+| Hammer slant and size | "옛 시트대로" — head low at the back (left), handle rising toward the front, head bigger than the ogre's head, spiked |
+
+Kept from round 2 unless replaced above: 3/4 facing right; boss scale ×2, radius 20; shading B (≤ 3 tones per
+material, light band ≥ 2 px, no dithering); 0x72 palette; light from the top-left; olive skin; standard 2×2 eyes,
+white tusks; red | blue tabard with gold trim and a few gold pixels for the lion and chevron; no arms, no bracers;
+lint `--accents 3 --skin YZl` plus the template's `--legs 5 --ink rb`.
+
+Confirmed (2026-11-26): "확정해서 일단 한컷만 그려봐. 내가 픽스켈로 다시 조정해서 제공해줄게." — one base cut is drawn
+from this sheet and handed over as a `.piskel`; the user adjusts it in Piskel and sends it back.
+
+User edit 1 of the round-3 cut (2026-11-26, Piskel screenshot `ogre_r3/user_ogre_r3_edit1.png`): "이런 느낌을
+원함. 내가 만든 블랍 픽셀을 그대로 욱여 넣지 말고 조금씩 변형을 줘. 손크기도 머리크기에 준하게 크게 강조하고."
+- The user's edit is the ogre's look; it wins over the cut.
+- The template is a guide, not pixels to paste: each mob's head, shoulders, torso and fists are reshaped a little
+  for that mob (also a shared rule in the template section).
+- Fists are big, close to the head's size, and stand out.
+
+Answers on edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Eyes | "눈은 생략하고 음영으로 눈부분을 인상을 찌푸린것처럼한거야. 흰점은 이빨임." — no eyes: the eye area is a frowning brow in shading; the two white pixels are teeth. Lint skips the pupil check for the ogre |
+| Near leg narrowing on the last row | "발가락이 아니라 다리를 구부린 모양임." — a bent leg, kept; lint skips the toe check for the ogre |
+| Missing right/bottom ink | "자루끝만." — ink added right of the handle's end cap only; the far thigh stays as drawn |
+
+The ogre's base grid is the user's edit 1 read cell by cell plus the handle-end ink:
+`scripts/motion-kit/characters/ogre_r3_user1.json` (53×36), lint `--canvas 53x36 --accents 3 --skin YZl --legs 5
+--ink rb --skip eyes,toe --allow-ink '29,33'` (29,33 = the far thigh the user kept without ink).
+
+**Ogre base approved** (2026-11-26): "확정, 동작 진행" — `scripts/motion-kit/characters/ogre_r3_user1.json`. Next: the
+bulky template's run v2 + idle 4 on it (hammer and fists move with the upper body only, hip fixed).
+Then (2026-11-26): "어디까지나 블랍템플릿은 기본인거고, 그걸 그대로 적용하려하지마. 어느정도는 계산이 필요해,." — the
+template's motion is the starting point, not frame offsets to copy: the ogre's own numbers are worked out from its
+body (leg gap and the tabard tail between the legs, hammer weight and ground clearance, where the fists grip) and
+written here before the frames are made.
+
+**Ogre run 4 + idle 4 approved** (2026-11-26): "승인" — `scripts/motion-kit/characters/ogre_r3_motion.py` (commit
+0725e92). Next: the attack poses (quake, swing_up / swing / swing_end, lift, slam; hexagonal boulder; the hammer head
+grows mid-swing), requirements asked first.
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
@@ -187,6 +242,10 @@ Slim answers (form, 2026-11-26):
 |---|---|
 | Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Internal edges: "A 바깥만" (form with renders A/B, `blob_templates/ink_options_AB.png`) — ink only on the right and bottom sides of the outer silhouette, added outside the colours; parts inside are split by shading; the ink the user drew inside the slim figure is replaced by the neighbouring part |
 | Slim height | "29행 그대로" — the lean type is 29 rows head top to feet; the 26-row body is the bulky type's |
+
+**Templates are a guide, not pixels to paste** (2026-11-26, ogre review): "내가 만든 블랍 픽셀을 그대로 욱여 넣지 말고
+조금씩 변형을 줘. 손크기도 머리크기에 준하게 크게 강조하고." — each mob reshapes the blob a little (head, shoulders,
+torso, fists), and big mobs' fists are about the size of the head.
 
 **Base templates set** (2026-11-26): "일단 이게 기본 블롭 템플릿이고 이걸 기반으로 몹들을 디자인하고, 쥐고있는 무기에
 따라 손이나 블롭의 도트를 조금씩 변형하면 될듯" — `big_bulky` and `big_slim` are the base blob templates. Each big
