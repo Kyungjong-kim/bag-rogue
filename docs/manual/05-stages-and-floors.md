@@ -312,8 +312,11 @@ Everything is drawn with plain shapes until the art is approved.
 
 ### Bog set (swamp)
 
-Calm murky ground (`BOG_GROUND`), moss carpets and pale wet-muck stains (`patches`), 1–3 pools per chunk with
-reeds and cattails on their rims and lily pads only inside, a few open-floor tufts, mushrooms and moss at the feet of
+Dark low-saturation olive ground (`BOG_GROUND`) with lone grass tufts; worn variants (dense sedge, moss bumps, a
+root, flat wet ovals) only in rare world-space clumps (`wear`, like the dungeon slabs). Patches: moss carpets,
+two-tone wet muck (lighter than the mud hazard's dark bank, darker than soil), faint wet soil — the dark ground marks
+step down mud hazard > muck > soil. 1–3 pools per chunk (one murky dark-teal tone, an algae band inside the bank)
+with reeds and cattails on their rims and 1–3 lily pads only inside, a few open-floor tufts, mushrooms and moss at the feet of
 props and twigs by the dead trees. Props: `deadtree`, `deadtree_s`, `rock_moss`, `log_rot` (a rect over the whole lying log),
 `stump_old`; fewer than the forest (small dead-tree clumps + scatter), never on water or a mud puddle. The pools
 (`BOG_POOLS` in `bog.ts`: size and water-body ellipse per size) block movement like props.

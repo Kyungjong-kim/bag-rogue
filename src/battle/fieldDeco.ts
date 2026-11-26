@@ -30,8 +30,9 @@ export interface FloorSetDef {
    */
   baseEdges?: { open: number; edges: readonly (readonly [top: number, bottom: number])[] }
   /**
-   * Worn variant tiles laid in rare clumps (dungeon: cracked, missing and mossy slabs), not scattered: the world is
-   * cut into `cell`-tile squares, a square is worn with chance `clump`, and in a worn square each closed-edge tile
+   * Worn variant tiles laid in rare clumps (dungeon: cracked, missing and mossy slabs; bog: sedge, moss bumps, roots,
+   * wet ovals), not scattered: the world is cut into `cell`-tile squares, a square is worn with chance `clump`, and in a
+   * worn square each closed-edge tile (every tile in a set without `baseEdges`)
    * turns into one of `tiles` with chance `chance` (world-space hashes, so chunks line up). Weight 0 in `base`.
    */
   wear?: { tiles: readonly number[]; cell: number; clump: number; chance: number }
@@ -155,13 +156,17 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     scatter: { kinds: { rock: 3, stump: 2, tree: 1 }, count: [2, 4, 3, 1] },
   },
   bog: {
-    base: [5, 3, 2, 2],
+    // four plain tiles, then the worn variants (sedge, moss bumps, root, three wet ovals) only in rare clumps
+    base: [5, 3, 2, 2, 0, 0, 0, 0, 0, 0],
+    wear: { tiles: [4, 5, 6, 7, 8, 9], cell: 4, clump: 0.25, chance: 0.35 },
     patches: {
       kinds: {
         moss_m: { size: [40, 24], weight: 2 }, moss_l: { size: [64, 36], weight: 1 },
         muck_m: { size: [36, 20], weight: 2 }, muck_l: { size: [56, 30], weight: 1 },
+        // faint wet soil (the ground's value, hue toward brown): the lightest of the dark ground marks
+        soil_m: { size: [32, 18], weight: 2 }, soil_l: { size: [48, 26], weight: 1 },
       },
-      count: [2, 3, 2],
+      count: [2, 3, 3, 2],
     },
     trails: null,
     clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
@@ -173,7 +178,7 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       },
       count: [1, 3, 4, 2],
       rim: { kinds: ['reed_a', 'reed_b', 'cattail_a', 'cattail_b', 'grass_swamp'], perPool: [2, 5] },
-      floating: { kinds: ['lilypad_a', 'lilypad_b'], perPool: [0, 2] },
+      floating: { kinds: ['lilypad_a', 'lilypad_b'], perPool: [1, 3] },
     },
     decals: {
       reed_a: [7, 11], reed_b: [9, 13], cattail_a: [6, 13], cattail_b: [9, 14], grass_swamp: [9, 8],
@@ -575,16 +580,19 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const r = createRandom(hashSeed(seed, cx, cy, 0xf1e1d))
   const base = Array.from({ length: FIELD_TILES * FIELD_TILES }, (_, i) => {
     const be = def.baseEdges
-    if (!be) return weighted(r, def.base)
     const tx = cx * FIELD_TILES + (i % FIELD_TILES)
     const ty = cy * FIELD_TILES + Math.floor(i / FIELD_TILES)
-    const edgeOpen = (y: number): number => (latticeHash(tx, y, seed, 0xba5e) < be.open ? 1 : 0)
-    const top = edgeOpen(ty)
-    const bottom = edgeOpen(ty + 1)
-    const fits = def.base.map((w, k) => (be.edges[k]?.[0] === top && be.edges[k]?.[1] === bottom ? w : 0))
-    const tile = weighted(r, fits)
+    let tile: number
+    let closed = true
+    if (be) {
+      const edgeOpen = (y: number): number => (latticeHash(tx, y, seed, 0xba5e) < be.open ? 1 : 0)
+      const top = edgeOpen(ty)
+      const bottom = edgeOpen(ty + 1)
+      closed = !top && !bottom
+      tile = weighted(r, def.base.map((w, k) => (be.edges[k]?.[0] === top && be.edges[k]?.[1] === bottom ? w : 0)))
+    } else tile = weighted(r, def.base)
     const wear = def.wear
-    if (!wear || top || bottom) return tile
+    if (!wear || !closed) return tile
     const worn = latticeHash(Math.floor(tx / wear.cell), Math.floor(ty / wear.cell), seed, 0x3ea1) < wear.clump
     if (!worn || latticeHash(tx, ty, seed, 0x3ea2) >= wear.chance) return tile
     return wear.tiles[Math.floor(latticeHash(tx, ty, seed, 0x3ea3) * wear.tiles.length)] ?? tile
