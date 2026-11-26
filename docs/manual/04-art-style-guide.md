@@ -11,6 +11,11 @@ Rules every sprite, tile and effect must meet. They are the generalised lessons 
 ## 2. Light and shading
 
 - Light comes from the top-left. Lit side left/top, shade right/bottom.
+- Raised vs sunken: a **raised** thing (rock, post, pillar, lid, altar, gate frame, debris) is lit on its top and
+  up-left rim and dark on its bottom-right, with its contact shadow below. Only a **sunken** thing (pool, lava, crack,
+  hole) has the reverse — dark inside its top-left wall and a lit lip outside its lower edge (§3). A raised object with
+  a lit bottom edge reads as lit from below. In pixelfx, `solid()` defaults to `relief: "raised"`; use `"sunken"` only
+  for hollows.
 - Props and environment objects (trees, rocks, tents, fences): at least 3 tone steps (highlight, mid, shade) plus a dark outline.
 - **Characters (player, enemies, bosses) follow the 0x72 character style instead:** 2 tones per material (base + dark side) plus the black outline, flat fills, few details. A boss built from a 0x72 enemy keeps that enemy's silhouette, proportions and 2-tone shading and only adds a few accents that read at ×1 (a weapon, horns, shoulder pads). More shading steps or many small details make characters look foreign next to the 0x72 cast. Measured sizes, ramps, faces and run cycles: [10-character-design.md](10-character-design.md); characters shade relative to their facing (back column dark), not the top-left light.
 - Avoid flat, symmetric, "cut-out" shapes. Lean or twist silhouettes slightly, taper branches and blades to their tips, vary lengths, break symmetry (no clean "Y" trees, no identical blades).
