@@ -1,8 +1,8 @@
 """Rule check for a 0x72-style boss grid (manual 10 §2-§7, 12 §3 leg rule): canvas, ink, ramps (<= 3 tones each,
 <= 2 accent ramps), white use, pupils on the front half, feet (last row, colour only: no ink row under them, no toe,
 <= 2 leg rows, 2-4 px wide), feet centred so a flip does not jump. Exits 1 on any FAIL: never show a FAIL sprite.
-Usage: lint72.py grid.json [--canvas 40x36] [--accents 2] [--skin lQJ] [--legs 2]   (only widen these when the
-character's sheet in manual 13 says so; --legs: big mobs have longer cylinder legs, sheet 13 big-mob template)"""
+Usage: lint72.py grid.json [--canvas 40x36] [--accents 2] [--skin lQJ] [--legs 2] [--ink all|rb]   (only widen
+these when the character's sheet in manual 13 says so; --legs / --ink rb: big-mob blob templates, sheet 13)"""
 import json, sys
 args = sys.argv[1:]
 def opt(name, default):
@@ -17,7 +17,13 @@ res[f'canvas {CW}x{CH}'] = (W, H) == (CW, CH)
 edge_bad = [(x, y) for y in range(H) for x in range(W) if grid[y][x] not in '.a' and any(
     (not (0 <= x + dx < W and 0 <= y + dy < H) and not (y == H - 1 and dy == 1)) or
     (0 <= x + dx < W and 0 <= y + dy < H and grid[y + dy][x + dx] == '.') for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]   # feet: no ink under them
-res['every edge pixel is #222222 ink'] = not edge_bad
+if opt('--ink', 'all') == 'rb':   # big-mob blob templates: ink only on the right and bottom sides (sheet 13)
+    edge_bad = [(x, y) for y in range(H) for x in range(W) if grid[y][x] not in '.a' and any(
+        (not (0 <= x + dx < W and 0 <= y + dy < H) and not (y == H - 1 and dy == 1)) or
+        (0 <= x + dx < W and 0 <= y + dy < H and grid[y + dy][x + dx] == '.') for dx, dy in ((1, 0), (0, 1)))]
+    res['right and bottom edge pixels are #222222 ink'] = not edge_bad
+else:
+    res['every edge pixel is #222222 ink'] = not edge_bad
 acc = [a for a in ACCENTS if used & a]
 other = used - FAMILY - ARMOUR - {'a', 'c'} - set().union(*acc) if acc else used - FAMILY - ARMOUR - {'a', 'c'}
 res['only family/armour/accent ramps (+ ink, white)'] = not other
