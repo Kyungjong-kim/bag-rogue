@@ -181,6 +181,13 @@ Slim type, user edit 1 (2026-11-26): "이건 슬림형 몹 블랍" — the user'
 - **Ink is drawn inside the figure**: between head and torso, near shoulder and torso, torso and the far parts, under
   the torso, and on the right edge of the fists and the far leg; no ink on the left (lit) edges.
 
+Slim answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Open: whether internal part edges get ink (the slim drawing has them; the bulky answer said "outer silhouette ink, parts by shading") — asked with both renders |
+| Slim height | "29행 그대로" — the lean type is 29 rows head top to feet; the 26-row body is the bulky type's |
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
