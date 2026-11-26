@@ -6,6 +6,10 @@ are in [12-asset-requirements.md](12-asset-requirements.md) and [10-character-de
 the pixels its spec file needs. A new character (archer, mage, a new monster…) gets its own sheet here, filled
 from the template at the bottom. Nothing on this page is a rule for other characters.
 
+Work rules (12 §0): every correction or decision the user gives in chat is written into the character's sheet at
+once, with the date and the user's words verbatim, and committed. Nothing is drawn before the sheet is confirmed.
+Death is the same for everyone and is not part of any sheet: no death frames, the 0x72 death look (12 §5).
+
 ## Knight (player) — approved base, round 1
 
 Base: the user's armless knight (Piskel, third pass). Grid: 10 §11 and `scripts/motion-kit/characters/knight.json`.
@@ -116,4 +120,5 @@ Copy this, fill it in, and get the base sprite approved before any motion.
 - **Item or weapon:** for elites and bosses in the sprite; for players, as a separate item.
 - **Spec pixels:** the hurt and shut-eye edits, the face colour for the head-travel gate, and the leg and foot
   colours.
-- **Review notes:** the user's feedback on this character, by round.
+- **Review notes:** the user's feedback on this character, by round: date + the user's words verbatim, added the
+  moment they are given (12 §0).

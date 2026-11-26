@@ -63,6 +63,12 @@ These led to the most rework. Follow them before anything else.
 - **Vector to pixel.** 14:53 "만약 캐릭터 디자인 이미지를 일반 벡터로 제공하면 픽셀라이즈하고 단순화까지 가능해?"
   - Answered "possible". No tool was built.
   - The pixelation in `ogre_reskin/` (grid fit, palette snap) is a rough guide only.
+- **Death effect reverted.** "기존 에셋 몹 죽을 때 먼지 효과가 더 효과적. 지금 바꾼 건 먼지 부스러기가 남아서 별로"
+  (2026-11-26). The original cast dies with the 0x72 death look (white flash, pop to 1.35× over 140 ms,
+  `fx_death_poof`); no character death frames. The game already does it (plan7 `f3acae2`). Rule: 12 §5.
+- **Session replaced, rules applied.** "교체 + 규칙 적용" (2026-11-26). The work rules are 12 §0: record each
+  correction in the sheet at once (date + verbatim) and commit, no drawing before the sheet is confirmed, a
+  comparison table before every preview, re-read the sheet and §1 here before each drawing task.
 - **Shading.** 15:04 "톤은 3톤까지 허용하는걸로 문서도 업데이트." The user then picked B (3 tones with a light
   band, no dithering). Both are in 10 §3 and the ogre sheet.
 
@@ -102,7 +108,7 @@ These led to the most rework. Follow them before anything else.
 
 - `.superpowers/previews/character-design/final-round1/`:
   - knight idle 6 / run 8 / hit 1;
-  - `fx_dust` poof 6 (the death effect for all);
+  - `fx_dust` poof 6: delivered but **not used** (death reverted to the 0x72 look, §2);
   - goblin (colour A) and skeleton run 4;
   - manifests.
 

@@ -302,7 +302,7 @@ motion-kit/<name>/` (ignored by git). On the knight it reproduces the approved r
 | 1. Real human motion | Joint angles per cut for a real person, drawn as a reference sheet | `stage1_human_reference.png` |
 | 2. Blob animation | The same poses as flat-colour parts: head grey, body red, near leg light blue, far leg dark blue | `stage2_blob_animation.png/.gif` |
 | 3. Asset proportion | The blobs simplified to the character's scale (stubby legs, thighs under the skirt) | `stage3_asset_proportion.png/.gif` |
-| 4. Implementation | The character's own pixels on those poses: idle 6, run 8, hit 1, plus the shared death dust (6) | `stage4_*.gif`, `stage4_sheet.png`, `<motion>_f<N>.png` |
+| 4. Implementation | The character's own pixels on those poses: idle 6, run 8, hit 1 (the death dust it still writes is not used) | `stage4_*.gif`, `stage4_sheet.png`, `<motion>_f<N>.png` |
 | 5. Evaluation | Measured gates, see below | `stage5_qa.json` |
 | 6. Iterate | Fix the spec or the tables, run again, show all stages and every motion to the user | — |
 
@@ -355,8 +355,11 @@ A new character needs a spec file (copy `characters/knight.json`) with:
 - **Idle** (160 ms, after the 0x72 knight): rest, rest, sink 1, sink 1 with the head dropping a frame late and
   the feet spreading 1 px, sink 1, rest. Never stretch upward; that reads as a hop.
 - **Hit** (1 frame): body 1 px back, back eye squeezed shut. The game adds the red tint and shake.
-- **Death**: one shared dust-poof effect for every character (user: "death motions all need redoing, just make
-  one dust-spreading effect"). The figure is gone at once. A lumpy dust burst (`c` light / `D` / `o` shade, ink
+- **Death**: no character frames. Every character dies with the 0x72 death look (`DEATH_POP`: white flash, pop to
+  1.35× over 140 ms, `fx_death_poof`; 12 §5). User 2026-11-26: "기존 에셋 몹 죽을 때 먼지 효과가 더 효과적. 지금
+  바꾼 건 먼지 부스러기가 남아서 별로". History: round 1 replaced the death motions with one dust-poof effect
+  (user: "death motions all need redoing, just make one dust-spreading effect"), described next; it is not used.
+  The figure is gone at once. A lumpy dust burst (`c` light / `D` / `o` shade, ink
   round each puff) spreads along the ground and up, splits into separate puffs and shrinks away over 6 frames at
   80 ms, with the last frame held. Never rotate a body 90°, drop face rows or slump a figure.
 

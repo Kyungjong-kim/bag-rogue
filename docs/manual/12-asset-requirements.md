@@ -1,5 +1,22 @@
 # 12 — Asset generation guide (from the user's art reviews)
 
+## 0. Work rules (read first, every time)
+
+User decision 2026-11-26: the character-design session was replaced and these rules apply ("교체 + 규칙 적용").
+They exist because corrections given only in chat were lost and repeated (the feet four times, drawing without
+asking: [13a](13a-character-handoff.md) §1).
+
+1. **Record corrections at once.** Every correction or decision the user gives in chat goes, as soon as it is
+   received, into that character's sheet in [13](13-character-sheets.md) (into this page if it is shared), with
+   the date and the user's words verbatim, and is committed. It never stays in chat only.
+2. **No drawing before the sheet is confirmed.** Don't draw until the requirements are written in the sheet and
+   confirmed by the user. When something is unknown, ask; don't guess.
+3. **Comparison table before every preview.** Every time a draft is shown, put a table in front of it:
+   sheet requirement → met (yes / no / partly) → evidence (image or measurement). Give the reason for every no or
+   partly.
+4. **Re-read before each drawing task.** Before starting any drawing, re-read the character's sheet (13) and the
+   repeated-corrections list in [13a](13a-character-handoff.md) §1.
+
 How to make every new sprite, motion and effect, built from the user's review feedback (2026-11-25 – 26). Read it
 before you start. Check the result against §9 before showing the user. Measured specs and reference grids live
 in [10-character-design.md](10-character-design.md): §1–§6 for the 0x72 cast rules, §7.1 for the boss lessons,
@@ -53,9 +70,9 @@ Files and tools:
 
 | Kind | Style | Canvas | Weapon | Motions | Tool |
 |---|---|---|---|---|---|
-| Player character | Original 2-head (10 §11) | 30×28 frames (26×20 grid) | **None**: weapons are bag items with their own art and swing | idle 6, run 8, hit 1; death = dust effect | `motion_kit.py` |
-| Small monster | Like the 0x72 cast (10 §1–§6) | 16×16 | **None**, and no red band | 4-frame walker run; death = dust effect | `small_monsters.py` |
-| Elite monster | 0x72 style, bigger, a little extra detail | e.g. 26×16 | In a floating fist, 1 clear column from the body | its run; death = dust effect | `small_monsters.py --elite` (to finish) |
+| Player character | Original 2-head (10 §11) | 30×28 frames (26×20 grid) | **None**: weapons are bag items with their own art and swing | idle 6, run 8, hit 1; no death frames (§5) | `motion_kit.py` |
+| Small monster | Like the 0x72 cast (10 §1–§6) | 16×16 | **None**, and no red band | 4-frame walker run; no death frames (§5) | `small_monsters.py` |
+| Elite monster | 0x72 style, bigger, a little extra detail | e.g. 26×16 | In a floating fist, 1 clear column from the body | its run; no death frames (§5) | `small_monsters.py --elite` (to finish) |
 | Boss | Small base × integer scale 2–3 (10 §7) | its base canvas, wider pose canvases | Held; fists, no arms | run + one motion set per attack pattern | hand-drawn grids |
 | Effect | pixelfx bake or code grid | as needed | — | — | pixelfx / grid |
 
@@ -119,10 +136,11 @@ framing are the knight's own (13).
 - **Projectiles fly straight** at their target, never on a parabola. They tilt along their flight.
 - **Impacts** hit fast. A thrown object embeds in the ground, then breaks into real fragments, not an egg-shell
   crack. Specific boss projectiles (the ogre's boulder, the bone spears) are in their sheets.
-- **Death.** One shared dust-poof effect for every character and monster.
-  - The figure vanishes at once.
-  - A lumpy dust burst spreads along the ground and up, splits into separate puffs and shrinks away: 6 frames at
-    80 ms, with the last frame held.
+- **Death.** No character frames. Every character and monster dies with the same death look as the 0x72 enemies:
+  a white flash, a pop to 1.35× that fades over 140 ms, and `fx_death_poof` on its position (`DEATH_POP` in
+  `src/game/combat/death.ts`).
+  - User 2026-11-26: "기존 에셋 몹 죽을 때 먼지 효과가 더 효과적. 지금 바꾼 건 먼지 부스러기가 남아서 별로"
+  - The round-1 dust effect (`fx_dust`, 6 frames) is not used. Don't draw death frames or a new death effect.
   - No falling, slumping or 90° rotation.
 - **Hit.** One frame: body 1 px back, eyes squeezed. The game adds the red tint and shake.
 
@@ -137,7 +155,8 @@ framing are the knight's own (13).
 | Head lean changing per frame | "The head moves too much" | 0 px sideways head travel |
 | Long legs to show knees | Broke the stubby proportion | Keep 2-row legs; thighs hide under the skirt |
 | Floating (limbless) hands on the player | Not wanted | Players have no hands |
-| Rotating or slumping the body for death | Looked wrong | Shared dust effect |
+| Rotating or slumping the body for death | Looked wrong | No death frames; the shared 0x72 death look (§5) |
+| A dust-poof death effect (`fx_dust`) | "먼지 부스러기가 남아서 별로" | The 0x72 death look (`fx_death_poof`) |
 | Monsters on the human 2-head body | Faces odd, looked bigger than the player | Small mobs in the 0x72 style |
 | Weapon touching a small mob's body | Didn't read | No weapon on small mobs; elites get a separated one |
 | Red band under a small mob's face | Read as a mouth | No red band |
@@ -203,7 +222,7 @@ The user also gave two references, and their advice is part of this pipeline:
 | Staging | 3/4 view. Swings and weapons in front of the body, clear of it. Every key pose has its own silhouette |
 | Pose to pose | Keys first (contact / down / passing / up; rest / wind-up / hit / follow-through), then in-betweens |
 | Follow-through & overlap | The smear fades over 1–2 frames after the blade. Secondary parts lag one frame (sparingly: whole-body offsets read as a wave) |
-| Timing | Run 90 ms, idle 160 ms, hit 1 frame held 250–300 ms, dust 80 ms with the last frame held. A shatter starts at once |
+| Timing | Run 90 ms, idle 160 ms, hit 1 frame held 250–300 ms, death pop 140 ms. A shatter starts at once |
 | Arcs | Blade swings follow arcs. Thrown things fly straight on purpose |
 | Secondary action | Gem sparkle, impact sparks. Never dust or speed lines to sell locomotion |
 | Exaggeration | Thick smears, a bigger hammer head mid-swing, a wider leg swing (x 2.4). Not the vertical bob |
@@ -213,6 +232,8 @@ The user also gave two references, and their advice is part of this pipeline:
 
 ## 9. Checklist before showing the user
 
+- [ ] The sheet (13) is confirmed by the user, and you re-read it and 13a §1 before drawing (§0).
+- [ ] The preview starts with the comparison table: requirement → yes / no / partly → evidence (§0).
 - [ ] **Before drawing, write down the rules that apply** (kind → 12 §2; 0x72 style → 10 §2–§7) and draw against
       them. Never start from the reference image's own style. A reference supplies the design, not the rendering
       (user, ogre review: "what use are the docs if you draw like this").
@@ -252,7 +273,8 @@ User notes in order, each with the rule it became. Add new rounds below.
 5. Weapons: the player sprite carries none. Monsters may; only bosses get per-pattern motions.
 6. Arms: none. Floating hands were tried and removed.
 7. Run: four corrections in a row, then built from a real human reference (§6, §7). Approved as "stable".
-8. Death: replaced with one dust effect for everyone.
+8. Death: replaced with one dust effect for everyone. Later reverted (2026-11-26, "기존 에셋 몹 죽을 때 먼지 효과가
+   더 효과적. 지금 바꾼 건 먼지 부스러기가 남아서 별로"): the 0x72 death look, no character frames (§5).
 9. Monsters: the 0x72 style. Equal eyes are fine. Tusks, no mouth. No weapon and no red band on small mobs.
    Trimmed ears.
 10. Documentation: write every rule down so the next asset comes out at the same quality.
