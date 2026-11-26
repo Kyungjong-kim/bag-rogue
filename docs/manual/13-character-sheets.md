@@ -213,6 +213,11 @@ Reference (2026-11-26): "swing.gif 파일 폴더루트에서 찾아봐." — `~/
 taken). What it shows: the handle stays straight; the head is always across the handle's end; seen side-on it is the
 T crossbar, seen end-on it is the square striking face, between those it is foreshortened; on the wide swings a
 smear arc trails the head.
+Rock (2026-11-26): "그리고 내가 원하는 바위는 이런모습임" with a reference image (a pixel-art boulder; design reference
+only). It replaces "육각형 회색 돌": a roundish, faceted boulder, not a hexagon; warm grey-brown, not blue-grey; flat
+facets lit from the top-left (light facets top-left, mid in the middle, dark facets bottom-right); thin dark cracks
+across the facets; the outline darkest on the bottom-right. Colours: 0x72 `o` #aa8d7a light, `n` #775c55 mid,
+`q` #483b3a dark (cracks in `q`), so the lift keys carry a 4th material; lint gets `--material onq` for them.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
