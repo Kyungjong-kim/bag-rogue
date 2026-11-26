@@ -157,6 +157,14 @@ dev bot, `debugState`). On death `kill` drops `coins` (coinChance 1), plays `fx_
 `stats.id` is a placeholder (`goblin`). Owner: `CampGimmicks` (`src/game/combat/camp.ts`), see
 [05](05-stages-and-floors.md#hazards).
 
+**Breakable look** (`src/battle/structureFeedback.ts`, drawn by `BattleWorld.tickStructures`). Every structure shows a
+thin HP bar (`structureBar`: 14–24 px wide, 2 px, dark outline, red two-tone fill) `STRUCTURE_BAR_GAP` 3 px above its art
+while the player is within `STRUCTURE_BAR_RANGE` 200 px or once it is damaged (`structureBarShown`). A hit flashes it
+white for `STRUCTURE_FLASH` 0.06 s (creatures flash red) and shakes it ±1 px for `STRUCTURE_SHAKE.time` 0.15 s around its
+standing x (`StructureLook.baseX`); the damage number rises from the art's top. Below `STRUCTURE_CRACK_AT` 0.5 HP it is
+tinted `STRUCTURE_CRACK_TINT` and gets two dark zigzag cracks (`crackLines`, a Graphics just above the sprite). Damage-
+state frames from map design would replace the tint and cracks.
+
 ## Adding a boss attack end to end
 
 1. **Pure** (`src/battle/bossAi.ts` or a new `src/battle/<attack>.ts`): add the name to `BossAttack`, its timings to

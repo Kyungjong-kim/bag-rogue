@@ -10,6 +10,7 @@ import { aimLane, flightLane, kiteHold, type DangerLane, type DangerZone, type K
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
+import { STRUCTURE_CRACK_TINT, STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, structureBar, structureBarShown, structureCracked, structureShake } from '../../battle/structureFeedback'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
 import { BONE_SPIKE_DAMAGE, BONE_SPIKE_RADIUS, LEGION_HAND_RADIUS, SPIN_SLASH_DAMAGE, SPIN_SLASH_RADIUS, SPIN_SLASH_SPEED, boneSpikeCells, boneSpikeHits, boneSpikeSchedule, boneSpikeZones, legionPoints, legionRoster, legionZones, spinSlashHits, spinSlashTicks, spinSlashZone } from '../../battle/skeletonKing'
 import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
@@ -67,7 +68,7 @@ export interface Enemy {
   /** Charging bosses: seconds until the next dust puff at their feet. */
   dustTimer: number
   /** Camp tents, war drums and other structures: static targets (no movement, no contact damage, not counted as enemies). */
-  structure: { kind: StructureKind; key: string } | null
+  structure: StructureLook | null
   /** Shaman shield left to soak damage (0 = none), and its looping shield film (`shield_film_s/m`) centred on the body. */
   shield: number
   /** World time (s) when the shield fades. */
@@ -93,6 +94,16 @@ interface KingState {
   legionAt: Point[] | null
   hands: Phaser.GameObjects.Sprite[]
   legionCasts: number
+}
+
+/** A structure's kind and owner key, plus its hit look: shake time left, its standing x, cracks once below half HP. */
+interface StructureLook {
+  kind: StructureKind
+  key: string
+  shake: number
+  baseX: number
+  crack: Phaser.GameObjects.Graphics | null
+  seed: number
 }
 
 interface AimShot {
@@ -237,6 +248,8 @@ const QUAKE_BAND_FX = ['fx_quake_band_1', 'fx_quake_band_2', 'fx_quake_band_3'] 
 export class BattleWorld {
   readonly enemies: Enemy[] = []
   private readonly projectiles: Projectile[] = []
+  /** HP bars over the structures, redrawn every frame. */
+  private structureBars: Phaser.GameObjects.Graphics | null = null
   private readonly coins: Coin[] = []
   private readonly spins: Spin[] = []
   /** Poison pools the giant frog spat, with one sprite each (same order). */
@@ -367,7 +380,7 @@ export class BattleWorld {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
       ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: { kind, key }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
+      haste: NO_HASTE, structure: { kind, key, shake: 0, baseX: sprite.x, crack: null, seed: [...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -493,7 +506,8 @@ export class BattleWorld {
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
       this.flash(enemy)
-      this.floatNumber(enemy.sprite.x, enemy.sprite.y - 10 * enemy.baseScale, amount, NUMBER_STYLE[damageTier(amount)])
+      const top = enemy.structure ? enemy.sprite.y - enemy.sprite.displayHeight / 2 : enemy.sprite.y - 10 * enemy.baseScale
+      this.floatNumber(enemy.sprite.x, top, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
       if (!enemy.structure) {
         enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
@@ -606,8 +620,12 @@ export class BattleWorld {
   }
 
   private flash(enemy: Enemy): void {
-    enemy.sprite.setTint(0xff6b6b)
-    this.scene.time.delayedCall(60, () => {
+    // structures flash white and shake (the breakable look); creatures flash red
+    if (enemy.structure) {
+      enemy.sprite.setTintFill(0xffffff)
+      enemy.structure.shake = STRUCTURE_SHAKE.time
+    } else enemy.sprite.setTint(0xff6b6b)
+    this.scene.time.delayedCall(enemy.structure ? STRUCTURE_FLASH * 1000 : 60, () => {
       if (!enemy.sprite.active || enemy.hp <= 0) return
       this.restTint(enemy)
     })
@@ -616,6 +634,7 @@ export class BattleWorld {
   /** The tint an enemy shows between hit flashes: enraged boss red, otherwise none. */
   private restTint(enemy: Enemy): void {
     if (enemy.ai?.enraged) enemy.sprite.setTint(ENRAGED_TINT)
+    else if (enemy.structure && structureCracked(enemy.hp, enemy.stats.maxHp)) enemy.sprite.setTint(STRUCTURE_CRACK_TINT)
     else enemy.sprite.clearTint()
   }
 
@@ -664,6 +683,11 @@ export class BattleWorld {
     enemy.curseGlow = null
     enemy.shieldGlow?.destroy()
     enemy.shieldGlow = null
+    if (enemy.structure) {
+      enemy.structure.crack?.destroy()
+      enemy.structure.crack = null
+      enemy.sprite.x = enemy.structure.baseX
+    }
   }
 
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
@@ -745,6 +769,7 @@ export class BattleWorld {
 
   /** Removes every enemy and projectile without rewards (round over). */
   clear(): void {
+    this.structureBars?.clear()
     for (const e of this.enemies) {
       this.dropTelegraph(e)
       this.dropFilms(e)
@@ -797,6 +822,33 @@ export class BattleWorld {
     this.moveProjectiles(dt, player)
     this.updateSpins(now, player)
     this.updateCoins(dt, player)
+    this.tickStructures(dt, player)
+  }
+
+  /** Structures: hit shake, cracks below half HP, and the HP bar above each (near the player or once damaged). */
+  private tickStructures(dt: number, player: Point): void {
+    this.structureBars ??= this.scene.add.graphics().setDepth(DEPTH.text - 1)
+    const g = this.structureBars.clear()
+    for (const e of this.enemies) {
+      const look = e.structure
+      if (!look || e.hp <= 0 || !e.sprite.active) continue
+      const s = e.sprite
+      if (look.shake > 0) look.shake = Math.max(0, look.shake - dt)
+      s.x = look.baseX + structureShake(look.shake)
+      if (!look.crack && structureCracked(e.hp, e.stats.maxHp)) {
+        look.crack = this.scene.add.graphics().setDepth(s.depth + 0.5)
+        look.crack.lineStyle(1, 0x222222, 0.9)
+        for (const line of crackLines({ x: 0, y: 0 }, s.displayWidth, s.displayHeight, look.seed)) look.crack.strokePoints(line)
+        if (!s.tintFill) this.restTint(e)
+      }
+      look.crack?.setPosition(s.x, s.y)
+      if (!structureBarShown(e.hp, e.stats.maxHp, s, player)) continue
+      const bar = structureBar(look.baseX, s.y - s.displayHeight / 2, s.displayWidth, e.hp, e.stats.maxHp)
+      g.fillStyle(0x222222, 1).fillRect(bar.x - 1, bar.y - 1, bar.w + 2, bar.h + 2)
+      g.fillStyle(0x5a5a5a, 1).fillRect(bar.x, bar.y, bar.w, bar.h)
+      g.fillStyle(0xff5b5b, 1).fillRect(bar.x, bar.y, bar.fill, 1)
+      g.fillStyle(0xe43b44, 1).fillRect(bar.x, bar.y + 1, bar.fill, bar.h - 1)
+    }
   }
 
   private relocateStragglers(view: ViewRect, heading: Point): void {
