@@ -302,12 +302,18 @@ with the rule above.
 
   | Key | Up | Lean (head, chest, skirt) | Far leg (lift rows, foot dx) | Near leg (lift, dx) |
   |---|---|---|---|---|
-  | Contact | 1 | (1, 0, +1) | 0, −2 trailing | 0, +3 landing in front |
+  | Contact | 1 | (1, 0, +1) | 0, −2 trailing | knee bent 90° in front, foot on the ground |
   | Down | 0, head −1 onto the collar | (1, 1, 0) | 0, −2 bent behind | 0, +1 taking the weight |
   | Passing | 1 | (2, 1, 0) | 1, −1 tucked behind | 0, 0 under the body |
-  | Up | 2, crest −1 | (2, 1, −1) | 2, +3 knee swinging forward | 1, −2 pushing back |
+  | Up | 2, crest −1 | (2, 1, −1) | knee bent 90° in front, foot in the air | 1, −2 pushing back |
 
   The second half swaps far and near.
+
+  **A leg out in front bends at the knee at a right angle (user).** The thigh goes straight forward from the
+  hip, and the shin goes straight down to the foot (an ㄱ shape). Never draw it as a straight slanted stick.
+  - Far leg (1 px): thigh 3 px on the hip row, shin 1 px, foot.
+  - Near leg (2 px): thigh `a b b b` on the hip row, shin `a b`, foot `f` under the shin's first column.
+  - The leg pushing back stays straight.
   - Check the run as a silhouette strip first (the guide's blocking step). Within one half, the four keys must
     differ clearly. After any block shift, re-close the ink around uncovered pixels.
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
