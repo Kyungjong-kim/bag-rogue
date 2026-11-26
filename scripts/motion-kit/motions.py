@@ -6,11 +6,14 @@ to the chest joint and sized in units of the source rig's spine (chest_d), and t
 the keys and timing for any rig (a big-mob template's starting rig or a character's own). New motions are added here
 only after the user approves them on a character (manual 14 §2), with their source.
 
-Motions (all from the ogre round 3, approved 2026-11-26, commit facf92d):
-  stomp         lift the near foot -> highest, leaning back -> stomp (a weapon held level in front)
-  bat_swing     a level side swing round the trunk (a baseball swing): load -> contact -> follow-through
-  heavy_throw   hoist a heavy rock -> press overhead, cocked back -> hurl it forward and down
-  dunk_slam     gather low, weapon cocked behind the head -> high in the air -> slammed down, hands below the body
+Motions (approved 2026-11-26):
+  stomp         lift the near foot -> highest, leaning back -> stomp (a weapon held level in front)   [ogre r3]
+  bat_swing     a level side swing round the trunk (a baseball swing): load -> contact -> follow-through   [ogre r3]
+  heavy_throw   hoist a heavy rock -> press overhead, cocked back -> hurl it forward and down   [ogre r3]
+  dunk_slam     gather low, weapon cocked behind the head -> high in the air -> slammed down   [ogre r3]
+  charge        gather -> lunge <-> drive (looped while rushing), a cleaver tucked   [library request]
+  roar          inhale (hands behind) -> roar, arms spread -> shaking hold   [library request]
+  cleave        raise a greatsword overhead -> chop (smear) -> into the ground in front   [library request]
 
 Usage: python3 motions.py <out_dir> <template.json> [...]   (blob animations of every motion on each template rig)
 """
@@ -49,37 +52,9 @@ def _from_ogre():
                      'source': 'ogre round 3, approved 2026-11-26 (commit facf92d)'}
     return lib
 
-# Requested motions (user form 2026-11-26), proposed in manual 14 §11 and confirmed; blob stage until approved.
-# Props are in the library's rig-free form: grip / hands relative to the chest in spine units, length in spine units.
-REQUESTED = {
-    'charge': {'prop': 'cleaver', 'source': 'requested 2026-11-26 (manual 14 §11), blob stage',
-               'timing': [['rest', 200, 'ease'], ['gather', 300, 'ease'], ['lunge', 90, 'ease'], ['drive', 90, 'ease'],
-                          ['lunge', 90, 'ease'], ['drive', 90, 'ease'], ['rest', 300, None]],
-               'keys': {
-                   'gather': {'pelvis': [0, 2], 'spine': 25, 'twist': -1, 'stretch': -1, 'near': [-2, 0], 'far': [1, 0],
-                              'hammer': {'grip': [0.6, 0.9], 'H': [0.8, -0.2, 0.4], 'length': 1.2, 'lead': 'level', 'weapon': 'cleaver'}},
-                   'lunge': {'pelvis': [0, 1], 'spine': 35, 'twist': 1, 'stretch': 1, 'near': [-3, 1], 'far': [3, 0],
-                             'hammer': {'grip': [1.0, 0.8], 'H': [1, -0.1, 0.3], 'length': 1.2, 'lead': 'level', 'weapon': 'cleaver'}},
-                   'drive': {'pelvis': [0, 1], 'spine': 30, 'twist': 2, 'near': [2, 0], 'far': [-2, 2],
-                             'hammer': {'grip': [1.1, 0.9], 'H': [1, 0, 0.3], 'length': 1.2, 'lead': 'level', 'weapon': 'cleaver'}}}},
-    'roar': {'prop': None, 'source': 'requested 2026-11-26 (manual 14 §11), blob stage',
-             'timing': [['rest', 200, 'ease'], ['inhale', 350, 'ease'], ['roar', 250, 'ease'], ['shake', 60, 'ease'],
-                        ['roar', 60, 'ease'], ['shake', 60, 'ease'], ['roar', 300, 'ease'], ['rest', 300, None]],
-             'keys': {
-                 'inhale': {'pelvis': [0, 0], 'spine': -15, 'twist': 0, 'stretch': 2, 'near': [0, 0], 'far': [0, 0],
-                            'hands': [[-1.1, 1.0], [0.9, 0.9]], 'hands_behind': 'both'},
-                 'roar': {'pelvis': [0, 1], 'spine': 10, 'twist': 0, 'stretch': -1, 'near': [-2, 0], 'far': [2, 0],
-                          'hands': [[-1.6, 0.0], [1.7, -0.1]]},
-                 'shake': {'pelvis': [1, 1], 'spine': 11, 'twist': 0, 'stretch': -1, 'near': [-2, 0], 'far': [2, 0],
-                           'hands': [[-1.5, 0.1], [1.8, -0.2]]}}},
-    'cleave': {'prop': 'greatsword', 'source': 'requested 2026-11-26 (manual 14 §11), blob stage',
-               'timing': [['rest', 200, 'ease'], ['raise', 400, 'smear'], ['impact', 250, 'ease'], ['rest', 300, None]],
-               'keys': {
-                   'raise': {'pelvis': [0, 0], 'spine': -12, 'twist': 0, 'stretch': 2, 'near': [-1, 0], 'far': [1, 0], 'back': True,
-                             'hammer': {'grip': [-0.1, -1.6], 'H': [-0.4, 0.9, -0.2], 'length': 2.5, 'lead': 'overhead', 'weapon': 'greatsword'}},
-                   'impact': {'pelvis': [0, 2], 'spine': 30, 'twist': 0, 'stretch': -1, 'near': [-2, 0], 'far': [2, 0],
-                              'hammer': {'grip': [0.9, 0.9], 'H': [1, -0.6, 0.2], 'length': 2.5, 'lead': 'overhead', 'weapon': 'greatsword'}}}},
-}
+# Requested motions, proposed in manual 14 §11 and confirmed, sit here in the library's rig-free form (grip / hands
+# relative to the chest in spine units, length in spine units) while they are at the blob stage.
+REQUESTED = {}   # motions under review (blob stage) join the library here until approved and saved to motions.json
 
 LIBRARY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'motions.json')
 

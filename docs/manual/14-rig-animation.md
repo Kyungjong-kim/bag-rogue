@@ -175,6 +175,9 @@ and timing; `python3 scripts/motion-kit/motions.py <out> <template>.json ...` pl
 | `bat_swing` | load -> contact -> follow-through, a level side swing | hafted weapon | ogre round 3 (hammerSwing) |
 | `heavy_throw` | hoist -> overhead, cocked back -> hurl | rock | ogre round 3 (boulder) |
 | `dunk_slam` | gather -> air -> slam, hands below the body | hafted weapon | ogre round 3 (slam) |
+| `charge` | gather -> lunge <-> drive (looped while rushing) | cleaver tucked | library request, approved 2026-11-26 |
+| `roar` | inhale (hands behind) -> roar, arms spread -> shaking hold | empty hands | library request, approved 2026-11-26 |
+| `cleave` | raise overhead -> chop (smear) -> into the ground | greatsword | library request, approved 2026-11-26 |
 
 Props are stored relative to the chest joint in spine units, so they follow any rig; body values scale with the
 rig's spine.
@@ -188,6 +191,7 @@ rig's spine.
 | Swing lead | `lead_level`, `lead_overhead` | the face leads a level / overhead swing |
 | Boulder | `rock()` | faceted warm grey-brown, 16 x 15 |
 | Swing trail effect | `trail(points, thick)` | crescent, white -> ice blue -> grey, <= 7 px, its own layer |
+| Weapons | `weapon(kind, grip, H, A)`: `greatsword`, `cleaver`, `axe`, `spear`, `staff` | 3D solids (steel, gold, grip, wood); the hands go on `GRIP[kind]` (never on a blade); approved 2026-11-26 |
 
 **Requested for the library** (user form, 2026-11-26): weapons "대검(해골왕), 큰 칼·도끼(오크 족장), 창·지팡이";
 motions "돌진(charge), 포효(roar), 내리찍기(cleave)". Each is proposed below, confirmed by the user, then built by §2
@@ -211,6 +215,8 @@ Blob review 1 (2026-11-26): "내려찍기할때 대검인데 칼날에 손이 �
 있어." — hands sit on each weapon's grip section (a greatsword's short grip: both hands close together below the
 guard; a long haft: spread along it), never on a blade; a hand on the far side of the body is drawn behind the
 torso (both hands when they are behind the back), not over it.
+Approved and added to the library (2026-11-26): "승인, 라이브러리에 추가" — the five weapons and charge, roar, cleave
+(commit 75fed78).
 
 The rig itself (`rig.py`: joints, shoulder ring, two-bone legs, in-betweens, timing, smear, squash and stretch) and a
 template's starting rig (`rig.rig_from_template`) are shared too. Character-specific pieces (the ogre's tabard,

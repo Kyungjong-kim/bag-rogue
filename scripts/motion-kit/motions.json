@@ -489,5 +489,361 @@
   ],
   "prop": "hammer",
   "source": "ogre round 3, approved 2026-11-26 (commit facf92d)"
+ },
+ "charge": {
+  "prop": "cleaver",
+  "source": "requested 2026-11-26, approved 2026-11-26 (\"승인, 라이브러리에 추가\"), commit 75fed78",
+  "timing": [
+   [
+    "rest",
+    200,
+    "ease"
+   ],
+   [
+    "gather",
+    300,
+    "ease"
+   ],
+   [
+    "lunge",
+    90,
+    "ease"
+   ],
+   [
+    "drive",
+    90,
+    "ease"
+   ],
+   [
+    "lunge",
+    90,
+    "ease"
+   ],
+   [
+    "drive",
+    90,
+    "ease"
+   ],
+   [
+    "rest",
+    300,
+    null
+   ]
+  ],
+  "keys": {
+   "gather": {
+    "pelvis": [
+     0,
+     2
+    ],
+    "spine": 25,
+    "twist": -1,
+    "stretch": -1,
+    "near": [
+     -2,
+     0
+    ],
+    "far": [
+     1,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      0.6,
+      0.9
+     ],
+     "H": [
+      0.8,
+      -0.2,
+      0.4
+     ],
+     "length": 1.2,
+     "lead": "level",
+     "weapon": "cleaver"
+    }
+   },
+   "lunge": {
+    "pelvis": [
+     0,
+     1
+    ],
+    "spine": 35,
+    "twist": 1,
+    "stretch": 1,
+    "near": [
+     -3,
+     1
+    ],
+    "far": [
+     3,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      1.0,
+      0.8
+     ],
+     "H": [
+      1,
+      -0.1,
+      0.3
+     ],
+     "length": 1.2,
+     "lead": "level",
+     "weapon": "cleaver"
+    }
+   },
+   "drive": {
+    "pelvis": [
+     0,
+     1
+    ],
+    "spine": 30,
+    "twist": 2,
+    "near": [
+     2,
+     0
+    ],
+    "far": [
+     -2,
+     2
+    ],
+    "hammer": {
+     "grip": [
+      1.1,
+      0.9
+     ],
+     "H": [
+      1,
+      0,
+      0.3
+     ],
+     "length": 1.2,
+     "lead": "level",
+     "weapon": "cleaver"
+    }
+   }
+  }
+ },
+ "roar": {
+  "prop": null,
+  "source": "requested 2026-11-26, approved 2026-11-26 (\"승인, 라이브러리에 추가\"), commit 75fed78",
+  "timing": [
+   [
+    "rest",
+    200,
+    "ease"
+   ],
+   [
+    "inhale",
+    350,
+    "ease"
+   ],
+   [
+    "roar",
+    250,
+    "ease"
+   ],
+   [
+    "shake",
+    60,
+    "ease"
+   ],
+   [
+    "roar",
+    60,
+    "ease"
+   ],
+   [
+    "shake",
+    60,
+    "ease"
+   ],
+   [
+    "roar",
+    300,
+    "ease"
+   ],
+   [
+    "rest",
+    300,
+    null
+   ]
+  ],
+  "keys": {
+   "inhale": {
+    "pelvis": [
+     0,
+     0
+    ],
+    "spine": -15,
+    "twist": 0,
+    "stretch": 2,
+    "near": [
+     0,
+     0
+    ],
+    "far": [
+     0,
+     0
+    ],
+    "hands": [
+     [
+      -1.1,
+      1.0
+     ],
+     [
+      0.9,
+      0.9
+     ]
+    ],
+    "hands_behind": "both"
+   },
+   "roar": {
+    "pelvis": [
+     0,
+     1
+    ],
+    "spine": 10,
+    "twist": 0,
+    "stretch": -1,
+    "near": [
+     -2,
+     0
+    ],
+    "far": [
+     2,
+     0
+    ],
+    "hands": [
+     [
+      -1.6,
+      0.0
+     ],
+     [
+      1.7,
+      -0.1
+     ]
+    ]
+   },
+   "shake": {
+    "pelvis": [
+     1,
+     1
+    ],
+    "spine": 11,
+    "twist": 0,
+    "stretch": -1,
+    "near": [
+     -2,
+     0
+    ],
+    "far": [
+     2,
+     0
+    ],
+    "hands": [
+     [
+      -1.5,
+      0.1
+     ],
+     [
+      1.8,
+      -0.2
+     ]
+    ]
+   }
+  }
+ },
+ "cleave": {
+  "prop": "greatsword",
+  "source": "requested 2026-11-26, approved 2026-11-26 (\"승인, 라이브러리에 추가\"), commit 75fed78",
+  "timing": [
+   [
+    "rest",
+    200,
+    "ease"
+   ],
+   [
+    "raise",
+    400,
+    "smear"
+   ],
+   [
+    "impact",
+    250,
+    "ease"
+   ],
+   [
+    "rest",
+    300,
+    null
+   ]
+  ],
+  "keys": {
+   "raise": {
+    "pelvis": [
+     0,
+     0
+    ],
+    "spine": -12,
+    "twist": 0,
+    "stretch": 2,
+    "near": [
+     -1,
+     0
+    ],
+    "far": [
+     1,
+     0
+    ],
+    "back": true,
+    "hammer": {
+     "grip": [
+      -0.1,
+      -1.6
+     ],
+     "H": [
+      -0.4,
+      0.9,
+      -0.2
+     ],
+     "length": 2.5,
+     "lead": "overhead",
+     "weapon": "greatsword"
+    }
+   },
+   "impact": {
+    "pelvis": [
+     0,
+     2
+    ],
+    "spine": 30,
+    "twist": 0,
+    "stretch": -1,
+    "near": [
+     -2,
+     0
+    ],
+    "far": [
+     2,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      0.9,
+      0.9
+     ],
+     "H": [
+      1,
+      -0.6,
+      0.2
+     ],
+     "length": 2.5,
+     "lead": "overhead",
+     "weapon": "greatsword"
+    }
+   }
+  }
  }
 }
