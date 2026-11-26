@@ -38,7 +38,7 @@ RUN = {'ms': 150, 'lean': 1, 'frames': [   # body dy, near/far leg dx at the foo
 ]}
 # slim answers 2026-11-26: "보폭 3px + 쏠림 2px", "125 / 200"; graded: the shoulders lean by row with the torso
 SLIM_RUN = {'ms': 125, 'lean': 2, 'graded': True, 'frames': [
-    dict(body=0, L=-3, l=3, F=(0, 1), f=(1, -1)),
+    dict(body=0, L=-3, l=3, F=(0, 1), f=(0, -1)),     # the slim far fist touches the body: swing up/down only
     dict(body=-1, L=0, l=0, F=(0, 0), f=(0, 0)),
     dict(body=0, L=SLIM_B[0], l=SLIM_B[1], F=(-1, -1), f=(0, 1)),
     dict(body=-1, L=0, l=0, F=(0, 0), f=(0, 0)),
@@ -103,15 +103,27 @@ def close_leg_ink(g):
     return g
 
 def fill_holes(g):
-    """Empty cells shut inside the figure (a part moved off what was behind it) show the torso."""
+    """Empty cells shut inside the figure (a part moved off what was behind it) take the part around them, the
+    hidden (far) arm first, then the near shoulder and the head; the torso only when nothing else borders the gap
+    (user 2026-11-26: no red torso showing beside the head)."""
     outside, stack = set(), [(x, y) for x in range(W) for y in (0, H - 1)] + [(x, y) for y in range(H) for x in (0, W - 1)]
     while stack:
         x, y = stack.pop()
         if (x, y) in outside or not (0 <= x < W and 0 <= y < H) or g[y][x] != '.': continue
         outside.add((x, y)); stack += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    seen = set()
     for y in range(H):
         for x in range(W):
-            if g[y][x] == '.' and (x, y) not in outside: g[y][x] = 't'
+            if g[y][x] != '.' or (x, y) in outside or (x, y) in seen: continue
+            region, stack = [], [(x, y)]
+            while stack:
+                cx, cy = stack.pop()
+                if (cx, cy) in seen or g[cy][cx] != '.': continue
+                seen.add((cx, cy)); region.append((cx, cy)); stack += [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]
+            border = {g[cy + dy][cx + dx] for cx, cy in region for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                      if 0 <= cx + dx < W and 0 <= cy + dy < H}
+            fill = next((p for p in 'sShf' if p in border), 't')
+            for cx, cy in region: g[cy][cx] = fill
     return g
 
 def run_frames(P, run):
