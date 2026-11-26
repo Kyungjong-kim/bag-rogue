@@ -225,6 +225,10 @@ Slim motion answers (form, 2026-11-26):
 | Slim idle | "덩치형 그대로" — the bulky idle |
 | Slim timing | "125 / 200" — run 125 ms, idle 200 ms |
 
+Slim run correction (2026-11-26): "달릴때 숨겨진팔쪽 도트로 한칸 더 채워줘야하고 몸 잉크라인이 경계를 따라
+안간듯함." — the far (hidden) fist must not open a gap from the body when it swings (fill the cell), and the body's
+ink must follow its edge: no torso pixel poking out beside the head where the lean opens a seam.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
