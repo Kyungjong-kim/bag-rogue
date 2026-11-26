@@ -19,6 +19,33 @@ export function latticeHash(ix: number, iy: number, seed: number, salt: number):
   return ((h ^ (h >>> 15)) >>> 0) / 4294967296
 }
 
+/** The 8 chunks round a chunk, as offsets. */
+export const NEIGHBOURS: readonly (readonly [number, number])[] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]
+
+/**
+ * Structures of two neighbouring chunks that come too close: the one in the chunk that outranks the other stays. A
+ * seeded hash per chunk (ties by position), so the outcome is the same from either side and needs no recursion.
+ */
+export function chunkOutranks(ax: number, ay: number, bx: number, by: number, seed: number, salt: number): boolean {
+  const a = latticeHash(ax, ay, seed, salt)
+  const b = latticeHash(bx, by, seed, salt)
+  return a !== b ? a > b : ay !== by ? ay < by : ax < bx
+}
+
+/** Memoises a pure per-chunk function of (cx, cy, seed); the cache is dropped when it grows past `max` entries. */
+export function chunkMemo<T>(fn: (cx: number, cy: number, seed: number) => T, max = 512): (cx: number, cy: number, seed: number) => T {
+  const cache = new Map<string, T>()
+  return (cx, cy, seed) => {
+    const key = `${seed},${cx},${cy}`
+    const hit = cache.get(key)
+    if (hit !== undefined) return hit
+    const v = fn(cx, cy, seed)
+    if (cache.size >= max) cache.clear()
+    cache.set(key, v)
+    return v
+  }
+}
+
 /** An axis-aligned ellipse (a circle when rx = ry). */
 export interface Ellipse {
   x: number

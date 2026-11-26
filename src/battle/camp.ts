@@ -1,5 +1,5 @@
 import { createRandom, hashSeed } from '../core/rng'
-import { FIELD_CHUNK, PROP_GAP, ellipsesClash, latticeHash, type Ellipse } from './fieldGrid'
+import { FIELD_CHUNK, NEIGHBOURS, PROP_GAP, chunkMemo, chunkOutranks, ellipsesClash, latticeHash, type Ellipse } from './fieldGrid'
 import type { Point } from './geometry'
 import { WARCRY_HASTE } from './bossAi'
 import type { Round } from './enemies'
@@ -43,8 +43,8 @@ function weighted(r: () => number, weights: readonly number[]): number {
   return weights.length - 1
 }
 
-/** Tents of floor chunk (cx, cy), world px: collider (with half the prop gap) inside the chunk, clear of the start. */
-export function chunkTents(cx: number, cy: number, seed: number): Tent[] {
+/** Tent candidates of floor chunk (cx, cy), world px: collider (with half the prop gap) inside the chunk, clear of the start. */
+function rawTents(cx: number, cy: number, seed: number): Tent[] {
   const r = createRandom(hashSeed(seed, cx, cy, 0x7e47))
   const want = weighted(r, TENT_COUNT)
   const out: Tent[] = []
@@ -62,6 +62,16 @@ export function chunkTents(cx: number, cy: number, seed: number): Tent[] {
   }
   return out
 }
+
+/** Tents of floor chunk (cx, cy): the candidates, less any too close to a tent of an outranking neighbour chunk. */
+export const chunkTents = chunkMemo((cx: number, cy: number, seed: number): Tent[] =>
+  rawTents(cx, cy, seed).filter(
+    (t) =>
+      !NEIGHBOURS.some(
+        ([dx, dy]) => chunkOutranks(cx + dx, cy + dy, cx, cy, seed, 30) && rawTents(cx + dx, cy + dy, seed).some((o) => ellipsesClash(o.collider, t.collider, PROP_GAP + TENT_APART)),
+      ),
+  ),
+)
 
 /** Tents whose collider overlaps `rect` (world px). */
 export function tentsIn(rect: { x: number; y: number; w: number; h: number }, seed: number): Tent[] {
@@ -83,6 +93,8 @@ export const DRUM_COLLIDER = { dx: 0, dy: -5, rx: 9, ry: 4 } as const
 export const DRUM_SAFE_RADIUS = 250
 /** Weights of 0, 1, 2 drums per chunk: 0.25 per chunk on average. */
 export const DRUM_COUNT = [16, 3, 1] as const
+/** Two drums stand at least this far apart (pivots), in one chunk or across chunks. */
+export const DRUM_APART = 120
 
 export interface Drum {
   key: string
@@ -91,8 +103,8 @@ export interface Drum {
   collider: Ellipse
 }
 
-/** War drums of floor chunk (cx, cy), world px: like tents (inside the chunk, clear of the start), kept off the tents. */
-export function chunkDrums(cx: number, cy: number, seed: number): Drum[] {
+/** War drum candidates of floor chunk (cx, cy), world px: like tents (inside the chunk, clear of the start), kept off its tents. */
+function rawDrums(cx: number, cy: number, seed: number): Drum[] {
   const r = createRandom(hashSeed(seed, cx, cy, 0xd2a3))
   const want = weighted(r, DRUM_COUNT)
   const tents = chunkTents(cx, cy, seed)
@@ -107,10 +119,26 @@ export function chunkDrums(cx: number, cy: number, seed: number): Drum[] {
     if (c.x - c.rx - m < x0 || c.x + c.rx + m > x0 + FIELD_CHUNK || c.y - c.ry - m < y0 || c.y + c.ry + m > y0 + FIELD_CHUNK) continue
     if (Math.hypot(c.x, c.y) - c.rx < DRUM_SAFE_RADIUS) continue
     if ([...tents, ...out].some((t) => ellipsesClash(t.collider, c, PROP_GAP + TENT_APART))) continue
+    if (out.some((d) => Math.hypot(d.x - x, d.y - y) < DRUM_APART)) continue
     out.push({ key: `${cx},${cy},d${out.length}`, x, y, collider: c })
   }
   return out
 }
+
+/**
+ * War drums of floor chunk (cx, cy): the candidates, less any too close to a neighbour chunk's tent (tents always stay)
+ * or to a drum of an outranking neighbour chunk (DRUM_APART between pivots).
+ */
+export const chunkDrums = chunkMemo((cx: number, cy: number, seed: number): Drum[] =>
+  rawDrums(cx, cy, seed).filter(
+    (d) =>
+      !NEIGHBOURS.some(([dx, dy]) => {
+        const [nx, ny] = [cx + dx, cy + dy]
+        if (chunkTents(nx, ny, seed).some((t) => ellipsesClash(t.collider, d.collider, PROP_GAP + TENT_APART))) return true
+        return chunkOutranks(nx, ny, cx, cy, seed, 31) && rawDrums(nx, ny, seed).some((o) => Math.hypot(o.x - d.x, o.y - d.y) < DRUM_APART || ellipsesClash(o.collider, d.collider, PROP_GAP + TENT_APART))
+      }),
+  ),
+)
 
 /** Drums whose collider overlaps `rect` (world px). */
 export function drumsIn(rect: { x: number; y: number; w: number; h: number }, seed: number): Drum[] {

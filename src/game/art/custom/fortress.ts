@@ -814,7 +814,9 @@ export const FORTRESS_PROPS = {
  * the sprite's bottom centre.
  */
 export const FORTRESS_TOWER = {
-  intact: { key: 'fortress_tower', size: [30, 50] },
+  intact: { key: 'fortress_tower', size: [30, 58] },
+  /** Below half HP (optional frame): cracked drum, a merlon knocked off, the pennant torn, one bow arm snapped. */
+  damaged: { key: 'fortress_tower_damaged', size: [30, 58] },
   broken: { key: 'fortress_tower_broken', size: [36, 32] },
   collider: { dx: 0, dy: -6.5, rx: 11, ry: 5 },
   muzzle: { dx: 0, dy: -38 },
@@ -856,8 +858,13 @@ function fillEllipse(g: Grid, cx: number, cy: number, rx: number, ry: number, ch
  * A squat round stone tower: a drum of dressed stone with two arrow slits, a wider crenellated parapet on corbels, a
  * plank floor inside it with a mounted crossbow aimed toward the camera, a crimson banner hanging on the lit side.
  */
-function tower(): Sprite {
-  const [W, H] = FORTRESS_TOWER.intact.size
+/** Rows of the tower body (drum, parapet, ballista); the sprite adds TOWER_HEAD rows above for the pennant. */
+const TOWER_BODY_H = 50
+const TOWER_HEAD = 8
+
+function tower(state: 'intact' | 'damaged' = 'intact'): Sprite {
+  const W = FORTRESS_TOWER.intact.size[0]
+  const H = TOWER_BODY_H
   const g = new Grid(W, H)
   const cx = W / 2
   const base = H - 7
@@ -866,7 +873,8 @@ function tower(): Sprite {
   for (let y = 17; y <= 19; y++) for (let x = 0; x < W; x++) if (g.get(x, y) !== '.') g.set(x, y, y === 17 ? 'p' : g.get(x, y) === 'P' ? 't' : 'r')
   // arrow slits with a lit sill
   for (const [sx, sy] of [[cx - 4, 25], [cx + 3, 28]] as const) {
-    for (let y = sy; y < sy + 5; y++) g.set(sx, y, 'V')
+    // lit from inside: a crimson glow down the slit, darker at its head
+    for (let y = sy; y < sy + 5; y++) g.set(sx, y, y === sy ? 'y' : 'k')
     g.set(sx, sy + 5, 'P')
   }
   // corbels under the parapet
@@ -911,23 +919,25 @@ function tower(): Sprite {
   }
   merlon(false)
   merlon(true)
-  // mounted crossbow on its swivel post, aimed straight at the camera and raised over the parapet so it reads at ×1:
-  // the wooden stock running back, a 12 px steel bow across its front (lit top edge, shaded under edge, tips bent
-  // back), the string drawn back to the stock, the bolt's pale head under the bow (FORTRESS_TOWER.muzzle)
+  // a ballista on its swivel mount, aimed straight at the camera and raised over the parapet so the tower reads as a
+  // live turret at ×1: the wooden stock running back, a 16 px steel bow across its front (lit top edge, shaded under
+  // edge, tips bent back), the string drawn back to the stock, the bolt's pale head under the bow (FORTRESS_TOWER.muzzle)
   const bow = new Grid(W, H)
-  stamp(bow, 9, 2, [
-    '.....Md.....',
-    '.....Md.....',
-    '.....Md.....',
-    '....DMdD....',
-    '...D.Md.D...',
-    '..D..Md..D..',
-    '.D...Md...D.',
-    'P....Md....t',
-    'SSSSSPPPPPPt',
-    '.rrrroorrrr.',
-    '.....cc.....',
+  stamp(bow, 7, 1, [
+    '.......Md.......',
+    '.......Md.......',
+    '......DMdD......',
+    '.....D.Md.D.....',
+    '....D..Md..D....',
+    '...D...Md...D...',
+    '..D....Md....D..',
+    '.D.....Md.....D.',
+    'P......Md......t',
+    'SSSSSSSPPPPPPPPt',
+    '.rrrrrroorrrrrr.',
+    '.......cc.......',
   ])
+  if (state === 'damaged') for (let y = 0; y < H; y++) for (let x = 17; x < W; x++) if (y >= 7 && y <= 11) bow.set(x, y, '.')
   outline(bow)
   over(g, bow)
   // crimson banner hanging from the parapet on the lit side
@@ -939,9 +949,26 @@ function tower(): Sprite {
   }
   g.set(6, 17, 'D')
   g.set(6, 18, 'D')
-  outline(g)
-  groundShadow(g, cx + 1, base + 2, 13, 2.6)
-  return sprite(g.rows())
+  // the sprite: the body under TOWER_HEAD rows for a crimson pennant on a pole at the back, flying to the right
+  const out = new Grid(W, H + TOWER_HEAD)
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g.get(x, y) !== '.') out.set(x, y + TOWER_HEAD, g.get(x, y))
+  for (let y = 1; y <= TOWER_HEAD + 6; y++) if (out.get(5, y) === '.') out.set(5, y, y === 1 ? 'N' : 'q')
+  const pennant = state === 'damaged' ? ['kkk.y', 'kk.y.', 'ky...'] : ['kkkkkkk.', 'kkkkkky.', 'kkkkyy..', 'kkyy....', 'ky......']
+  stamp(out, 6, 2, pennant)
+  if (state === 'damaged') {
+    // a merlon knocked off the front right, cracks down the drum's face
+    for (let y = TOWER_HEAD + 6; y <= TOWER_HEAD + 13; y++) for (let x = 20; x <= 24; x++) if (y < TOWER_HEAD + 9 || x > 21) out.set(x, y, '.')
+    const crack = [[19, 24], [20, 25], [20, 26], [21, 27], [20, 28], [20, 29], [21, 30], [22, 31], [22, 32], [21, 33], [11, 30], [12, 31], [12, 32], [11, 33], [11, 34]] as const
+    for (const [x, y] of crack) {
+      if (out.get(x, y + TOWER_HEAD) === '.') continue
+      out.set(x, y + TOWER_HEAD, 'V')
+      if (out.get(x + 1, y + TOWER_HEAD) !== '.' && !crack.some(([cx2, cy2]) => cx2 === x + 1 && cy2 === y)) out.set(x + 1, y + TOWER_HEAD, 'P')
+    }
+  }
+  outline(out)
+  groundShadow(out, cx + 1, base + 2 + TOWER_HEAD, 13, 2.6)
+  if (state === 'damaged') for (const [x, y] of [[24, 54], [26, 53], [4, 55]] as const) if (out.get(x, y) === '.' || out.get(x, y) === 'u') out.set(x, y, 's')
+  return sprite(out.rows())
 }
 
 /**
@@ -1253,6 +1280,7 @@ export const SPRITES_FORTRESS: Readonly<Record<string, Sprite>> = {
   fortress_prop_wall_h: wallH(),
   fortress_prop_wall_v: wallV(),
   fortress_tower: tower(),
+  fortress_tower_damaged: tower('damaged'),
   fortress_tower_broken: towerBroken(),
   fortress_spikes_down: spikePlate('down'),
   fortress_spikes_rattle_0: spikePlate('rattle0'),

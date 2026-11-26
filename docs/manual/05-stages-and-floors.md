@@ -113,7 +113,7 @@ pair when each centre lies inside the other grown by both radii plus the gap, pe
 | No prop on a mud puddle (puddle ellipse grown by `r + 6`; puddles from `puddlesIn(…, seed)`, the battle's seed) | `avoidPuddles` (bog) |
 | No prop or decal on a campfire (same margin; fires from `firesIn(…, seed)`) | `avoidFires` (camp) |
 | No prop within `PROP_GAP` of a spike plate's square, no decal on one (plates from `spikesIn(…, seed)`) | `avoidSpikes` (fortress) |
-| Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other | `src/battle/camp.ts` |
+| Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other, drums `DRUM_APART = 120` between pivots; across chunk edges too (candidates checked against the 8 neighbour chunks, the outranking chunk's structure stays: `chunkOutranks`; towers the same) | `src/battle/camp.ts`, `fieldGrid.ts` |
 | Towers: none within `TOWER_SAFE_RADIUS = 250` of the origin, inside their chunk with the gap, `PROP_GAP` off spike plates, `PROP_GAP + 60` apart | `src/battle/fortress.ts` |
 
 `propColliders(set, cx, cy, seed)` returns every obstacle of the chunk in world px (props, tents, drums, towers, then
@@ -330,10 +330,11 @@ Dungeon gimmick placement (dungeon spec §1–§3; the gimmick logic is the batt
   inside its cell; 4–5 floor candles on the ring. Props keep half a gap off the clear area, decals keep off it; the
   candelabrum (circle r5) is an obstacle in `ChunkLayout.candles` of the chunk holding the centre. `ChunkFloor` bakes the
   glyph into every chunk it overlaps and, unless the battle's gimmicks draw them, stands the candelabrum and candles.
-- **Chests** (`chestsIn`, `chunkChests`): `CHEST_COUNT` weights [9, 1] = 0.1 per chunk, collider ≥ `CHEST_SAFE_RADIUS
-  = 200` from the start, off the rings; rect footprint `DUNGEON_CHEST`, in `ChunkLayout.chests`. `ChunkFloor` draws
-  every candidate closed (`chest_full_open_anim_f0`) only in the training room; in battle the gimmicks place the first
-  two (see Dungeon gimmicks above).
+- **Chests** (`chestsIn`, `chunkChests`): `CHEST_COUNT` weights [3, 1] = 0.25 per chunk, [1, 1] = 0.5 in chunks within
+  `CHEST_NEAR_CHUNKS = 3` of the start (Chebyshev), collider ≥ `CHEST_SAFE_RADIUS = 200` from the start, off the rings;
+  rect footprint `DUNGEON_CHEST`, in `ChunkLayout.chests`. Props and decals keep off `CHEST_CLEAR = 40` round each chest
+  (`chestClear`, also across chunk edges), so it stands in open floor in plain sight. Drawn (static
+  `chest_full_open_anim_f0`) only once that 0x72 frame is converted.
 - **Living tombs** (`tombsIn(rect, seed)` in `fieldDeco.ts`, cached per chunk): `livingTombs` marks tombstones and coffins
   with chance 0.16 (≈ 0.3 per chunk), footprint ≥ 200 from the start, by a per-prop hash (`PlacedProp.living`). They
   keep their prop collider; `ChunkFloor` draws `dungeon_tomb_{kind}_0` unless the battle's gimmicks draw them.
