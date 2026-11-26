@@ -88,15 +88,17 @@ class Blob:
     def ell(self, c0, rx, ry, c): x, y = self.P(c0); self.d.ellipse([x - rx, y - ry, x + rx - 1, y + ry - 1], fill=COL[c] + (255,))
     def line(self, a, b, w, c): self.d.line([self.P(a), self.P(b)], fill=COL[c] + (255,), width=w)
     def cells(self, pts, at, c):
-        for x, y in pts: self.im.putpixel((round(at[0] + x) + OX, round(at[1] + y) + OY), COL[c] + (255,))
+        for x, y in pts:
+            X, Y = round(at[0] + x) + OX, round(at[1] + y) + OY
+            if 0 <= X < WC and 0 <= Y < HC: self.im.putpixel((X, Y), COL[c] + (255,))
 
 def draw(name, k):
     j = joints(k); b = Blob()
     def leg(hip, foot, c):
         kn = knee(hip, foot); b.line(hip, kn, 4, c); b.line(kn, foot, 4, c)
     def hammer():
-        grip, H, length, lead = k['hammer']
-        A = op.lead_level(H) if lead == 'level' else op.lead_overhead(H)
+        grip, H, length, lead = k['hammer'][:4]
+        A = op.lead_level(H) if lead == 'level' else op.lead_overhead(H) if lead == 'overhead' else lead
         dx, dy = op.proj(op._n(H)); end = (grip[0] + dx * length, grip[1] + dy * length)
         b.line((grip[0] - dx * 4, grip[1] - dy * 4), end, 2, 'W')
         b.cells(op.hammer_head(end, H, A).keys(), (round(end[0]), round(end[1])), 'W')
@@ -124,6 +126,55 @@ def draw(name, k):
         b.ell(hands[1], 3, 4, 'f'); b.ell(hands[0], 4, 4, 'F')
     return b.im, j
 
+REST = dict(pelvis=(0, 0), spine=0, twist=0, near=(0, 0), far=(0, 0), hold='base')
+REST_H = (-1, -0.2, 0.3)   # the base's hammer: head low behind, seen mostly face-on (the user's base)
+
+def resolved(k):
+    """A key in one form for in-betweening: the base's held hammer becomes a hammer (grip on the near fist, moved with
+    the chest), and the lead mode becomes the head's axis vector."""
+    k = dict(k)
+    if k.get('hold') == 'base':
+        j = joints(k); k.pop('hold')
+        k['hammer'] = ((20 + j['chest'][0] - 27, 26 + j['chest'][1] - 22), REST_H, 16, (0, 0, 1)); k['back'] = False
+    if k.get('hammer'):
+        grip, H, length, lead = k['hammer']
+        A = op.lead_level(H) if lead == 'level' else op.lead_overhead(H) if lead == 'overhead' else lead
+        k['hammer'] = (grip, H, length, tuple(A))
+    return k
+
+def lerp(a, b, t):
+    """In-between two resolved keys: numbers and points are interpolated; the hammer's direction and head axis are
+    interpolated and renormalised; drawing order (behind / in front) switches at the half."""
+    def L(x, y):
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)): return x + (y - x) * t
+        if isinstance(x, tuple) and isinstance(y, tuple) and len(x) == len(y): return tuple(L(p, q) for p, q in zip(x, y))
+        return x if t < 0.5 else y
+    out = {}
+    for key in set(a) | set(b):
+        if key in a and key in b: out[key] = L(a[key], b[key])
+        else: out[key] = (a if t < 0.5 else b).get(key)
+        if out[key] is None: out.pop(key)
+    if 'hammer' in out:
+        g, H, ln, A = out['hammer']; H = op._n(H); A = op._n(tuple(x - op._dot(A, H) * h for x, h in zip(A, H)))
+        out['hammer'] = (g, H, ln, A)
+    return out
+
+def animate(names, ms, path, rest=True, tweens=2):
+    """Rest -> keys -> rest (or the keys looped), with `tweens` in-betweens per gap; keys held `ms`, in-betweens ms/3."""
+    seq = ([REST] if rest else []) + [KEYS[n] for n in names] + ([REST] if rest else [KEYS[names[0]]])
+    seq = [resolved(k) for k in seq]; frames = []
+    for i in range(len(seq) - 1):
+        frames.append((seq[i], ms))
+        for t in range(1, tweens + 1): frames.append((lerp(seq[i], seq[i + 1], t / (tweens + 1)), ms // 3))
+    frames.append((seq[-1], ms))
+    sc = 4; ims = []
+    for k, d in frames:
+        im, _ = draw('tween', k); big = Image.new('RGBA', (WC * sc, HC * sc), (240, 240, 240, 255))
+        ImageDraw.Draw(big).line([(0, (GROUND + OY + 1) * sc), (WC * sc, (GROUND + OY + 1) * sc)], fill=(160, 160, 160), width=2)
+        big.alpha_composite(im.resize((WC * sc, HC * sc), Image.NEAREST)); ims.append(big.crop((0, 10 * sc, WC * sc, (GROUND + OY + 4) * sc)))
+    q = [i.convert('P') for i in ims]
+    q[0].save(path, save_all=True, append_images=q[1:], duration=[d for _, d in frames], loop=0)
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     groups = {'quake': ['quake_f0', 'quake_f1', 'quake_f2'], 'hammerSwing': ['swing_up', 'swing', 'swing_end'],
@@ -144,6 +195,8 @@ def main():
     for r in rows: sheet.alpha_composite(r, (0, y)); y += r.height + 30
     sheet.save(f'{OUT}/all_blob_keys.png')
     json.dump(report, open(f'{OUT}/rig_joints.json', 'w'), indent=1)
+    for g, names in groups.items():   # the motion, played (user: judge the animation, then paint)
+        animate(names, {'quake': 267, 'hammerSwing': 300, 'boulder': 333, 'slam': 300}[g], f'{OUT}/{g}_anim.gif', rest=(g != 'boulder'))
     print('ok', sheet.size)
 
 if __name__ == '__main__':
