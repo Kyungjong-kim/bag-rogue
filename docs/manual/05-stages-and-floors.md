@@ -311,6 +311,17 @@ Everything is drawn with plain shapes until the art is approved.
    `tests/battle/fieldDeco.test.ts` cases to the new set (determinism, chunk bounds, gap, safe radius, off-dirt).
    Run those two + `tests/game/art.test.ts`, typecheck, lint.
 
+### Meadow set (forest)
+
+Dark grass ground (0x72 `#3e5442`, no custom colour) with few specks. Lush grass is a bed of the meadow's own
+V-bladed tufts packed back to front (shaded side and back rows a step darker, the front row's root line as its contact
+shadow), so it stands up instead of lying flat. Dirt trails and clearings come from a world-space mask
+(`dirtMask`, painted by `paintMeadowDirt`): grass bites into the crumbly rim, damper stretches show more dark specks;
+clearings use the organic outline (`clearings.shape`: the radius wavers with the angle plus a fine edge noise, two
+size classes) instead of the faceted 9 px wobble. Decals are about a third of the first version's count, laid as rare
+mixed groups (2–3 tufts with 2–4 flowers of one colour, bushes, mushrooms, litter) with bare ground between. Props:
+`tree`, `tree_s` (groves), `rock`, `stump`.
+
 ### Bog set (swamp)
 
 Dark low-saturation olive ground (`BOG_GROUND`) with lone grass tufts; worn variants (dense sedge, moss bumps, a

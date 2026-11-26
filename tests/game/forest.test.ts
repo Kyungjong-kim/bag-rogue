@@ -65,8 +65,9 @@ describe('forest (meadow) floor art', () => {
       expect(size(s)).toEqual([FIELD_CHUNK, FIELD_CHUNK])
       s.rows.forEach((row, y) => [...row].forEach((ch, x) => {
         const v = mask[(y + 1) * DIRT_SPAN + x + 1] ?? 0
-        expect(ch === '.', `${x},${y}`).toBe(v === 0)
-        if (v > 0 && (mask[y * DIRT_SPAN + x + 1] ?? 0) === 0) expect(ch).toBe('q')
+        // grass everywhere off the dirt; on the dirt's crumbly edge (1) the grass may bite in, never deeper
+        if (v === 0 || v >= 2) expect(ch === '.', `${x},${y}`).toBe(v === 0)
+        if (v > 0 && ch !== '.' && (mask[y * DIRT_SPAN + x + 1] ?? 0) === 0) expect(ch).toBe('q')
       }))
     }
   })

@@ -37,7 +37,8 @@ describe('field decoration layout', () => {
         }
         expect(l.clearings.length).toBeLessThan(def.clearings.count.length)
         for (const c of l.clearings) for (const o of c.lobes) expect(o.x - o.rx >= 0 && o.y - o.ry >= 0 && o.x + o.rx <= FIELD_CHUNK && o.y + o.ry <= FIELD_CHUNK).toBe(true)
-        expect(l.decals.length).toBeGreaterThanOrEqual(50)
+        // v4: a third of the old count, in rare mixed groups
+        expect(l.decals.length).toBeGreaterThanOrEqual(Math.floor(def.decalCount[0] * 0.8))
         expect(l.decals.length).toBeLessThanOrEqual(def.decalCount[1] + def.edgeTufts.count[1])
         for (const d of l.decals) {
           const [w, h] = def.decals[d.kind] ?? [Infinity, Infinity]
@@ -77,7 +78,8 @@ describe('field decoration layout', () => {
     }
     expect(dirtArea).toBeGreaterThan(0)
     const density = total / (30 * FIELD_CHUNK * FIELD_CHUNK)
-    expect(on / dirtArea).toBeLessThan(density * 0.5)
+    // v4 has a third of the decals; the edge tufts on the dirt's rim stay, so the dirt keeps a larger share
+    expect(on / dirtArea).toBeLessThan(density * 0.7)
   })
 })
 
