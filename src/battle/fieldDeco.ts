@@ -111,7 +111,7 @@ export interface FloorSetDef {
     rx: readonly [number, number]
     ry: readonly [number, number]
     /**
-     * Optional organic outline: each lobe's radius wavers with the angle (a few slow waves, `wave` px) and the edge gets
+     * Optional organic outline (meadow): each lobe's radius wavers with the angle (a few slow waves, `wave` px) and the edge gets
      * a fine `fine` px noise, instead of the default 9 px wobble whose cells show as straight facets. `sizes` instead
      * of `rx`/`ry` picks one of several size classes per clearing.
      */
@@ -142,7 +142,11 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       count: [1, 3, 3, 1],
     },
     trails: { cell: 300, gateCell: 520, halfWidth: [5, 11] },
-    clearings: { count: [3, 2], rx: [22, 36], ry: [14, 22] },
+    // organic outlines (the radius wavers with the angle, a fine edge noise), small and large
+    clearings: {
+      count: [3, 2], rx: [22, 36], ry: [14, 22],
+      shape: { wave: 3, fine: 1.5, sizes: [{ rx: [14, 20], ry: [9, 13] }, { rx: [28, 38], ry: [16, 22] }] },
+    },
     decals: {
       tuft_a: [6, 5], tuft_c: [4, 4], tuft_big: [9, 6], bush_a: [12, 8], bush_b: [10, 7],
       sprout_a: [5, 4], sprout_clump: [8, 4],
@@ -150,23 +154,23 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       mushroom_r: [6, 6], mushrooms_b: [7, 5],
       pebble_a: [4, 3], pebble_b: [7, 4], twig: [7, 3], leaf: [4, 3], log: [14, 6],
     },
+    // about a third of the old count, as rare mixed groups (2-3 tufts with 2-4 flowers of one colour); bare ground between
     clusters: [
-      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'tuft_a', 'sprout_a', 'sprout_clump'], count: [3, 7], weight: 6, onDirt: 0.15, spread: 12 },
-      { kinds: ['bush_a', 'bush_b', 'tuft_big', 'tuft_a'], count: [2, 4], weight: 3, onDirt: 0.05, spread: 12 },
-      // flowers only grow in tight clumps, never as lone dots
-      { kinds: ['flowers_y', 'flowers_y', 'flower_y'], count: [2, 3], weight: 1, onDirt: 0.05, spread: 4 },
-      { kinds: ['flowers_w', 'flowers_w', 'flower_w'], count: [2, 3], weight: 1, onDirt: 0.05, spread: 4 },
-      { kinds: ['flowers_r', 'flowers_r', 'flower_r'], count: [2, 3], weight: 0.7, onDirt: 0.05, spread: 4 },
-      { kinds: ['mushroom_r', 'mushrooms_b', 'tuft_c'], count: [1, 3], weight: 1, onDirt: 0.1, spread: 8 },
-      { kinds: ['pebble_a', 'pebble_b', 'twig', 'leaf', 'log'], count: [1, 3], weight: 2, onDirt: 0.6, spread: 12 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_y', 'flower_y', 'flowers_y', 'flower_y'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_w', 'flower_w', 'flowers_w', 'flower_w'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_r', 'flower_r', 'flowers_r', 'flower_r'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['bush_a', 'bush_b', 'tuft_big', 'tuft_a'], count: [2, 3], weight: 1.5, onDirt: 0.05, spread: 9 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big'], count: [2, 3], weight: 1.5, onDirt: 0.1, spread: 6 },
+      { kinds: ['mushroom_r', 'mushrooms_b', 'tuft_c'], count: [2, 3], weight: 0.7, onDirt: 0.1, spread: 5 },
+      { kinds: ['pebble_a', 'pebble_b', 'twig', 'leaf', 'log'], count: [1, 2], weight: 1, onDirt: 0.4, spread: 8 },
     ],
-    decalCount: [55, 85],
+    decalCount: [22, 32],
     clumpOnly: {
       kinds: ['flower_y', 'flower_w', 'flower_r'],
       group: ['flower_y', 'flower_w', 'flower_r', 'flowers_y', 'flowers_w', 'flowers_r'],
       radius: 12,
     },
-    edgeTufts: { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'sprout_a'], count: [6, 12] },
+    edgeTufts: { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'sprout_a'], count: [3, 6] },
     props: {
       tree: { size: [32, 40], collider: { dx: 0, dy: -4, r: 5 } },
       tree_s: { size: [24, 30], collider: { dx: 0, dy: -3, r: 4 } },
@@ -551,14 +555,16 @@ function clearingDistance(clearings: readonly Clearing[], x: number, y: number, 
       const dx = (x - l.x) / l.rx
       const dy = (y - l.y) / l.ry
       let k = 1
-      if (wave > 0) {
+      // the waver only matters near the edge: skip it deep inside and far outside (the dirt mask asks every pixel)
+      const hd = Math.hypot(dx, dy)
+      if (wave > 0 && hd > 0.4 && hd < 1.8) {
         // the radius wavers with the angle: four slow waves, phases from the lobe's own hash
         const a = Math.atan2(dy, dx)
         let w = 0
         for (let n = 3; n <= 6; n++) w += Math.sin(n * a + latticeHash(l.x + n, l.y, seed, 0xc1ea) * Math.PI * 2) / n
         k = 1 + (w * wave) / Math.min(l.rx, l.ry)
       }
-      best = Math.min(best, (Math.hypot(dx, dy) / k - 1) * Math.min(l.rx, l.ry))
+      best = Math.min(best, (hd / k - 1) * Math.min(l.rx, l.ry))
     }
   }
   return best
