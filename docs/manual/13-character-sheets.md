@@ -141,6 +141,14 @@ not known yet. What it shows:
 - No ink between parts; parts touch directly.
 - The legs start under the hips and run at least 5 rows, the front leg slanting.
 
+Answers on edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Light parts on screen-left = near side? | "맞아, 왼쪽이 가까운 쪽" — near (light) = screen-left, far (dark) = screen-right, as the knight; this replaces the draft's "front = screen right" |
+| Ink in the template blob | "파트 사이까지 잊크" — `#222222` ink round the silhouette and between parts |
+| Leg length on big mobs | "큰 몹은 길게" — big-mob exception to the 2-row leg rule; the row count follows the user's drawing. Feet stay a colour change, no ink under them |
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
