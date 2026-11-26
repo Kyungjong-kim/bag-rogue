@@ -161,6 +161,38 @@ waivers, not_use, and what the game must wire. Tell the coordinator the commit a
       vanish, ink closed, lint clean apart from waived pose checks.
 - [ ] Effects on their own layer; exported with the frames and the manifest.
 
+## 11. Library (take from here first)
+
+Use what is here; when nothing fits, ask the user for a new one (made by §2, approved, then added here with its
+source).
+
+**Motions** (`scripts/motion-kit/motions.py`, data in `motions.json`; `motions.retarget(rig, name)` gives a rig its keys
+and timing; `python3 scripts/motion-kit/motions.py <out> <template>.json ...` plays them on template rigs):
+
+| Motion | Keys | Prop | Source |
+|---|---|---|---|
+| `stomp` | lift -> highest -> stomp | weapon held level | ogre round 3 (quake) |
+| `bat_swing` | load -> contact -> follow-through, a level side swing | hafted weapon | ogre round 3 (hammerSwing) |
+| `heavy_throw` | hoist -> overhead, cocked back -> hurl | rock | ogre round 3 (boulder) |
+| `dunk_slam` | gather -> air -> slam, hands below the body | hafted weapon | ogre round 3 (slam) |
+
+Props are stored relative to the chest joint in spine units, so they follow any rig; body values scale with the
+rig's spine.
+
+**Parts** (`scripts/motion-kit/props.py`):
+
+| Part | Function | Notes |
+|---|---|---|
+| 3/4 projection, solid fill | `proj`, `_fill` | camera a little above, light top-left |
+| Battle-hammer head | `hammer_head(end, H, A)` | T across the handle, face block + back spike + top spike |
+| Swing lead | `lead_level`, `lead_overhead` | the face leads a level / overhead swing |
+| Boulder | `rock()` | faceted warm grey-brown, 16 x 15 |
+| Swing trail effect | `trail(points, thick)` | crescent, white -> ice blue -> grey, <= 7 px, its own layer |
+
+The rig itself (`rig.py`: joints, shoulder ring, two-bone legs, in-betweens, timing, smear, squash and stretch) and a
+template's starting rig (`rig.rig_from_template`) are shared too. Character-specific pieces (the ogre's tabard,
+pauldron and fist stamps) stay in the character's files.
+
 ## Related
 
 [12 asset requirements](12-asset-requirements.md) (§0 work rules, §5 effects, §7 motion, §7.3a summary) ·

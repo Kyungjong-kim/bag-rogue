@@ -1,6 +1,10 @@
-"""Shared 3D props for the rig animations (manual 12 §7.3a): projection to the 3/4 top-down view and a battle-hammer
-head seen from any angle (user 2026-11-26: the head is a T across the handle's end and changes shape with the angle;
-"gif 처럼 배틀해머 모양"). Pure Python, no Pillow.
+"""Shared parts for the rig animations (manual 14 §5, §8, §11). Pure Python, no Pillow.
+
+- projection to the 3/4 top-down view (`proj`), solid filling (`_fill`);
+- the battle-hammer head seen from any angle (`hammer_head`; user 2026-11-26: a T across the handle's end, its shape
+  changing with the angle, "gif 처럼 배틀해머 모양"), its lead (`lead_level`, `lead_overhead`);
+- the faceted warm grey-brown boulder (`rock`, the user's reference, 16 x 15);
+- the swing trail effect (`trail`: a crescent, white -> ice blue -> grey, at most 7 px).
 """
 import math
 
@@ -78,3 +82,50 @@ def lead_overhead(H):
     """The face leads an overhead (slam) swing: the tangent of a turn about the view axis."""
     return _cross(_n(H), (0, 0, 1))
 
+def rock():
+    """The boulder the user asked for (reference 2026-11-26): roundish and faceted, warm grey-brown, flat facets lit
+    from the top-left (`o` light, `n` mid, `q` dark toward the bottom-right), thin `q` cracks; 16 x 15. The game's
+    #222222 ink goes on its right and bottom when it is stamped."""
+    poly = [(5, 0), (11, 0), (15, 4), (16, 9), (13, 14), (7, 15), (2, 13), (0, 8), (1, 3)]
+    def inside(px, py):
+        sg = 0
+        for i in range(len(poly)):
+            (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % len(poly)]
+            cr = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+            if cr == 0: continue
+            if sg == 0: sg = 1 if cr > 0 else -1
+            elif (cr > 0) != (sg > 0): return False
+        return True
+    cells = {}
+    cx, cy = 7.5, 7.0
+    for y in range(16):
+        for x in range(17):
+            if not inside(x + 0.5, y + 0.5): continue
+            ax = math.atan2(y + 0.5 - cy, x + 0.5 - cx)           # facets by direction from the middle
+            d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
+            if d < 3.2: tone = 'n'                                # the middle facet
+            elif -2.6 < ax < -0.9: tone = 'o'                     # top
+            elif ax <= -2.6 or ax > 2.7: tone = 'o'               # left
+            elif -0.9 <= ax < 0.6: tone = 'n'                     # right
+            elif 0.6 <= ax < 2.0: tone = 'q'                      # bottom-right, away from the light
+            else: tone = 'n'                                      # bottom-left
+            cells[(x, y)] = tone
+    for x, y in ((4, 4), (5, 5), (5, 6), (10, 3), (11, 4), (9, 9), (10, 10), (3, 10)):   # cracks
+        if cells.get((x, y)) in ('o', 'n'): cells[(x, y)] = 'q'
+    return cells
+
+TRAIL = ('c', 'c', 'd', 'd', 'S', 'P')   # newest to oldest: white -> ice blue -> grey (12 §5)
+
+def trail(points, thick):
+    """A crescent trail along `points` (oldest first, base coords): discs growing to `thick`/2 px at the newest end,
+    coloured newest to oldest white -> ice blue -> grey. Returns {(x, y): char}. Drawn behind the body and the hammer in the
+    previews, so it shows round them and never covers the head."""
+    cells = {}; n = len(points)
+    for i, (px, py) in enumerate(points):
+        f = (i + 1) / n; r = max(0.6, thick / 2 * f)
+        col = TRAIL[min(len(TRAIL) - 1, int((1 - f) * len(TRAIL)))]
+        for y in range(math.floor(py - r), math.ceil(py + r) + 1):
+            for x in range(math.floor(px - r), math.ceil(px + r) + 1):
+                if (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2 <= r * r:
+                    if (x, y) not in cells or TRAIL.index(col) < TRAIL.index(cells[(x, y)]): cells[(x, y)] = col
+    return cells
