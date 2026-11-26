@@ -1,15 +1,15 @@
 """Rule check for a 0x72-style boss grid (manual 10 §2-§7, 12 §3 leg rule): canvas, ink, ramps (<= 3 tones each,
 <= 2 accent ramps), white use, pupils on the front half, feet (last row, colour only: no ink row under them, no toe,
 <= 2 leg rows, 2-4 px wide), feet centred so a flip does not jump. Exits 1 on any FAIL: never show a FAIL sprite.
-Usage: lint72.py grid.json [--canvas 40x36] [--accents 2] [--skin lQJ]   (only widen these when the character's sheet in
-manual 13 says so)"""
+Usage: lint72.py grid.json [--canvas 40x36] [--accents 2] [--skin lQJ] [--legs 2]   (only widen these when the
+character's sheet in manual 13 says so; --legs: big mobs have longer cylinder legs, sheet 13 big-mob template)"""
 import json, sys
 args = sys.argv[1:]
 def opt(name, default):
     return args[args.index(name) + 1] if name in args else default
 grid = json.load(open(args[0])); W, H = len(grid[0]), len(grid)
 CW, CH = (int(v) for v in opt('--canvas', '40x36').split('x')); MAX_ACC = int(opt('--accents', '2'))
-FAMILY = set(opt('--skin', 'lQJ')); ARMOUR = {'P', '#', 'S', 't', 'p'}
+FAMILY = set(opt('--skin', 'lQJ')); MAX_LEGS = int(opt('--legs', '2')); ARMOUR = {'P', '#', 'S', 't', 'p'}
 ACCENTS = [{'z', 'y', 'j', '!'}, {'7', 'w', 'g'}, {'$', '%', 'n'}, {'k', 'C', 'x'}, {'b', '3', 'A', 'B'}]   # disjoint ramps
 used = {c for r in grid for c in r} - {'.'}
 res = {}
@@ -54,7 +54,7 @@ def leg_rows(a, b):
     while y >= 0 and all(grid[y][x] not in '.a' for x in range(a, b + 1)) and grid[y][a - 1] == 'a' and grid[y][b + 1] == 'a':
         n += 1; y -= 1
     return n
-res['legs <= 2 rows below the body'] = bool(runs) and all(leg_rows(a, b) <= 2 for a, b in runs)
+res[f'legs <= {MAX_LEGS} rows below the body'] = bool(runs) and all(leg_rows(a, b) <= MAX_LEGS for a, b in runs)
 fc = sum(x for a, b in runs for x in range(a, b + 1)) / max(1, sum(b - a + 1 for a, b in runs))
 res['feet centred in the canvas (+-1 px, flip does not jump)'] = bool(runs) and abs(fc - (W - 1) / 2) <= 1
 for k, v in res.items(): print(('PASS ' if v else 'FAIL ') + k + ('' if v else f'  {other if "ramps" in k else ""}'))
