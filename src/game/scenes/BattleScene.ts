@@ -622,7 +622,7 @@ export class BattleScene extends Phaser.Scene {
     gate.t += dt
     if (gatePhase(gate.t) === 'waiting') return
     // off obstacles and, in hell, off the floor hazards (cracks, vents, lava, altar sigils) like any obstacle (QA 22)
-    const onHazard = (p: Point): boolean => this.hell !== null && gateOnHazard(p, (q, r) => hellHazardNear(q, r, this.config.seed))
+    const onHazard = (p: Point): boolean => this.hell !== null && gateOnHazard(p, (q, r) => hellHazardNear(q, r, this.config.seed, this.config.round.kind !== 'boss'))
     gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0 || onHazard(p), this.cameras.main.worldView)
     const at = gate.at
     this.drawGate(gate, at)

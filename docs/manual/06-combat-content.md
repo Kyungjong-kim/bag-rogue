@@ -93,7 +93,9 @@ theme's `fx_gate_debris` frames (`gateDebrisFrame`) on gravity arcs (`gateDebris
 hint, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT` 2 px until 1.2 s, thumps down at 1.3 s (a
 thin floor ring behind the gate, `GATE_THUMP_RING` 16 → 34 px over 0.25 s, and a short shake), idle from 1.4 s; it can be entered only after
 that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 68 = tallest gate art `GATE_ART_MAX_HEIGHT` 48 + HUD `GATE_HUD_HEIGHT` 16 + 4, sides and bottom 24),
-pulled toward the player when the boss fell near the edge. Off screen it gets a view-edge arrow
+pulled toward the player when the boss fell near the edge. In hell it also keeps off the floor hazards (`gateOnHazard`,
+`hellHazardNear`: cracks, vents, lava and, outside the boss round, altar sigils). With no clear spot inside the margins it
+tries the bare view, then anywhere within `GATE_SEARCH_RADIUS` 240 (QA 23). Off screen it gets a view-edge arrow
 (`edgeArrow` in `src/battle/field.ts`, drawn by `drawEdgeArrow` in `src/game/combat/marker.ts`, shared with the chests).
 Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is pulled in and shrinks over `GATE_PULL`
 0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
