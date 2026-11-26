@@ -119,6 +119,32 @@ Rules from the guide:
 - Start at about 12 fps (80–160 ms per frame), and hold the frames that carry weight or impact.
 - Cycle sizes: idle 2–8 frames (breath, small bounce, hair or cape sway); walk or run 4–8 frames.
 
+## 7. From the article the user linked (Kyle McArthur, "The Process of Pixel Art Animation")
+
+- **Base sprite first, fully detailed.** It is the reference for every frame. Change it when animation shows a
+  part does not work.
+- **Setup.**
+  - Keep the original sprite beside the work as a constant reference.
+  - Draw a ground line at the feet, and add other guide lines as needed (head top, waist).
+  - Put a ghost copy of the sprite at ≤ 50 % opacity in the middle, so proportions don't drift.
+- **Blobs.** Split the character into flat-colour shapes, one colour per independently moving part (head,
+  body, near leg, far leg, cape…), each on its own layer.
+- **Mock-up with blobs.**
+  - Work out the motion before any detail. Redraw the blobs fresh each frame instead of copy-paste-move, because
+    copied parts make stiff motion. Copy only parts that barely change.
+  - Volumes must not change by accident.
+  - Use onion skin, and play the animation back **at the size it will be seen**.
+- **Detail last.** Flood-fill the chiselled blobs, then do the inner animation (e.g. a tabard turning). Detailing
+  before the motion is settled wastes the work.
+
+What it changed here:
+
+- Every motion now gets a blob strip before the detailed one (`v28_run_blob_mockup.png`: head grey, body red,
+  near leg light blue, far leg dark blue).
+- The run's legs became overlapping columns that scissor instead of a splayed pattern.
+- Our generator still moves whole blocks (copy-move), which is what the article warns against. Where a motion
+  stays stiff, the fix is a hand-drawn key, by the user in Piskel or pixel by pixel.
+
 ## Related
 
 [10 character design](10-character-design.md) (§7.1 boss lessons, §11 original characters) ·

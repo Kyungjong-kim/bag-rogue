@@ -295,13 +295,19 @@ with the rule above.
   Secondary motion lags one frame (the crest trails after the rise, the skirt after the lean). Leg patterns start
   1 px left of the hips; `a`/`b` = light/dark leg, `f`/`g` = light/dark foot. B mirrors A with the colours swapped.
 
-  | Key | Up | Lean | Extra | Legs (A) |
-  |---|---|---|---|---|
-  | Contact | 1 | (1, 0, +1) | skirt still forward | `.KabKKbK / KabK..KbK / KfK....KgK` |
-  | Down | 0 | (1, 1, 0) | head drops 1 onto the collar (squash) | `.KabKKbK / KfK...KgK` |
-  | Passing | 1 | (2, 1, 0) | | `.KabKKbK / .KfK.KbK / .....KgK` |
-  | Up | 2 | (2, 1, −1) | crest −1, feet off the ground | `.KabKKbKK / KabK..KgK / KfK` |
+  **Legs scissor forward and back; they never splay sideways** (user: a real runner seen in 3/4 does not spread both
+  legs out to the sides). Each leg is a column hanging from the hips under the skirt, and only its foot slides
+  (dx, + = forward). The far (dark) leg is drawn first and the near (light) leg over it, so the legs overlap.
+  Leg widths and feet follow the leg rule: near leg 2 px inner, far leg 1 px, feet a colour change.
 
+  | Key | Up | Lean (head, chest, skirt) | Far leg (lift rows, foot dx) | Near leg (lift, dx) |
+  |---|---|---|---|---|
+  | Contact | 1 | (1, 0, +1) | 0, −2 trailing | 0, +3 landing in front |
+  | Down | 0, head −1 onto the collar | (1, 1, 0) | 0, −2 bent behind | 0, +1 taking the weight |
+  | Passing | 1 | (2, 1, 0) | 1, −1 tucked behind | 0, 0 under the body |
+  | Up | 2, crest −1 | (2, 1, −1) | 2, +3 knee swinging forward | 1, −2 pushing back |
+
+  The second half swaps far and near.
   - Check the run as a silhouette strip first (the guide's blocking step). Within one half, the four keys must
     differ clearly. After any block shift, re-close the ink around uncovered pixels.
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
