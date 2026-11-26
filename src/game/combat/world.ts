@@ -10,7 +10,7 @@ import { aimLane, flightLane, kiteHold, type DangerLane, type DangerZone, type K
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
-import { STRUCTURE_CRACK_TINT, STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, structureBar, structureBarShown, structureCracked, structureShake } from '../../battle/structureFeedback'
+import { STRUCTURE_CRACK_TINT, STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, hintBrackets, inView, structureBar, structureBarShown, structureCracked, structureHintLit, structureShake } from '../../battle/structureFeedback'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
 import { BONE_SPIKE_DAMAGE, BONE_SPIKE_RADIUS, LEGION_HAND_RADIUS, SPIN_SLASH_DAMAGE, SPIN_SLASH_RADIUS, SPIN_SLASH_SPEED, boneSpikeCells, boneSpikeHits, boneSpikeSchedule, boneSpikeZones, legionPoints, legionRoster, legionZones, spinSlashHits, spinSlashTicks, spinSlashZone } from '../../battle/skeletonKing'
 import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
@@ -104,6 +104,8 @@ interface StructureLook {
   baseX: number
   crack: Phaser.GameObjects.Graphics | null
   seed: number
+  /** Seconds into its one-time hint; -1 = no hint (kind already seen); null = not seen in view yet. */
+  hint: number | null
 }
 
 interface AimShot {
@@ -250,6 +252,8 @@ export class BattleWorld {
   private readonly projectiles: Projectile[] = []
   /** HP bars over the structures, redrawn every frame. */
   private structureBars: Phaser.GameObjects.Graphics | null = null
+  /** The run's hint set was checked (and cleared at wave 1) this round. */
+  private hintsReset = false
   private readonly coins: Coin[] = []
   private readonly spins: Spin[] = []
   /** Poison pools the giant frog spat, with one sprite each (same order). */
@@ -380,7 +384,7 @@ export class BattleWorld {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
       ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: { kind, key, shake: 0, baseX: sprite.x, crack: null, seed: [...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
+      haste: NO_HASTE, structure: { kind, key, shake: 0, baseX: sprite.x, crack: null, hint: null, seed: [...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -822,11 +826,23 @@ export class BattleWorld {
     this.moveProjectiles(dt, player)
     this.updateSpins(now, player)
     this.updateCoins(dt, player)
-    this.tickStructures(dt, player)
+    this.tickStructures(dt, player, view)
+  }
+
+  /** Structure kinds already hinted this run (game registry, so it outlives the round's scene; a new run clears it at wave 1). */
+  private hintsSeen(): Set<StructureKind> {
+    const key = 'structureHintsSeen'
+    let seen = this.scene.registry.get(key) as Set<StructureKind> | undefined
+    if (!seen || (!this.hintsReset && this.round.kind === 'wave' && this.round.index === 1)) {
+      seen = new Set()
+      this.scene.registry.set(key, seen)
+    }
+    this.hintsReset = true
+    return seen
   }
 
   /** Structures: hit shake, cracks below half HP, and the HP bar above each (near the player or once damaged). */
-  private tickStructures(dt: number, player: Point): void {
+  private tickStructures(dt: number, player: Point, view: ViewRect): void {
     this.structureBars ??= this.scene.add.graphics().setDepth(DEPTH.text - 1)
     const g = this.structureBars.clear()
     for (const e of this.enemies) {
@@ -842,6 +858,19 @@ export class BattleWorld {
         if (!s.tintFill) this.restTint(e)
       }
       look.crack?.setPosition(s.x, s.y)
+      // the first structure of each kind seen in a run gets the blinking brackets once
+      if (look.hint === null && inView(s, view)) {
+        const seen = this.hintsSeen()
+        look.hint = seen.has(look.kind) ? -1 : 0
+        seen.add(look.kind)
+      }
+      if (look.hint !== null && look.hint >= 0) {
+        if (structureHintLit(look.hint)) {
+          g.lineStyle(1, 0xffffff, 1)
+          for (const line of hintBrackets({ x: look.baseX, y: s.y }, s.displayWidth, s.displayHeight)) g.strokePoints(line)
+        }
+        look.hint += dt
+      }
       if (!structureBarShown(e.hp, e.stats.maxHp, s, player)) continue
       const bar = structureBar(look.baseX, s.y - s.displayHeight / 2, s.displayWidth, e.hp, e.stats.maxHp)
       g.fillStyle(0x222222, 1).fillRect(bar.x - 1, bar.y - 1, bar.w + 2, bar.h + 2)

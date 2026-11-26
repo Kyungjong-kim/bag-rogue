@@ -51,3 +51,36 @@ export function crackLines(c: Point, w: number, h: number, seed: number): Point[
   }
   return [line(1), line(7)]
 }
+
+/** One-time hint (first of each kind seen in a run): corner brackets blink this many times over this long (s). */
+export const STRUCTURE_HINT_TIME = 1.6
+export const STRUCTURE_HINT_BLINKS = 4
+/** Bracket arm length and gap outside the art (world px). */
+export const STRUCTURE_HINT_ARM = 4
+export const STRUCTURE_HINT_GAP = 2
+
+/** Is the hint lit `t` s after it started (blinking, gone after STRUCTURE_HINT_TIME)? */
+export function structureHintLit(t: number): boolean {
+  if (t < 0 || t >= STRUCTURE_HINT_TIME) return false
+  return Math.floor((t / STRUCTURE_HINT_TIME) * STRUCTURE_HINT_BLINKS * 2) % 2 === 0
+}
+
+/** Four corner brackets (3-point polylines) round art `w`×`h` centred on `c`. */
+export function hintBrackets(c: Point, w: number, h: number): Point[][] {
+  const hw = Math.round(w / 2) + STRUCTURE_HINT_GAP
+  const hh = Math.round(h / 2) + STRUCTURE_HINT_GAP
+  const a = STRUCTURE_HINT_ARM
+  return [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ].map(([sx = 1, sy = 1]) => {
+    const corner = { x: Math.round(c.x) + sx * hw, y: Math.round(c.y) + sy * hh }
+    return [{ x: corner.x - sx * a, y: corner.y }, corner, { x: corner.x, y: corner.y - sy * a }]
+  })
+}
+
+/** Is a point inside the view? */
+export const inView = (p: Point, view: { x: number; y: number; width: number; height: number }): boolean =>
+  p.x >= view.x && p.x <= view.x + view.width && p.y >= view.y && p.y <= view.y + view.height

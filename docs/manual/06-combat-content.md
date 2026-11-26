@@ -164,6 +164,9 @@ white for `STRUCTURE_FLASH` 0.06 s (creatures flash red) and shakes it ±1 px fo
 standing x (`StructureLook.baseX`); the damage number rises from the art's top. Below `STRUCTURE_CRACK_AT` 0.5 HP it is
 tinted `STRUCTURE_CRACK_TINT` and gets two dark zigzag cracks (`crackLines`, a Graphics just above the sprite). Damage-
 state frames from map design would replace the tint and cracks.
+The first structure of each kind that comes into view in a run gets four white corner brackets round its art
+(`hintBrackets`) blinking `STRUCTURE_HINT_BLINKS` 4 times over `STRUCTURE_HINT_TIME` 1.6 s, no text. The kinds already
+hinted live in the game registry (`structureHintsSeen`), cleared when a wave-1 round starts.
 
 ## Adding a boss attack end to end
 
