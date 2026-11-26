@@ -35,6 +35,10 @@ Overlaps go through the coordinator: if a role needs a change outside its column
 - Releases: `main` is the deployed branch (Netlify builds every push to `origin` = github.com/Kyungjong-kim/bag-rogue, private). Only the coordinator merges the integration branch into `main` and pushes, and only when the user asks for a release. Role sessions never push.
 - Keep commits small and inside your column so merges stay clean. Shared hot files (`src/game/combat/world.ts`, `src/game/assets.ts`, `src/battle/bossAi.ts`): change only what your task needs and say so in the report.
 
+## Balance evidence
+
+The user's own play-test outranks bot data (user beta 1 feedback, 2026-11-26): QA bot runs calibrate the RELATIVE order between themes, waves and bosses; the user's feel sets the ABSOLUTE level. When they disagree, follow the user and use bot data only to keep the order.
+
 ## Art review
 
 Art still follows **assets → catalog review by the user → layout/wiring** (`02-dev-process.md` §4). Character design and map design put review images in `.superpowers/previews/<role>/` (git-ignored, shared by all sessions) and give the user the paths.
