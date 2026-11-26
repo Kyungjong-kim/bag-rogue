@@ -790,9 +790,9 @@ export const SPRITES_ORIGINALS: Readonly<Record<string, Sprite>> = {
  * size and the feet-centre pivot (pixel column and the ground row).
  */
 export const ORIGINAL_ANIMS: Readonly<Record<string, { frames: number; ms: number; loop: boolean; holdLast: number; size: readonly [number, number]; pivot: readonly [number, number] }>> = {
-  "orig_knight_idle": { frames: 6, ms: 160, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
-  "orig_knight_run": { frames: 8, ms: 90, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
-  "orig_knight_hit": { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+  "orig_knight_idle": { frames: 6, ms: 160, loop: true, holdLast: 0, size: [30, 28], pivot: [13, 24] },
+  "orig_knight_run": { frames: 8, ms: 90, loop: true, holdLast: 0, size: [30, 28], pivot: [13, 24] },
+  "orig_knight_hit": { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [13, 24] },
   "orig_goblin_run": { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
   "orig_skeleton_run": { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
   "fx_dust_poof": { frames: 6, ms: 80, loop: false, holdLast: 400, size: [30, 28], pivot: [12, 24] },
