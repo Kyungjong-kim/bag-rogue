@@ -27,9 +27,71 @@ export interface DangerZone {
   r: number
 }
 
-/** A mob the bot must not touch: centre and body radius (ENEMY_RADIUS when left out). */
+/** A mob the bot must not touch: centre and body radius (ENEMY_RADIUS when left out); bosses are flagged. */
 export interface Mob extends Point {
   r?: number
+  boss?: boolean
+}
+
+/** Gap (world px) the bot keeps between its body and a boss's body at the least. */
+export const AUTOPILOT_BOSS_MARGIN = 8
+/** How far inside its main weapon's reach the bot stands. */
+export const AUTOPILOT_REACH_INSET = 6
+/** Bosses within `hold + AUTOPILOT_KITE_RANGE` are kited; farther ones are left to the usual steering. */
+export const AUTOPILOT_KITE_RANGE = 80
+/** Strength of the circle-strafe round a kited boss. */
+export const AUTOPILOT_STRAFE = 0.6
+
+/** A boss the bot kites: centre, and the distance (centre to centre) it tries to hold. */
+export interface Kite extends Point {
+  hold: number
+}
+
+/** The reach of the weapon doing the most damage per second (range is centre to centre, like targeting); 0 with none. */
+export function mainWeaponReach(weapons: readonly { damage: number; cooldown: number; range: number }[]): number {
+  let best = 0
+  let reach = 0
+  for (const w of weapons) {
+    const dps = w.cooldown > 0 ? w.damage / w.cooldown : 0
+    if (dps > best) {
+      best = dps
+      reach = w.range
+    }
+  }
+  return reach
+}
+
+/** Distance to hold from a boss of body radius `bossRadius`: just outside contact, or just inside the main weapon's reach if farther. */
+export function kiteHold(bossRadius: number, reach: number): number {
+  return Math.max(bossRadius + PLAYER_RADIUS + AUTOPILOT_BOSS_MARGIN, reach - AUTOPILOT_REACH_INSET)
+}
+
+/**
+ * Kiting steer for the bosses in reach: back off when closer than `hold` (up to 1.2), close in a little when farther
+ * (up to 0.6, so the main weapon keeps hitting), and circle-strafe round it instead of standing still. The strafe side
+ * is the one with fewer mobs ahead, else a slow time-based swap (`t`), so it does not flip every frame.
+ */
+export function kiteMove(player: Point, bosses: readonly Kite[], mobs: readonly Mob[], t: number): Point {
+  let x = 0
+  let y = 0
+  for (const b of bosses) {
+    const dx = player.x - b.x
+    const dy = player.y - b.y
+    const d = Math.hypot(dx, dy)
+    if (d > b.hold + AUTOPILOT_KITE_RANGE) continue
+    const u = d > 0 ? { x: dx / d, y: dy / d } : { x: 1, y: 0 }
+    const radial = Math.max(-0.6, Math.min(1.2, (b.hold - d) / 12))
+    const crowd = (sign: number) => {
+      const probe = { x: player.x - u.y * sign * 24, y: player.y + u.x * sign * 24 }
+      return mobs.filter((m) => !m.boss && Math.hypot(m.x - probe.x, m.y - probe.y) < 30).length
+    }
+    const left = crowd(1)
+    const right = crowd(-1)
+    const sign = left + 1 < right ? 1 : right + 1 < left ? -1 : Math.sin(t * 0.25) >= 0 ? 1 : -1
+    x += u.x * radial - u.y * sign * AUTOPILOT_STRAFE
+    y += u.y * radial + u.x * sign * AUTOPILOT_STRAFE
+  }
+  return { x, y }
 }
 
 /**
@@ -130,9 +192,10 @@ export function dodgeMove(player: Point, lanes: readonly DangerLane[], mobs: rea
  * Dev bot for watching battles: a joystick vector (length ≤ 1) that backs away from nearby enemies, drifts
  * toward coins, drifts out of soft zones (mud), plus a slow wander. It is deliberately imperfect, so it still gets hit.
  * Danger zones (boss warnings) override the rest until it is out of them; then shots about to hit it (`lanes`) are
- * dodged when a safe direction exists (`dodgeMove`, at the bot's move `speed`).
+ * dodged when a safe direction exists (`dodgeMove`, at the bot's move `speed`). Bosses in `bosses` are kited
+ * (`kiteMove`) on top of the usual mob push, soft zones and coins; coins near a kited boss are left alone.
  */
-export function autopilotMove(player: Point, enemies: readonly Mob[], coins: readonly Point[], t: number, zones: readonly DangerZone[] = [], soft: readonly DangerZone[] = [], lanes: readonly DangerLane[] = [], speed = 80): Point {
+export function autopilotMove(player: Point, enemies: readonly Mob[], coins: readonly Point[], t: number, zones: readonly DangerZone[] = [], soft: readonly DangerZone[] = [], lanes: readonly DangerLane[] = [], speed = 80, bosses: readonly Kite[] = []): Point {
   let x = Math.cos(t * 0.7) * 0.25
   let y = Math.sin(t * 0.9) * 0.25
   // Boss warnings come first: run straight out of any zone the bot stands in (coins wait).
@@ -152,7 +215,12 @@ export function autopilotMove(player: Point, enemies: readonly Mob[], coins: rea
   }
   const dodge = dodgeMove(player, lanes, enemies, speed, zones, soft)
   if (dodge) return dodge
+  const kite = kiteMove(player, bosses, enemies, t)
+  x += kite.x
+  y += kite.y
   for (const e of enemies) {
+    // kited bosses are steered by kiteMove
+    if (e.boss && bosses.length > 0) continue
     const dx = player.x - e.x
     const dy = player.y - e.y
     const d = Math.hypot(dx, dy)
@@ -174,6 +242,7 @@ export function autopilotMove(player: Point, enemies: readonly Mob[], coins: rea
   let best: Point | null = null
   let bestD = AUTOPILOT_COIN_RADIUS
   for (const c of coins) {
+    if (bosses.some((b) => Math.hypot(c.x - b.x, c.y - b.y) < b.hold + 12)) continue
     const d = Math.hypot(c.x - player.x, c.y - player.y)
     if (d < bestD) {
       best = c
