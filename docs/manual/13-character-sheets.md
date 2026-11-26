@@ -146,7 +146,7 @@ Answers on edit 1 (form, 2026-11-26):
 | Question | Answer (verbatim) |
 |---|---|
 | Light parts on screen-left = near side? | "맞아, 왼쪽이 가까운 쪽" — near (light) = screen-left, far (dark) = screen-right, as the knight; this replaces the draft's "front = screen right" |
-| Ink in the template blob | "파트 사이까지 잊크" — `#222222` ink round the silhouette and between parts |
+| Ink in the template blob | ~~"파트 사이까지 잊크"~~ replaced the same day: "각 섹션별로 잉크라인이 들어가면 어색할거같아서. 외곽 실루엣은 잉크로. 나머지는 음영으로 분리 되면 좋을거같긴함" — `#222222` ink on the outer silhouette only; parts inside are told apart by shading (a darker tone on the edge of the part behind), never by ink lines. The user draws flat part colours without ink; the outer ink is added outside the colours |
 | Leg length on big mobs | "큰 몹은 길게" — big-mob exception to the 2-row leg rule; the row count follows the user's drawing. Feet stay a colour change, no ink under them |
 
 Plan from these answers (confirmed with the answers):
