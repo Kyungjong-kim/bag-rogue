@@ -210,8 +210,9 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 The planned replacement for the 0x72 cast. These rules come from the **knight the user drew** (Piskel, second pass)
 and the user's review corrections. They override §2–§5 for original player characters; monsters keep §1–§6
 (see below). The how-to and the full review log are in [12-asset-requirements.md](12-asset-requirements.md).
-Nothing is in the game yet. Previews, GIFs and `.piskel` files are in
-`.superpowers/previews/character-design/motion-kit/`.
+Nothing is in the game yet. Previews and GIFs are in
+`.superpowers/previews/character-design/motion-kit/`. Round 1 final game frames are in
+`.superpowers/previews/character-design/final-round1/` (with `manifest.json` per character).
 
 What each kind of sprite carries (weapon, canvas, motions) is in 12 §2.
 
@@ -288,7 +289,7 @@ motion-kit/<name>/` (ignored by git). On the knight it reproduces the approved r
 | 1. Real human motion | Joint angles per cut for a real person, drawn as a reference sheet | `stage1_human_reference.png` |
 | 2. Blob animation | The same poses as flat-colour parts: head grey, body red, near leg light blue, far leg dark blue | `stage2_blob_animation.png/.gif` |
 | 3. Asset proportion | The blobs simplified to the character's scale (stubby legs, thighs under the skirt) | `stage3_asset_proportion.png/.gif` |
-| 4. Implementation | The character's own pixels on those poses: idle 6, run 8, hit 1, plus the shared death dust (6) | `stage4_*.gif`, `stage4_sheet.png`, `<name>_<motion>.piskel` |
+| 4. Implementation | The character's own pixels on those poses: idle 6, run 8, hit 1, plus the shared death dust (6) | `stage4_*.gif`, `stage4_sheet.png`, `<motion>_f<N>.png` |
 | 5. Evaluation | Measured gates, see below | `stage5_qa.json` |
 | 6. Iterate | Fix the spec or the tables, run again, show all stages and every motion to the user | — |
 

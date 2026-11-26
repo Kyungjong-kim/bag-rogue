@@ -35,13 +35,15 @@ Two rules override everything else:
 
 Files and tools:
 
-- **Previews** (PNG, GIF, `.piskel`) go to `.superpowers/previews/character-design/` (ignored by git). The repo
+- **Previews** (PNG, GIF) go to `.superpowers/previews/character-design/` (ignored by git). The repo
   holds only code grids in `src/game/art` and the generator scripts in `scripts/motion-kit/`.
-- **Piskel round trip.**
-  - Export drafts as `.piskel` with the 0x72 palette (`0x72.gpl`). The user edits them and sends back a
-    screenshot or file, which we read into a grid by sampling cells.
-  - Check that every colour is a 0x72 colour, and look for rows the screenshot cut off (it once lost the
-    crest's top outline).
+- **The user's own drawings** arrive as screenshots. Read them into a grid by sampling cells. Check that every
+  colour is a 0x72 colour, and look for rows the screenshot cut off (it once lost the crest's top outline). We
+  don't export editor files (`.piskel`) as part of the process (user).
+- **Final frames for the game** go to `.superpowers/previews/character-design/final-round<N>/<character>/`:
+  - `<motion>_f<N>.png` at 1×, on a transparent background;
+  - a `manifest.json` per character, with frames, timing, pivot (feet centre), canvas, source commit, and the
+    folders that are not to be used.
 - **Tools.**
   - `scripts/motion-kit/motion_kit.py` builds 2-head characters.
   - `scripts/motion-kit/small_monsters.py` builds 0x72-style mobs; `--elite` adds a weapon.
@@ -220,7 +222,8 @@ The user also gave two references, and their advice is part of this pipeline:
 - [ ] The motion went through all pipeline stages, and the stage previews exist.
 - [ ] All gates pass (`stage5_qa.json`).
 - [ ] Compared at game scale beside the player and the 0x72 cast. Mobs are smaller than the player.
-- [ ] Sent: every stage, the all-motions GIF, one GIF per motion, the game-scale GIF, and `.piskel` files.
+- [ ] Sent: every stage, the all-motions GIF, one GIF per motion and the game-scale GIF. After approval, the
+      final frames and manifests.
 
 ## 10. Feedback log (round 1, 2026-11-26)
 
