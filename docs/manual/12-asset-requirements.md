@@ -205,6 +205,22 @@ The user also gave two references, and their advice is part of this pipeline:
 - **Attack / boss patterns.** Anticipation → stretch at the hit → follow-through. The weapon stays in front, and
   the effect rules of §5 apply.
 
+### 7.3a Rig-based animation (shared, from the ogre's attacks)
+
+User 2026-11-26: "그래 이런걸 원했어. 지금은 오거용이지만 공통 템플릿으로 리깅을 통한 애니메이션 작업이 들어가면
+좋겠어." Every new motion beyond the templates' run and idle (attacks, special moves) is made with the shared rig
+(`scripts/motion-kit/rig.py`), not by moving blobs as rigid pieces:
+
+1. **Rig.** Joints on the character's approved base: pelvis, chest (spine), head, near/far shoulders, near/far hips,
+   feet on the ground row, fists. A big-mob template gives a starting rig (`rig.rig_from_template`); the
+   character's own rig adjusts it.
+2. **Joint table** per key from a real person's motion (anatomy: the hip, spine, shoulders and knees carry the
+   weight), written in the character's sheet and confirmed before drawing.
+3. **Blob animation** from the table: torso redrawn along the spine (bend, twist), legs folded at the knee by a
+   two-bone solve, props (weapon, rock) at their 3D angle. Played with the speed techniques: anticipation held long,
+   the strike as one 50 ms smear frame, the impact held (hit-stop), eased recovery, squash and stretch 1-2 px.
+4. **Approval** of the motion, then painting on the rig.
+
 ### 7.4 Gates (`stage5_qa.json`)
 
 | Gate | Value |

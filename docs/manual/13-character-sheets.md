@@ -313,6 +313,9 @@ Speed (2026-11-26): "뭔가 속도감이 느껴지려면 길게 늘어지는 느
   landing and the impacts.
 The swoosh arc was not picked: the game's `fx_hammer_swing` stays the trail.
 
+**Blob animations approved** (2026-11-26): "그래 이런걸 원했어." (rig blob keys + smear, timing, squash and stretch,
+commit b5d72a1). Next: painting the keys on the rig.
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
