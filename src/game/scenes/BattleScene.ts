@@ -5,7 +5,8 @@ import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import { footPoint, type Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { edgeArrow, pointOutside } from '../../battle/field'
-import { GATE_DEBRIS, GATE_DELAY, GATE_FLOOR_TONES, GATE_THUMP_RING, gateArt, gateCrackFrame, gateDebrisFrame, GATE_PULL, GATE_FADE, GATE_RADIUS, GATE_RISE, gateDebris, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
+import { GATE_DEBRIS, GATE_DELAY, GATE_FLOOR_TONES, GATE_THUMP_RING, gateArt, gateCrackFrame, gateDebrisFrame, GATE_PULL, GATE_FADE, GATE_RADIUS, GATE_RISE, gateDebris, gateEntered, gateFor, gateOnHazard, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
+import { hellHazardNear } from '../../battle/hellField'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
 import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
@@ -620,7 +621,9 @@ export class BattleScene extends Phaser.Scene {
     if (!gate) return
     gate.t += dt
     if (gatePhase(gate.t) === 'waiting') return
-    gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0, this.cameras.main.worldView)
+    // off obstacles and, in hell, off the floor hazards (cracks, vents, lava, altar sigils) like any obstacle (QA 22)
+    const onHazard = (p: Point): boolean => this.hell !== null && gateOnHazard(p, (q, r) => hellHazardNear(q, r, this.config.seed))
+    gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0 || onHazard(p), this.cameras.main.worldView)
     const at = gate.at
     this.drawGate(gate, at)
     const arrow = edgeArrow(this.cameras.main.worldView, at)

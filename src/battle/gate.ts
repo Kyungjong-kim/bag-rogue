@@ -169,6 +169,17 @@ export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) =
   return start
 }
 
+/**
+ * Room a gate keeps from floor hazards (QA 22: it rose on a hell crack): a circle of `r` round its foot and one round
+ * its body `up` px above (the gate art is up to 44 wide and 48 tall, its pivot at the bottom).
+ */
+export const GATE_HAZARD_CLEAR = { r: 22, up: 24 } as const
+
+/** Would a gate at `p` stand on a hazard? `near(q, r)`: is there a hazard within `r` of `q`. */
+export function gateOnHazard(p: Point, near: (q: Point, r: number) => boolean): boolean {
+  return near(p, GATE_HAZARD_CLEAR.r) || near({ x: p.x, y: p.y - GATE_HAZARD_CLEAR.up }, GATE_HAZARD_CLEAR.r)
+}
+
 /** Do the player's feet stand in the gate? */
 export function gateEntered(feet: Point, gate: Point): boolean {
   return Math.hypot(feet.x - gate.x, feet.y - gate.y) <= GATE_ENTER_RANGE

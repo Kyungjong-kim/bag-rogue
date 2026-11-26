@@ -19,8 +19,8 @@ function keyUnit(key: string, seed: number): number {
 export const CRACK_HALF_WIDTH = 4
 export const CRACK_BURN = { dps: 4, duration: 2 } as const
 
-/** Are the feet on the crack (a polyline)? */
-export function onCrack(feet: Point, points: readonly Point[]): boolean {
+/** Are the feet on the crack (a polyline)? `halfWidth`: how far off the line still counts. */
+export function onCrack(feet: Point, points: readonly Point[], halfWidth: number = CRACK_HALF_WIDTH): boolean {
   for (let i = 1; i < points.length; i++) {
     const a = points[i - 1]
     const b = points[i]
@@ -29,7 +29,7 @@ export function onCrack(feet: Point, points: readonly Point[]): boolean {
     const ly = b.y - a.y
     const len2 = lx * lx + ly * ly
     const t = len2 > 0 ? Math.max(0, Math.min(1, ((feet.x - a.x) * lx + (feet.y - a.y) * ly) / len2)) : 0
-    if (Math.hypot(feet.x - (a.x + lx * t), feet.y - (a.y + ly * t)) <= CRACK_HALF_WIDTH) return true
+    if (Math.hypot(feet.x - (a.x + lx * t), feet.y - (a.y + ly * t)) <= halfWidth) return true
   }
   return false
 }
@@ -82,6 +82,17 @@ export const ALTAR_FIRST = 2
 export const ALTAR_SUMMONS = 2
 /** Imps one altar has summoned that may be alive at once. */
 export const ALTAR_MAX_ALIVE = 4
+
+/** Where the altar's `i`-th imp of a summon stands up (pivot = the altar art's bottom centre): left, right, left… */
+export function altarSummonPoint(altar: Point, i: number): Point {
+  return { x: altar.x + (i % 2 === 0 ? -14 : 14), y: altar.y + 6 }
+}
+
+/**
+ * The mark an altar's imp stands up on (QA 22: the big fire burst with its smoke covered the altar and read as an
+ * explosion): the big demon's small summon ring (IMP_FLAME_RADIUS, orange disc, bright rim) flashing and fading over `ms`.
+ */
+export const ALTAR_SUMMON_MARK = { ms: 350 } as const
 
 export interface AltarClock {
   timer: number

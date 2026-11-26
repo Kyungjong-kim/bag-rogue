@@ -5,7 +5,8 @@ import type { StageId } from '../core/types'
 export type Round = { kind: 'wave'; index: number } | { kind: 'boss' }
 
 export interface EnemyStats {
-  id: EnemyId
+  /** The creature, or 'structure' for a camp tent, war drum, tower, tomb, candelabrum or altar (`BattleWorld.addStructure`). */
+  id: EnemyId | 'structure'
   maxHp: number
   speed: number
   damage: number
