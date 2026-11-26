@@ -206,6 +206,9 @@ export class BattleScene extends Phaser.Scene {
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
       onStructureBroken: (e) => this.structureBroken(e),
+      onStructureHit: (e, from) => {
+        if (e.structure?.kind === 'tower') this.fortress?.hit(e, from)
+      },
       damageTakenMult: (e) => this.dungeon?.damageMult(e) ?? 1,
     })
     if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))

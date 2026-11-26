@@ -215,7 +215,8 @@ white for `STRUCTURE_FLASH` 0.06 s (creatures flash red) and shakes it ±1 px fo
 standing x (`StructureLook.baseX`); the damage number starts `STRUCTURE_NUMBER_GAP` 6 px above the bar's outline (`structureNumberY`), so it never covers
 the bar. Below `STRUCTURE_CRACK_AT` 0.5 HP two zigzag cracks are drawn over the art (`crackLines`, a Graphics just above
 the sprite: a dark `#222222` line with a light `#d3bfa9` edge one pixel to its right); the art itself is not darkened. Damage-
-state frames from map design would replace the tint and cracks.
+state frames replace them where they exist: the fortress tower draws no cracks and swaps to its damage frames instead
+(manual 05); the others keep the cracks for now.
 The first structure of each kind that comes into view in a run gets four white corner brackets round its art
 (`hintBrackets`) blinking `STRUCTURE_HINT_BLINKS` 4 times over `STRUCTURE_HINT_TIME` 1.6 s, no text. The kinds already
 hinted live in the game registry (`structureHintsSeen`), cleared when a wave-1 round starts.
