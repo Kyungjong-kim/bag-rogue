@@ -170,6 +170,17 @@ Motion answers (form, 2026-11-26):
 | Idle 4 | "어깨 들썩임" — breathing sinks (never stretches up) and the shoulders rise and fall 1 px |
 | Timing | "달리기 150 / 대기 200" — run 150 ms per frame, idle 200 ms |
 
+Slim type, user edit 1 (2026-11-26): "이건 슬림형 몹 블랍" — the user's own Piskel drawing of the lean type
+(`blob_templates/user_slim_1_screenshot.png`, read at ~18.5 px per cell). The user's drawing wins over the
+"≈ 46 % head" estimate above. What it shows:
+
+- Head 7 rows, small, sitting right of centre on a short neck gap; figure 29 rows from head top to feet.
+- Torso a tall narrow box (8 px), near shoulder a big block on the left, far shoulder a thin strip on the right.
+- Fists hang beside the lower torso with a 2–3 px gap; the near fist has an ink pixel on top.
+- Legs 6 rows, plain cylinders: near leg 3 px then 2 px, far leg 2–3 px.
+- **Ink is drawn inside the figure**: between head and torso, near shoulder and torso, torso and the far parts, under
+  the torso, and on the right edge of the fists and the far leg; no ink on the left (lit) edges.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
