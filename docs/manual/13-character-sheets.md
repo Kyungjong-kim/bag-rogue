@@ -185,7 +185,7 @@ Slim answers (form, 2026-11-26):
 
 | Question | Answer (verbatim) |
 |---|---|
-| Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Open: whether internal part edges get ink (the slim drawing has them; the bulky answer said "outer silhouette ink, parts by shading") — asked with both renders |
+| Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Internal edges: "A 바깥만" (form with renders A/B, `blob_templates/ink_options_AB.png`) — ink only on the right and bottom sides of the outer silhouette, added outside the colours; parts inside are split by shading; the ink the user drew inside the slim figure is replaced by the neighbouring part |
 | Slim height | "29행 그대로" — the lean type is 29 rows head top to feet; the 26-row body is the bulky type's |
 
 Plan from these answers (confirmed with the answers):
