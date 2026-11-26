@@ -25,7 +25,7 @@ in `custom/forest.ts`, or literal hex values that exist in the 0x72 palette in `
 | `src/game/art/gen/0x72.ts` | `PALETTE_0X72` (whole pack, 66 colours), `SPRITES_0X72` | converter — never edit |
 | `src/game/art/gen/items.ts` | `PALETTE_ITEMS`, `SPRITES_ITEMS` (keys `icon-${id}`) | converter — never edit |
 | `src/game/art/gen/fx.ts` | `SPRITES_FX` (keys `${key}_${i}`, rows stored run-length packed, unpacked on load), `FX_ANIMS` (frames, fps, loop, pivot, size) | converter (4th arg) — never edit |
-| `src/game/art/gen/originals.ts` | `SPRITES_ORIGINALS` (original cast, keys `${key}_${motion}_${i}`: `orig_knight_*`, `orig_goblin_run_*`, `orig_skeleton_run_*` (the exported `fx_dust` is not converted: the originals die with `fx_death_poof`); packed rows, 0x72 palette), `ORIGINAL_ANIMS` (frames, ms, loop, last-frame hold, canvas, feet pivot from each `manifest.json`) | converter (`--originals=`) — never edit |
+| `src/game/art/gen/originals.ts` | `SPRITES_ORIGINALS` (original cast, keys `${key}_${motion}_${i}`: `orig_knight_*`, `orig_goblin_run_*`, `orig_skeleton_run_*`, `orig_ogre_*` and the ogre's rock `ogre_boulder_*` (the exported `fx_dust` is not converted: the originals die with `fx_death_poof`); packed rows, 0x72 palette), `ORIGINAL_ANIMS` (frames, ms, loop, last-frame hold, canvas, feet pivot from each `manifest.json`) | converter (`--originals=`) — never edit |
 | `src/game/art/custom/swamp.ts` | `SPRITES_SWAMP`: `frog_anim_f0..3`, `frog_open`, `mushroom_anim_f0..3`, `poison_glob` | hand-drawn |
 | `src/game/art/custom/forest.ts` | `SPRITES_FOREST` (`meadow_base_0..3`, `meadow_patch_*`, `meadow_decal_*`, `meadow_prop_*`), `paintMeadowDirt`, `MEADOW_LUSH_SIZES` | hand-drawn + seeded generators |
 | `src/game/art/custom/bog.ts` | `SPRITES_BOG` (`bog_base_0..9`, `bog_patch_*` moss/muck/soil/pools, `bog_decal_*`, `bog_prop_*`), `BOG_PROPS`, `BOG_PATCH_SIZES`, `BOG_GROUND`, `BOG_DAMP`, `BOG_SOIL` | hand-drawn + seeded generators |
@@ -81,9 +81,11 @@ node scripts/png-to-grid.ts \
   /Users/gimgyeongjong/projects/pixelfx/records/bagrogue
 ```
 
-Omit the 4th argument to leave `gen/fx.ts` untouched. Add `--originals=/Users/gimgyeongjong/projects/bag-rogue/.superpowers/previews/character-design/final-round1`
-to convert the original cast (`ORIGINAL_SOURCES` in `sources.ts`: `<dir>/<motion>_f<N>.png` + `<dir>/manifest.json`,
-the character session's final export; nothing else under `character-design/` is final) into `gen/originals.ts`;
+Omit the 4th argument to leave `gen/fx.ts` untouched. Add `--originals=/Users/gimgyeongjong/projects/bag-rogue/.superpowers/previews/character-design`
+to convert the original cast (`ORIGINAL_SOURCES` in `sources.ts`: folders like `final-round1/knight`, `final-round2/ogre`,
+each a `manifest.json` with its PNGs — frames as files, or objects with their own ms, canvas and feet pivot, which become
+`steps`; `fx` trails tied to body frames; `rock` stills by their own keys — the character session's final exports;
+nothing else under `character-design/` is final) into `gen/originals.ts`;
 without it that file is left as it is. Placement (origin from the manifest's feet pivot so the feet sit where the 0x72
 art had them) is in `src/game/art/originalCast.ts`. After a run, check `git diff --stat src/game/art/gen`:
 only the sprites you meant to add or change may differ. Before adding an effect, run once with the current

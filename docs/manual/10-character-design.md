@@ -129,7 +129,7 @@ characters (scale 1), props, floors and effects stay at native size.
 | Giant frog | `frog_anim` (+ `frog_open`) | 16×16 | 3 | 48×48 | 18 |
 | Orc chief | `orc_chief_run` (+ `orc_chief_slam` / `_jump` / `_roar` / `_cleave_up` / `_cleave_down` poses, `orc_chief_charge` 2-frame rush loop), `custom/orcChief.ts`: orc frames + horned iron helm + 2-tone square cleaver | 24×24 | 3 | 72×72 | 18 |
 | Big demon | `big_demon_run_anim` | 32×36 | 2 | 64×72 | 22 |
-| Ogre (fortress) | `ogre_run` + poses, `custom/fortressUnits.ts`: 0x72 ogre + armour, red tabard, war hammer; `ogre_lift` 40×44 and `ogre_swing*` 52×36 (wider/taller pose canvases, same feet row) | 40×36 | 2 | 80×72 | ≈20 |
+| Ogre (fortress) | round-3 original `orig_ogre_*` (`gen/originals.ts`): run, idle and four attack animations on per-frame canvases (manual 13, 14) | 53×36 | 2 | 106×72 | ≈20 |
 | Skeleton king (dungeon) | `skeleton_king_run` + poses, `custom/dungeonUnits.ts`: custom keyhole skull, crown, ermine cape, long greatsword, floating fists; `skeleton_king_spin_*` 62×34 | 30×34 (top 6 rows = sword) | 2 | 60×68 | — |
 
 How to build one:

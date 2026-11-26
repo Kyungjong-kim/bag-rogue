@@ -27,7 +27,10 @@ import { FX_ANIMS } from '../art/gen/fx'
 import { DEATH_POP } from './death'
 import { TOWER_HIT } from '../art/custom/towerDamage'
 import { STRUCTURE_DAMAGE_ART, STRUCTURE_HIT } from '../art/custom/structureDamage'
-import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN, firstFrame } from '../assets'
+import { ENEMY_ART, ENEMY_ATTACK_ANIMS, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, firstFrame } from '../assets'
+import { OGRE_ATTACK_ANIMS, attackClock, attackStarts, attackStep, rockReleasePoint } from '../../battle/attackAnim'
+import { ORIGINAL_ANIMS } from '../art/gen/originals'
+import { stepOrigin } from '../art/originalCast'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -351,6 +354,8 @@ export class BattleWorld {
   private damageTexts = 0
   /** Baked pixel effects that are playing right now. */
   private readonly fxSprites = new Set<Phaser.GameObjects.Sprite>()
+  /** Attack trails drawn behind a boss (the ogre's hammer swing), one sprite per boss while it shows. */
+  private readonly trails = new Map<Enemy, Phaser.GameObjects.Image>()
   private sparks: Phaser.GameObjects.Particles.ParticleEmitter
   private sparksThisFrame = 0
   private deaths: Phaser.GameObjects.Particles.ParticleEmitter
@@ -489,6 +494,7 @@ export class BattleWorld {
     this.enemies.splice(index, 1)
     this.dropTelegraph(enemy)
     this.dropFilms(enemy)
+    this.dropTrail(enemy)
     this.scene.tweens.killTweensOf(enemy.sprite)
     enemy.sprite.destroy()
   }
@@ -679,6 +685,7 @@ export class BattleWorld {
   /** The body flashes white and pops (scale up, fade) while a burst in its colour flies out. */
   private deathEffect(enemy: Enemy): void {
     this.dropTelegraph(enemy)
+    this.dropTrail(enemy)
     const s = enemy.sprite
     const boss = enemy.stats.boss
     this.scene.tweens.killTweensOf(s)
@@ -1001,6 +1008,8 @@ export class BattleWorld {
 
   /** Removes every enemy and projectile without rewards (round over). */
   clear(): void {
+    for (const g of this.trails.values()) g.destroy()
+    this.trails.clear()
     this.structureBars?.clear()
     this.playerBurn = null
     this.clearBossHazards()
@@ -1402,6 +1411,7 @@ export class BattleWorld {
 
   /** Holds the boss's pose frame for its attack state (slam, jump, charge, roar, cleave), back to the run animation after. */
   private syncPose(e: Enemy): void {
+    if (this.syncAttackAnim(e)) return
     const frames = of(ENEMY_POSE_FRAMES, e)
     if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
     const pose = bossPose(e.ai)
@@ -1414,12 +1424,70 @@ export class BattleWorld {
     const frame = rush ?? (pose ? (frames[pose] ?? (pose === 'jump' ? frames.slam : null) ?? null) : null)
     if (frame === e.pose) return
     e.pose = frame
-    // pose frames on a bigger canvas keep the body's centre and feet in place; everything else uses the default origin
-    const origin = (frame && !rush && POSE_FRAME_ORIGIN[frame]) || [0.5, 0.5]
+    const origin = artOf(e).origin ?? [0.5, 0.5]
     if (rush) e.sprite.play(rush)
     else if (frame) e.sprite.stop().setTexture(frame)
     else e.sprite.play(artOf(e).anim)
     e.sprite.setOrigin(origin[0], origin[1])
+  }
+
+  /**
+   * A boss whose attacks are short animations (ENEMY_ATTACK_ANIMS): through an attack, the frame `attackStep` gives for
+   * the time since its warning started, on that frame's own canvas and feet pivot, with its trail behind; once the frames
+   * have run out the idle loop until it chases, then the run. Returns false for other bosses.
+   */
+  private syncAttackAnim(e: Enemy): boolean {
+    const table = of(ENEMY_ATTACK_ANIMS, e)
+    if (!table || !e.ai || e.hp <= 0 || !e.sprite.active) return Boolean(table)
+    const ai = e.ai
+    const s = e.sprite
+    const key = ai.mode !== 'chase' && ai.attack ? table.attacks[ai.attack] : undefined
+    const steps = key ? ORIGINAL_ANIMS[key]?.steps : undefined
+    const spec = ai.attack ? OGRE_ATTACK_ANIMS[ai.attack] : undefined
+    let step = -1
+    if (key && steps && spec) {
+      const clock = attackClock(ai)
+      step = attackStep(steps, attackStarts(steps, spec, clock), clock.t)
+    }
+    const frame = key && step >= 0 ? `${key}_${step}` : ai.mode === 'chase' ? null : table.idle
+    this.syncTrail(e, table.trail && ai.attack === table.trail.attack && ai.mode !== 'chase' ? table.trail.anim : null, step, table.feet)
+    if (frame === e.pose) return true
+    e.pose = frame
+    const at = key && step >= 0 ? steps?.[step] : undefined
+    if (at && frame) {
+      const origin = stepOrigin(at, table.feet)
+      s.stop().setTexture(frame).setOrigin(origin[0], origin[1])
+      return true
+    }
+    s.play(frame ?? artOf(e).anim)
+    const origin = artOf(e).origin ?? [0.5, 0.5]
+    s.setOrigin(origin[0], origin[1])
+    return true
+  }
+
+  /** The trail frame tied to body frame `step` (behind the body, on its own canvas and feet pivot), else none. */
+  private syncTrail(e: Enemy, anim: string | null, step: number, feet: number): void {
+    const steps = anim ? ORIGINAL_ANIMS[anim]?.steps : undefined
+    const j = steps ? steps.findIndex((t) => t.with === step) : -1
+    const at = j >= 0 ? steps?.[j] : undefined
+    const s = e.sprite
+    let g = this.trails.get(e)
+    if (!at || !anim) {
+      g?.setVisible(false)
+      return
+    }
+    const key = `${anim}_${j}`
+    if (!g) {
+      g = this.scene.add.image(s.x, s.y, key)
+      this.trails.set(e, g)
+    }
+    const origin = stepOrigin(at, feet)
+    g.setTexture(key).setOrigin(origin[0], origin[1]).setPosition(s.x, s.y).setScale(s.scaleX, s.scaleY).setFlipX(s.flipX).setDepth(s.depth - 0.01).setVisible(true)
+  }
+
+  private dropTrail(e: Enemy): void {
+    this.trails.get(e)?.destroy()
+    this.trails.delete(e)
   }
 
   /** Slam warning: the mark follows the player, then locks in place with a stronger look. */
@@ -2070,7 +2138,9 @@ export class BattleWorld {
    */
   private throwBoulder(e: Enemy, at: Point): void {
     const s = e.sprite
-    const from = { x: s.x, y: s.y + (BOULDER_ART.liftY - s.frame.height * s.originY) * s.scaleY }
+    // the rock leaves the ogre's hands on its release frame: OGRE_ROCK_RELEASE from the feet pivot, mirrored when it faces left
+    const table = of(ENEMY_ATTACK_ANIMS, e)
+    const from = table ? rockReleasePoint(s, s.flipX, e.baseScale, table.feet) : { x: s.x, y: s.y + (BOULDER_ART.liftY - s.frame.height * s.originY) * s.scaleY }
     const mark = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
     this.markBoulder(mark, at)
     const { shadow: sh } = BOULDER_ART

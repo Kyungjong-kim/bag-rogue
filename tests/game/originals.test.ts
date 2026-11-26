@@ -7,11 +7,13 @@ import { CHARACTER_ANIMS, ENEMY_ART, firstFrame } from '../../src/game/assets'
 
 const frames = (key: string): (readonly string[])[] =>
   Array.from({ length: ORIGINAL_ANIMS[key]?.frames ?? 0 }, (_, i) => SPRITES_ORIGINALS[`${key}_${i}`]?.rows ?? [])
+/** The round-1 cast (the ogre, round 3, has its own tests in tests/battle/attackAnim.test.ts). */
+const ROUND1 = Object.fromEntries(Object.entries(ORIGINAL_ANIMS).filter(([k]) => !k.startsWith('orig_ogre')))
 const lowestInk = (rows: readonly string[]): number => rows.reduce((low, row, y) => (/[^.]/.test(row) ? y : low), -1)
 
 describe('original cast art (final round 1)', () => {
   it('has the manifest frame counts, timing and canvases', () => {
-    expect(ORIGINAL_ANIMS).toEqual({
+    expect(ROUND1).toEqual({
       orig_knight_idle: { frames: 6, ms: 160, loop: true, holdLast: 0, size: [30, 28], pivot: [13, 24] },
       orig_knight_run: { frames: 8, ms: 90, loop: true, holdLast: 0, size: [30, 28], pivot: [13, 24] },
       orig_knight_hit: { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [13, 24] },
@@ -21,7 +23,7 @@ describe('original cast art (final round 1)', () => {
   })
 
   it('draws every frame on its canvas, never below the ground row (mob runs touch it in 2 of 4 frames)', () => {
-    for (const [key, art] of Object.entries(ORIGINAL_ANIMS)) {
+    for (const [key, art] of Object.entries(ROUND1)) {
       const all = frames(key)
       for (const rows of all) {
         expect(rows).toHaveLength(art.size[1])
