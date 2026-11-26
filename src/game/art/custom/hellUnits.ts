@@ -11,7 +11,7 @@ export const BIG_DEMON_POSE_SIZE = [32, 36] as const
 export const BIG_DEMON_BREATH_SIZE = [48, 36] as const
 
 export const SPRITES_HELL_UNITS: Readonly<Record<string, Sprite>> = {
-  /** 성난 초르트 (elite) run f0..f3, 16x23: the 0x72 chort frames darkened (body #9f294e / #5f2d56) with the chort red #da4e38 as a glowing rim just inside the outline, and horns 1 px taller. Show at an INTEGER ENEMY_ART scale (2 recommended; 1.5 makes 1- and 2-px art pixels, manual 10 §8). */
+  /** 성난 초르트 (elite) run f0..f3, 16x23: the 0x72 chort frames darkened (body #9f294e / #5f2d56) with the chort red #da4e38 as a glowing rim just inside the outline, and horns 1 px taller. ENEMY_ART scale 1.5 by the user's decision (2026-11-26), knowingly against manual 10 §8 (uneven 1/2-px art pixels). */
   chort_brute_run_f0: { palette: P, rows: [
     '................',
     '....a.......a...',
