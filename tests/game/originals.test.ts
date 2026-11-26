@@ -38,6 +38,18 @@ describe('original cast art (final round 1)', () => {
   })
 })
 
+describe('original goblin colour (user pick A)', () => {
+  it('wears the manifest skin ramp #4ba747 / #3d734f, plus only ink and its white eyes and tusks', () => {
+    const colours = new Set<string>()
+    const art = SPRITES_ORIGINALS
+    for (let i = 0; i < 4; i++) {
+      const s = art[`orig_goblin_run_${i}`]
+      for (const row of s?.rows ?? []) for (const ch of row) if (ch !== '.') colours.add(s?.palette[ch] ?? '?')
+    }
+    expect([...colours].sort()).toEqual(['#222222', '#3d734f', '#4ba747', '#fdf7ed'])
+  })
+})
+
 describe('original knight alignment', () => {
   /** Torso box columns (outline to outline): the first row under the collar that is one 7 px ink run. */
   const torso = (rows: readonly string[]): [number, number] | null => {
