@@ -199,13 +199,14 @@ function eachChunkSeeded<T>(rect: { x: number; y: number; w: number; h: number }
 
 /**
  * Is there a hell hazard within `r` of `p` (world px): a walkable crack's line, a vent's eruption circle, a lava
- * body or an altar's floor sigil? Things that must not stand on a hazard (the stage gate) keep off these.
+ * body or an altar's floor sigil? Things that must not stand on a hazard (the stage gate) keep off these. `altars`:
+ * false in the boss round, which places none (hell spec §3).
  */
-export function hellHazardNear(p: Point, r: number, seed: number): boolean {
+export function hellHazardNear(p: Point, r: number, seed: number, altars = true): boolean {
   const rect = { x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r }
   if (cracksIn(rect, seed).some((c) => onCrack(p, c.points, CRACK_HALF_WIDTH + r))) return true
   if (ventsIn(rect, seed).some((v) => Math.hypot(p.x - v.x, p.y - v.y) <= VENT_RADIUS + r)) return true
-  if (altarsIn(rect, seed).some((a) => Math.hypot(p.x - a.collider.x, p.y - a.collider.y) <= ALTAR_FOOT.sigil + r)) return true
+  if (altars && altarsIn(rect, seed).some((a) => Math.hypot(p.x - a.collider.x, p.y - a.collider.y) <= ALTAR_FOOT.sigil + r)) return true
   return lavaIn(rect, seed).some(({ collider: c }) => {
     if (c.kind === 'rect') return Math.abs(p.x - c.x) <= c.hw + r && Math.abs(p.y - c.y) <= c.hh + r
     const dx = (p.x - c.x) / (c.r + r)
