@@ -97,6 +97,28 @@ torso reads as riding. Keep the bob at about 1 px, like the 0x72 knight, and mov
 straightens frame to frame (by blocks: head, chest, skirt), and the skirt swings against the stride. Apply the same check to every motion: what do the head, body, loose parts and the ground do in each key
 pose?
 
+## 6. Motion workflow (from the user's pixel-motion guide)
+
+1. **Base sprite** first: a static pose with clear colour clusters. Merge scattered single-pixel highlights into
+   blocks (the helmet clean-up).
+2. **Silhouette blocking.** Before details, look at the key poses as flat silhouettes (one colour on a light
+   background) to judge the big movement. A pose that only reads in colour is weak.
+3. **Keys, then in-betweens.**
+   - Walk/run keys: contact → down (lowest) → passing → up (highest), over 4–8 frames.
+   - Jump/attack keys: anticipation → stretch at the launch or hit → squash on landing.
+   - Fill the in-betweens against the keys (onion skin in Piskel).
+4. **Details and clean-up**: outline, shading, secondary motion (crest, cape, hair, skirt). Remove frame-to-frame
+   flicker (pixels that blink for no reason) and re-close the ink after any shift.
+
+Rules from the guide:
+
+- At this size, 1–2 px moves and squash & stretch already read as big motion.
+- Draw the far leg or arm in the darker tone, so fast poses keep a clean silhouette. On our knight the screen-right
+  leg is the far one and is dark.
+- Secondary parts react one frame late, or follow in a soft wave.
+- Start at about 12 fps (80–160 ms per frame), and hold the frames that carry weight or impact.
+- Cycle sizes: idle 2–8 frames (breath, small bounce, hair or cape sway); walk or run 4–8 frames.
+
 ## Related
 
 [10 character design](10-character-design.md) (§7.1 boss lessons, §11 original characters) ·

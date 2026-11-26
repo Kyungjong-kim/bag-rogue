@@ -215,7 +215,7 @@ What each kind of sprite carries:
 
 | Kind | Weapon in the sprite | Frames |
 |---|---|---|
-| Player character | **none**: weapons are bag items with their own art and swing | idle 6, run 4 (played twice), hit 1, death 4 |
+| Player character | **none**: weapons are bag items with their own art and swing | idle 6, run 8, hit 1, death 4 |
 | Monster | yes: it holds its weapon and moves with it | run/walk with the weapon (the 0x72 cast uses 4 frames) |
 | Boss | yes | its run cycle plus one motion set per attack pattern (§7) |
 
@@ -288,21 +288,22 @@ with the rule above.
 
 - Legs hang from the hips and always end on the ground row. When the body rises 1 px, the legs gain a row.
   Never leave a gap under the skirt, and never let the body sink into the legs.
-- Run (4 frames, played twice). Two user corrections shaped it:
-  - "Only the legs scurry." The poses must differ clearly, without dust or speed lines.
-  - "A still body with only the head and feet moving is horse riding, not running." The body itself has to move:
-    it leans forward by blocks while the vertical bob stays at 1 px.
+- Run (8 frames, 90 ms). The standard keys are contact → down → passing → up. They play once with the dark leg
+  leading (A), then once with the light leg leading (B), so the legs really alternate. The bob is 0–2 px, carried
+  by the down/up keys and not by a stiff body. The upper body leans by blocks (head rows 0–11 / chest 12–15 /
+  skirt 16; (head, chest, skirt) shifts in px, + = forward). Never shift row by row: that breaks the helmet.
+  Secondary motion lags one frame (the crest trails after the rise, the skirt after the lean). Leg patterns start
+  1 px left of the hips; `a`/`b` = light/dark leg, `f`/`g` = light/dark foot. B mirrors A with the colours swapped.
 
-  The body leans by **blocks**, never row by row; a row shear breaks the helmet. The blocks are head (rows 0–11),
-  chest (collar to belt, 12–15) and skirt (16). Each frame gives (head, chest, skirt) shifts in px, + = forward.
-  Leg patterns start 1 px left of the hips; `a`/`b` = light/dark leg, `f`/`g` = left/right foot.
-  1. Contact, up 1, (0, 0, −1): upright landing, skirt left behind; V stride `.KabKKbK / KabK..KbK / KfK....KgK`.
-  2. Push, up 1, (2, 1, −1): most lean; back foot kicked up, front leg planted `.KabKKbK / KfK..KbK / .....KgK`.
-  3. Air, up 2, (1, 1, 1): carried forward, skirt swings ahead, legs tucked and trailing `.KabKKbK / .KfK.KgK`.
-  4. Reach, up 1, (1, 1, 1): body over the front leg; the front foot swings forward and up, the back leg is
-     planted: `.KabKKbKK / .KabK..KgK / .KfK`.
-  - After a block shift, re-close the ink around uncovered pixels.
-  - Check: every pair of run frames differs by ≥ 28 silhouette px (the 0x72 knight's minimum); ours is ≥ 35.
+  | Key | Up | Lean | Extra | Legs (A) |
+  |---|---|---|---|---|
+  | Contact | 1 | (1, 0, +1) | skirt still forward | `.KabKKbK / KabK..KbK / KfK....KgK` |
+  | Down | 0 | (1, 1, 0) | head drops 1 onto the collar (squash) | `.KabKKbK / KfK...KgK` |
+  | Passing | 1 | (2, 1, 0) | | `.KabKKbK / .KfK.KbK / .....KgK` |
+  | Up | 2 | (2, 1, −1) | crest −1, feet off the ground | `.KabKKbKK / KabK..KgK / KfK` |
+
+  - Check the run as a silhouette strip first (the guide's blocking step). Within one half, the four keys must
+    differ clearly. After any block shift, re-close the ink around uncovered pixels.
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
   with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
   stretch upward to breathe; that reads as a hop.
