@@ -124,9 +124,9 @@ embedded sprite in `BattleWorld.landBoulder`) and returns the sprite (or null wh
   no dark low-saturation olive (its only dark green `#3e5442` is the forest's grass), the olive is what makes the swamp
   read apart from the forest at real size, and a two-colour checker shimmered; plus `BOG_SOIL` (`#3e3c2c`, bog soil
   patches only: the ground's value with the hue nudged brown; 0x72's browns are a value step darker or the mud
-  hazard's own body colour) — shown in the approved v5 art, but a third custom colour is over manual 04's limit of 2
-  per stage set: pending the user's call (fallback: the soil patches in `BOG_DAMP`). `tests/game/bog.test.ts` allows
-  exactly these, there only;
+  hazard's own body colour) — a third custom colour, allowed by the user for the bog only (2026-11-26 「허용」: the
+  approved v5 soil patches, and 0x72 has no fitting olive brown). `tests/game/bog.test.ts` allows exactly these,
+  there only;
   the camp ground colours `CAMP_GROUND` (`#6b4b3a`, camp base tiles only) and `CAMP_DAMP` (`#5b4134`: base-tile clods,
   `camp_patch_*`, and the shadow rim of `camp_prop_*` and the tents; never decals or the campfire), because 0x72's
   earths are pink-grey or dark grey-brown (pending review; the camp art test must allow exactly these);

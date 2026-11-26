@@ -49,7 +49,7 @@ Near-edge order matters: the protruding ground lip is what catches light, so the
 ## 6. Palette
 
 - Use the 0x72 palette (`PALETTE_0X72`) only. Tests enforce it.
-- Exception only when no 0x72 colour works and the user agrees: a named constant in the art file (e.g. `BOG_GROUND`) with a comment saying why, allowed by the art test for the specific sprites that use it, at most 2 custom colours per stage set, noted in the spec.
+- Exception only when no 0x72 colour works and the user agrees: a named constant in the art file (e.g. `BOG_GROUND`) with a comment saying why, allowed by the art test for the specific sprites that use it, at most 2 custom colours per stage set, noted in the spec. The bog has 3 by the user's leave (2026-11-26, `BOG_SOIL`); every other set keeps the limit of 2.
 - Never fake an in-between colour with a 1px checker dither over large areas: it reads as a grid when zoomed and shimmers when the camera moves.
 - Map art (floors, obstacles, gimmicks, hazards, gates) is built from the pixelfx material library (`_material.js`,
   [03](03-art-pipeline.md#map-assets-from-pixelfx-materials)) and snapped to the 0x72 palette (`snap0x72`); soft light
