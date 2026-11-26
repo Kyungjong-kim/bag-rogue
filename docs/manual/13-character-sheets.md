@@ -198,7 +198,8 @@ Plan from these answers (to confirm before drawing):
   gives each frame's canvas and feet pivot.
 - No swing smear in the frames (the game draws `fx_hammer_swing`) unless the user asks.
 
-Confirmed (2026-11-26): "확정, 그려".
+Confirmed (2026-11-26): "확정, 그려". Also relayed by the coordinator from the user's chat there: "캐릭터 개선은 일단
+진행" (2026-11-26), as go-ahead for the same plan. The 12 keys (commit dca9841) still wait for the user's review.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
