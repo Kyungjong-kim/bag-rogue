@@ -81,14 +81,17 @@ After the boss falls the round does not end at once (stage-gate spec; rules in `
 `BattleScene.openGate` / `tickGate`): every remaining mob vanishes in a puff without coins and enemy shots go
 (`BattleWorld.vanishMobs`), every coin on the field flies to the player (`magnetAll`), the fortress/dungeon gimmicks
 are cleared and stop updating (camp too), spawns stop, the player takes no damage and the HUD timer hides. After
-`GATE_DELAY` 1.2 s the gate appears over `GATE_APPEAR` 0.6 s where the boss fell (`BattleWorld.bossFellAt`), at least
-`GATE_MIN_PLAYER_DIST` 80 px from the player and off props (`pickGateSpot`). Off screen it gets a view-edge arrow
+`GATE_DELAY` 1.2 s the gate breaks out of the floor where the boss fell (`BattleWorld.bossFellAt`), at least
+`GATE_MIN_PLAYER_DIST` 80 px from the player and off props (`pickGateSpot`). The rise (`gateRise`, `GATE_RISE`): cracks
+for 0.3 s, then it pushes up out of the floor line until 1.2 s (eased, cut at the line, shaking up to `GATE_SHAKE.px` 2 px
+and dying out, dust puffs, a light camera shake), a 1-px hop until 1.4 s, then idle; it can be entered only after that. Off screen it gets a view-edge arrow
 (`edgeArrow` in `src/battle/field.ts`, drawn by `drawEdgeArrow` in `src/game/combat/marker.ts`, shared with the chests).
 Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is pulled in and shrinks over `GATE_PULL`
 0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
 `BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Abandoning while the gate is open
 still records a clear. Art: `gateFor(stageId).kind` names the next theme's gate (spec §2); until the map session's gates
-are approved every gate is drawn as a dark hole ringed in that colour (`GATE_RADIUS` 14). The bot walks straight to it.
+are approved every gate is drawn by `BattleScene.drawGate`: floor cracks, two grey stone posts that rise, and a dark
+hole ringed in that colour between them (`GATE_RADIUS` 14). The bot walks straight to it.
 
 ## Bosses
 
@@ -190,11 +193,12 @@ dev bot, `debugState`). On death `kill` drops `coins` (coinChance 1), plays `fx_
 [05](05-stages-and-floors.md#hazards).
 
 **Breakable look** (`src/battle/structureFeedback.ts`, drawn by `BattleWorld.tickStructures`). Every structure shows a
-thin HP bar (`structureBar`: 14–24 px wide, 2 px, dark outline, red two-tone fill) `STRUCTURE_BAR_GAP` 3 px above its art
+thin HP bar (`structureBar`: 14–24 px wide, 3 px, dark outline, red two-tone fill) `STRUCTURE_BAR_GAP` 3 px above its art
 while the player is within `STRUCTURE_BAR_RANGE` 200 px or once it is damaged (`structureBarShown`). A hit flashes it
 white for `STRUCTURE_FLASH` 0.06 s (creatures flash red) and shakes it ±1 px for `STRUCTURE_SHAKE.time` 0.15 s around its
-standing x (`StructureLook.baseX`); the damage number rises from the art's top. Below `STRUCTURE_CRACK_AT` 0.5 HP it is
-tinted `STRUCTURE_CRACK_TINT` and gets two dark zigzag cracks (`crackLines`, a Graphics just above the sprite). Damage-
+standing x (`StructureLook.baseX`); the damage number starts `STRUCTURE_NUMBER_GAP` 6 px above the bar's outline (`structureNumberY`), so it never covers
+the bar. Below `STRUCTURE_CRACK_AT` 0.5 HP two zigzag cracks are drawn over the art (`crackLines`, a Graphics just above
+the sprite: a dark `#222222` line with a light `#d3bfa9` edge one pixel to its right); the art itself is not darkened. Damage-
 state frames from map design would replace the tint and cracks.
 The first structure of each kind that comes into view in a run gets four white corner brackets round its art
 (`hintBrackets`) blinking `STRUCTURE_HINT_BLINKS` 4 times over `STRUCTURE_HINT_TIME` 1.6 s, no text. The kinds already

@@ -10,7 +10,7 @@ import { aimLane, engageHold, flightLane, stayOutHold, type DangerLane, type Dan
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
-import { STRUCTURE_CRACK_TINT, STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, hintBrackets, inView, structureBar, structureBarShown, structureCracked, structureHintLit, structureShake } from '../../battle/structureFeedback'
+import { STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, hintBrackets, inView, structureBar, structureBarShown, structureCracked, structureHintLit, structureNumberY, structureShake } from '../../battle/structureFeedback'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
 import { BREATH_DAMAGE, FISSURE_BURN_TIME, FISSURE_DAMAGE, FISSURE_GROUND_BURN, FISSURE_RADIUS, IMP_FLAME_RADIUS, LEAP_DAMAGE, LEAP_KNOCK, LEAP_RADIUS, BIG_DEMON_TIMING, breathArea, breathTicks, fissureCells, fissureSchedule, fissureZones, impPoints, inCircle } from '../../battle/bigDemon'
 import { CHARGE_LEGS, CHORT_CHARGE, NO_CHARGE, WOGOL_AIM, WOGOL_BURN, WOGOL_FIREBALL_RADIUS, applyPlayerBurn, chargeLaneLength, stepCharge, stepPlayerBurn, type ChargeState, type PlayerBurn } from '../../battle/hell'
@@ -568,7 +568,7 @@ export class BattleWorld {
     if (burn) enemy.burn = applyBurn(enemy.burn, burn.dps, burn.duration)
     if (feedback) {
       this.flash(enemy)
-      const top = enemy.structure ? enemy.sprite.y - enemy.sprite.displayHeight / 2 : enemy.sprite.y - 10 * enemy.baseScale
+      const top = enemy.structure ? structureNumberY(enemy.sprite.y - enemy.sprite.displayHeight / 2) : enemy.sprite.y - 10 * enemy.baseScale
       this.floatNumber(enemy.sprite.x, top, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
       if (!enemy.structure) {
@@ -699,7 +699,6 @@ export class BattleWorld {
   /** The tint an enemy shows between hit flashes: enraged boss red, otherwise none. */
   private restTint(enemy: Enemy): void {
     if (enemy.ai?.enraged) enemy.sprite.setTint(ENRAGED_TINT)
-    else if (enemy.structure && structureCracked(enemy.hp, enemy.stats.maxHp)) enemy.sprite.setTint(STRUCTURE_CRACK_TINT)
     else enemy.sprite.clearTint()
   }
 
@@ -956,9 +955,12 @@ export class BattleWorld {
       s.x = look.baseX + structureShake(look.shake)
       if (!look.crack && structureCracked(e.hp, e.stats.maxHp)) {
         look.crack = this.scene.add.graphics().setDepth(s.depth + 0.5)
-        look.crack.lineStyle(1, 0x222222, 0.9)
-        for (const line of crackLines({ x: 0, y: 0 }, s.displayWidth, s.displayHeight, look.seed)) look.crack.strokePoints(line)
-        if (!s.tintFill) this.restTint(e)
+        // a light edge one pixel to the right, the dark crack over it, so it reads on any art
+        const lines = crackLines({ x: 0, y: 0 }, s.displayWidth, s.displayHeight, look.seed)
+        look.crack.lineStyle(1, 0xd3bfa9, 0.9)
+        for (const line of lines) look.crack.strokePoints(line.map((p) => ({ x: p.x + 1, y: p.y })))
+        look.crack.lineStyle(1, 0x222222, 1)
+        for (const line of lines) look.crack.strokePoints(line)
       }
       look.crack?.setPosition(s.x, s.y)
       // the first structure of each kind seen in a run gets the blinking brackets once
