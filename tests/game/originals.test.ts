@@ -69,6 +69,17 @@ describe('original cast placement', () => {
     }
   })
 
+  it('keeps a mob the 0x72 small-mob size, so its HP bar (10 px above the position) clears the head', () => {
+    for (const id of ['goblin', 'skeleton'] as const) {
+      const art = ENEMY_ART[id]
+      expect(ORIGINAL_ANIMS[art.anim]?.size).toEqual([16, 16])
+      expect(art.scale).toBe(1)
+      const top = -(art.origin?.[1] ?? 0) * 16
+      const highest = Math.min(...frames(art.anim).map((rows) => rows.findIndex((r) => /[^.]/.test(r))))
+      expect(top + highest).toBeGreaterThan(-10)
+    }
+  })
+
   it('puts the dust pivot (feet centre, ground row) on the feet', () => {
     expect(DUST_POOF_ORIGIN).toEqual(originalOrigin(DUST_POOF, 0))
     expect(DUST_POOF_ORIGIN[0] * 30).toBe(12.5)
