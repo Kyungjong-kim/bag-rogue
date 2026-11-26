@@ -71,7 +71,7 @@ export interface StageTheme {
   /** Mud puddles on the field that slow the player (swamp). */
   puddles: boolean
   /** Layered floor set (chunked ground with decals and obstacle props), or null for the 0x72 tile-pattern floor. */
-  layers: 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon' | null
+  layers: 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon' | 'hell' | null
   /** Campfires on the field (camp): burn the player, avoided by the bot. */
   campfires?: boolean
   /** Spike trap plates on the field (fortress, `spikesIn`); drawn retracted for now. */
@@ -252,7 +252,7 @@ export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
     id: 'hell',
     name: '지옥',
     hpScale: 1.35,
-    theme: { puddles: false, layers: null },
+    theme: { puddles: false, layers: 'hell' },
     enemies: {
       imp: late(enemy('imp', '임프', 8, 75, 4)),
       chort: late(enemy('chort', '초르트', 36, 40, 10)),

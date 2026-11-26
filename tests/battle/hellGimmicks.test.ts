@@ -58,24 +58,13 @@ describe('demon altar', () => {
   })
 })
 
-describe('hell placement (provisional)', () => {
+describe('hell placement: start distances', () => {
   const rect = { x: -2000, y: -2000, w: 4000, h: 4000 }
 
   it('keeps every kind clear of the start', () => {
     for (const p of lavaIn(rect, 3)) expect(Math.hypot(p.x, p.y)).toBeGreaterThanOrEqual(HELL_FIELD.pool.safe)
     for (const v of ventsIn(rect, 3)) expect(Math.hypot(v.x, v.y)).toBeGreaterThanOrEqual(HELL_FIELD.vent.safe)
     for (const a of altarsIn(rect, 3)) expect(Math.hypot(a.x, a.y)).toBeGreaterThanOrEqual(HELL_FIELD.altar.safe)
-  })
-
-  it('puts each kind in its own quarter of a chunk, so they never share a spot', () => {
-    const spots = [...lavaIn(rect, 5), ...cracksIn(rect, 5).map((c) => ({ key: c.key, x: c.points[1]!.x, y: c.points[1]!.y })), ...ventsIn(rect, 5), ...altarsIn(rect, 5)]
-    for (let i = 0; i < spots.length; i++) {
-      for (let j = i + 1; j < spots.length; j++) {
-        const a = spots[i]!
-        const b = spots[j]!
-        if (a.key === b.key) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(40)
-      }
-    }
-    expect(ventsIn(rect, 5).length).toBeGreaterThan(0)
+    for (const c of cracksIn(rect, 3)) expect(Math.hypot(c.x, c.y)).toBeGreaterThanOrEqual(HELL_FIELD.crack.safe)
   })
 })

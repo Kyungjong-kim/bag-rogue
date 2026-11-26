@@ -8,6 +8,8 @@ import {
   type AltarClock, type VentPhase,
 } from '../../battle/hellGimmicks'
 import { altarsIn, cracksIn, lavaIn, ventsIn, type DemonAltar, type FireVent, type LavaCrack, type LavaPool } from '../../battle/hellField'
+import { FX_ANIMS } from '../art/gen/fx'
+import { HELL_ALTAR, HELL_CRACK_LINES, HELL_LAVA, HELL_VENT } from '../art/custom/hell'
 import type { Obstacle } from '../../battle/obstacles'
 import { PLAYER_RADIUS } from '../../battle/constants'
 import type { StageId } from '../../core/types'
@@ -16,16 +18,18 @@ import type { BattleWorld, Enemy } from './world'
 
 /** Gimmicks this far outside the view are live; farther ones are dropped (altars keep their state). */
 const SYNC_MARGIN = 192
-/** Temporary art (dev battles only, until the map session's hell art is approved): altar textures made from shapes. */
-const ALTAR_TEX = { intact: 'hell_altar_tmp', broken: 'hell_altar_tmp_broken', w: 20, h: 22 } as const
+/** The altar's lit loop (its two fire frames) and its floor sigil, centred on the footprint. */
+const ALTAR_ANIM = 'hell_altar'
 /** Body radius of an altar as a target. */
-const ALTAR_RADIUS = 9
+const ALTAR_RADIUS = 14
 
 interface AltarSite {
   altar: DemonAltar
   enemy: Enemy | null
   art: Phaser.GameObjects.Image | null
-  glow: Phaser.GameObjects.Graphics | null
+  /** The floor sigil round the altar; it glows red through the summon warning. */
+  sigil: Phaser.GameObjects.Image
+  glowing: boolean
 }
 
 interface AltarState {
@@ -37,13 +41,14 @@ interface AltarState {
 /**
  * Hell gimmicks in battle (hell spec §1-§3): lava pools and rivers (obstacles), lava cracks (feet on one burn the
  * player), fire vents (a fissure cracks open, erupts on everyone inside, cools), demon altars (structures that summon
- * imps). Drawn with plain shapes until the art is approved; `BattleScene` calls `update`, `colliders`, `broken`,
+ * imps). Art: the pixelfx lava, cracks and fissure (`fx_hell_*`) and the hand-drawn altar (`hell_altar_*`, its sigil);
+ * `BattleScene` calls `update`, `colliders`, `broken`,
  * `dangerZones`, `softZones` and `clear`.
  */
 export class HellGimmicks {
-  private readonly pools = new Map<string, { pool: LavaPool; g: Phaser.GameObjects.Graphics }>()
-  private readonly cracks = new Map<string, { crack: LavaCrack; g: Phaser.GameObjects.Graphics }>()
-  private readonly vents = new Map<string, { vent: FireVent; offset: number; g: Phaser.GameObjects.Graphics; hit: Set<Enemy | 'player'>; cycle: number }>()
+  private readonly pools = new Map<string, { pool: LavaPool; g: Phaser.GameObjects.Sprite }>()
+  private readonly cracks = new Map<string, { crack: LavaCrack; g: Phaser.GameObjects.Sprite }>()
+  private readonly vents = new Map<string, { vent: FireVent; offset: number; g: Phaser.GameObjects.Image; hit: Set<Enemy | 'player'>; cycle: number }>()
   private readonly altars = new Map<string, AltarSite>()
   private readonly altarStates = new Map<string, AltarState>()
   /** Imps each altar has summoned (pruned as they die). */
@@ -59,7 +64,7 @@ export class HellGimmicks {
     /** A hazard hit on the player (through `hurt`, with the usual feedback). */
     private readonly hitPlayer: (raw: number) => void,
   ) {
-    this.makeTextures()
+    this.makeAnims()
   }
 
   update(dt: number, now: number, player: Point, view: { x: number; y: number; width: number; height: number }): void {
@@ -129,7 +134,7 @@ export class HellGimmicks {
     syncMap(
       this.vents,
       ventsIn(rect, this.seed),
-      (vent) => ({ vent, offset: ventOffset(vent.key, this.seed), g: this.scene.add.graphics().setDepth(DEPTH.coin - 1), hit: new Set(), cycle: -1 }),
+      (vent) => ({ vent, offset: ventOffset(vent.key, this.seed), g: this.ventImage(vent), hit: new Set(), cycle: -1 }),
       (s) => s.g.destroy(),
     )
     // no altar in the boss round (spec §3)
@@ -139,34 +144,29 @@ export class HellGimmicks {
 
   // ---------------------------------------------------------------- lava
 
-  private drawPool(pool: LavaPool): Phaser.GameObjects.Graphics {
-    const c = pool.collider
-    const g = this.scene.add.graphics().setDepth(DEPTH.puddle)
-    if (c.kind === 'rect') {
-      g.fillStyle(0x3b1b24, 1).fillRect(c.x - c.hw - 2, c.y - c.hh - 2, c.hw * 2 + 4, c.hh * 2 + 4)
-      g.fillStyle(0xe46e33, 1).fillRect(c.x - c.hw, c.y - c.hh, c.hw * 2, c.hh * 2)
-      g.fillStyle(0xfacb3e, 1).fillRect(c.x - c.hw + 3, c.y - 1, c.hw * 2 - 6, 2)
-    } else {
-      const ry = c.ry ?? c.r
-      g.fillStyle(0x3b1b24, 1).fillEllipse(c.x, c.y, c.r * 2 + 4, ry * 2 + 4)
-      g.fillStyle(0xe46e33, 1).fillEllipse(c.x, c.y, c.r * 2, ry * 2)
-      g.fillStyle(0xfacb3e, 1).fillEllipse(c.x, c.y, c.r, ry)
-    }
-    return g
+  /** A lava pool or river stretch: the looping art centred on its body, the loop's start set by its key. */
+  private drawPool(pool: LavaPool): Phaser.GameObjects.Sprite {
+    return this.loop(HELL_LAVA[pool.art].key, pool.key, pool.x, pool.y)
   }
 
-  private drawCrack(crack: LavaCrack): Phaser.GameObjects.Graphics {
-    const g = this.scene.add.graphics().setDepth(DEPTH.puddle)
-    g.lineStyle(CRACK_HALF_WIDTH * 2, 0x3b1b24, 1).strokePoints(crack.points)
-    g.lineStyle(CRACK_HALF_WIDTH, 0xe46e33, 1).strokePoints(crack.points)
-    g.lineStyle(1, 0xfacb3e, 1).strokePoints(crack.points)
-    return g
+  /** A walkable crack: its art centred where the burn line was moved to. */
+  private drawCrack(crack: LavaCrack): Phaser.GameObjects.Sprite {
+    return this.loop(HELL_CRACK_LINES[crack.art].key, crack.key, crack.x, crack.y)
+  }
+
+  /** A looping fx sheet on the floor (under the units), pivot from the sheet. */
+  private loop(key: string, id: string, x: number, y: number): Phaser.GameObjects.Sprite {
+    const fx = FX_ANIMS[key]
+    const frames = fx?.frames ?? 1
+    const sprite = this.scene.add.sprite(x, y, `${key}_0`).setDepth(DEPTH.puddle)
+    if (fx) sprite.setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).play({ key, startFrame: keyHash(id) % frames })
+    return sprite
   }
 
   // ---------------------------------------------------------------- vents
 
   /** Draws the vent's phase; during the eruption everyone inside takes VENT_DAMAGE once per eruption. */
-  private tickVent(v: { vent: FireVent; offset: number; g: Phaser.GameObjects.Graphics; hit: Set<Enemy | 'player'>; cycle: number }, player: Point): void {
+  private tickVent(v: { vent: FireVent; offset: number; g: Phaser.GameObjects.Image; hit: Set<Enemy | 'player'>; cycle: number }, player: Point): void {
     const { phase, k } = fissureVent(this.now + v.offset)
     const cycle = ventCycle(this.now, v.offset)
     if (cycle !== v.cycle) {
@@ -188,27 +188,27 @@ export class HellGimmicks {
     }
   }
 
-  /** Temporary art: a healed dark scar; cracking open in 3 steps with orange light (the spot shaking); a fire column; cooling. */
-  private drawVent(g: Phaser.GameObjects.Graphics, c: Point, phase: VentPhase, k: number): void {
-    g.clear()
-    const step = phase === 'crack1' ? 1 : phase === 'crack2' ? 2 : phase === 'crack3' ? 3 : phase === 'erupt' ? 3 : 0
-    const shake = step > 0 && phase !== 'erupt' ? Math.round(Math.sin(this.now * 70) * 0.5 * step) : 0
-    const x = c.x + shake
-    const len = phase === 'idle' || phase === 'cool' ? 8 : 6 + step * 5
-    for (const a of [0.3, 1.5, 2.6, 3.9, 5.1]) {
-      const ex = x + Math.cos(a) * len
-      const ey = c.y + Math.sin(a) * len * 0.5
-      g.lineStyle(step > 0 ? 3 : 1, 0x222222, 1).lineBetween(x, c.y, ex, ey)
-      if (step > 0) g.lineStyle(1, step === 3 ? 0xfacb3e : 0xe46e33, 0.6 + 0.13 * step).lineBetween(x, c.y, ex, ey)
-      else if (phase === 'cool') g.lineStyle(1, 0xe46e33, 1 - k).lineBetween(x, c.y, ex, ey)
-    }
-    if (phase === 'crack3' || phase === 'erupt') g.fillStyle(0xe46e33, phase === 'erupt' ? 0.35 : 0.15).fillCircle(x, c.y, VENT_RADIUS)
-    if (phase === 'erupt') {
-      const h = 34 * Math.sin(Math.PI * Math.min(1, k * 1.2))
-      g.fillStyle(0xe46e33, 0.9).fillEllipse(x, c.y - h / 2, 14, h + 6)
-      g.fillStyle(0xfacb3e, 1).fillEllipse(x, c.y - h / 2, 6, h)
-      g.setDepth(entityDepth(c.y))
-    } else g.setDepth(DEPTH.coin - 1)
+  /** The vent's art at its pivot (the fissure's centre), on the floor until it erupts. */
+  private ventImage(vent: FireVent): Phaser.GameObjects.Image {
+    const [w, h] = HELL_VENT.size
+    return this.scene.add.image(vent.x, vent.y, `${HELL_VENT.key}_${HELL_VENT.healed}`).setOrigin(HELL_VENT.pivot[0] / w, HELL_VENT.pivot[1] / h).setDepth(DEPTH.coin - 1)
+  }
+
+  /**
+   * The vent's frame for its phase: the healed scar; the split growing in three steps (the spot shaking); the
+   * eruption's three frames over its 0.6 s (standing among the units); cooling.
+   */
+  private drawVent(g: Phaser.GameObjects.Image, c: Point, phase: VentPhase, k: number): void {
+    const step = phase === 'crack1' ? 1 : phase === 'crack2' ? 2 : phase === 'crack3' ? 3 : 0
+    const frame =
+      phase === 'idle' ? HELL_VENT.healed
+        : phase === 'cool' ? HELL_VENT.cool
+          : phase === 'erupt' ? (HELL_VENT.erupt[Math.min(2, Math.floor(k * 3))] ?? HELL_VENT.cool)
+            : (HELL_VENT.crack[step - 1] ?? HELL_VENT.healed)
+    g.setTexture(`${HELL_VENT.key}_${frame}`)
+    const shake = step > 0 ? Math.round(Math.sin(this.now * 70) * 0.5 * step) : 0
+    g.setPosition(c.x + shake, c.y)
+    g.setDepth(phase === 'erupt' ? entityDepth(c.y) : DEPTH.coin - 1)
   }
 
   // ---------------------------------------------------------------- altars
@@ -223,11 +223,13 @@ export class HellGimmicks {
   }
 
   private placeAltar(altar: DemonAltar): AltarSite {
-    const site: AltarSite = { altar, enemy: null, art: null, glow: null }
+    const sigil = this.scene.add.image(altar.collider.x, altar.collider.y, 'hell_altar_glyph').setDepth(DEPTH.puddle)
+    const site: AltarSite = { altar, enemy: null, art: null, sigil, glowing: false }
     const state = this.altarStateOf(altar.key)
     if (state.broken) site.art = this.wreck(altar)
     else {
-      const sprite = this.scene.add.sprite(altar.x, altar.y - ALTAR_TEX.h / 2, ALTAR_TEX.intact).setDepth(entityDepth(altar.y))
+      const [, h] = HELL_ALTAR.size
+      const sprite = this.scene.add.sprite(altar.x, altar.y - h / 2, 'hell_altar_0').setDepth(entityDepth(altar.y)).play({ key: ALTAR_ANIM, startFrame: keyHash(altar.key) % HELL_ALTAR.frames })
       const maxHp = structureMaxHp('altar', this.stageId, this.round)
       site.enemy = this.world.addStructure('altar', altar.key, sprite, state.hp ?? maxHp, maxHp, ALTAR_RADIUS, STRUCTURE_COINS.altar)
     }
@@ -243,10 +245,11 @@ export class HellGimmicks {
     }
     site.art?.destroy()
     site.art = null
+    site.sigil.destroy()
   }
 
   private wreck(altar: DemonAltar): Phaser.GameObjects.Image {
-    return this.scene.add.image(altar.x, altar.y, ALTAR_TEX.broken).setOrigin(0.5, 1).setDepth(entityDepth(altar.y))
+    return this.scene.add.image(altar.x, altar.y, 'hell_altar_broken').setOrigin(0.5, 1).setDepth(entityDepth(altar.y))
   }
 
   /** While the player is near, a standing altar glows ALTAR_WARN s, then imps stand up beside it. */
@@ -273,46 +276,34 @@ export class HellGimmicks {
     }
   }
 
-  /** The warning: the floor sigil round the altar glows red. */
+  /** The warning: the floor sigil round the altar glows red and pulses. */
   private glow(site: AltarSite): void {
-    if (site.glow) return
-    const { x, y } = site.altar
-    const g = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
-    g.lineStyle(2, 0xe43b44, 0.9).strokeEllipse(x, y, 44, 22).lineStyle(1, 0xff5b5b, 0.7).strokeEllipse(x, y, 30, 15)
-    this.scene.tweens.add({ targets: g, alpha: 0.4, duration: 150, yoyo: true, repeat: -1 })
-    site.glow = g
+    if (site.glowing) return
+    site.glowing = true
+    site.sigil.setTint(0xff7a5a)
+    this.scene.tweens.add({ targets: site.sigil, alpha: 0.45, duration: 150, yoyo: true, repeat: -1 })
   }
 
   private endGlow(site: AltarSite): void {
-    if (!site.glow) return
-    this.scene.tweens.killTweensOf(site.glow)
-    site.glow.destroy()
-    site.glow = null
+    if (!site.glowing) return
+    site.glowing = false
+    this.scene.tweens.killTweensOf(site.sigil)
+    site.sigil.clearTint().setAlpha(1)
   }
 
-  /** Temporary altar textures: a dark stone block with a red top and an orange flame; broken = a low cracked stump. */
-  private makeTextures(): void {
-    const t = this.scene.textures
-    const { w, h } = ALTAR_TEX
-    if (!t.exists(ALTAR_TEX.intact)) {
-      const g = this.scene.make.graphics({}, false)
-      g.fillStyle(0x222222, 1).fillRect(1, 6, w - 2, h - 6)
-      g.fillStyle(0x3b1b24, 1).fillRect(2, 7, w - 4, h - 8)
-      g.fillStyle(0x9b1a0a, 1).fillRect(2, 7, w - 4, 2)
-      g.fillStyle(0xe46e33, 1).fillRect(w / 2 - 2, 1, 4, 6)
-      g.fillStyle(0xfacb3e, 1).fillRect(w / 2 - 1, 3, 2, 3)
-      g.generateTexture(ALTAR_TEX.intact, w, h)
-      g.destroy()
-    }
-    if (!t.exists(ALTAR_TEX.broken)) {
-      const g = this.scene.make.graphics({}, false)
-      g.fillStyle(0x222222, 1).fillRect(1, 12, w - 2, 10)
-      g.fillStyle(0x3b1b24, 1).fillRect(2, 13, w - 4, 8)
-      g.lineStyle(1, 0x222222, 1).lineBetween(6, 13, 9, 20)
-      g.generateTexture(ALTAR_TEX.broken, w, h)
-      g.destroy()
-    }
+  /** The altar's lit loop: its two fire frames. */
+  private makeAnims(): void {
+    const anims = this.scene.anims
+    if (anims.exists(ALTAR_ANIM)) return
+    anims.create({ key: ALTAR_ANIM, frames: Array.from({ length: HELL_ALTAR.frames }, (_, i) => ({ key: `hell_altar_${i}` })), frameRate: HELL_ALTAR.fps, repeat: -1 })
   }
+}
+
+/** A stable small number from a key, to stagger loops. */
+function keyHash(key: string): number {
+  let h = 2166136261
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619)
+  return h >>> 0
 }
 
 /** Brings the wanted items (by key) in and drops the ones gone from `want`. */

@@ -275,15 +275,21 @@ circle, boulder, slam) and bot zones still use the centre.
 ### Hell gimmicks (draft theme)
 
 `HellGimmicks` (`src/game/combat/hell.ts`, rules in `src/battle/hellGimmicks.ts`) runs when the stage is `hell` (a
-`DRAFT_STAGES` theme: `?dev=battle&stage=hell` only, not in `STAGES` until its floor is approved; tile floor, no props).
-Placement is **provisional** in `src/battle/hellField.ts` (`lavaIn`, `cracksIn`, `ventsIn`, `altarsIn`; the map session
-replaces the bodies, the returned shapes stay): each chunk is cut into four quarters and each kind gets its own quarter
-(`HELL_FIELD` chance / distance from the start: pool 0.25 / 140, crack 0.35 / 100, vent 0.2 / 150, altar 0.2 / 200).
-Everything is drawn with plain shapes until the art is approved.
+`DRAFT_STAGES` theme: `?dev=battle&stage=hell` only, not in `STAGES` yet; layered floor `layers: 'hell'`).
+Placement (`src/battle/hellField.ts`, hell v3 user-approved 2026-11-26): per chunk, in order altar → vent → 0–2 lava
+bodies (a river stretch with chance `HELL_FIELD.lava.river`, else a pool s/m/l) → crack, each trying a few seeded
+spots. Every footprint (pool/river body, vent hit circle, altar footprint with its sigil radius 44, crack art box) is
+grown by half of `GAP` 20 and kept inside its chunk, and keeps a full `GAP` from every other one, so chunks never crowd
+each other and the walkable floor stays one connected piece (tested). Start distances: `HELL_FIELD` altar 200, vent
+150, lava 140, crack 100. Art: lava `fx_hell_pool_{s,m,l}` / `fx_hell_river_{m,l}` and cracks `fx_hell_crack_{a,b}`
+(pixelfx loops, `HELL_LAVA` / `HELL_CRACK_LINES`), the vent `fx_hell_fissure_{0..7}` picked by phase (`HELL_VENT`), the
+altar `hell_altar_{0,1}` loop / `hell_altar_broken` over its floor sigil `hell_altar_glyph`, which glows red through the
+summon warning.
 
-- **Lava pools and rivers**: obstacles by their shape (ellipse 26×13, river stretch rect 80×16), in `obstaclesNear`
-  (player, enemies, bot prop zones).
-- **Lava cracks**: walkable; feet within `CRACK_HALF_WIDTH` 4 of the line (`onCrack`) set the player alight with
+- **Lava pools and rivers**: obstacles by their body ellipse (`POOL_BODIES` s/m/l, `RIVER_BODIES` m/l — the
+  meandering river art's tapering tips lie inside the ellipse's box), in `obstaclesNear` (player, enemies, bot prop zones).
+- **Lava cracks**: walkable; the line is the art's trunk (`CRACK_LINES`, the same numbers as the art) moved to the
+  crack; feet within `CRACK_HALF_WIDTH` 4 of the line (`onCrack`) set the player alight with
   `CRACK_BURN` 4/s, lasting 2 s after stepping off (the shared player burn, `BattleWorld.burnPlayer`). Enemies are not
   hurt. Bot soft zones along them.
 - **Fire vents** (a ground fissure, not a hole): `fissureVent(t)` over a 5 s cycle — `idle` (a healed scar), `crack1–3`
@@ -321,6 +327,16 @@ clearings use the organic outline (`clearings.shape`: the radius wavers with the
 size classes) instead of the faceted 9 px wobble. Decals are about a third of the first version's count, laid as rare
 mixed groups (2–3 tufts with 2–4 flowers of one colour, bushes, mushrooms, litter) with bare ground between. Props:
 `tree`, `tree_s` (groves), `rock`, `stump`.
+
+### Hell set
+
+Red-black basalt (0x72 `#38262d`, lit grains `HELL_STONE`) with few dark seams (no embers: red is kept for the lava,
+the vent and the altar); worn variants (a cooled-crust chip, loose pebbles) in rare `wear` clumps. Patches: ash as small
+lit mounds, cooled lava crust, flat scorch marks, 0–3 per chunk. Decals: rocks, ash piles, bones, skulls, horns, ribs,
+chains. Props (footprints = `HELL_PROPS`): `column`, `columns`, `boulder`, `skulls` circles/ellipses, `obelisk` a rect;
+a few columns standing together (`grove`) and single pieces. `avoidHell`: props and decals keep off the gimmicks
+(lava bodies, vent circles, altars with their sigil, the cracks' art). Dark marks step down lava > walkable crack >
+the vent's healed scar > cooled lava > scorch.
 
 ### Bog set (swamp)
 
