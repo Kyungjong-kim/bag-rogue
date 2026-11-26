@@ -2,7 +2,7 @@
 // until then `bog.ts` stays what the game draws. Changes from bog.ts: olive ground (BOG_GROUND / BOG_DAMP retuned,
 // BOG_SOIL proposed as a third exception),
 // lone tufts on the ground tiles and variants 4-9 for rare clumps (flat wet ovals with a glint), small ragged wet-soil
-// patches (`soil_m`, `soil_l`), two-tone wet muck, murky teal-to-olive pools with an algae band, the wet half-sunk boulder,
+// patches (`soil_m`, `soil_l`), two-tone wet muck, murky one-tone dark teal pools with an algae band, the wet half-sunk boulder,
 // the round rotten log, the mossy stump foot, wet grey-brown dead trees with long hanging moss and a two-tone water mark under a bright tide line.
 // Wiring notes: FloorSetDef.wear for bog (no baseEdges) and the soil patches in FLOOR_SETS.bog, pool dressing counts,
 // tests/game/bog.test.ts (ground tile rules, BOG_DAMP outside pools, the water chars 'IwOuc…' for the colliders).
@@ -42,8 +42,8 @@ const P: Palette = {
   L: C.L, v: C['$'], z: C.z, M: C.M, x: C.x,
   s: C.P, c: C.S, j: C['#'], G: C.r, N: C.s,
   u: C['7'], T: C.v, k: C.g, p: C.C, e: C.c, y: C.b,
-  // murky swamp water toward the near bank (dull olive, far from the poison pool's bright green)
-  O: C.Z,
+  // murky swamp water, one dark teal tone (olive read as moss and sat too near the poison pool's green)
+  O: C.w,
   // wet soil patches only
   E: BOG_SOIL,
 }
@@ -347,11 +347,10 @@ function poolPatch(kind: PatchKind, seed: number): Sprite {
       const d = depth[y * w + x] ?? 0
       const dt = y - (top[x] ?? y)
       // the lip is the bog ground catching the light: #3e5442, the 0x72 colour one step lighter than BOG_GROUND
-      // far bank's shadow band, then the water lightens toward the near side; never brighter in the middle
-      const v = dt / Math.max(1, (bot[x] ?? y) - (top[x] ?? y))
+      // far bank's shadow band, then one murky water tone (a two-tone split read as two layers of water)
       if (d === 1) g.set(x, y, near(x, y) ? 'Z' : 'K')
       else if (d === 2 && near(x, y)) g.set(x, y, 'I')
-      else g.set(x, y, dt <= band ? 'I' : v < 0.45 ? 'w' : 'O')
+      else g.set(x, y, dt <= band ? 'I' : 'O')
     }
   }
   // the near reflection: a broken bright line just inside the near bank's dark line
@@ -362,9 +361,9 @@ function poolPatch(kind: PatchKind, seed: number): Sprite {
   // algae and floating scum: a broken band of 1-2 px dots just inside the bank
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      if ((depth[y * w + x] ?? 0) !== 3 || !'wO'.includes(g.get(x, y))) continue
+      if ((depth[y * w + x] ?? 0) !== 3 || g.get(x, y) !== 'O') continue
       const v = Math.sin(x * 1.3 + y * 0.7) + Math.sin(x * 0.41 + seed)
-      if (v > 0.9) g.set(x, y, g.get(x, y) === 'w' ? 'Z' : 'h')
+      if (v > 0.9) g.set(x, y, 'h')
     }
   }
   // short glints in the lighter lower half, a pale head on some
