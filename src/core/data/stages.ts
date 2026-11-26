@@ -261,11 +261,13 @@ export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       'big-demon': boss('big-demon', '대악마', 1, 30, 18),
     },
     waves: [
-      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'imp', every: 0.8 }, { enemyId: 'chort', every: 3 }] },
-      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'imp', every: 0.7 }, { enemyId: 'chort', every: 2.5 }, { enemyId: 'wogol', every: 6 }] },
-      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'imp', every: 0.6 }, { enemyId: 'chort', every: 2 }, { enemyId: 'wogol', every: 5 }] },
-      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'imp', every: 0.5 }, { enemyId: 'chort', every: 1.6 }, { enemyId: 'wogol', every: 4.5 }, { enemyId: 'chort-brute', every: 12 }] },
-      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'imp', every: 0.4 }, { enemyId: 'chort', every: 1.3 }, { enemyId: 'wogol', every: 4 }, { enemyId: 'chort-brute', every: 8 }] },
+      // balance first pass (2026-11-26): about 12 % above the dungeon's HP/s on every wave; the extra comes from chorts
+      // (the charge is the theme's threat), wogol fireballs at under half the dungeon's ranged rate
+      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'imp', every: 0.8 }, { enemyId: 'chort', every: 2.5 }] },
+      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'imp', every: 0.6 }, { enemyId: 'chort', every: 1.3 }, { enemyId: 'wogol', every: 10 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'imp', every: 0.45 }, { enemyId: 'chort', every: 1.0 }, { enemyId: 'wogol', every: 6 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'imp', every: 0.4 }, { enemyId: 'chort', every: 0.75 }, { enemyId: 'wogol', every: 5 }, { enemyId: 'chort-brute', every: 10 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'imp', every: 0.35 }, { enemyId: 'chort', every: 0.6 }, { enemyId: 'wogol', every: 4 }, { enemyId: 'chort-brute', every: 6 }] },
     ],
     boss: { enemyId: 'big-demon', hp: 5000, minionHpMult: hpMult(5), minions: [{ enemyId: 'imp', every: 1.0 }, { enemyId: 'wogol', every: 4 }] },
   },
