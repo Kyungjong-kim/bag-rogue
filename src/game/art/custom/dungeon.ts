@@ -60,18 +60,6 @@ function outline(g: Grid): void {
   for (const [x, y] of add) g.set(x, y, 'a')
 }
 
-/** A soft ground shadow (joint dark core, shaded-edge rim dithered at its edge), only on empty pixels. */
-function groundShadow(g: Grid, cx: number, cy: number, rx: number, ry: number): void {
-  for (let y = 0; y < g.h; y++) {
-    for (let x = 0; x < g.w; x++) {
-      if (g.get(x, y) !== '.') continue
-      const d = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry)
-      if (d < 0.7) g.set(x, y, 'X')
-      else if (d < 1 || (d < 1.15 && (x + y) % 2 === 0)) g.set(x, y, 'L')
-    }
-  }
-}
-
 /** A 1 px contact shadow under the lowest pixel of every column (decals). */
 function contactShadow(g: Grid): void {
   for (let x = 0; x < g.w; x++) {
@@ -110,11 +98,13 @@ interface Slabs {
   pits: number
   /** Moss on seam pixels: [x, y]. */
   moss: readonly (readonly [number, number])[]
+  /** v2 variant wear: a long crack, a chunk knocked out of a corner (a small depression), a damp darker slab. */
+  wear?: 'crack' | 'chunk' | 'damp'
 }
 /** Columns of a long slab crossing an open course edge. */
 export const DUNGEON_OPEN_SPAN = [5, 12] as const
 /** Top and bottom edge of each base tile (`dungeon_base_{i}`), for the layout: 1 = open. */
-export const DUNGEON_BASE_EDGES: readonly (readonly [0 | 1, 0 | 1])[] = [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1]]
+export const DUNGEON_BASE_EDGES: readonly (readonly [0 | 1, 0 | 1])[] = [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0]]
 const BASE_SLABS: readonly Slabs[] = [
   { top: 0, bottom: 0, v: [[10, 1, 15]], h: [], cracks: [], pits: 1, moss: [] },
   { top: 0, bottom: 0, v: [[4, 1, 15]], h: [], cracks: [[8, 6, 'rrdrr']], pits: 0, moss: [[4, 11]] },
@@ -124,6 +114,10 @@ const BASE_SLABS: readonly Slabs[] = [
   // a long slab starts on row 9 and runs on into the tile below
   { top: 0, bottom: 1, v: [[4, 9, 15], [13, 1, 15]], h: [[8, 5, 12]], cracks: [], pits: 1, moss: [] },
   { top: 1, bottom: 1, v: [[4, 0, 15], [13, 0, 15]], h: [[7, 5, 12]], cracks: [], pits: 0, moss: [[13, 3]] },
+  // v2 variants (closed edges), to break the grid: a cracked slab, a slab with a chunk knocked out, a damp slab
+  { top: 0, bottom: 0, v: [[9, 1, 15]], h: [], cracks: [[1, 9, 'rrurrr'], [10, 4, 'rrdrr']], pits: 0, moss: [], wear: 'crack' },
+  { top: 0, bottom: 0, v: [[7, 1, 15]], h: [], cracks: [], pits: 1, moss: [], wear: 'chunk' },
+  { top: 0, bottom: 0, v: [[11, 1, 15]], h: [], cracks: [], pits: 0, moss: [[11, 6]], wear: 'damp' },
 ]
 
 function baseTile(n: number): Sprite {
@@ -172,6 +166,21 @@ function baseTile(n: number): Sprite {
   for (const [x, y] of s.moss) {
     g.set(x, y, 'Z')
     g.set(x, y + 1, 'Z')
+  }
+  if (s.wear === 'chunk') {
+    // a corner knocked out of the slab: a small hollow — dark at its far (top-left) edge, the lit lip on its near side
+    for (const [x, y, ch] of [[1, 1, 'X'], [2, 1, 'X'], [3, 1, 'X'], [1, 2, 'X'], [2, 2, 'L'], [3, 2, 'L'], [1, 3, 'L'], [2, 3, 'L'], [3, 3, 'W'], [1, 4, 'H'], [2, 4, 'H'], [3, 4, 'H'], [4, 2, 'H'], [4, 3, 'H']] as const) g.set(x, y, ch)
+  }
+  if (s.wear === 'damp') {
+    // the slab gone darker in a soft patch, two wet glints
+    const lobes = [[4, 5, 2.4, 1.3], [5.5, 6, 1.6, 1.1], [6.5, 11, 2.8, 1.5]] as const
+    for (let y = 2; y <= 14; y++) {
+      for (let x = 1; x <= 10; x++) {
+        const inside = lobes.some(([lx, ly, rx, ry]) => Math.hypot((x + 0.5 - lx) / rx, (y + 0.5 - ly) / ry) < 1)
+        if (inside && g.get(x, y) === 'G') g.set(x, y, 'W')
+      }
+    }
+    g.set(3, 5, 'w')
   }
   return sprite(g.rows())
 }
@@ -419,16 +428,69 @@ function rubble(big: boolean): Sprite {
 
 // ---------------------------------------------------------------- layer 4: obstacles
 
-/** Wood, lit → deep: old dark coffin wood. */
-const WOOD = ['T', 'd', 'q', 'L'] as const
+// ---------------------------------------------------------------- v2 shared rules (coordinator review, 2026-11-26)
 
 /**
- * A coffin lying left-right: the lid seen from above (narrow at the feet, widest at the shoulders), bevelled in three
- * wood tones (lit top edge and feet end, mid face with a board seam, shaded lower edge), a pale cross and iron nails;
- * the side planks under the lid's overhang in shade; a ground shadow.
+ * Grounding (rule A): a 1 px contact line of the darkest floor shade under every column of the object's bottom edge,
+ * then a short shade one step below the floor (`W`) cast 2–3 px to the right and one row down, only on empty pixels.
+ * Call after outline().
  */
+function ground(g: Grid, cast = 3): void {
+  const feet: [number, number][] = []
+  for (let x = 0; x < g.w; x++) {
+    for (let y = g.h - 1; y >= 0; y--) {
+      if (g.get(x, y) === '.') continue
+      feet.push([x, y + 1])
+      break
+    }
+  }
+  const base = Math.max(...feet.map(([, y]) => y))
+  for (const [x, y] of feet) if (y >= base - 1 && g.get(x, y) === '.') g.set(x, y, 'X')
+  const xs = feet.filter(([, y]) => y >= base - 1).map(([x]) => x)
+  if (xs.length === 0) return
+  const x0 = Math.min(...xs)
+  const x1 = Math.max(...xs)
+  for (let x = x0 + 2; x <= x1 + cast; x++) if (g.get(x, base + 1) === '.') g.set(x, base + 1, 'W')
+  for (let k = 1; k <= cast; k++) for (let y = base - 2; y <= base; y++) if (g.get(x1 + k, y) === '.' && y >= base - 2 + k - 1) g.set(x1 + k, y, 'W')
+}
+
+/** Floor debris for broken states (rule C): small stone or wood chips lying on the ground. */
+function chips(g: Grid, at: readonly (readonly [number, number])[], lit: string, mid: string, dark: string): void {
+  at.forEach(([x, y], i) => {
+    g.set(x, y, lit)
+    g.set(x + 1, y, mid)
+    if (i % 2 === 0) g.set(x, y + 1, mid)
+    g.set(x + 1, y + 1, dark)
+  })
+}
+
+/**
+ * The living-tomb glow (rule C, the same on coffins and tombstones): a zigzag crack, 1 px of bright green in the gap,
+ * 1 px of dark green round it; 2-frame pulse (frame 1 brighter, a few glow pixels spilling out).
+ */
+function lifeCrack(g: Grid, pts: readonly (readonly [number, number])[], frame: 0 | 1): void {
+  for (const [x, y] of pts) {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      const c = g.get(x + dx, y + dy)
+      if (c !== '.' && c !== 'a' && !pts.some(([px, py]) => px === x + dx && py === y + dy)) g.set(x + dx, y + dy, 'E')
+    }
+  }
+  pts.forEach(([x, y], i) => g.set(x, y, frame === 1 ? (i % 3 === 0 ? 'e' : 'F') : 'F'))
+}
+
+// ---------------------------------------------------------------- layer 4: obstacles (v2)
+
+/** Wood, lit → deep: old dark coffin wood (warm, rule B). */
+const WOOD = ['T', 'd', 'q', 'L'] as const
+
 type TombState = 'plain' | 'glow0' | 'glow1' | 'broken'
 
+/**
+ * A coffin lying left-right: the lid (narrow at the feet, widest at the shoulders) bevelled in three wood tones with a
+ * 1 px highlight along its top edge, a pale cross and nails; side planks in shade; grounded (rule A). Living: the lid
+ * split by the shared green life crack (rule C). Broken: the lid smashed in (its lit rim round the dark inside, snapped
+ * boards across it) and wood chips on the floor.
+ */
 function coffin(state: TombState = 'plain'): Sprite {
   const W = 26
   const g = new Grid(W, 15)
@@ -439,166 +501,108 @@ function coffin(state: TombState = 'plain'): Sprite {
     const hh = half(x)
     const top = Math.round(cy - hh)
     const bot = Math.round(cy + hh)
-    // the lid bevelled: lit top edge and feet end, shaded lower edge and head end, a lid board seam along the middle
     for (let y = top; y <= bot; y++) {
       const lit = y === top || x === 1
       const shade = y === bot || x === W - 2
-      g.set(x, y, lit ? WOOD[0] : shade ? WOOD[2] : y === cy + 1 && x > 2 && x < W - 3 ? WOOD[2] : WOOD[1])
+      g.set(x, y, y === top && x < 16 ? 'M' : lit ? WOOD[0] : shade ? WOOD[2] : y === cy + 1 && x > 2 && x < W - 3 ? WOOD[2] : WOOD[1])
     }
-    // the side planks under the lid's overhang: a dark line, then the boards
-    for (let k = 1; k <= FRONT; k++) g.set(x, bot + k, k === 1 ? WOOD[3] : k === FRONT ? WOOD[3] : x % 7 === 3 ? WOOD[3] : WOOD[2])
-  }
-  // pale cross on the lid, nails along its rim
-  line(g, 6, cy, 13, cy, 'o')
-  line(g, 9, cy - 2, 9, cy + 2, 'o')
-  g.set(6, cy, 'D')
-  for (const x of [3, 17, 22]) g.set(x, cy - 2, 't')
-  if (state === 'glow0' || state === 'glow1') {
-    // the lid split along its length and pushed a pixel open: green light seeping out of the gap and the crack
-    const lit = state === 'glow1'
-    for (let x = 10; x <= 23; x++) {
-      const y = cy - 1 + (x % 5 === 0 ? 1 : 0)
-      g.set(x, y, lit && x % 3 === 0 ? 'F' : 'E')
-      if (g.get(x, y + 1) !== '.') g.set(x, y + 1, 'X')
-    }
-    for (const [x, y] of [[14, 2], [19, 3], [21, 2]] as const) g.set(x, y, lit ? 'F' : 'E')
-    if (lit) for (const [x, y] of [[16, 1], [12, 3]] as const) g.set(x, y, 'e')
+    for (let k = 1; k <= FRONT; k++) g.set(x, bot + k, k === 1 || k === FRONT ? WOOD[3] : x % 7 === 3 ? WOOD[3] : WOOD[2])
   }
   if (state === 'broken') {
-    // the lid smashed in: the dark inside, snapped boards lying across it, splinters
-    for (let x = 4; x <= 22; x++) {
+    for (let x = 3; x <= 22; x++) {
       const hh = half(x) - 1.2
-      for (let y = Math.round(cy - hh); y <= Math.round(cy + hh); y++) g.set(x, y, y <= cy - hh + 1 ? 'X' : 'L')
+      for (let y = Math.round(cy - hh); y <= Math.round(cy + hh); y++) g.set(x, y, y <= cy - hh + 1 ? 'X' : 'V')
     }
-    line(g, 5, 3, 12, 6, 'T')
-    line(g, 5, 4, 12, 7, 'q')
+    line(g, 5, 3, 11, 6, 'T')
+    line(g, 5, 4, 11, 7, 'q')
     line(g, 15, 7, 21, 4, 'd')
     line(g, 15, 8, 21, 5, 'q')
-    for (const [x, y] of [[9, 1], [18, 2], [23, 3]] as const) g.set(x, y, 'T')
+  } else {
+    line(g, 6, cy, 13, cy, 'o')
+    line(g, 9, cy - 2, 9, cy + 2, 'o')
+    g.set(6, cy, 'D')
+    for (const x of [3, 17, 22]) g.set(x, cy - 2, 't')
+  }
+  if (state === 'glow0' || state === 'glow1') {
+    lifeCrack(g, [[14, 3], [15, 4], [16, 4], [17, 5], [18, 5], [19, 4], [20, 4], [21, 5], [22, 6]], state === 'glow1' ? 1 : 0)
+    if (state === 'glow1') for (const [x, y] of [[16, 1], [20, 2]] as const) g.set(x, y, 'E')
   }
   outline(g)
-  groundShadow(g, W / 2 + 1, 12.5, W / 2, 1.8)
-  if (state === 'glow1') for (const x of [8, 13, 19]) if (g.get(x, 14) !== '.') g.set(x, 14, 'E')
+  if (state === 'broken') chips(g, [[0, 13], [23, 13]], 'T', 'd', 'q')
+  ground(g)
   return sprite(g.rows())
 }
 
 /**
- * A stone sarcophagus: a lid with a raised effigy ridge (pale sandstone, lit top-left), a carved front with two sunk
- * panels, a darker plinth, a ground shadow.
+ * A grave stone (rule B): cool grey a step lighter than the floor, its round top and up-left rim catching a 1 px
+ * highlight, the right side a step darker, an engraved cross, a low base, moss at the foot; grounded. Living: the
+ * shared green life crack down the slab. Broken: snapped at mid height (a lit break), stone chips on the floor.
+ */
+function tombstone(state: TombState = 'plain'): Sprite {
+  const W = 14
+  const H = 21
+  const g = new Grid(W, H)
+  const top = state === 'broken' ? 10 : 1
+  const inSlab = (x: number, y: number): boolean => {
+    if (x < 2 || x > 11 || y < top || y > 16) return false
+    if (state === 'broken') return y >= top + ((x * 3) % 4 === 0 ? 1 : 0) + (x > 7 ? 1 : 0)
+    return y >= 5 || Math.hypot(x + 0.5 - 7, (y - 5) * 1.25) <= 5
+  }
+  for (let y = 0; y <= 16; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!inSlab(x, y)) continue
+      const rim = !inSlab(x, y - 1) || !inSlab(x - 1, y)
+      g.set(x, y, rim ? (x < 7 && !inSlab(x, y - 1) ? 'P' : 't') : x >= 10 ? 'r' : 's')
+    }
+  }
+  if (state !== 'broken') {
+    line(g, 6, 6, 6, 12, 'p')
+    line(g, 4, 8, 8, 8, 'p')
+    g.set(7, 7, 'r')
+  }
+  for (let x = 1; x <= 12; x++) g.set(x, 17, x === 1 ? 't' : x >= 11 ? 'p' : 'r')
+  for (let x = 1; x <= 12; x++) g.set(x, 16, x === 1 || x === 2 ? 't' : x >= 11 ? 'r' : 's')
+  for (const [x, ch] of [[3, 'Z'], [4, 'Y'], [5, 'Z'], [9, 'Z']] as const) g.set(x, 15, ch)
+  if (state === 'glow0' || state === 'glow1') {
+    lifeCrack(g, [[8, 2], [8, 3], [9, 4], [9, 5], [8, 6], [8, 7], [9, 8], [9, 9], [8, 10], [7, 11], [7, 12], [8, 13], [8, 14]], state === 'glow1' ? 1 : 0)
+  }
+  outline(g)
+  if (state === 'broken') chips(g, [[0, 18], [12, 18]], 't', 's', 'r')
+  ground(g, 2)
+  return sprite(g.rows())
+}
+
+/**
+ * A stone sarcophagus (rules A, B): cool grey; the lid lit only along its top and left edge with a quiet effigy ridge,
+ * the front a step darker with two sunk panels (dark top-left inside, lit lower lip), a darker plinth; grounded.
  */
 function sarcophagus(): Sprite {
   const W = 28
   const H = 23
   const g = new Grid(W, H)
-  const LID: readonly [number, number] = [1, 8]
-  const FRONT: readonly [number, number] = [9, 17]
-  for (let y = LID[0]; y <= LID[1]; y++) {
+  for (let y = 1; y <= 8; y++) {
     for (let x = 1; x < W - 1; x++) {
       const ridge = y >= 3 && y <= 6 && x >= 6 && x <= W - 7
-      g.set(x, y, y === LID[0] || x === 1 ? 'D' : x === W - 2 ? 'n' : ridge ? (y === 3 ? 'D' : y === 6 ? 'n' : 'o') : 'o')
+      g.set(x, y, y === 1 ? (x < 10 ? 'P' : 'S') : x === 1 ? 'P' : x === W - 2 ? 's' : ridge ? (y === 3 ? 'P' : y === 6 ? 's' : 't') : 't')
     }
   }
-  // effigy's head and folded hands on the ridge
-  for (const [x, y, ch] of [[7, 4, 'c'], [8, 4, 'D'], [7, 5, 'n'], [15, 5, 'n'], [16, 5, 'n'], [15, 4, 'D']] as const) g.set(x, y, ch)
-  for (let y = FRONT[0]; y <= FRONT[1]; y++) {
+  for (const [x, y, ch] of [[7, 4, 'S'], [8, 4, 'P'], [15, 5, 's'], [16, 5, 's']] as const) g.set(x, y, ch)
+  for (let y = 9; y <= 17; y++) {
     for (let x = 1; x < W - 1; x++) {
       const panel = y >= 11 && y <= 15 && ((x >= 4 && x <= 11) || (x >= 15 && x <= 22))
-      const panelEdge = panel && (y === 11 || x === 4 || x === 15)
-      g.set(x, y, y === FRONT[0] ? 'W' : x === W - 2 ? 'L' : y >= FRONT[1] - 1 ? 'W' : panelEdge ? 'L' : panel ? 'q' : 'n')
+      const inTop = panel && (y === 11 || x === 4 || x === 15)
+      const inLip = panel && (y === 15 || x === 11 || x === 22)
+      g.set(x, y, y === 9 ? 'r' : x === W - 2 ? 'r' : y >= 16 ? 'r' : inTop ? 'p' : inLip ? 't' : panel ? 'r' : x === 1 ? 't' : 's')
     }
   }
   outline(g)
-  groundShadow(g, W / 2 + 1, H - 3, W / 2, 1.8)
+  ground(g)
   return sprite(g.rows())
 }
 
-/** A grave stone: an upright slab with a round top (grey stone, lit left), an engraved cross, a low base, moss. */
-function tombstone(state: TombState = 'plain'): Sprite {
-  const W = 14
-  const H = 21
-  const g = new Grid(W, H)
-  for (let y = 1; y <= 16; y++) {
-    for (let x = 2; x <= 11; x++) {
-      const dx = x + 0.5 - 7
-      if (y < 5 && Math.hypot(dx / 5, (y - 5) / 4) > 1) continue
-      g.set(x, y, x === 2 || (y < 5 && Math.hypot(dx / 5, (y - 5) / 4) > 0.75 && dx < 0) ? 'P' : x >= 10 ? 's' : 't')
-    }
-  }
-  line(g, 6, 5, 6, 11, 'r')
-  line(g, 4, 7, 8, 7, 'r')
-  // a chip off the top right, moss at the foot
-  g.set(10, 3, '.')
-  g.set(11, 5, '.')
-  for (let x = 1; x <= 12; x++) g.set(x, 17, x === 1 ? 't' : x >= 11 ? 'r' : 's')
-  for (const [x, ch] of [[3, 'Z'], [4, 'Y'], [5, 'Z'], [9, 'Z']] as const) g.set(x, 16, ch)
-  if (state === 'glow0' || state === 'glow1') {
-    // a crack down the slab from the top, green light leaking out of it and out of the ground at its foot
-    const lit = state === 'glow1'
-    const crack = [[8, 2], [8, 3], [9, 4], [9, 5], [8, 6], [8, 7], [9, 8], [9, 9], [8, 10], [7, 11], [7, 12], [8, 13], [8, 14], [9, 15]] as const
-    crack.forEach(([x, y], i) => g.set(x, y, lit && i % 3 === 1 ? 'F' : 'E'))
-    for (const [x, y] of [[10, 5], [10, 9], [6, 12]] as const) g.set(x, y, 'r')
-    if (lit) g.set(9, 1, 'e')
-  }
-  if (state === 'broken') {
-    // snapped off at mid height: a jagged lit break, the crack open and dark, chips at the foot
-    for (let y = 0; y < 10; y++) for (let x = 0; x < W; x++) g.set(x, y, '.')
-    for (const [x, y] of [[2, 10], [3, 9], [4, 10], [5, 9], [6, 9], [7, 10], [8, 11], [9, 10], [10, 10], [11, 11]] as const) {
-      for (let yy = y; yy < 12; yy++) if (g.get(x, yy) === '.' || yy === y) g.set(x, yy, yy === y ? 'S' : x >= 10 ? 's' : 't')
-    }
-    for (const [x, y] of [[8, 12], [8, 13], [9, 14], [9, 15]] as const) g.set(x, y, 'p')
-  }
-  outline(g)
-  groundShadow(g, W / 2 + 1, H - 2, W / 2, 1.6)
-  if (state === 'glow1') for (const x of [5, 8, 10]) if (g.get(x, H - 2) !== 'a') g.set(x, H - 2, 'E')
-  if (state === 'broken') {
-    for (const [x, y, ch] of [[1, 19, 'P'], [2, 19, 's'], [12, 19, 't'], [11, 20, 's']] as const) if (g.get(x, y) !== 'a') g.set(x, y, ch)
-  }
-  return sprite(g.rows())
-}
-
-/**
- * A crumbling round pillar of old bricks: cylinder lit from the left, brick courses with staggered joints, the top
- * broken off unevenly, a missing brick, moss at the foot.
- */
-function pillar(): Sprite {
-  const W = 18
-  const H = 38
-  const g = new Grid(W, H)
-  const cx = W / 2
-  const rx = 6.5
-  const base = H - 6
-  const top = (x: number): number => (x < cx - 2 ? 4 : x < cx + 1 ? 2 : x < cx + 4 ? 5 : 7)
-  for (let x = 0; x < W; x++) {
-    const dx = x + 0.5 - cx
-    if (Math.abs(dx) > rx) continue
-    const u = dx / rx
-    const ramp = u < -0.5 ? 'o' : u < 0.2 ? 'n' : u < 0.65 ? 'q' : 'L'
-    const arc = Math.sqrt(Math.max(0, 1 - u * u)) * 2
-    for (let y = top(x); y <= base + arc; y++) {
-      const course = Math.floor((y - top(x)) / 4)
-      const joint = (y - 1) % 4 === 0 || (Math.round(x + course * 2) % 5 === 0 && y > top(x) + 1)
-      g.set(x, y, y <= top(x) + 1 ? (u < 0 ? 'D' : 'o') : joint ? (u < 0.2 ? 'q' : 'L') : ramp)
-    }
-  }
-  // a missing brick: dark hole with a lit sill
-  for (let y = 18; y <= 20; y++) for (let x = 9; x <= 11; x++) g.set(x, y, 'X')
-  for (let x = 9; x <= 11; x++) g.set(x, 21, 'o')
-  for (const [x, ch] of [[4, 'Z'], [5, 'Y'], [6, 'Z'], [12, 'Z']] as const) g.set(x, base + 1, ch)
-  outline(g)
-  groundShadow(g, cx + 1, base + 3, rx + 3, 2)
-  return sprite(g.rows())
-}
-
-/** A broken pillar: the same brick drum snapped off low, a jagged lit top, fallen bricks at its foot. */
-function pillarStump(): Sprite {
-  const W = 20
-  const H = 20
-  const g = new Grid(W, H)
-  const cx = 9
-  const rx = 6.5
-  const base = H - 6
-  const top = (x: number): number => (x < cx - 3 ? 5 : x < cx ? 3 : x < cx + 3 ? 6 : 8)
-  for (let x = 0; x < W; x++) {
+/** Old brick courses over a round pillar, lit from the left (warm bricks: the pillars stay as approved). */
+function brickColumn(g: Grid, cx: number, rx: number, base: number, top: (x: number) => number): void {
+  for (let x = 0; x < g.w; x++) {
     const dx = x + 0.5 - cx
     if (Math.abs(dx) > rx) continue
     const u = dx / rx
@@ -606,60 +610,91 @@ function pillarStump(): Sprite {
     const arc = Math.sqrt(Math.max(0, 1 - u * u)) * 2
     for (let y = top(x); y <= base + arc; y++) {
       const joint = (y - 1) % 4 === 0 || (Math.round(x + Math.floor(y / 4) * 2) % 5 === 0 && y > top(x) + 1)
-      g.set(x, y, y <= top(x) + 1 ? (u < 0 ? 'D' : 'o') : joint ? (u < 0.2 ? 'q' : 'L') : ramp)
+      // the broken top face, bright (rule D): pale where it faces the light, sand where it turns away
+      g.set(x, y, y <= top(x) + 1 ? (u < 0.2 ? 'c' : 'D') : joint ? (u < 0.2 ? 'q' : 'L') : ramp)
     }
   }
+}
+
+function pillar(): Sprite {
+  const W = 18
+  const H = 38
+  const g = new Grid(W, H)
+  const cx = W / 2
+  const base = H - 6
+  brickColumn(g, cx, 6.5, base, (x) => (x < cx - 2 ? 4 : x < cx + 1 ? 2 : x < cx + 4 ? 5 : 7))
+  for (let y = 18; y <= 20; y++) for (let x = 9; x <= 11; x++) g.set(x, y, 'X')
+  for (let x = 9; x <= 11; x++) g.set(x, 21, 'o')
+  for (const [x, ch] of [[4, 'Z'], [5, 'Y'], [6, 'Z'], [12, 'Z']] as const) g.set(x, base + 1, ch)
+  outline(g)
+  ground(g)
+  return sprite(g.rows())
+}
+
+/** The brick pillar snapped off low: a bright broken top, fallen bricks round its foot (part of the obstacle). */
+function pillarStump(): Sprite {
+  const W = 20
+  const H = 20
+  const g = new Grid(W, H)
+  const cx = 9
+  const base = H - 6
+  brickColumn(g, cx, 6.5, base, (x) => (x < cx - 3 ? 5 : x < cx ? 3 : x < cx + 3 ? 6 : 8))
   for (const [x, ch] of [[4, 'Z'], [5, 'Y']] as const) g.set(x, base + 1, ch)
   outline(g)
-  // fallen bricks to the right, outlined with the stump (part of the obstacle)
   const bricks = new Grid(W, H)
   stamp(bricks, 15, 11, ['Doo', 'nnL'])
   stamp(bricks, 16, 14, ['Do', 'nL'])
+  stamp(bricks, 0, 13, ['oD', 'Ln'])
   outline(bricks)
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (bricks.get(x, y) !== '.' && g.get(x, y) === '.') g.set(x, y, bricks.get(x, y))
-  groundShadow(g, cx + 2, base + 3, rx + 4, 2)
+  ground(g, 2)
   return sprite(g.rows())
 }
 
 /**
- * A broken statue on a square plinth: a robed figure snapped off above the waist, one arm stump, grey stone lit from
- * the left; the fallen head lies beside the plinth.
+ * A broken statue that reads as a statue (rule 7): a hooded figure's bust — the hood's rounded top lit 1 px on its
+ * up-left, the face lost in the hood's shadow, shoulders, one arm snapped off at the elbow (a lit break), the other
+ * folded across the chest — on a square plinth whose top edge and up-left corner catch the light; grounded.
  */
 function statue(): Sprite {
   const W = 22
   const H = 32
   const g = new Grid(W, H)
-  // plinth: top face then front face
-  for (let y = 18; y <= 26; y++) {
-    for (let x = 3; x <= 16; x++) g.set(x, y, y <= 20 ? (y === 18 || x === 3 ? 'S' : x === 16 ? 't' : 'P') : x === 16 ? 'r' : y === 26 ? 's' : 't')
+  // plinth: lit top face, a darker front
+  for (let y = 20; y <= 27; y++) {
+    for (let x = 3; x <= 17; x++) g.set(x, y, y <= 21 ? (y === 20 && x < 9 ? 'P' : x === 3 ? 't' : x === 17 ? 's' : 't') : x === 17 ? 'p' : y === 27 ? 'p' : x === 3 ? 's' : 'r')
   }
-  // robed torso, snapped at the top
+  // the bust: hood, face shadow, shoulders
+  const inBust = (x: number, y: number): boolean => {
+    if (y < 4 || y > 19) return false
+    if (y <= 11) return Math.hypot(x + 0.5 - 10.5, (y - 9) * 0.95) <= 4.6
+    const half = 4 + (y - 11) * 0.55
+    return Math.abs(x + 0.5 - 10.5) <= Math.min(half, 7)
+  }
   for (let y = 4; y <= 19; y++) {
-    const half = 3 + Math.round((y - 4) * 0.12)
-    for (let x = 9 - half; x <= 10 + half; x++) {
-      const u = (x - 9.5) / (half + 0.5)
-      g.set(x, y, u < -0.45 ? 'P' : u < 0.35 ? 't' : 's')
+    for (let x = 0; x < W; x++) {
+      if (!inBust(x, y)) continue
+      const u = (x + 0.5 - 10.5) / 7
+      const rim = !inBust(x, y - 1) || !inBust(x - 1, y)
+      g.set(x, y, rim && u < 0.2 ? (y < 8 || u < -0.5 ? 'S' : 'P') : u < -0.35 ? 'P' : u < 0.3 ? 't' : 's')
     }
   }
-  // the break: jagged top in light, a fold line, the arm stump on the lit side
-  for (const [x, y] of [[7, 4], [8, 3], [9, 4], [10, 3], [11, 4], [12, 5]] as const) g.set(x, y, 'S')
-  for (const [x, y] of [[7, 3], [9, 3], [12, 4]] as const) g.set(x, y, '.')
-  line(g, 11, 8, 11, 17, 's')
-  for (let y = 7; y <= 10; y++) for (const x of [4, 5]) g.set(x, y, x === 4 ? 'P' : 't')
-  g.set(4, 7, 'S')
+  // the face in the hood's shadow, the fold of the hood down the front
+  for (let y = 8; y <= 11; y++) for (let x = 9; x <= 12; x++) g.set(x, y, y === 8 ? 'p' : 'V')
+  line(g, 10, 12, 9, 19, 's')
+  // the arm folded across the chest (viewer's right), the other snapped off at the elbow (viewer's left)
+  line(g, 13, 15, 8, 16, 's')
+  line(g, 13, 14, 8, 15, 'P')
+  stamp(g, 2, 13, ['.Pt', 'Pts', 'St.'])
+  g.set(2, 15, 'S')
   outline(g)
-  // the fallen head beside the plinth
-  const head = new Grid(W, H)
-  stamp(head, 17, 23, ['.SP.', 'SPtr', 'Ptsr', '.rr.'])
-  outline(head)
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (head.get(x, y) !== '.' && g.get(x, y) === '.') g.set(x, y, head.get(x, y))
-  groundShadow(g, 11, H - 3.5, 10, 1.8)
+  ground(g)
   return sprite(g.rows())
 }
 
 /**
- * A heap of bones: a low mound in shade (old bone in `n`, gaps in `L`), whole bones with knobbed ends lying across it
- * at different angles, lit on top, two skulls (one on the summit), outlined; it reads as separate bones, not a lump.
+ * A heap of bones: a dark mound of bone ends, long bones with knobbed ends lying across it at different angles, a
+ * curved rib set, two skulls (clear eye holes), outlined; grounded.
  */
 function bonePile(): Sprite {
   const W = 22
@@ -669,10 +704,9 @@ function bonePile(): Sprite {
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const d = Math.hypot((x + 0.5 - 11) / 9.5, (y + 0.5 - 9.5) / 4.6)
-      if (d < 1) g.set(x, y, r() < 0.35 ? 'L' : 'n')
+      if (d < 1) g.set(x, y, r() < 0.4 ? 'L' : 'n')
     }
   }
-  // whole bones: a lit shaft over a shaded one, knobbed ends
   const bone = (x0: number, y0: number, x1: number, y1: number): void => {
     line(g, x0, y0 + 1, x1, y1 + 1, 'o')
     line(g, x0, y0, x1, y1, 'D')
@@ -685,11 +719,18 @@ function bonePile(): Sprite {
   }
   bone(3, 11, 9, 9)
   bone(12, 12, 18, 10)
-  bone(6, 7, 11, 8)
-  bone(13, 6, 18, 8)
-  stamp(g, 8, 1, ['.cDD.', 'cDDDo', 'DLDLo', '.DoD.'])
-  stamp(g, 15, 9, ['cDo', 'LDL', '.o.'])
+  bone(13, 7, 18, 8)
+  // a set of ribs curving over the left of the heap
+  for (const x of [4, 6, 8]) {
+    g.set(x, 6, 'c')
+    g.set(x + 1, 7, 'D')
+    g.set(x + 1, 8, 'o')
+  }
+  line(g, 4, 6, 9, 6, 'D')
+  stamp(g, 8, 1, ['.cDD.', 'cDDDo', 'DXDXo', '.DoD.'])
+  stamp(g, 15, 8, ['cDo', 'XDX', '.o.'])
   outline(g)
+  ground(g, 2)
   return sprite(g.rows())
 }
 
@@ -701,18 +742,18 @@ const CURSED_FLAME: readonly (readonly string[])[] = [
   ['..I', '.CI', 'CjC', '.C.'],
   ['I..', 'IC.', 'CjC', '.C.'],
 ]
-/** A snuffed wick: a thin grey wisp of smoke rising from it. */
-const SMOKE = ['.s.', 's..', '.s.', '.p.']
+/** A snuffed wick: a grey wisp of smoke curling up and drifting. */
+const SMOKE = ['..s', '.s.', 's..', '.s.', '.p.']
 
 /**
  * The cursed candelabrum (spec §3, a structure): black iron on three feet, a stem lit on the left, a curled arm holding
- * three bone-white candles; lit frames `0..2` flicker violet flames, `out` is snuffed with smoke. Outlined (an obstacle).
+ * three thick white candles (2 px of wax lit on the left, a drip); lit frames `0..2` flicker violet flames, `out` is
+ * snuffed with curling smoke. Outlined (an obstacle), grounded.
  */
 function candelabrum(frame: number | 'out'): Sprite {
   const W = 17
   const H = 30
   const g = new Grid(W, H)
-  // feet and the stem
   stamp(g, 3, 24, ['.pPpppppp.', 'pr..ps..rp', 'p...pr...p'])
   for (let y = 11; y <= 24; y++) {
     g.set(7, y, 'P')
@@ -720,41 +761,41 @@ function candelabrum(frame: number | 'out'): Sprite {
     g.set(9, y, 'p')
   }
   stamp(g, 6, 17, ['PsPp', 'pssp'])
-  // the arm: a bar with upturned ends, three cups
   for (let x = 2; x <= 14; x++) g.set(x, 11, x < 8 ? 'P' : 's')
   for (const x of [2, 14]) for (const y of [9, 10]) g.set(x, y, x < 8 ? 'P' : 's')
-  for (const [x, top] of [[2, 4], [8, 2], [14, 4]] as const) {
-    // the candle: two columns of wax over its cup, a drip
+  for (const [x, top] of [[2, 5], [8, 3], [14, 5]] as const) {
     const bottom = x === 8 ? 9 : 7
     for (let y = top + 1; y <= bottom; y++) {
-      g.set(x - 1, y, 'D')
-      g.set(x, y, 'o')
+      g.set(x - 1, y, 'c')
+      g.set(x, y, 'D')
     }
+    g.set(x + 1, top + 2, 'c')
     g.set(x + 1, top + 3, 'D')
     stamp(g, x - 2, bottom + 1, ['pPPsp'])
     const flame = frame === 'out' ? SMOKE : CURSED_FLAME[(frame + (x === 8 ? 1 : x === 2 ? 0 : 2)) % 3] ?? SMOKE
-    stamp(g, x - 1, top - 3, flame)
+    stamp(g, x - 1, top - (frame === 'out' ? 4 : 3), flame)
   }
   outline(g)
-  groundShadow(g, 8.5, 27.5, 6.5, 1.6)
+  ground(g, 2)
   return sprite(g.rows())
 }
 
-/** A floor candle of the ring: a short bone-white candle with drips, a violet flame (frames 0..2) or smoke (`out`). */
+/** A floor candle of the ring: a short thick white candle with drips, a violet flame (frames 0..2) or smoke (`out`). */
 function ringCandle(frame: number | 'out'): Sprite {
   const g = new Grid(5, 12)
-  stamp(g, 1, 5, ['Do', 'Do', 'Do', 'Dn', 'Dn'])
-  g.set(3, 7, 'D')
-  g.set(0, 9, 'o')
-  stamp(g, 0, 10, ['DDon.'])
-  stamp(g, 1, 1, frame === 'out' ? SMOKE : CURSED_FLAME[frame % 3] ?? SMOKE)
+  stamp(g, 1, 5, ['cD', 'cD', 'cD', 'cD', 'cD'])
+  g.set(3, 7, 'c')
+  g.set(0, 9, 'D')
+  stamp(g, 0, 10, ['ccDo.'])
+  stamp(g, 1, frame === 'out' ? 0 : 1, frame === 'out' ? SMOKE.slice(1) : CURSED_FLAME[frame % 3] ?? SMOKE)
   contactShadow(g)
   return sprite(g.rows())
 }
 
 /**
- * The ring's floor glyph (spec §3): two thin concentric circles in faint purple (`x`) round the candelabrum, radius 48
- * and 43 in world px, with a rune mark between them every 30°. Floor class: no outline, no shading. Pivot = centre.
+ * The ring's floor glyph (spec §3): two thin concentric circles round the candelabrum, radius 48 and 43 in world px,
+ * with a rune mark between them every 30°, in faint purple — dashed (a pixel left out every third), so it stays a
+ * whisper on the floor. Floor class: no outline, no shading. Pivot = centre.
  */
 function glyphRing(): Sprite {
   const R = DUNGEON_CANDLES.ringRadius
@@ -764,7 +805,8 @@ function glyphRing(): Sprite {
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const d = Math.hypot(x + 0.5 - c, y + 0.5 - c)
-      if (Math.abs(d - R) < 0.55 || Math.abs(d - (R - 5)) < 0.5) g.set(x, y, 'x')
+      const step = Math.round((Math.atan2(y + 0.5 - c, x + 0.5 - c) + Math.PI) * R)
+      if ((Math.abs(d - R) < 0.55 || Math.abs(d - (R - 5)) < 0.5) && step % 3 !== 0) g.set(x, y, 'x')
     }
   }
   const RUNES = [['x.x', '.x.', 'x.x'], ['xxx', '.x.', '.x.'], ['x..', 'xxx', '..x'], ['.x.', 'x.x', '.x.']]
