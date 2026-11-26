@@ -221,7 +221,8 @@ What each kind of sprite carries:
 
 Reference grid of the player knight: no weapon and no arms (the user's third pass). It is 15 wide; row 19 is
 empty. Two fixes were made to the drawing: its top ink row was restored (the screenshot cut it off) and one
-transparent plume pixel was filled (row 3, x 6). The earlier pass with arms and a sword survives only as the
+transparent plume pixel was filled (row 3, x 6), and the dome's scattered white dots were merged into one
+top-left highlight (rows 4–6; the user approved the clean-up). The earlier pass with arms and a sword survives only as the
 weapon-item reference further down.
 
 ```text
@@ -229,9 +230,9 @@ weapon-item reference further down.
  1 .....KkjjkkK
  2 ....KkjjjBkK
  3 ...Kkjkkj3K
- 4 ..KkjKcPSbPKK
- 5 .KkkScPSSS3P4K
- 6 .KyScPSSccSP4K
+ 4 ..KkjKccSbPKK
+ 5 .KkkSccSSS3P4K
+ 6 .KySSSSSSSSP4K
  7 ..Kbbbbbbb33AK
  8 ..KSP%%K%b3%4K
  9 ..KSP%fKf%Kh4K
@@ -295,7 +296,11 @@ with the rule above.
   2. Push, up 2: back foot kicked up behind, front leg long and planted:
      `.KabKKbK / KfK..KbK / .....KbK / .....KgK`.
   3. Air, up 3: both legs tucked (`.KabKKbK / .KfK.KgK`), feet 2 px off the ground.
-  4. Reach, up 2: front knee up and forward, back leg long and planted: `.KabKKbK / .KabK.KgK / .KabK / .KfK`.
+  4. Reach, up 2, head leaning 2 px: front knee up with the foot 2 px forward, back leg long and planted:
+     `.KabKKbKK / .KabK..KgK / .KabK / .KfK`.
+  - The collar row moves with the head (it is the neck), so a leaning head never leaves collar ink behind. When
+    the crest shifts, re-close the ink around the helmet pixels it uncovers.
+  - Check: every pair of run frames differs by ≥ 28 silhouette px (the 0x72 knight's minimum); ours is 39.
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
   with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
   stretch upward to breathe; that reads as a hop.
