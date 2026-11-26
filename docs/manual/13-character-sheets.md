@@ -134,6 +134,13 @@ lint `--accents 3 --skin YZl` plus the template's `--legs 5 --ink rb`.
 Confirmed (2026-11-26): "확정해서 일단 한컷만 그려봐. 내가 픽스켈로 다시 조정해서 제공해줄게." — one base cut is drawn
 from this sheet and handed over as a `.piskel`; the user adjusts it in Piskel and sends it back.
 
+User edit 1 of the round-3 cut (2026-11-26, Piskel screenshot `ogre_r3/user_ogre_r3_edit1.png`): "이런 느낌을
+원함. 내가 만든 블랍 픽셀을 그대로 욱여 넣지 말고 조금씩 변형을 줘. 손크기도 머리크기에 준하게 크게 강조하고."
+- The user's edit is the ogre's look; it wins over the cut.
+- The template is a guide, not pixels to paste: each mob's head, shoulders, torso and fists are reshaped a little
+  for that mob (also a shared rule in the template section).
+- Fists are big, close to the head's size, and stand out.
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
@@ -212,6 +219,10 @@ Slim answers (form, 2026-11-26):
 |---|---|
 | Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Internal edges: "A 바깥만" (form with renders A/B, `blob_templates/ink_options_AB.png`) — ink only on the right and bottom sides of the outer silhouette, added outside the colours; parts inside are split by shading; the ink the user drew inside the slim figure is replaced by the neighbouring part |
 | Slim height | "29행 그대로" — the lean type is 29 rows head top to feet; the 26-row body is the bulky type's |
+
+**Templates are a guide, not pixels to paste** (2026-11-26, ogre review): "내가 만든 블랍 픽셀을 그대로 욱여 넣지 말고
+조금씩 변형을 줘. 손크기도 머리크기에 준하게 크게 강조하고." — each mob reshapes the blob a little (head, shoulders,
+torso, fists), and big mobs' fists are about the size of the head.
 
 **Base templates set** (2026-11-26): "일단 이게 기본 블롭 템플릿이고 이걸 기반으로 몹들을 디자인하고, 쥐고있는 무기에
 따라 손이나 블롭의 도트를 조금씩 변형하면 될듯" — `big_bulky` and `big_slim` are the base blob templates. Each big
