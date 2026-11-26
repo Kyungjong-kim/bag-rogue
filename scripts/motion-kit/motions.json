@@ -1,0 +1,493 @@
+{
+ "stomp": {
+  "keys": {
+   "quake_f0": {
+    "pelvis": [
+     0,
+     0
+    ],
+    "spine": -10,
+    "twist": 0,
+    "near": [
+     -1,
+     3
+    ],
+    "far": [
+     0,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      -0.8749999999999996,
+      0.5
+     ],
+     "H": [
+      -1,
+      -0.2,
+      0.3
+     ],
+     "length": 2.0,
+     "lead": "face"
+    }
+   },
+   "quake_f1": {
+    "pelvis": [
+     0,
+     -1
+    ],
+    "spine": -12,
+    "twist": 0,
+    "stretch": 1,
+    "near": [
+     0,
+     5
+    ],
+    "far": [
+     0,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      -0.8749999999999996,
+      0.5
+     ],
+     "H": [
+      -1,
+      -0.2,
+      0.3
+     ],
+     "length": 2.0,
+     "lead": "face"
+    }
+   },
+   "quake_f2": {
+    "pelvis": [
+     0,
+     2
+    ],
+    "spine": 12,
+    "twist": 0,
+    "stretch": -2,
+    "near": [
+     1,
+     0
+    ],
+    "far": [
+     0,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      -0.875,
+      0.5
+     ],
+     "H": [
+      -1,
+      -0.2,
+      0.3
+     ],
+     "length": 2.0,
+     "lead": "face"
+    }
+   }
+  },
+  "timing": [
+   [
+    "rest",
+    200,
+    "ease"
+   ],
+   [
+    "quake_f0",
+    150,
+    "ease"
+   ],
+   [
+    "quake_f1",
+    350,
+    "smear"
+   ],
+   [
+    "quake_f2",
+    250,
+    "ease"
+   ],
+   [
+    "rest",
+    300,
+    null
+   ]
+  ],
+  "prop": "hammer",
+  "source": "ogre round 3, approved 2026-11-26 (commit facf92d)"
+ },
+ "bat_swing": {
+  "keys": {
+   "swing_up": {
+    "pelvis": [
+     0,
+     1
+    ],
+    "spine": -10,
+    "twist": -3,
+    "stretch": 1,
+    "near": [
+     -2,
+     0
+    ],
+    "far": [
+     1,
+     2
+    ],
+    "back": true,
+    "hammer": {
+     "grip": [
+      -0.9921458001247032,
+      0.10790872213873381
+     ],
+     "H": [
+      -0.95,
+      0.05,
+      -0.3
+     ],
+     "length": 2.75,
+     "lead": "level"
+    }
+   },
+   "swing": {
+    "pelvis": [
+     0,
+     1
+    ],
+    "spine": -6,
+    "twist": 3,
+    "stretch": -1,
+    "near": [
+     -2,
+     1
+    ],
+    "far": [
+     4,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      1.4039624053591968,
+      -0.00479334155276101
+     ],
+     "H": [
+      0.9,
+      0.0,
+      0.45
+     ],
+     "length": 2.75,
+     "lead": "level"
+    }
+   },
+   "swing_end": {
+    "pelvis": [
+     0,
+     0
+    ],
+    "spine": 12,
+    "twist": 4,
+    "near": [
+     1,
+     1
+    ],
+    "far": [
+     3,
+     0
+    ],
+    "back": true,
+    "hammer": {
+     "grip": [
+      0.9795883091822408,
+      -0.02185239926619431
+     ],
+     "H": [
+      0.45,
+      0.1,
+      -0.9
+     ],
+     "length": 2.75,
+     "lead": "level"
+    }
+   }
+  },
+  "timing": [
+   [
+    "rest",
+    200,
+    "ease"
+   ],
+   [
+    "swing_up",
+    400,
+    "smear"
+   ],
+   [
+    "swing",
+    200,
+    "smear"
+   ],
+   [
+    "swing_end",
+    250,
+    "ease"
+   ],
+   [
+    "rest",
+    300,
+    null
+   ]
+  ],
+  "prop": "hammer",
+  "source": "ogre round 3, approved 2026-11-26 (commit facf92d)"
+ },
+ "heavy_throw": {
+  "keys": {
+   "lift_f0": {
+    "pelvis": [
+     0,
+     3
+    ],
+    "spine": 25,
+    "twist": 0,
+    "near": [
+     0,
+     0
+    ],
+    "far": [
+     0,
+     0
+    ],
+    "rock": [
+     0.8898817382593007,
+     0.28130778703665005
+    ],
+    "hands": [
+     [
+      0.13988173825930073,
+      0.28130778703665005
+     ],
+     [
+      1.6398817382593007,
+      0.28130778703665005
+     ]
+    ]
+   },
+   "lift_f1": {
+    "pelvis": [
+     0,
+     0
+    ],
+    "spine": -15,
+    "twist": 0,
+    "stretch": 2,
+    "near": [
+     -1,
+     0
+    ],
+    "far": [
+     1,
+     0
+    ],
+    "rock": [
+     -0.3639761936218493,
+     -2.667592717138665
+    ],
+    "hands": [
+     [
+      -0.7389761936218493,
+      -1.9175927171386649
+     ],
+     [
+      0.6360238063781507,
+      -2.167592717138665
+     ]
+    ]
+   },
+   "lift_f2": {
+    "pelvis": [
+     0,
+     2
+    ],
+    "spine": 30,
+    "twist": 2,
+    "stretch": -1,
+    "near": [
+     -2,
+     0
+    ],
+    "far": [
+     3,
+     0
+    ],
+    "rock": [
+     2.5,
+     -1.6172277716886159
+    ],
+    "hands": [
+     [
+      1.5,
+      -1.1172277716886159
+     ],
+     [
+      2.0,
+      -1.4922277716886159
+     ]
+    ]
+   }
+  },
+  "timing": [
+   [
+    "lift_f0",
+    300,
+    "ease"
+   ],
+   [
+    "lift_f1",
+    400,
+    "smear"
+   ],
+   [
+    "lift_f2",
+    250,
+    "ease"
+   ],
+   [
+    "lift_f0",
+    300,
+    null
+   ]
+  ],
+  "prop": "rock",
+  "source": "ogre round 3, approved 2026-11-26 (commit facf92d)"
+ },
+ "dunk_slam": {
+  "keys": {
+   "slam_f0": {
+    "pelvis": [
+     0,
+     3
+    ],
+    "spine": 15,
+    "twist": 0,
+    "stretch": -1,
+    "near": [
+     -1,
+     0
+    ],
+    "far": [
+     1,
+     0
+    ],
+    "back": true,
+    "hammer": {
+     "grip": [
+      -0.28896666446470576,
+      -1.5298149019970655
+     ],
+     "H": [
+      -0.55,
+      0.85,
+      -0.2
+     ],
+     "length": 2.5,
+     "lead": "overhead"
+    }
+   },
+   "slam_f1": {
+    "pelvis": [
+     0,
+     -6
+    ],
+    "spine": -12,
+    "twist": 0,
+    "stretch": 2,
+    "near": [
+     0,
+     3
+    ],
+    "far": [
+     0,
+     3
+    ],
+    "back": true,
+    "hammer": {
+     "grip": [
+      0.07238961352219908,
+      -1.4023154990827429
+     ],
+     "H": [
+      -0.25,
+      1,
+      -0.2
+     ],
+     "length": 2.5,
+     "lead": "overhead"
+    }
+   },
+   "slam_f2": {
+    "pelvis": [
+     0,
+     4
+    ],
+    "spine": 45,
+    "twist": 0,
+    "stretch": -2,
+    "near": [
+     -3,
+     0
+    ],
+    "far": [
+     3,
+     0
+    ],
+    "hammer": {
+     "grip": [
+      0.7821699141100895,
+      -0.09466991411008951
+     ],
+     "H": [
+      1,
+      0.12,
+      0.15
+     ],
+     "length": 1.375,
+     "lead": "overhead"
+    }
+   }
+  },
+  "timing": [
+   [
+    "rest",
+    200,
+    "ease"
+   ],
+   [
+    "slam_f0",
+    300,
+    "ease"
+   ],
+   [
+    "slam_f1",
+    350,
+    "smear"
+   ],
+   [
+    "slam_f2",
+    300,
+    "ease"
+   ],
+   [
+    "rest",
+    300,
+    null
+   ]
+  ],
+  "prop": "hammer",
+  "source": "ogre round 3, approved 2026-11-26 (commit facf92d)"
+ }
+}
