@@ -33,43 +33,64 @@ export interface Mob extends Point {
   boss?: boolean
 }
 
-/** Gap (world px) the bot keeps between its body and a boss's body at the least. */
-export const AUTOPILOT_BOSS_MARGIN = 8
-/** How far inside its main weapon's reach the bot stands. */
+/** Gap (world px) between the bot's body and a boss's body it never closes, even in a safe window. */
+export const AUTOPILOT_BOSS_CONTACT_GAP = 4
+/** Gap it keeps while the boss winds up or attacks (telegraph / act, or warning zones up). */
+export const AUTOPILOT_BOSS_STAY_OUT = 40
+/** How far inside its shortest-reach weapon's range the bot stands in a safe window. */
 export const AUTOPILOT_REACH_INSET = 6
-/** Bosses within `hold + AUTOPILOT_KITE_RANGE` are kited; farther ones are left to the usual steering. */
-export const AUTOPILOT_KITE_RANGE = 80
-/** Strength of the circle-strafe round a kited boss. */
+/** Bosses within `hold + AUTOPILOT_KITE_RANGE` are steered round; farther ones are left to the usual steering. */
+export const AUTOPILOT_KITE_RANGE = 160
+/** Strength of the circle-strafe round a boss: while it is dangerous, and while it is fought up close. */
 export const AUTOPILOT_STRAFE = 0.6
+export const AUTOPILOT_STRAFE_ENGAGED = 0.3
+/** A minion this close to the line from the bot to the boss (beyond both bodies) blocks the way in. */
+export const AUTOPILOT_BLOCK_WIDTH = 8
 
-/** A boss the bot kites: centre, and the distance (centre to centre) it tries to hold. */
+/** A boss the bot fights: centre, body radius, a safe window (chasing or recovering, no warning zones up), and the distances (centre to centre) it holds in a safe window and otherwise. */
 export interface Kite extends Point {
+  r: number
+  safe: boolean
   hold: number
+  out: number
 }
 
-/** The reach of the weapon doing the most damage per second (range is centre to centre, like targeting); 0 with none. */
-export function mainWeaponReach(weapons: readonly { damage: number; cooldown: number; range: number }[]): number {
-  let best = 0
-  let reach = 0
-  for (const w of weapons) {
-    const dps = w.cooldown > 0 ? w.damage / w.cooldown : 0
-    if (dps > best) {
-      best = dps
-      reach = w.range
-    }
-  }
-  return reach
+/** The shortest range among the weapons that deal damage (range is centre to centre, like targeting); 0 with none. */
+export function shortestWeaponReach(weapons: readonly { damage: number; range: number }[]): number {
+  const ranges = weapons.filter((w) => w.damage > 0).map((w) => w.range)
+  return ranges.length > 0 ? Math.min(...ranges) : 0
 }
 
-/** Distance to hold from a boss of body radius `bossRadius`: just outside contact, or just inside the main weapon's reach if farther. */
-export function kiteHold(bossRadius: number, reach: number): number {
-  return Math.max(bossRadius + PLAYER_RADIUS + AUTOPILOT_BOSS_MARGIN, reach - AUTOPILOT_REACH_INSET)
+/** Body-contact distance plus AUTOPILOT_BOSS_CONTACT_GAP: the bot never comes closer than this. */
+export const bossContactHold = (bossRadius: number): number => bossRadius + PLAYER_RADIUS + AUTOPILOT_BOSS_CONTACT_GAP
+
+/** Safe-window distance: just inside the shortest weapon's reach, but never closer than `bossContactHold`. */
+export const engageHold = (bossRadius: number, reach: number): number => Math.max(bossContactHold(bossRadius), reach - AUTOPILOT_REACH_INSET)
+
+/** Distance kept while the boss winds up or attacks. */
+export const stayOutHold = (bossRadius: number): number => bossRadius + PLAYER_RADIUS + AUTOPILOT_BOSS_STAY_OUT
+
+/** Is a minion standing between the bot and the boss (near the line, nearer than the boss's body)? */
+export function wayBlocked(player: Point, boss: Kite, mobs: readonly Mob[]): boolean {
+  const dx = boss.x - player.x
+  const dy = boss.y - player.y
+  const d = Math.hypot(dx, dy)
+  if (d === 0) return false
+  const ux = dx / d
+  const uy = dy / d
+  return mobs.some((m) => {
+    if (m.boss) return false
+    const along = (m.x - player.x) * ux + (m.y - player.y) * uy
+    if (along <= 0 || along >= d - boss.r) return false
+    return Math.abs((m.x - player.x) * -uy + (m.y - player.y) * ux) < (m.r ?? ENEMY_RADIUS) + PLAYER_RADIUS + AUTOPILOT_BLOCK_WIDTH
+  })
 }
 
 /**
- * Kiting steer for the bosses in reach: back off when closer than `hold` (up to 1.2), close in a little when farther
- * (up to 0.6, so the main weapon keeps hitting), and circle-strafe round it instead of standing still. The strafe side
- * is the one with fewer mobs ahead, else a slow time-based swap (`t`), so it does not flip every frame.
+ * Boss steer, like a human fights one: in a safe window close in to `hold` (the shortest weapon's reach, so melee lands;
+ * up to 1.0) unless a minion stands in the way (then wait: the weapons hit the nearest first); otherwise back off to
+ * `out` (up to 1.2). Never closer than `bossContactHold` (pushed out at 1.5). Circle-strafes toward the side with fewer
+ * mobs ahead, else a slow time-based swap, so it does not flip every frame.
  */
 export function kiteMove(player: Point, bosses: readonly Kite[], mobs: readonly Mob[], t: number): Point {
   let x = 0
@@ -78,9 +99,12 @@ export function kiteMove(player: Point, bosses: readonly Kite[], mobs: readonly 
     const dx = player.x - b.x
     const dy = player.y - b.y
     const d = Math.hypot(dx, dy)
-    if (d > b.hold + AUTOPILOT_KITE_RANGE) continue
+    const hold = b.safe ? b.hold : b.out
+    if (d > hold + AUTOPILOT_KITE_RANGE) continue
     const u = d > 0 ? { x: dx / d, y: dy / d } : { x: 1, y: 0 }
-    const radial = Math.max(-0.6, Math.min(1.2, (b.hold - d) / 12))
+    let radial = Math.max(-1, Math.min(1.2, (hold - d) / 12))
+    if (radial < 0 && b.safe && wayBlocked(player, b, mobs)) radial = 0
+    if (d < bossContactHold(b.r)) radial = 1.5
     const crowd = (sign: number) => {
       const probe = { x: player.x - u.y * sign * 24, y: player.y + u.x * sign * 24 }
       return mobs.filter((m) => !m.boss && Math.hypot(m.x - probe.x, m.y - probe.y) < 30).length
@@ -88,8 +112,9 @@ export function kiteMove(player: Point, bosses: readonly Kite[], mobs: readonly 
     const left = crowd(1)
     const right = crowd(-1)
     const sign = left + 1 < right ? 1 : right + 1 < left ? -1 : Math.sin(t * 0.25) >= 0 ? 1 : -1
-    x += u.x * radial - u.y * sign * AUTOPILOT_STRAFE
-    y += u.y * radial + u.x * sign * AUTOPILOT_STRAFE
+    const strafe = b.safe ? AUTOPILOT_STRAFE_ENGAGED : AUTOPILOT_STRAFE
+    x += u.x * radial - u.y * sign * strafe
+    y += u.y * radial + u.x * sign * strafe
   }
   return { x, y }
 }
@@ -192,8 +217,8 @@ export function dodgeMove(player: Point, lanes: readonly DangerLane[], mobs: rea
  * Dev bot for watching battles: a joystick vector (length ≤ 1) that backs away from nearby enemies, drifts
  * toward coins, drifts out of soft zones (mud), plus a slow wander. It is deliberately imperfect, so it still gets hit.
  * Danger zones (boss warnings) override the rest until it is out of them; then shots about to hit it (`lanes`) are
- * dodged when a safe direction exists (`dodgeMove`, at the bot's move `speed`). Bosses in `bosses` are kited
- * (`kiteMove`) on top of the usual mob push, soft zones and coins; coins near a kited boss are left alone.
+ * dodged when a safe direction exists (`dodgeMove`, at the bot's move `speed`). Bosses in `bosses` are fought
+ * in safe windows and kept off otherwise (`kiteMove`) on top of the usual mob push, soft zones and coins; coins near a kited boss are left alone.
  */
 export function autopilotMove(player: Point, enemies: readonly Mob[], coins: readonly Point[], t: number, zones: readonly DangerZone[] = [], soft: readonly DangerZone[] = [], lanes: readonly DangerLane[] = [], speed = 80, bosses: readonly Kite[] = []): Point {
   let x = Math.cos(t * 0.7) * 0.25
@@ -242,7 +267,7 @@ export function autopilotMove(player: Point, enemies: readonly Mob[], coins: rea
   let best: Point | null = null
   let bestD = AUTOPILOT_COIN_RADIUS
   for (const c of coins) {
-    if (bosses.some((b) => Math.hypot(c.x - b.x, c.y - b.y) < b.hold + 12)) continue
+    if (bosses.some((b) => Math.hypot(c.x - b.x, c.y - b.y) < (b.safe ? b.hold : b.out) + 12)) continue
     const d = Math.hypot(c.x - player.x, c.y - player.y)
     if (d < bestD) {
       best = c

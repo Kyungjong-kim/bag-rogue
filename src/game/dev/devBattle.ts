@@ -67,10 +67,13 @@ export function startDevBattle(game: Phaser.Game): void {
   }
   game.events.on(BATTLE_ENDED, (result: BattleResult) => {
     const command = toRunCommand(config.round, result)
-    Object.assign(window, { __lastBattle: { result, command } })
+    const battle = game.scene.getScene('battle') as unknown as { debugBossStats?: () => { bossDamage: number; bossSeconds: number; inReachSeconds: number; reach: number } } | null
+    const boss = config.round.kind === 'boss' ? battle?.debugBossStats?.() : undefined
+    Object.assign(window, { __lastBattle: { result, command, boss } })
     if (!overlay) return
     overlay.hidden = false
-    overlay.textContent = `${JSON.stringify(result)} → ${JSON.stringify(command)} (클릭: 다시)`
+    const bossText = boss ? ` · 보스 피해 ${boss.bossDamage}, 사거리(${boss.reach}) 안 ${boss.inReachSeconds}/${boss.bossSeconds}초` : ''
+    overlay.textContent = `${JSON.stringify(result)} → ${JSON.stringify(command)}${bossText} (클릭: 다시)`
     overlay.onclick = () => start(config.seed + 1)
     // Bot mode keeps the battles coming so effects can be watched hands-free.
     if (game.registry.get('autopilot') === true) window.setTimeout(() => start(config.seed + Math.floor(Math.random() * 1000)), 2000)

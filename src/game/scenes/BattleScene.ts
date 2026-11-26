@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { autopilotMove, mainWeaponReach } from '../../battle/autopilot'
+import { autopilotMove, shortestWeaponReach } from '../../battle/autopilot'
 import { bossIntroLeft, bossTimeLeft } from '../../battle/bossClock'
 import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import { footPoint, type Point } from '../../battle/geometry'
@@ -83,6 +83,10 @@ export class BattleScene extends Phaser.Scene {
   private over = false
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
+  /** Shortest damaging weapon range (bot's boss distance) and the boss-fight counters for the dev overlay. */
+  private reach = 0
+  private bossSeconds = 0
+  private inReachSeconds = 0
   private hitStop: HitStopState = NO_HIT_STOP
   private puddles: Puddle[] = []
   private puddleImages = new Map<string, Phaser.GameObjects.Sprite>()
@@ -120,6 +124,9 @@ export class BattleScene extends Phaser.Scene {
   init(config: BattleConfig): void {
     this.config = config
     this.elapsed = 0
+    this.reach = shortestWeaponReach(config.loadout.weapons)
+    this.bossSeconds = 0
+    this.inReachSeconds = 0
     this.over = false
     this.pull = null
     this.knock = NO_KNOCK
@@ -361,8 +368,9 @@ export class BattleScene extends Phaser.Scene {
       const zones = this.world.dangerZones().concat(this.fortress?.dangerZones() ?? [])
       const soft = [...this.puddles, ...this.fires, ...this.world.poisonPools()].map((p) => ({ x: p.x, y: p.y, r: p.rx })).concat(this.propZones(), this.fortress?.softZones() ?? [])
       const lanes = this.world.dangerLanes().concat(this.fortress?.dangerLanes() ?? [])
-      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft, lanes, this.moveSpeed(), this.world.bossKites(mainWeaponReach(this.config.loadout.weapons)))
+      this.move = autopilotMove(this.player, this.world.mobPositions(), this.world.coinPositions(), this.elapsed, zones, soft, lanes, this.moveSpeed(), this.world.bossKites(this.reach))
     }
+    this.countBossTime(dt)
     this.movePlayer(dt)
     tickPlayer(this.state, dt)
     this.burnInFire(dt)
@@ -592,6 +600,19 @@ export class BattleScene extends Phaser.Scene {
     }
     this.events.emit('battle-finishing', result, { timedOut })
     this.time.delayedCall(1200, () => this.game.events.emit(BATTLE_ENDED, result))
+  }
+
+  /** Dev overlay: seconds a boss was on the field, and of those, seconds one stood within the shortest weapon's reach. */
+  private countBossTime(dt: number): void {
+    const bosses = this.world.bossKites(this.reach)
+    if (bosses.length === 0) return
+    this.bossSeconds += dt
+    if (bosses.some((b) => Math.hypot(b.x - this.player.x, b.y - this.player.y) <= this.reach)) this.inReachSeconds += dt
+  }
+
+  /** Boss fight numbers for the dev overlay: boss HP taken off, seconds with a boss up, seconds within reach of it. */
+  debugBossStats(): { bossDamage: number; bossSeconds: number; inReachSeconds: number; reach: number } {
+    return { bossDamage: Math.round(this.world.bossDamageDealt), bossSeconds: Math.round(this.bossSeconds * 10) / 10, inReachSeconds: Math.round(this.inReachSeconds * 10) / 10, reach: this.reach }
   }
 
   /** Dev/test hooks. */
