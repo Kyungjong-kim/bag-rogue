@@ -8,9 +8,12 @@ Parts: h head, t torso, S/s front/back shoulder, F/f front/back fist, L/l front/
 the facing side; the figure faces right in 3/4).
 
 Usage: python3 blob_template.py <out_dir>   (writes big_bulky.json, big_bulky_zoom.png, big_bulky_game.png,
-big_bulky_lint.json and big_bulky_lint.txt; needs Pillow)
+big_bulky_lint.json, big_bulky_lint.txt and big_bulky.piskel; needs Pillow)
+
+The .piskel (1 frame, guide colours) is only for the user to edit the draft in Piskel (sheet 13, 2026-11-26); the
+user's edit comes back as a screenshot or file and is read into the part grid again.
 """
-import json, os, re, subprocess, sys
+import base64, io, json, os, re, subprocess, sys
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -91,6 +94,16 @@ def sprite(rows_, pal):
             if c != '.': im.putpixel((x, y), pal[c])
     return im
 
+def write_piskel(im, name, path):
+    """One-frame, one-layer Piskel file (modelVersion 2) of `im`, for the user to edit."""
+    buf = io.BytesIO(); im.save(buf, 'PNG')
+    layer = {'name': 'blob', 'opacity': 1, 'frameCount': 1,
+             'chunks': [{'layout': [[0]], 'base64PNG': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()}]}
+    doc = {'modelVersion': 2, 'piskel': {'name': name, 'description': 'Bag Rogue big-mob blob template draft (guide colours)',
+                                         'fps': 4, 'height': im.height, 'width': im.width, 'hiddenFrames': [],
+                                         'layers': [json.dumps(layer)]}}
+    json.dump(doc, open(path, 'w'))
+
 def main():
     grid = build(BULKY)
     body = [y for y, r in enumerate(grid) if r.strip('.')]
@@ -121,6 +134,7 @@ def main():
     top = (body[0] - 2) * sc   # crop the empty rows above, keep a margin under the feet
     out = Image.new('RGBA', (z.width, z.height - top + 2 * sc), (232, 232, 232, 255)); out.alpha_composite(z.crop((0, top, z.width, z.height)), (0, 0))
     out.save(f'{OUT}/big_bulky_zoom.png')
+    write_piskel(render(grid), 'big_bulky', f'{OUT}/big_bulky.piskel')
 
     # game scale on the fortress floor: player knight x1, old ogre x2, blob x2 (all feet on one line), shown x3
     pal = palette()

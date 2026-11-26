@@ -126,6 +126,7 @@ User answers (form, 2026-11-26):
 | Head ratio and place | "체형별로 다르게" — bulky: small head sunk between the shoulders (≈ 38 %, 10 of 26 rows); lean: bigger head with the neck showing (≈ 46 %, 12 of 26) |
 | Shared motions | "달리기 4 + 대기 4" — run 4 (0x72 walker) and idle 4 in the template; attack poses stay in each boss's sheet; wiring the idle is the coordinator's call |
 | Who makes the blob | "기본 안 먼저 만들어주면 내가 조정하고 네가 다시 수정하는 식으로" — I draw a base draft, the user adjusts it, I revise from the user's edit |
+| How the user edits (2026-11-26) | "피스켈로 내가 찍어서 다시 프로포션이랑 제안할게. 만들어서 파인더에 띄워봐." — the draft is handed over as a `.piskel` file (1 frame, guide colours) for the user to edit in Piskel; the user sends back proportions and proposals. An exception to "no `.piskel` in the process" (13a §2) for the user's own edits only |
 
 Plan from these answers (confirmed with the answers):
 
