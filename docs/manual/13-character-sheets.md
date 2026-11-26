@@ -121,6 +121,25 @@ User answers (form, 2026-11-26):
 | Base size and scale | "몸 26행, 표시 ×2 통일" — body 26 rows (the old ogre), canvas 36 tall, wider only for the weapon, every big mob shown at ×2 |
 | Body types | "2종 (덩치형 + 마른형)" — a bulky type and a lean type |
 | Ogre `ogre_r2` | "템플릿 나온 뒤 다시" — r2 is on hold; the ogre is remade on the template's blobs |
+| Blob parts | "기본 6개 + 어깨 2개" — head, torso, front fist, back fist, front leg, back leg, front shoulder, back shoulder. Ears, horns, crowns, capes and weapons are per-character attachment blobs |
+| Head ratio and place | "체형별로 다르게" — bulky: small head sunk between the shoulders (≈ 38 %, 10 of 26 rows); lean: bigger head with the neck showing (≈ 46 %, 12 of 26) |
+| Shared motions | "달리기 4 + 대기 4" — run 4 (0x72 walker) and idle 4 in the template; attack poses stay in each boss's sheet; wiring the idle is the coordinator's call |
+| Who makes the blob | "기본 안 먼저 만들어주면 내가 조정하고 네가 다시 수정하는 식으로" — I draw a base draft, the user adjusts it, I revise from the user's edit |
+
+Draft plan from these answers (to be confirmed before drawing):
+
+- **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
+  attachment later). The lean type comes when a lean boss (skeleton king) is redone.
+- **Canvas:** 40×36, feet centred (±1 px) so a flip does not jump. Body 26 rows: rows 10–35.
+- **Legs:** the leg rule (12 §3): 2 rows under the body, 3 px each, colour only, no foot shape, no ink under the
+  feet.
+- **Fists:** floating, no arms (12 §4).
+- **View:** 3/4, facing right.
+- **Blob colours** (flat, guide only, as 12 §7.1): head grey, torso red, front parts (fist, leg, shoulder) light
+  blue, back parts dark blue, each with `#222222` ink between parts so the edges read.
+- **Output:** `templates/big_bulky.json` with the grid, a per-pixel part mask, the row map (head, shoulders,
+  torso, legs), the feet pivot and the fist anchors; a zoom PNG and a game-scale PNG beside the player and the
+  old ogre.
 
 ## Template for a new character
 
