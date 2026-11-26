@@ -4,13 +4,12 @@ import { candlesIn, chestsIn } from '../../battle/dungeon'
 import { edgeArrow } from '../../battle/field'
 import {
   CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GLINT_STAGGER, CHEST_SHINE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
-  chestOutcome, curseMult, glyphPulse, stepTomb, type ChestOutcome, type TombClock,
+  chestOutcome, curseMult, glyphClock, glyphPulse, stepTomb, type ChestOutcome, type GlyphClock, type TombClock,
 } from '../../battle/dungeonGimmicks'
 import type { Round } from '../../battle/enemies'
 import { tombsIn } from '../../battle/fieldDeco'
 import { footPoint, type Point } from '../../battle/geometry'
 import { obstacleExtent, type RectObstacle } from '../../battle/obstacles'
-import { hashSeed } from '../../core/rng'
 import type { StageId } from '../../core/types'
 import { DUNGEON_CANDLES, DUNGEON_GLYPH_SLICES, DUNGEON_PROPS, DUNGEON_TOMBS } from '../art/custom/dungeon'
 import { DEPTH, entityDepth } from '../depth'
@@ -95,6 +94,7 @@ interface RingSite {
   candles: (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[]
   /** The glyph's pulse light in its 12 slices, over the floor glyph while the ring is lit (none once broken). */
   glow: Phaser.GameObjects.Image[]
+  clock: GlyphClock
 }
 
 /** The pulse light sits just over the floor (the glyph is baked into the floor chunks), under puddles and entities. */
@@ -411,7 +411,7 @@ export class DungeonGimmicks {
     }
     for (const [key, q] of want) {
       if (this.rings.has(key)) continue
-      const site: RingSite = { key, center: { x: q.x, y: q.y }, candlePoints: q.candles, enemy: null, art: null, candles: [], glow: [] }
+      const site: RingSite = { key, center: { x: q.x, y: q.y }, candlePoints: q.candles, enemy: null, art: null, candles: [], glow: [], clock: glyphClock(this.seed, key) }
       if (this.ringStateOf(key).broken) this.snuff(site)
       else this.light(site)
       this.rings.set(key, site)
@@ -435,7 +435,7 @@ export class DungeonGimmicks {
   /** The lit ring's glyph light (spec §3 「문양 맥동」): each slice's alpha from the ring's own seeded pulse. */
   private pulseGlyph(site: RingSite): void {
     if (site.glow.length === 0) return
-    const alpha = glyphPulse(this.time, hashSeed(this.seed, keyHash(site.key)))
+    const alpha = glyphPulse(this.time, site.clock)
     site.glow.forEach((g, i) => g.setAlpha(alpha[i] ?? 0))
   }
 
