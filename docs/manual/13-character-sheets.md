@@ -214,7 +214,27 @@ place.
 
 **Bulky run v2 approved** (2026-11-26): "승인" — `scripts/motion-kit/blob_motion.py` run (commit a282ef7):
 contact / passing / contact / passing at 150 ms, 2 px scissor stride (1 px on the near-forward contact so both feet
-show and the feet stay centred), 1 px forward lean, hip fixed. The idle 4 has not been approved yet.
+show and the feet stay centred), 1 px forward lean, hip fixed.
+**Bulky idle 4 approved** (2026-11-26): "대기는 괜찮은듯" — sink 1, head a frame late, shoulders drop 1 more, back (200 ms).
+
+Slim motion answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Slim run | "보폭 3px + 쏠림 2px" — the bulky v2 cycle with a 3 px stride at the foot and a 2 px forward lean |
+| Slim idle | "덩치형 그대로" — the bulky idle |
+| Slim timing | "125 / 200" — run 125 ms, idle 200 ms |
+
+Slim run correction (2026-11-26): "달릴때 숨겨진팔쪽 도트로 한칸 더 채워줘야하고 몸 잉크라인이 경계를 따라
+안간듯함." — the far (hidden) fist must not open a gap from the body when it swings (fill the cell), and the body's
+ink must follow its edge: no torso pixel poking out beside the head where the lean opens a seam.
+Then (2026-11-26): "눈에 띄는점 수정이 필요하단거야. 덩치형도 마찬가지인듯" — the red torso showing beside the head when
+the shoulders drop or lean must be fixed in both templates (the approved bulky frames change for this): a gap a
+moving part opens is filled with the hidden (far) arm's colour next to it, not the torso.
+
+**Both templates' motions approved** (2026-11-26): "승인" — bulky run v2 + idle and slim run + idle as of commit
+67f45df (`scripts/motion-kit/blob_motion.py`; gaps filled by the far arm/shoulder/head, slim far fist swings
+vertically). The torso column the user drew between head and far shoulder stays.
 
 Plan from these answers (confirmed with the answers):
 
