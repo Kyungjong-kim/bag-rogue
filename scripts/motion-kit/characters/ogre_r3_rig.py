@@ -39,21 +39,24 @@ KEYS = {
     'quake_f0': dict(pelvis=(0, 0), spine=-10, twist=0, near=(-1, 3), far=(0, 0), hold='base'),
     'quake_f1': dict(pelvis=(0, -1), spine=-12, twist=0, near=(0, 5), far=(0, 0), hold='base'),
     'quake_f2': dict(pelvis=(0, 2), spine=12, twist=0, near=(1, 0), far=(0, 0), hold='base'),
-    'swing_up': dict(pelvis=(0, 1), spine=-12, twist=-2, near=(-2, 0), far=(1, 2),
-                     hammer=((15, 17), (-0.6, 0.6, -0.5), 22, 'level'), back=True),
+    # level side swing (user: "몸통 옆으로 가로로 횡스윙", a baseball swing): waist-to-chest height in every key
+    'swing_up': dict(pelvis=(0, 1), spine=-10, twist=-3, near=(-2, 0), far=(1, 2),
+                     hammer=((17, 23), (-0.95, 0.05, -0.3), 22, 'level'), back=True),
     'swing': dict(pelvis=(0, 1), spine=-6, twist=3, near=(-2, 1), far=(4, 0),
-                  hammer=((38, 22), (0.9, -0.05, 0.4), 22, 'level')),
-    'swing_end': dict(pelvis=(0, 0), spine=15, twist=4, near=(1, 1), far=(3, 0),
-                      hammer=((38, 15), (0.3, 0.5, -0.8), 22, 'level'), back=True),
+                  hammer=((37, 24), (0.9, 0.0, 0.45), 22, 'level')),
+    'swing_end': dict(pelvis=(0, 0), spine=12, twist=4, near=(1, 1), far=(3, 0),
+                      hammer=((36, 22), (0.45, 0.1, -0.9), 22, 'level'), back=True),
+    # a heavy throw (user: "무거운 짐을 머리위로 들어서 힘껏 던지는"): hoist -> overhead, cocked back -> thrown forward
     'lift_f0': dict(pelvis=(0, 3), spine=25, twist=0, near=(0, 0), far=(0, 0), rock=(37, 28), hands=((31, 28), (43, 28))),
-    'lift_f1': dict(pelvis=(0, 0), spine=-6, twist=0, near=(0, 0), far=(0, 0), rock=(26, 1), hands=((21, 6), (33, 5))),
-    'lift_f2': dict(pelvis=(0, 2), spine=30, twist=2, near=(-2, 0), far=(2, 0), rock=(46, 21), hands=((40, 23), (44, 19))),
+    'lift_f1': dict(pelvis=(0, 0), spine=-15, twist=0, near=(-1, 0), far=(1, 0), rock=(21, -1), hands=((18, 5), (29, 3))),
+    'lift_f2': dict(pelvis=(0, 2), spine=30, twist=2, near=(-2, 0), far=(3, 0), rock=(50, 13), hands=((42, 17), (46, 14))),
     'slam_f0': dict(pelvis=(0, 3), spine=15, twist=0, near=(-1, 0), far=(1, 0),
                     hammer=((26, 14), (-0.55, 0.85, -0.2), 20, 'overhead'), back=True),
     'slam_f1': dict(pelvis=(0, -6), spine=-12, twist=0, near=(0, 3), far=(0, 3),
                     hammer=((25, 3), (-0.25, 1, -0.2), 20, 'overhead'), back=True),
-    'slam_f2': dict(pelvis=(0, 3), spine=32, twist=0, near=(-3, 0), far=(3, 0),
-                    hammer=((41, 24), (1, -0.55, 0.2), 15, 'overhead')),
+    # impact: the hands below the body (user: "손이 몸보다 더 아래쪽에 있어야 확 내려친 느낌")
+    'slam_f2': dict(pelvis=(0, 4), spine=45, twist=0, near=(-3, 0), far=(3, 0),
+                    hammer=((37, 29), (1, 0.12, 0.15), 11, 'overhead')),   # face on the ground row, hands under the shoulders
 }
 
 def rot(v, deg):
@@ -138,6 +141,7 @@ def resolved(k):
         k['hammer'] = ((20 + j['chest'][0] - 27, 26 + j['chest'][1] - 22), REST_H, 16, (0, 0, 1)); k['back'] = False
     if k.get('hammer'):
         grip, H, length, lead = k['hammer']
+        if isinstance(lead, str): k['lead'] = lead
         A = op.lead_level(H) if lead == 'level' else op.lead_overhead(H) if lead == 'overhead' else lead
         k['hammer'] = (grip, H, length, tuple(A))
     return k
@@ -154,9 +158,18 @@ def lerp(a, b, t):
         if key in a and key in b: out[key] = L(a[key], b[key])
         else: out[key] = (a if t < 0.5 else b).get(key)
         if out[key] is None: out.pop(key)
-    if 'hammer' in out:
-        g, H, ln, A = out['hammer']; H = op._n(H); A = op._n(tuple(x - op._dot(A, H) * h for x, h in zip(A, H)))
-        out['hammer'] = (g, H, ln, A)
+    if 'hammer' in a and 'hammer' in b:   # the hammer turns round the body: yaw by the shorter way, pitch straight
+        (ga, Ha, la, Aa), (gb, Hb, lb, Ab) = a['hammer'], b['hammer']
+        ya, yb = math.atan2(Ha[2], Ha[0]), math.atan2(Hb[2], Hb[0])
+        dy = (yb - ya + math.pi) % (2 * math.pi) - math.pi
+        pa, pb = math.asin(max(-1, min(1, op._n(Ha)[1]))), math.asin(max(-1, min(1, op._n(Hb)[1])))
+        yaw, pit = ya + dy * t, pa + (pb - pa) * t
+        H = (math.cos(yaw) * math.cos(pit), math.sin(pit), math.sin(yaw) * math.cos(pit))
+        if a.get('lead') == b.get('lead') == 'level': A = op.lead_level(H)
+        elif a.get('lead') == b.get('lead') == 'overhead': A = op.lead_overhead(H)
+        else: A = tuple(x + (y - x) * t for x, y in zip(Aa, Ab))
+        A = op._n(tuple(x - op._dot(A, H) * h for x, h in zip(A, H)))
+        out['hammer'] = (tuple(x + (y - x) * t for x, y in zip(ga, gb)), H, la + (lb - la) * t, A)
     return out
 
 def animate(names, ms, path, rest=True, tweens=2):

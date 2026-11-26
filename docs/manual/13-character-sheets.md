@@ -299,6 +299,11 @@ Blob animation review (2026-11-26): "스윙은 머리위로 스윙이 아니라 
 - boulder: a heavy load: hoisted from low, pressed overhead and cocked back behind the head, then thrown hard
   forward with the whole body.
 - slam: at impact the hands are lower than the body (below the pelvis), the body bent over them.
+Applied to the joint table: swing hands at waist-to-chest height, hammer pitch about 0 (load: pointing back, slightly
+away; contact: forward and toward the viewer; follow-through: round to the far side), in-betweens turn the hammer
+about the vertical axis the short way; boulder press: spine -15, rock cocked back behind the head, throw: spine +30,
+front foot 3 forward, rock released in front at head height; slam impact: pelvis +4, spine +45, hands under the
+shoulders at hip height, hammer face on the ground row in front.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
