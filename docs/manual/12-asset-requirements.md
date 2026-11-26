@@ -207,6 +207,8 @@ The user also gave two references, and their advice is part of this pipeline:
 
 ### 7.3a Rig-based animation (shared, from the ogre's attacks)
 
+The full guide is [14-rig-animation.md](14-rig-animation.md); this is the summary.
+
 User 2026-11-26: "그래 이런걸 원했어. 지금은 오거용이지만 공통 템플릿으로 리깅을 통한 애니메이션 작업이 들어가면
 좋겠어." Every new motion beyond the templates' run and idle (attacks, special moves) is made with the shared rig
 (`scripts/motion-kit/rig.py`), not by moving blobs as rigid pieces:
