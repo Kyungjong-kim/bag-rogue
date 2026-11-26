@@ -4,11 +4,12 @@ import { PALETTE_0X72 as C } from '../gen/0x72'
 import { Grid } from './draw'
 
 /**
- * Stage gates (stage gate spec §2): the way into the next theme, opened where the boss fell, drawn from that theme's
- * own look. 0x72 palette only. Each gate has `idle` frames (a 3-frame loop: light, leaves, flames, sparks) and
- * `appear` frames (3, played once: the gate rises out of the ground or opens out of a crack). No collider: the player
- * walks into it. Pivot = bottom centre (standing gates) or the opening's centre (gates in the floor), see `GATES`.
- * For review: not in `SPRITES` yet.
+ * Stage gates (stage gate spec §1-§2): the way into the next theme, rising out of the floor where the boss fell, drawn
+ * from that theme's own look. 0x72 palette only. Each gate has `idle` frames (a 3-frame loop). The rise is made in code
+ * from one picture (masked at the floor line, pushed up, shaken), so there are no rise frames; gates that lead down
+ * (stairs, hole, default ladder) have a standing frame that rises alone (`_frame`) and opens into the full gate at the
+ * end. Common art: the floor cracking (2 frames), the torn scar left after, and debris chunks in each floor's colours.
+ * No collider. Pivot = bottom centre. For review: not in `SPRITES` yet.
  */
 
 const P: Palette = {
@@ -184,60 +185,83 @@ function fortressGate(f: number): Grid {
   return g
 }
 
-/** Fortress → dungeon: stairs going down into the dark, in a stone frame set in the floor (after 0x72 `floor_stairs`). */
-function dungeonGate(f: number): Grid {
+/**
+ * Fortress → dungeon: a low crypt arch of old dungeon stone (pillars, voussoirs, a skull on the keystone) standing over
+ * stairs that go down into the dark (after 0x72 `floor_stairs`). `open` false: the arch alone, the floor under it intact.
+ */
+function stairsGate(f: number, open = true): Grid {
   const W = 36
-  const H = 30
+  const H = 40
   const g = new Grid(W, H)
-  // frame: lit top and left, shaded right and bottom
-  for (let y = 2; y <= 27; y++) for (let x = 2; x <= 33; x++) g.set(x, y, y < 5 || x < 5 ? (y === 2 || x === 2 ? 'o' : 'n') : y > 24 || x > 30 ? 'q' : '.')
-  // steps going down: each step's tread lit, its riser dark, darker the deeper
-  const tread = ['n', 'q', 'W', 'X', 'L']
-  for (let i = 0; i < 5; i++) {
-    const y0 = 5 + i * 4
-    for (let x = 5; x <= 30; x++) {
-      g.set(x, y0, tread[i] ?? 'L')
-      g.set(x, y0 + 1, tread[i] ?? 'L')
-      g.set(x, y0 + 2, 'E')
-      g.set(x, y0 + 3, 'E')
+  if (open) {
+    // the stairs, receding under the arch: each tread lit, each riser dark, darker the deeper
+    const tread = ['o', 'n', 'q', 'W', 'X']
+    for (let i = 0; i < 5; i++) {
+      const y0 = 34 - i * 4
+      for (let x = 10; x <= 25; x++) {
+        g.set(x, y0, tread[i] ?? 'X')
+        g.set(x, y0 + 1, tread[i] ?? 'X')
+        g.set(x, y0 + 2, 'E')
+        g.set(x, y0 + 3, 'E')
+      }
     }
-    for (let x = 5; x <= 30; x += 6) g.set(x + i, y0, 'X')
+    for (let y = 12; y <= 17; y++) for (let x = 10; x <= 25; x++) g.set(x, y, 'K')
+    // dust motes drifting up out of the dark (idle)
+    const motes = [[[14, 30], [21, 24], [17, 18]], [[15, 28], [20, 22], [18, 16]], [[14, 26], [21, 20], [17, 14]]][f] ?? []
+    for (const [x, y] of motes) g.set(x, y, 'D')
   }
-  // dust motes drifting up out of the dark (idle)
-  const motes = [[[12, 20], [22, 15], [17, 10]], [[13, 18], [21, 13], [18, 8]], [[12, 16], [22, 11], [17, 6]]][f] ?? []
-  for (const [x, y] of motes) g.set(x, y, 'o')
+  // pillars of old dungeon stone, courses lit on the left
+  for (const x0 of [4, 26]) {
+    post(g, x0, 10, 6, 28, ['o', 'n', 'q'])
+    for (let y = 14; y < 38; y += 5) for (let x = x0; x < x0 + 6; x++) g.set(x, y, 'q')
+  }
+  // the arch
+  for (let x = 4; x <= 31; x++) {
+    const dx = (x + 0.5 - 18) / 14
+    const top = Math.round(3 + (1 - Math.sqrt(Math.max(0, 1 - dx * dx))) * 6)
+    for (let y = top; y <= top + 6; y++) g.set(x, y, y === top ? 'D' : (x - 4) % 5 === 0 ? 'q' : y > top + 4 ? 'n' : 'o')
+  }
+  stamp(g, 16, 3, ['cDDo', 'DKKD', '.oo.'])
   outline(g)
+  shadow(g, 18, 38.5, 16, 1.6)
   return g
 }
 
-/** Dungeon → hell: the floor split open into a ragged hole (after 0x72 `hole`), lava glowing deep inside, cracks running out. */
-function hellGate(f: number): Grid {
-  const W = 40
-  const H = 26
+/**
+ * Dungeon → hell: the floor split open into a hole glowing with lava deep inside (after 0x72 `hole`), ringed by jagged
+ * rocks thrust up round it — tall at the back, low in front so the glow shows. `open` false: the rock ring alone.
+ */
+function holeGate(f: number, open = true): Grid {
+  const W = 44
+  const H = 36
   const g = new Grid(W, H)
-  const r = createRandom(0x8e11)
-  // cracks radiating out over the floor, lit orange at their roots
-  for (const [a, len] of [[0.2, 9], [2.6, 8], [3.6, 7], [5.6, 9], [1.4, 5]] as const) {
-    let x = 20
-    let y = 13
-    for (let k = 0; k < len + 10; k++) {
-      x += Math.cos(a + (r() - 0.5) * 0.6)
-      y += Math.sin(a + (r() - 0.5) * 0.6) * 0.55
-      const px = Math.round(x)
-      const py = Math.round(y)
-      if (Math.hypot((px - 20) / 11, (py - 13) / 6) < 1) continue
-      g.set(px, py, k < 13 && (k + f) % 4 === 0 ? 'A' : 'E')
+  const cx = 22
+  const cy = 26
+  if (open) {
+    ellipse(g, cx, cy, 14, 7, (_, dy, d) => {
+      if (d > 0.84) return 'E'
+      if (dy < -0.3) return 'K'
+      const glow = [0.35, 0.5, 0.42][f] ?? 0.4
+      return d < glow ? 'b' : d < glow + 0.18 ? 'O' : d < glow + 0.32 ? 'A' : 'z'
+    })
+  }
+  // the rock ring: shards standing round the hole, back ones tall, front ones low; lit left faces, glow-lit inner edges
+  const shards: readonly (readonly [number, number, number, number])[] = [
+    [5, 26, 5, 14], [10, 21, 5, 18], [17, 19, 5, 16], [24, 19, 5, 19], [31, 21, 5, 15], [36, 26, 4, 12],
+    [8, 33, 5, 6], [20, 34, 6, 4], [31, 33, 5, 6],
+  ]
+  for (const [x0, base, w, hgt] of shards) {
+    for (let y = base - hgt; y <= base; y++) {
+      const t = (y - (base - hgt)) / hgt
+      const lean = Math.round((1 - t) * (x0 < cx ? 1 : -1))
+      for (let x = x0; x < x0 + w; x++) {
+        if (y < base - hgt + 2 && (x === x0 || x === x0 + w - 1)) continue
+        const inner = open && (x0 < cx ? x === x0 + w - 1 : x === x0) && y > base - hgt + 2
+        g.set(x + lean, y, inner && (y + f) % 3 === 0 ? 'A' : x === x0 ? 'u' : x === x0 + w - 1 ? 'p' : 's')
+      }
     }
   }
-  // the hole: far wall in shadow, the glow pulsing deep inside, near edge dark then lit lip
-  ellipse(g, 20, 13, 13, 7.5, (_, dy, d) => {
-    if (d > 0.88) return dy > 0 ? 'q' : 'E'
-    if (d > 0.76) return 'E'
-    if (dy < -0.35) return 'K'
-    const glow = [0.35, 0.5, 0.42][f] ?? 0.4
-    return d < glow ? 'b' : d < glow + 0.18 ? 'O' : d < glow + 0.32 ? 'A' : 'z'
-  })
-  for (const [x, y] of [[11, 9], [27, 8], [15, 17], [29, 15]] as const) g.set(x, y, 'X')
+  outline(g)
   return g
 }
 
@@ -281,77 +305,131 @@ function lightGate(f: number): Grid {
   return g
 }
 
-/** Default (a theme without its own gate yet): a ladder going down a hole in the floor (after 0x72 `floor_ladder`). */
-function ladderGate(f: number): Grid {
-  const W = 24
-  const H = 24
+/**
+ * Default (a theme without its own gate yet): a ladder going down a hole (after 0x72 `floor_ladder`) under a timber
+ * head frame — two posts and a beam with a rope. `open` false: the head frame alone.
+ */
+function defaultGate(f: number, open = true): Grid {
+  const W = 30
+  const H = 38
   const g = new Grid(W, H)
-  ellipse(g, 12, 12, 11, 10, (_, dy, d) => (d > 0.85 ? (dy < 0 ? 'u' : 's') : d > 0.72 ? 'p' : 'E'))
-  for (let y = 4; y <= 19; y++) {
-    g.set(8, y, 'T')
-    g.set(15, y, 'd')
-    if (y % 3 === 0) for (let x = 9; x <= 14; x++) g.set(x, y, y > 15 ? 'q' : 'M')
+  if (open) {
+    ellipse(g, 15, 30, 10, 6, (_, dy, d) => (d > 0.8 ? (dy < 0 ? 'E' : 's') : 'E'))
+    for (let y = 25; y <= 35; y++) {
+      g.set(12, y, 'T')
+      g.set(18, y, 'd')
+      if (y % 3 === 0) for (let x = 13; x <= 17; x++) g.set(x, y, 'M')
+    }
+    // a glint travelling down the rails (idle)
+    g.set(12, 26 + f * 3, 'h')
   }
-  // a glint travelling down the rails (idle)
-  g.set(8, 6 + f * 4, 'h')
+  for (const x0 of [3, 24]) post(g, x0, 6, 3, 30, ['T', 'd', 'n'])
+  for (let x = 2; x <= 27; x++) for (const y of [4, 5, 6]) g.set(x, y, y === 4 ? 'T' : y === 6 ? 'n' : 'd')
+  for (let y = 7; y <= (open ? 24 : 14); y++) g.set(15, y, 'N')
+  outline(g)
+  shadow(g, 15, 36.5, 14, 1.5)
+  return g
+}
+
+// ---------------------------------------------------------------- common: the floor cracking, the scar, debris
+
+/** The floor cracking where the gate will rise (2 frames: a small star, then wide cracks). Floor class, dark lines. */
+function riseCrack(frame: number): Grid {
+  const g = new Grid(48, 24)
+  const r = createRandom(0xc7a)
+  const arms = frame === 0 ? 5 : 8
+  for (let i = 0; i < arms; i++) {
+    let a = (i / arms) * Math.PI * 2 + r() * 0.5
+    let x = 24
+    let y = 12
+    const len = frame === 0 ? 7 + r() * 4 : 14 + r() * 8
+    for (let k = 0; k < len; k++) {
+      a += (r() - 0.5) * 0.5
+      x += Math.cos(a)
+      y += Math.sin(a) * 0.5
+      g.set(Math.round(x), Math.round(y), k < len * 0.4 ? 'E' : 'K')
+      if (frame === 1 && k < len * 0.3) g.set(Math.round(x), Math.round(y) + 1, 'E')
+    }
+  }
+  return g
+}
+
+/** The torn ground left round the gate's foot: a ragged dark ring, upturned clods on its rim, cracks running out. */
+function riseScar(): Grid {
+  const g = new Grid(48, 24)
+  const r = createRandom(0x5ca)
+  ellipse(g, 24, 13, 20, 9, (_, __, d) => (d > 0.78 ? (r() < 0.7 ? 'E' : null) : d > 0.62 && r() < 0.4 ? 'K' : null))
+  for (let i = 0; i < 8; i++) {
+    const a = r() * Math.PI * 2
+    let x = 24 + Math.cos(a) * 20
+    let y = 13 + Math.sin(a) * 9
+    for (let k = 0; k < 4; k++) {
+      x += Math.cos(a)
+      y += Math.sin(a) * 0.5
+      g.set(Math.round(x), Math.round(y), 'K')
+    }
+  }
+  return g
+}
+
+/** Debris chunks thrown up by the rising gate, in each floor's colours: lit, mid, shade (and a top accent). */
+const DEBRIS_RAMPS: Readonly<Record<string, readonly [string, string, string, string]>> = {
+  forest: ['n', 'q', 'X', 'Y'],
+  swamp: ['Y', 'Z', 'X', 'Q'],
+  camp: ['T', 'd', 'q', 'T'],
+  fortress: ['P', 't', 's', 'S'],
+  dungeon: ['o', 'n', 'q', 'D'],
+  hell: ['u', 'r', 'V', 'u'],
+  abyss: ['v', 'x', 'R', 'v'],
+}
+const DEBRIS_SHAPES: readonly (readonly string[])[] = [
+  ['.44.', '4112', '1122', '.23.'],
+  ['41.', '122', '.2.'],
+  ['.411', '41122', '.1223', '..33.'],
+]
+
+function debris(theme: string, kind: number): Grid {
+  const ramp = DEBRIS_RAMPS[theme] ?? DEBRIS_RAMPS.dungeon ?? ['o', 'n', 'q', 'D']
+  const rows = DEBRIS_SHAPES[kind] ?? DEBRIS_SHAPES[0] ?? []
+  const g = new Grid((rows[0]?.length ?? 4) + 2, rows.length + 2)
+  stamp(g, 1, 1, rows.map((row) => [...row].map((c) => (c === '1' ? ramp[1] : c === '2' ? ramp[2] : c === '3' ? 'X' : c === '4' ? ramp[0] : '.')).join('')))
   outline(g)
   return g
 }
 
-// ---------------------------------------------------------------- appear frames
-
-/**
- * The gate appearing (3 frames, once): standing gates rise out of the ground (only the lower rows shown, dust at the
- * foot); gates in the floor open out from their centre (an ellipse that grows).
- */
-function appear(full: Grid, style: 'rise' | 'open', frame: number): Grid {
-  const g = new Grid(full.w, full.h)
-  const k = [0.3, 0.6, 0.85][frame] ?? 1
-  for (let y = 0; y < full.h; y++) {
-    for (let x = 0; x < full.w; x++) {
-      const ch = full.get(x, y)
-      if (ch === '.') continue
-      const show =
-        style === 'rise' ? y >= full.h * (1 - k) : Math.hypot((x + 0.5 - full.w / 2) / (full.w / 2), (y + 0.5 - full.h / 2) / (full.h / 2)) < k
-      if (show) g.set(x, y, ch)
-    }
-  }
-  // dust and chips thrown up round the base
-  const r = createRandom(0xa99 + frame)
-  for (let i = 0; i < 10 - frame * 3; i++) {
-    const x = Math.round(full.w / 2 + (r() - 0.5) * full.w * 0.9)
-    const y = Math.round(full.h - 2 - r() * (style === 'rise' ? 6 : full.h * 0.6))
-    if (g.get(x, y) === '.') g.set(x, y, r() < 0.5 ? 'o' : 'n')
-  }
-  return g
-}
-
-/**
- * Gates by the theme they lead into, with how they appear and their pivot (relative to the sprite's top-left).
- * Keys: `gate_{id}_idle_{0..2}`, `gate_{id}_appear_{0..2}`.
- */
+/** Gates by kind (the `GateKind` of `src/battle/gate.ts`): size, pivot (bottom centre), and whether a standing frame rises alone. */
 export const GATES = {
-  swamp: { size: [40, 44], pivot: [20, 42], appear: 'rise' },
-  camp: { size: [44, 40], pivot: [22, 38], appear: 'rise' },
-  fortress: { size: [44, 44], pivot: [22, 42], appear: 'rise' },
-  dungeon: { size: [36, 30], pivot: [18, 15], appear: 'open' },
-  hell: { size: [40, 26], pivot: [20, 13], appear: 'open' },
-  abyss: { size: [32, 44], pivot: [16, 42], appear: 'rise' },
-  light: { size: [28, 48], pivot: [14, 44], appear: 'rise' },
-  ladder: { size: [24, 24], pivot: [12, 12], appear: 'open' },
+  vines: { size: [40, 44], pivot: [20, 42], frameOnly: false },
+  palisade: { size: [44, 40], pivot: [22, 38], frameOnly: false },
+  portcullis: { size: [44, 44], pivot: [22, 42], frameOnly: false },
+  stairs: { size: [36, 40], pivot: [18, 38], frameOnly: true },
+  hole: { size: [44, 36], pivot: [22, 34], frameOnly: true },
+  rift: { size: [32, 44], pivot: [16, 42], frameOnly: false },
+  light: { size: [28, 48], pivot: [14, 44], frameOnly: false },
+  default: { size: [30, 38], pivot: [15, 36], frameOnly: true },
 } as const
 export const GATE_IDLE_FPS = 6
-export const GATE_APPEAR_FPS = 5
+/** Common rise art: `gate_crack_{0,1}` and `gate_scar` (48×24, centred on the pivot), `gate_debris_{theme}_{0..2}`. */
+export const GATE_RISE_ART = { crack: { size: [48, 24] }, scar: { size: [48, 24] }, debrisThemes: Object.keys(DEBRIS_RAMPS), debrisKinds: 3 } as const
 
-const GATE_ART: Record<keyof typeof GATES, (f: number) => Grid> = {
-  swamp: swampGate, camp: campGate, fortress: fortressGate, dungeon: dungeonGate, hell: hellGate, abyss: abyssGate, light: lightGate, ladder: ladderGate,
+const GATE_ART: Record<keyof typeof GATES, (f: number, open?: boolean) => Grid> = {
+  vines: swampGate, palisade: campGate, portcullis: fortressGate, stairs: stairsGate, hole: holeGate, rift: abyssGate, light: lightGate, default: defaultGate,
 }
 
-export const SPRITES_GATES: Readonly<Record<string, Sprite>> = Object.fromEntries(
-  (Object.keys(GATES) as (keyof typeof GATES)[]).flatMap((id) => {
-    const art = GATE_ART[id]
-    const idle = [0, 1, 2].map((f) => [`gate_${id}_idle_${f}`, sprite(art(f).rows())] as const)
-    const appearing = [0, 1, 2].map((f) => [`gate_${id}_appear_${f}`, sprite(appear(art(0), GATES[id].appear, f).rows())] as const)
-    return [...idle, ...appearing]
-  }),
-)
+/**
+ * Keys: `gate_{kind}_idle_{0..2}`, `gate_{kind}_frame` (gates that lead down: the standing frame without the opening),
+ * `gate_crack_{0,1}`, `gate_scar`, `gate_debris_{theme}_{0..2}`.
+ */
+export const SPRITES_GATES: Readonly<Record<string, Sprite>> = {
+  ...Object.fromEntries(
+    (Object.keys(GATES) as (keyof typeof GATES)[]).flatMap((id) => {
+      const art = GATE_ART[id]
+      const idle = [0, 1, 2].map((f) => [`gate_${id}_idle_${f}`, sprite(art(f).rows())] as const)
+      return GATES[id].frameOnly ? [...idle, [`gate_${id}_frame`, sprite(art(0, false).rows())] as const] : idle
+    }),
+  ),
+  gate_crack_0: sprite(riseCrack(0).rows()),
+  gate_crack_1: sprite(riseCrack(1).rows()),
+  gate_scar: sprite(riseScar().rows()),
+  ...Object.fromEntries(Object.keys(DEBRIS_RAMPS).flatMap((t) => [0, 1, 2].map((k) => [`gate_debris_${t}_${k}`, sprite(debris(t, k).rows())] as const))),
+}
