@@ -1,11 +1,11 @@
 """Template motions for the big-mob blob templates (sheet 13 "Big-mob blob template", motion answers 2026-11-26).
 
-- run 4, 150 ms: the 0x72 walker (12 §7.2). The rigid upper body (head, shoulders, torso) bobs 0/-1/0/+1 px; the
-  head never moves sideways. The feet stay on the last row: f1 strides 1 px wider on each side, f2/f3 close in
-  1 px on each side. The hip (each leg's top row) never moves sideways; the rows below shear toward the foot
-  ("골반은 그대로고 다리부분 픽셀들만"). Legs grow a row when the body rises and tuck under the torso when it sinks.
-  Fists swing opposite to their leg, 1 px, along the torso's slope so the gap to the torso stays open: on the
-  stride the near fist goes up-out and the far fist down, on f3 the near fist down and the far fist up-out.
+- run 4, 150 ms (user: "보폭이 더크고 몸도 앞으로 약간 쏠리는"): contact / passing / contact / passing. On contact
+  the legs scissor 2 px at the foot (near back + far forward, then the other way), on passing they come together
+  and the body is up 1 px. The head, the shoulders and the upper torso lean 1 px forward in every frame (12 §7.2);
+  the head never moves sideways between frames. The hip (each leg's top row) never moves; the rows below shear
+  toward the foot ("골반은 그대로고 다리부분 픽셀들만"). Legs grow a row when the body rises.
+  Fists swing opposite to their leg, 1 px, along the torso's slope so the gap to the torso stays open.
 - idle 4, 200 ms: breathing sinks, never stretches up ("어깨 들썩임"). f0 rest; f1 torso, shoulders and fists sink
   1 (the head a frame late); f2 the head sinks too and the shoulders drop 1 more; f3 the shoulders come back to 1.
   A gap a moving part opens inside the figure shows the torso behind it.
@@ -26,11 +26,11 @@ import blob_template as bt   # noqa: E402  slop-exempt: needs sys.path set and a
 W, H = bt.W, bt.H
 ORDER = 'lLfstShF'   # back to front: far leg, near leg, far fist, far shoulder, torso, head, near shoulder, near fist
 
-RUN = {'ms': 150, 'frames': [   # body dy, near/far leg dx, near/far fist (dx, dy) relative to the body
-    dict(body=0, L=0, l=0, F=(0, 0), f=(0, 0)),
-    dict(body=-1, L=-1, l=1, F=(-1, -1), f=(0, 1)),
-    dict(body=0, L=1, l=-1, F=(0, 0), f=(0, 0)),
-    dict(body=1, L=1, l=-1, F=(0, 1), f=(1, -1)),
+RUN = {'ms': 150, 'lean': 1, 'frames': [   # body dy, near/far leg dx at the foot, near/far fist (dx, dy) vs the body
+    dict(body=0, L=-2, l=2, F=(0, 1), f=(1, -1)),     # contact: near leg back, far leg forward
+    dict(body=-1, L=0, l=0, F=(0, 0), f=(0, 0)),      # passing, in the air
+    dict(body=0, L=1, l=-1, F=(-1, -1), f=(0, 1)),    # contact: near leg forward, far leg back (1 px: both feet show)
+    dict(body=-1, L=0, l=0, F=(0, 0), f=(0, 0)),      # passing, in the air
 ]}
 IDLE = {'ms': 200, 'frames': [   # dy per part group
     dict(head=0, torso=0, shoulders=0, fists=0),
@@ -49,10 +49,12 @@ def parts(grid):
             if p: P[p].append((x, y, c))
     return P
 
-def compose(P, moves, leg_dx, torso_dy):
+def compose(P, moves, leg_dx, torso_dy, lean=0):
     """moves: part -> (dx, dy). Legs keep their feet on the last row; a raised torso stretches them by repeating each
-    leg's top row, a lowered torso covers their top. Each part is drawn with its ink, back to front."""
+    leg's top row, a lowered torso covers their top. `lean` shifts the head, the shoulders and the upper half of the
+    torso forward; the lower torso and the hip stay. Each part is drawn with its ink, back to front."""
     g = [['.'] * W for _ in range(H)]
+    ty = [y for _, y, c in P['t'] if c != 'a']; mid = (min(ty) + max(ty)) / 2
     for p in ORDER:
         cells = P[p]
         if p in 'Ll':
@@ -60,10 +62,13 @@ def compose(P, moves, leg_dx, torso_dy):
             extra = [(x, top - k, c) for k in range(1, -torso_dy + 1) for x, y, c in cells if y == top] if torso_dy < 0 else []
             hip = top - max(0, -torso_dy)
             for x, y, c in cells + extra:   # the hip stays; the rows below shear toward the foot (user 2026-11-26)
-                g[y][x + math.floor(dx * (y - hip) / (H - 1 - hip) + 0.5)] = p if c != 'a' else 'a'
+                off = dx * (y - hip) / (H - 1 - hip)
+                g[y][x + int(math.copysign(math.floor(abs(off) + 0.5), off))] = p if c != 'a' else 'a'
         else:
             dx, dy = moves[p]
-            for x, y, c in cells: g[y + dy][x + dx] = p if c != 'a' else 'a'
+            for x, y, c in cells:
+                lx = lean if p in 'hSs' or (p == 't' and y < mid) else 0
+                g[y + dy][x + dx + lx] = p if c != 'a' else 'a'
     return [''.join(r) for r in close_leg_ink(fill_holes(g))]
 
 def close_leg_ink(g):
@@ -94,7 +99,7 @@ def run_frames(P):
         b = f['body']
         moves = {p: (0, b) for p in 'htSs'}
         moves['F'] = (f['F'][0], b + f['F'][1]); moves['f'] = (f['f'][0], b + f['f'][1])
-        out.append(compose(P, moves, {'L': f['L'], 'l': f['l']}, b))
+        out.append(compose(P, moves, {'L': f['L'], 'l': f['l']}, b, RUN['lean']))
     return out
 
 def idle_frames(P):
