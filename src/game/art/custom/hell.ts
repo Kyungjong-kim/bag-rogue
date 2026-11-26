@@ -530,46 +530,98 @@ function lavaCrack(kind: 'a' | 'b', frame: number): Sprite {
 
 export const HELL_CRACKS = { a: { size: [44, 12] }, b: { size: [36, 20] }, frames: 2, fps: 3 } as const
 
-// ---------------------------------------------------------------- hazard: fire vents
+// ---------------------------------------------------------------- hazard: fire vents (earthquake fissures)
 
 /**
- * Fire vent (spec §2): a small crater — a low mound of basalt with a cracked rim round a black throat; pivot = the
- * throat's centre. `cold`: dark and still. `heat_0`: the throat glows and the rim's inner edge catches red, a wisp of
- * smoke; `heat_1`: the glow spreads out through the rim's cracks in orange, more smoke (the warning is unmistakable).
- * `burst_{0..2}`: a column of fire out of the throat, its base spreading to the hit circle (radius 22).
+ * Fire vent (spec §2): no hole — the ground splits like an earthquake before lava breaks out. Pivot = the fissure's
+ * centre. `healed`: a faint healed scar, one dark line (and a single dim ember) so the spot can be learnt.
+ * `warn_{0..2}` (1.0 s): the split spreads from the centre outward in three stages, wider and brighter each time —
+ * lava light in the gap (yellow 1 px down the middle from the last stage, orange beside it, dark walls), a faint orange
+ * spill on the ground beside it, stones flicked up round it. `burst_{0..2}`: lava and a column of fire out of the
+ * split, flame spreading to the hit circle (radius 22). `cool`: the gap dulling to dark red, smoke, before it heals.
+ * The split is drawn as a depression (dark walls, the lit basalt lip outside on the near side).
  */
-export const HELL_VENT = { size: [48, 56], pivot: [24, 46], hitRadius: 22, heatFrames: 2, burstFrames: 3, fps: 10 } as const
+export const HELL_VENT = {
+  size: [56, 60], pivot: [28, 48], hitRadius: 22, warnFrames: 3, burstFrames: 3, coolFrames: 1, fps: 10,
+} as const
 
-/** The rim's cracks: angles (radians) where the mound is split from the throat to its foot. */
-const VENT_CRACKS = [0.5, 2.3, 3.9, 5.4] as const
+type Pt = readonly [number, number]
 
-function crater(g: Grid, px: number, py: number, heat: number): void {
-  // mound: outer slope, a lit crest, the dark inner wall, the throat
-  for (let y = py - 6; y <= py + 5; y++) {
-    for (let x = px - 11; x <= px + 11; x++) {
-      const dx = (x + 0.5 - px) / 11
-      const dy = (y + 0.5 - py) / 5.5
-      const d = Math.hypot(dx, dy)
-      if (d >= 1) continue
-      const a = (Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2)
-      const crack = VENT_CRACKS.some((c) => Math.abs(a - c) < 0.12) && d > 0.45
-      let ch: string
-      if (d < 0.32) ch = heat === 0 ? 'D' : heat === 1 ? (d < 0.18 ? 'R' : 'D') : d < 0.2 ? 'O' : 'j'
-      else if (d < 0.45) ch = heat >= 1 && dy < 0.3 ? (heat === 2 ? 'A' : 'i') : 'K'
-      else if (d < 0.58) ch = dy < 0 ? 'q' : 'H'
-      else ch = dy < -0.2 || dx < -0.5 ? 'H' : dy > 0.4 ? 'K' : 'G'
-      if (crack) ch = heat === 2 ? (d < 0.75 ? 'A' : 'z') : heat === 1 && d < 0.6 ? 'R' : 'K'
-      g.set(x, y, ch)
+/** The fissure's arms from the centre (two main arms left and right, three branches), seeded once. */
+const FISSURE_ARMS: readonly (readonly Pt[])[] = (() => {
+  const r = createRandom(0xf155)
+  const arm = (a0: number, len: number): Pt[] => {
+    const pts: Pt[] = []
+    let x = 0
+    let y = 0
+    let a = a0
+    for (let k = 0; k < len; k++) {
+      a += (r() - 0.5) * 0.9
+      x += Math.cos(a)
+      y += Math.sin(a) * 0.5
+      const p: Pt = [Math.round(x), Math.round(y)]
+      const last = pts[pts.length - 1]
+      if (!last || last[0] !== p[0] || last[1] !== p[1]) pts.push(p)
     }
+    return pts
   }
+  return [arm(Math.PI, 22), arm(0, 22), arm(-Math.PI * 0.62, 12), arm(Math.PI * 0.35, 11), arm(-Math.PI * 0.2, 9)]
+})()
+
+/**
+ * Draws the fissure grown to `grow` (0..1 of every arm, from the centre) at glow `level`: 0 healed (dark line only),
+ * 1 dim (dark-orange core), 2 orange, 3 bright (yellow middle, orange beside), 4 cooling (dark red).
+ */
+function fissure(g: Grid, px: number, py: number, grow: number, level: number): void {
+  const spill: Pt[] = []
+  FISSURE_ARMS.forEach((arm, ai) => {
+    const n = Math.round(arm.length * grow * (ai < 2 ? 1 : 0.85))
+    arm.slice(0, n).forEach(([dx, dy], k) => {
+      const x = px + dx
+      const y = py + dy
+      const t = k / Math.max(1, arm.length)
+      // width across the gap: 1 at the tips, up to 3 near the centre in the bright stage
+      const half = level >= 3 && ai < 2 && t < 0.4 ? 1 : 0
+      for (let w = -half - 1; w <= half + 1; w++) {
+        const yy = y + w
+        const wall = Math.abs(w) === half + 1
+        let ch: string
+        if (level === 0) ch = wall ? '.' : 'K'
+        else if (wall) ch = 'K'
+        else if (level === 1) ch = 'z'
+        else if (level === 2) ch = t < 0.5 ? 'A' : 'z'
+        else if (level === 3) ch = w === 0 && t < 0.7 ? 'Y' : t < 0.8 ? 'O' : 'A'
+        else ch = t < 0.3 ? 'z' : 'R'
+        if (ch !== '.') g.set(x, yy, ch)
+      }
+      // the lit lip on the near side, outermost
+      if (level > 0 && g.get(x, y + half + 2) === '.') g.set(x, y + half + 2, 'H')
+      if (level >= 2 && t < 0.35) spill.push([x, y - half - 2], [x, y + half + 3])
+    })
+  })
+  // a faint orange spill on the ground just beside the brightest part of the gap
+  for (const [x, y] of spill) if (g.get(x, y) === '.') g.set(x, y, level >= 3 ? 'z' : 'R')
+  if (level === 0) g.set(px + 1, py, 'R')
 }
 
-function vent(state: 'cold' | 'heat' | 'burst', frame: number): Sprite {
+/** Stones flicked up round the split while it opens: [dx, dy] above the floor per stage. */
+const VENT_STONES: readonly (readonly Pt[])[] = [[], [[-9, -4], [7, -3]], [[-14, -7], [5, -6], [12, -3], [-4, -9]]]
+
+function vent(state: 'healed' | 'warn' | 'burst' | 'cool', frame: number): Sprite {
   const [W, H] = HELL_VENT.size
   const [px, py] = HELL_VENT.pivot
   const g = new Grid(W, H)
+  if (state === 'healed') fissure(g, px, py, 0.55, 0)
+  if (state === 'warn') {
+    fissure(g, px, py, [0.4, 0.7, 1][frame] ?? 1, frame + 1)
+    for (const [dx, dy] of VENT_STONES[frame] ?? []) {
+      g.set(px + dx, py + dy, 'r')
+      g.set(px + dx + 1, py + dy, 'p')
+      g.set(px + dx, py + 3, 'K')
+    }
+  }
   if (state === 'burst') {
-    // the burst's footprint on the floor: flame spreading to the hit circle, brighter inward
+    // flame spreading over the hit circle, brighter inward, then the split blazing under the column
     const R = HELL_VENT.hitRadius * ([0.55, 0.9, 1][frame] ?? 1)
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
@@ -577,19 +629,9 @@ function vent(state: 'cold' | 'heat' | 'burst', frame: number): Sprite {
         if (d < 1) g.set(x, y, d > 0.82 ? 'z' : d > 0.6 ? 'A' : 'O')
       }
     }
-  }
-  crater(g, px, py, state === 'cold' ? 0 : state === 'heat' ? frame + 1 : 2)
-  if (state === 'heat') {
-    const smoke: readonly (readonly [number, number])[] =
-      frame === 0 ? [[0, -6], [1, -8], [0, -10]] : [[1, -6], [0, -8], [1, -10], [2, -12], [1, -14], [-1, -9]]
-    for (const [dx, dy] of smoke) {
-      g.set(px + dx, py + dy, 'r')
-      g.set(px + dx + 1, py + dy, 'X')
-    }
-  }
-  if (state === 'burst') {
+    fissure(g, px, py, 1, 3)
     const top = [30, 6, 14][frame] ?? 14
-    for (let y = top; y <= py - 1; y++) {
+    for (let y = top; y <= py; y++) {
       const t = (py - y) / (py - top)
       const half = Math.round((frame === 0 ? 3 : 6) * (1 - t * 0.7) + Math.sin(y * 0.9 + frame * 2) * 1.2)
       for (let dx = -half; dx <= half; dx++) {
@@ -597,7 +639,19 @@ function vent(state: 'cold' | 'heat' | 'burst', frame: number): Sprite {
         g.set(px + dx, y, d < 0.35 && t < 0.8 ? 'Y' : d < 0.7 ? 'B' : d < 0.9 ? 'O' : 'A')
       }
     }
+    // smaller jets of lava out of the split's arms
+    for (const [dx, h] of [[-12, 6], [11, 5]] as const) {
+      if (frame === 0) continue
+      for (let y = py - h - frame; y < py; y++) g.set(px + dx, y, y < py - h ? 'y' : 'O')
+    }
     for (const [dx, dy] of [[-7, -20], [6, -26], [-4, -34], [8, -14]] as const) if (frame > 0) g.set(px + dx, py + dy - frame * 2, 'y')
+  }
+  if (state === 'cool') {
+    fissure(g, px, py, 1, 4)
+    for (const [dx, dy] of [[0, -4], [1, -6], [0, -8], [-6, -3], [-7, -5], [8, -3]] as const) {
+      g.set(px + dx, py + dy, 'r')
+      g.set(px + dx + 1, py + dy, 'X')
+    }
   }
   return sprite(g.rows())
 }
@@ -685,8 +739,8 @@ const PROP_ART: Record<keyof typeof HELL_PROPS, () => Sprite> = {
 
 /**
  * Texture keys: `hell_base_{0..5}`, `hell_patch_{kind}`, `hell_decal_{kind}`, `hell_prop_{kind}`,
- * `hell_pool_{s,m,l}_{0..2}`, `hell_river_{0..2}`, `hell_crack_{a,b}_{0,1}`, `hell_vent_cold`, `hell_vent_heat_{0,1}`,
- * `hell_vent_burst_{0..2}`, `hell_altar_{0,1}`, `hell_altar_broken`, `hell_altar_glyph`. For review: not in `SPRITES` yet.
+ * `hell_pool_{s,m,l}_{0..2}`, `hell_river_{0..2}`, `hell_crack_{a,b}_{0,1}`, `hell_vent_healed`, `hell_vent_warn_{0..2}`,
+ * `hell_vent_burst_{0..2}`, `hell_vent_cool`, `hell_altar_{0,1}`, `hell_altar_broken`, `hell_altar_glyph`. For review: not in `SPRITES` yet.
  */
 export const SPRITES_HELL: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2, 3, 4, 5].map((n) => [`hell_base_${n}`, baseTile(n)])),
@@ -702,9 +756,10 @@ export const SPRITES_HELL: Readonly<Record<string, Sprite>> = {
   ),
   ...Object.fromEntries([0, 1, 2].map((f) => [`hell_river_${f}`, lavaRiver(f)])),
   ...Object.fromEntries((['a', 'b'] as const).flatMap((k) => [0, 1].map((f) => [`hell_crack_${k}_${f}`, lavaCrack(k, f)]))),
-  hell_vent_cold: vent('cold', 0),
-  ...Object.fromEntries([0, 1].map((f) => [`hell_vent_heat_${f}`, vent('heat', f)])),
+  hell_vent_healed: vent('healed', 0),
+  ...Object.fromEntries([0, 1, 2].map((f) => [`hell_vent_warn_${f}`, vent('warn', f)])),
   ...Object.fromEntries([0, 1, 2].map((f) => [`hell_vent_burst_${f}`, vent('burst', f)])),
+  hell_vent_cool: vent('cool', 0),
   ...Object.fromEntries([0, 1].map((f) => [`hell_altar_${f}`, altar('lit', f)])),
   hell_altar_broken: altar('broken', 0),
   hell_altar_glyph: altarGlyph(),
