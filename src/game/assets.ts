@@ -2,7 +2,7 @@ import type Phaser from 'phaser'
 import { isBagPiece } from '../core/data/items'
 import type { CharacterId, ItemId, WeaponId } from '../core/types'
 import type { EnemyId } from '../core/data/stages'
-import type { BossPose } from '../battle/bossAi'
+import type { BossAttack, BossPose } from '../battle/bossAi'
 import { BOULDER_CRUMBLE_FRAME } from '../battle/ogre'
 import { BONE_SPIKE_FPS, BONE_HAND_FPS, SPIN_SLASH_FPS } from '../battle/skeletonKing'
 import { CHEST_OPEN_TIME } from '../battle/dungeonGimmicks'
@@ -17,7 +17,7 @@ import { DUNGEON_CANDLES, DUNGEON_TOMBS } from './art/custom/dungeon'
 import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
 import { DUNGEON_FX_FRAMES } from './art/custom/dungeonUnits'
 import { FORTRESS_FX_FRAMES } from './art/custom/fortressFx'
-import { OGRE_LIFT_SIZE, OGRE_SIZE, OGRE_SWING_SIZE } from './art/custom/fortressUnits'
+import { OGRE_FEET } from '../battle/attackAnim'
 import { TOWER_COLLAPSE, TOWER_HIT } from './art/custom/towerDamage'
 import { STRUCTURE_COLLAPSE, STRUCTURE_DAMAGE_ART, STRUCTURE_HIT } from './art/custom/structureDamage'
 import { gridToRgba, type Sprite } from './art/grid'
@@ -73,7 +73,8 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'orc-chief': { anim: 'orc_chief_run', scale: 3, radius: 18, color: 0x7a9e3c },
   'orc-soldier': { anim: 'orc_soldier_run', scale: 1, radius: 7, color: 0x7b8994 },
   'orc-archer': { anim: 'orc_archer_run', scale: 1, radius: 7, color: 0x7b8994 },
-  ogre: { anim: 'ogre_run', scale: 2, radius: 20, color: 0x7b8994 },
+  // the round-3 original ogre (53×36 run): feet where the old 40×36 art had them
+  ogre: { anim: 'orig_ogre_run', origin: originalOrigin('orig_ogre_run', OGRE_FEET), scale: 2, radius: 20, color: 0x7b8994 },
   // the 0x72 mimic chest's open frames loop as its hop (`createAnimations`)
   mimic: { anim: 'chest_mimic_open_anim', scale: 1, radius: 8, color: 0x8f563b },
   'skeleton-soldier': { anim: 'skeleton_soldier_run', scale: 1, radius: 7, color: 0xdeeed6 },
@@ -104,15 +105,6 @@ export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, PoseFrames>>> =
     cleave: 'orc_chief_cleave_up',
     cleaveStrike: 'orc_chief_cleave_down',
   },
-  ogre: {
-    slam: 'ogre_slam',
-    jump: 'ogre_run_f0',
-    quake: 'ogre_quake',
-    swingUp: 'ogre_swing_up',
-    swing: 'ogre_swing',
-    swingEnd: 'ogre_swing_end',
-    lift: 'ogre_lift',
-  },
   // no dedicated raised-sword frame: the run frame (sword held up) is held still for the spin warning and the stagger
   // big demon (hell): the breath frame is 48x36 on the same centre and feet row as the 32x36 run frames (default origin)
   'big-demon': {
@@ -135,17 +127,17 @@ export const ENEMY_POSE_ANIMS: Readonly<Partial<Record<EnemyId, Readonly<Partial
 }
 
 /**
- * Origin of a pose frame drawn on a bigger canvas than the run frames (`base`, shown at origin 0.5, 0.5), so the body
- * keeps its centre and feet row when the boss swaps to it: the canvas grew `size - base` px, split evenly left/right
- * (`ogre_swing*`) and all on top (`ogre_lift`). Frames not listed use the default origin.
+ * Bosses whose attacks are short animations (`src/battle/attackAnim.ts`, manual 14) instead of held pose frames: the
+ * attack's frames (`steps` in `gen/originals.ts`, each on its own canvas and feet pivot), the idle loop once an attack's
+ * frames have run out before it chases again, a trail drawn behind the body with given frames, and the feet distance.
  */
-const poseOrigin = (base: readonly [number, number], size: readonly [number, number]): readonly [number, number] =>
-  [(base[0] / 2 + (size[0] - base[0]) / 2) / size[0], (size[1] - base[1] / 2) / size[1]]
-export const POSE_FRAME_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
-  ogre_lift: poseOrigin(OGRE_SIZE, OGRE_LIFT_SIZE),
-  ogre_swing_up: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
-  ogre_swing: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
-  ogre_swing_end: poseOrigin(OGRE_SIZE, OGRE_SWING_SIZE),
+export const ENEMY_ATTACK_ANIMS: Readonly<Partial<Record<EnemyId, { attacks: Readonly<Partial<Record<BossAttack, string>>>; idle: string; trail: { attack: BossAttack; anim: string } | null; feet: number }>>> = {
+  ogre: {
+    attacks: { quake: 'orig_ogre_quake', hammerSwing: 'orig_ogre_hammerSwing', boulder: 'orig_ogre_boulder', slam: 'orig_ogre_slam' },
+    idle: 'orig_ogre_idle',
+    trail: { attack: 'hammerSwing', anim: 'orig_ogre_hammerSwing_trail' },
+    feet: OGRE_FEET,
+  },
 }
 
 /** Loop a boss plays while it rushes along a charge lane (its `charge` pose frame is held while it aims). */
@@ -248,7 +240,8 @@ export function createAnimations(anims: Phaser.Animations.AnimationManager): voi
   // Original cast at the manifest's timing: idle and run loop, the hit frame holds (the game swaps it back), the dust
   // plays once and holds its last frame a little longer.
   for (const [key, a] of Object.entries(ORIGINAL_ANIMS)) {
-    if (anims.exists(key)) continue
+    // frames on their own canvases (boss attacks, trails) are set frame by frame by the world, not played as loops
+    if (anims.exists(key) || a.steps) continue
     const frames = Array.from({ length: a.frames }, (_, i) => (i === a.frames - 1 && a.holdLast > 0 ? { key: `${key}_${i}`, duration: a.ms + a.holdLast } : { key: `${key}_${i}` }))
     anims.create({ key, frames, frameRate: 1000 / a.ms, repeat: a.loop ? -1 : 0 })
   }

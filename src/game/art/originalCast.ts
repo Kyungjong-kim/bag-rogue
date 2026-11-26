@@ -15,6 +15,11 @@ export function originalOrigin(anim: string, feet: number): readonly [number, nu
   return [(art.pivot[0] + 0.5) / w, (art.pivot[1] + 1 - feet) / h]
 }
 
+/** Origin of one frame on its own canvas (`steps` in gen/originals.ts), as `originalOrigin`: feet `feet` px below. */
+export function stepOrigin(step: { size: readonly [number, number]; pivot: readonly [number, number] }, feet: number): readonly [number, number] {
+  return [(step.pivot[0] + 0.5) / step.size[0], (step.pivot[1] + 1 - feet) / step.size[1]]
+}
+
 /**
  * The hero's animation at `now` (scene ms, running through hit-stop): the hit frame from the hurt until `hitUntil`,
  * then run or idle.

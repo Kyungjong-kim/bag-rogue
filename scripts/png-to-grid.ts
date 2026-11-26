@@ -4,8 +4,8 @@
  * or a half-transparent pixel, aborts the run.
  * Run from the repo root (outDir is cwd-relative): node scripts/png-to-grid.ts <0x72 frames folder> <item pack 1 folder> <item pack 2 folder> [pixelfx records/bagrogue folder]
  * The optional 4th folder holds the baked pixelfx effects (<name>/<name>.png + <name>.json); without it gen/fx.ts is left as it is.
- * `--originals=<final-round1 folder>` (anywhere in the arguments) also converts the original cast's frames
- * (ORIGINAL_SOURCES: `<dir>/<motion>_f<N>.png` + `<dir>/manifest.json`) into gen/originals.ts; without it that file is left as it is.
+ * `--originals=<character-design folder>` (anywhere in the arguments) also converts the original cast's frames
+ * (ORIGINAL_SOURCES: `<dir>/manifest.json` and its PNGs) into gen/originals.ts; without it that file is left as it is.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +17,7 @@ const args = process.argv.slice(2)
 const originalsDir = args.find((a) => a.startsWith('--originals='))?.slice('--originals='.length)
 const [frames, pack1, pack2, fxDir] = args.filter((a) => !a.startsWith('--'))
 if (!frames || !pack1 || !pack2 || ![frames, pack1, pack2, ...(fxDir ? [fxDir] : []), ...(originalsDir ? [originalsDir] : [])].every((p) => existsSync(p))) {
-  console.error('usage: node scripts/png-to-grid.ts <0x72 frames> <item pack 1> <item pack 2> [pixelfx records/bagrogue] [--originals=<final-round1 folder>]')
+  console.error('usage: node scripts/png-to-grid.ts <0x72 frames> <item pack 1> <item pack 2> [pixelfx records/bagrogue] [--originals=<character-design folder>]')
   process.exit(1)
 }
 
@@ -193,45 +193,85 @@ if (fxDir) {
   fxCount = `, ${frameLines.length} fx frames in ${FX_SOURCES.length} effects`
 }
 
-// Original cast: each motion's frame PNGs, in the 0x72 palette, rows packed like fx; timing and pivot from the manifest.
+// Original cast: each motion's frame PNGs, in the 0x72 palette, rows packed like fx; timing, canvas and feet pivot from the
+// manifest (per motion, or per frame when the frames are objects), fx trails tied to body frames, rock stills by key.
 let originalsCount = ''
 if (originalsDir) {
+  interface FrameSpec { file: string; ms?: number; kind?: string; key?: string | null; phase?: string | null; canvas?: [number, number]; pivot_feet?: [number, number]; with_frame?: string }
   interface Manifest {
-    canvas: [number, number]
-    pivot_feet_centre: [number, number]
-    motions: Record<string, { frames?: number; ms_per_frame?: number; hold_ms?: number; loop?: boolean; last_frame_hold_ms?: number }>
+    canvas?: [number, number]
+    pivot_feet_centre?: [number, number]
+    motions: Record<string, { frames?: number | (string | FrameSpec)[]; ms_per_frame?: number; hold_ms?: number; loop?: boolean; last_frame_hold_ms?: number; canvas?: [number, number]; pivot_feet?: [number, number] }>
+    fx?: Record<string, { frames: FrameSpec[] }>
+    rock?: Record<string, FrameSpec | string>
   }
-  const sets: { key: string; frames: string[][]; ms: number; loop: boolean; holdLast: number; size: [number, number]; pivot: [number, number] }[] = []
+  interface Step { ms: number; size: [number, number]; pivot: [number, number]; key: string | null; phase: string | null; with: number | null }
+  const sets: { key: string; frames: string[][]; ms: number; loop: boolean; holdLast: number; size: [number, number]; pivot: [number, number]; steps: Step[] | null }[] = []
+  const stills: [string, string[]][] = []
+  const load = (file: string, size: [number, number] | undefined): string[] => {
+    const png = read(file)
+    if (size && (png.width !== size[0] || png.height !== size[1])) throw new Error(`${file}: ${png.width}x${png.height}, manifest says ${size[0]}x${size[1]}`)
+    const rows = rowsOf(file, chars0x72)
+    if (rows.some((r) => r.includes('?'))) throw new Error(`${file}: a colour not in the 0x72 palette`)
+    checkRoundTrip(file, rows, palette0x72)
+    return rows
+  }
   for (const { dir, key } of ORIGINAL_SOURCES) {
-    const manifest = JSON.parse(readFileSync(join(originalsDir, dir, 'manifest.json'), 'utf8')) as Manifest
-    const [w, h] = manifest.canvas
+    const root = join(originalsDir, dir)
+    const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')) as Manifest
+    const index = new Map<string, number>()
     for (const [motion, m] of Object.entries(manifest.motions)) {
       if (!m.frames) continue
+      const list: (string | FrameSpec)[] = typeof m.frames === 'number' ? Array.from({ length: m.frames }, (_, i) => `${motion}_f${i}.png`) : m.frames
+      const size = m.canvas ?? manifest.canvas
+      const pivot = m.pivot_feet ?? manifest.pivot_feet_centre
       const ms = m.ms_per_frame ?? m.hold_ms
-      if (!ms) throw new Error(`${dir} ${motion}: no frame time`)
-      const frames = Array.from({ length: m.frames }, (_, i) => {
-        const file = join(originalsDir, dir, `${motion}_f${i}.png`)
-        const png = read(file)
-        if (png.width !== w || png.height !== h) throw new Error(`${file}: ${png.width}x${png.height}, manifest says ${w}x${h}`)
-        const rows = rowsOf(file, chars0x72)
-        if (rows.some((r) => r.includes('?'))) throw new Error(`${file}: a colour not in the 0x72 palette`)
-        checkRoundTrip(file, rows, palette0x72)
-        return rows
+      const perFrame = list.some((f) => typeof f !== 'string')
+      const steps: Step[] = []
+      const frames = list.map((f, i) => {
+        const spec: FrameSpec = typeof f === 'string' ? { file: f } : f
+        index.set(spec.file, i)
+        const fSize = spec.canvas ?? size
+        const fPivot = spec.pivot_feet ?? pivot
+        const fMs = spec.ms ?? ms
+        if (!fSize || !fPivot || !fMs) throw new Error(`${dir} ${motion} ${spec.file}: no canvas, pivot or frame time`)
+        steps.push({ ms: fMs, size: fSize, pivot: fPivot, key: spec.key ?? null, phase: spec.phase ?? null, with: null })
+        return load(join(root, spec.file), fSize)
       })
-      sets.push({ key: `${key}_${motion}`, frames, ms, loop: m.loop === true, holdLast: m.last_frame_hold_ms ?? 0, size: [w, h], pivot: manifest.pivot_feet_centre })
+      const first = steps[0]
+      if (!first) throw new Error(`${dir} ${motion}: no frames`)
+      sets.push({ key: `${key}_${motion}`, frames, ms: first.ms, loop: m.loop === true, holdLast: m.last_frame_hold_ms ?? 0, size: first.size, pivot: first.pivot, steps: perFrame ? steps : null })
+    }
+    for (const [name, fx] of Object.entries(manifest.fx ?? {})) {
+      const steps: Step[] = []
+      const frames = fx.frames.map((spec) => {
+        const w = spec.with_frame ? index.get(spec.with_frame) : undefined
+        if (!spec.canvas || !spec.pivot_feet || w === undefined) throw new Error(`${dir} fx ${name} ${spec.file}: no canvas, pivot or body frame`)
+        steps.push({ ms: 0, size: spec.canvas, pivot: spec.pivot_feet, key: null, phase: null, with: w })
+        return load(join(root, spec.file), spec.canvas)
+      })
+      const first = steps[0]
+      if (!first) continue
+      sets.push({ key: `${key}_${name}`, frames, ms: 0, loop: false, holdLast: 0, size: first.size, pivot: first.pivot, steps })
+    }
+    for (const [still, spec] of Object.entries(manifest.rock ?? {})) {
+      if (typeof spec === 'string' || !spec.file) continue
+      stills.push([still, load(join(root, spec.file), spec.canvas)])
     }
   }
-  const frameLines = sets.flatMap(({ key, frames: fs }) => fs.map((rows, i) => {
-    const packed = rows.map((r) => {
-      const p = packRow(r)
-      if (unpackRow(p) !== r) throw new Error(`${key} ${i}: packed row does not unpack to the same row`)
-      return p
-    })
-    return `  ${JSON.stringify(`${key}_${i}`)}: frame([\n${packed.map((r) => `    ${JSON.stringify(r)},`).join('\n')}\n  ]),`
-  }))
+  const packed = (label: string, rows: string[]): string => rows.map((r) => {
+    const p = packRow(r)
+    if (unpackRow(p) !== r) throw new Error(`${label}: packed row does not unpack to the same row`)
+    return `    ${JSON.stringify(p)},`
+  }).join('\n')
+  const frameLines = [
+    ...sets.flatMap(({ key, frames: fs }) => fs.map((rows, i) => `  ${JSON.stringify(`${key}_${i}`)}: frame([\n${packed(`${key} ${i}`, rows)}\n  ]),`)),
+    ...stills.map(([still, rows]) => `  ${JSON.stringify(still)}: frame([\n${packed(still, rows)}\n  ]),`),
+  ]
+  const stepText = (st: Step): string => `{ ms: ${st.ms}, size: [${st.size.join(', ')}], pivot: [${st.pivot.join(', ')}], key: ${JSON.stringify(st.key)}, phase: ${JSON.stringify(st.phase)}${st.with === null ? '' : `, with: ${st.with}`} }`
   writeFileSync(join(outDir, 'originals.ts'), [
-    '// Original cast, round 1 (Bag Rogue, user-approved): the character session\'s final frames, converted here.',
-    '// Generated by scripts/png-to-grid.ts — do not edit; change ORIGINAL_SOURCES in src/game/art/sources.ts and re-run with --originals=<final-round1 folder>.',
+    '// Original cast (Bag Rogue, user-approved): the character session\'s final frames, converted here.',
+    '// Generated by scripts/png-to-grid.ts — do not edit; change ORIGINAL_SOURCES in src/game/art/sources.ts and re-run with --originals=<character-design folder>.',
     "import { unpackRow, type Sprite } from '../grid'",
     "import { PALETTE_0X72 } from './0x72'",
     '',
@@ -239,21 +279,31 @@ if (originalsDir) {
     '/** Rows are run-length packed (`packRow` in grid.ts) and unpacked once on load. */',
     'const frame = (rows: readonly string[]): Sprite => ({ palette: P, rows: rows.map(unpackRow) })',
     '',
-    '/** Frames of every original animation, keys `${key}_${i}`. */',
+    '/** Frames of every original animation (`${key}_${i}`) and the rock stills (by their own keys). */',
     'export const SPRITES_ORIGINALS: Readonly<Record<string, Sprite>> = {',
     ...frameLines,
     '}',
     '',
+    '/** One frame of a motion drawn on its own canvas: ms, canvas, feet pivot, its key name and phase; fx frames: the body frame `with`. */',
+    'export interface OriginalStep {',
+    '  ms: number',
+    '  size: readonly [number, number]',
+    '  pivot: readonly [number, number]',
+    '  key: string | null',
+    '  phase: string | null',
+    '  with?: number',
+    '}',
+    '',
     '/**',
     ' * Per animation (from the manifest): frame count, ms per frame, loop flag, extra hold on the last frame (ms), canvas',
-    ' * size and the feet-centre pivot (pixel column and the ground row).',
+    ' * size and the feet-centre pivot (pixel column and the ground row); `steps` when each frame has its own.',
     ' */',
-    'export const ORIGINAL_ANIMS: Readonly<Record<string, { frames: number; ms: number; loop: boolean; holdLast: number; size: readonly [number, number]; pivot: readonly [number, number] }>> = {',
-    ...sets.map(({ key, frames: fs, ms, loop, holdLast, size, pivot }) => `  ${JSON.stringify(key)}: { frames: ${fs.length}, ms: ${ms}, loop: ${loop}, holdLast: ${holdLast}, size: [${size.join(', ')}], pivot: [${pivot.join(', ')}] },`),
+    'export const ORIGINAL_ANIMS: Readonly<Record<string, { frames: number; ms: number; loop: boolean; holdLast: number; size: readonly [number, number]; pivot: readonly [number, number]; steps?: readonly OriginalStep[] }>> = {',
+    ...sets.map(({ key, frames: fs, ms, loop, holdLast, size, pivot, steps }) => `  ${JSON.stringify(key)}: { frames: ${fs.length}, ms: ${ms}, loop: ${loop}, holdLast: ${holdLast}, size: [${size.join(', ')}], pivot: [${pivot.join(', ')}]${steps ? `, steps: [\n${steps.map((st) => `    ${stepText(st)},`).join('\n')}\n  ]` : ''} },`),
     '}',
     '',
   ].join('\n'))
-  originalsCount = `, ${frameLines.length} original frames in ${sets.length} animations`
+  originalsCount = `, ${frameLines.length} original frames in ${sets.length} animations and ${stills.length} stills`
 }
 
 console.log(`converted ${sprites0x72.length} 0x72 sprites (${chars0x72.size} colours) and ${spritesItems.length} icons (${charsItems.size} colours)${fxCount}${originalsCount}`)
