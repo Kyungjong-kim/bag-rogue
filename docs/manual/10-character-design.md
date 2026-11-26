@@ -219,31 +219,33 @@ What each kind of sprite carries:
 | Monster | yes: it holds its weapon and moves with it | run/walk with the weapon (the 0x72 cast uses 4 frames) |
 | Boss | yes | its run cycle plus one motion set per attack pattern (§7) |
 
-Reference grid of the player knight, without a weapon (16 wide, rows 17–19 empty). The user's drawing also had a
-sword, which became the weapon-item reference further down.
+Reference grid of the player knight: no weapon and no arms (the user's third pass). It is 15 wide; rows 18–19
+are empty. The plume hole at row 2, x 6 is transparent in the user's drawing. The earlier pass with arms and a
+sword survives only as the weapon-item reference further down.
 
 ```text
- 0 ....KkjjjBK
- 1 ...Kkjjjj3kK
- 2 ..KkjKcPSbtKK
- 3 .KkkScPSSS3P4K
- 4 .KyScPSSccSP4K
- 5 ..Kbbbbbbb33AK
- 6 ..KSP%%K%b3%4K
- 7 ..KSP%fKf%Kh4K
- 8 ..KSP%0ffff04K
- 9 ...KKPSSSSS4KK
-10 ..KcSPwwwwwKK4K
-11 ..KSP4jjjbjy4PK
-12 .KSP4Kjkkkky44K
-13 .K%%$WbWbWbW%%K
-14 .K%$$gggg777%$K
-15 ..KKKKPPKK4KKKK
-16 .....KSK.KPK
+ 0 .....KkjjkkK
+ 1 ....KkjjjBkK
+ 2 ...Kkj.kj3K
+ 3 ..KkjKcPSbPKK
+ 4 .KkkScPSSS3P4K
+ 5 .KyScPSSccSP4K
+ 6 ..Kbbbbbbb33AK
+ 7 ..KSP%%K%b3%4K
+ 8 ..KSP%fKf%Kh4K
+ 9 ..KSP%0ffff04K
+10 ...KPPSSSSS4K
+11 ...KKKKwwwwKK
+12 .....KjjjbjK
+13 .....Kkkk3kK
+14 .....KbWbWbK
+15 .....KkkkkkK
+16 .....KP4KK4K
+17 .....KSK.KPK
 ```
 
-**Proportion (2-head).** 17 rows tall: head with helmet and crest rows 0–9 (~60 %), torso rows 10–12, belt 13,
-skirt 14, legs 15–16. Head and hands a little big; torso and legs small and stubby. The torso is a box or a
+**Proportion (2-head).** 18 rows tall: head with helmet and crest rows 0–10 (~60 %), collar 11, tunic 12–13,
+belt 14, skirt 15, legs 16–17. The head is big; the torso (5 px wide) and legs are small and stubby. The torso is a box or a
 trapezoid with the short edge on top, never a rounded blob.
 
 **Lower body.** Two leg rows exactly `K c c K K c K` / `K c K . K c K` (screen-left leg 4 px wide including ink,
@@ -253,21 +255,21 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
 **The face is a window, not a circle** (3/4 view, facing right):
 
 - Headgear frames the face unevenly. On the back side (left) there are two lit cheek-guard columns (`S` `P`).
-  On the front side (right) there is one shaded column (`4`). The visible skin is only 7 × 3 px (x 5–11, rows 6–8).
+  On the front side (right) there is one shaded column (`4`). The visible skin is only 7 × 3 px (x 6–12, rows 7–9).
 - The helmet casts a shadow on the face. The row under the brim is a skin-shadow tone (`%`), and so is the
-  back-side column (x 5). Lit skin (`f`) is only the lower middle. Use the front-cheek mid tone (`h`) at the front edge.
-- The brim dips toward the front: the gold drops one row on the front half (row 6, x 9–10). This one pixel step
+  back-side column (x 6). Lit skin (`f`) is only the lower middle. Use the front-cheek mid tone (`h`) at the front edge.
+- The brim dips toward the front: the gold drops one row on the front half (row 7, x 10–11). This one pixel step
   makes the head read as turned.
 - The eyes are asymmetric. The back eye is 2 px tall and starts in the shadow row. The front eye is 1 px, under
-  the dipped brim. One shadow pixel between them is the nose (row 7, x 9). Blush is `0` on both cheeks (row 8).
-- No chin outline: a steel gorget (row 9) cuts the face off. Without headgear, hair or species features frame
+  the dipped brim. One shadow pixel between them is the nose (row 8, x 10). Blush is `0` on both cheeks (row 9).
+- No chin outline: a steel gorget (row 10) cuts the face off. Without headgear, hair or species features frame
   the window the same way. Monster heads take their own shape (flat goblin skull with a wide jaw, boxy skull
   with a narrow jaw) and get no mouth or teeth, only their telling features.
 
-**Arms.** The off-hand is on the back side (screen-left) and fully shown: lit pauldron `cSP`, steel arm `SP4`,
-and a 3×2 glove at the hip. The weapon arm is tucked behind the torso. The chest extends 1 px forward over it,
-the arm uses the shadow tones (`4` `P`) with no front pauldron, and only a 2×2 glove shows (rows 13–14, x 12–13).
-That glove is where the game attaches a weapon item.
+**Arms.** Player characters have none: no arms, no hands. The torso is a plain 5 px box under a navy collar
+that is as wide as the gorget. Weapons are separate item art the game places beside the body. Monsters and bosses
+may show hands or fists where they hold a weapon. Tuck the weapon hand behind the torso (shadow tones, 2×2) and
+show the off-hand in full (§7.1: fists, not arms).
 
 **Helmet.** A crest curls back (`j` `k` `y` with a gold `B`/`3` tip). The dome is lit top-left (`c` `S`) and
 shaded right (`P` `4` `t`). The gold brim (`b`) darkens toward the front and shade (`3` `A`).
@@ -279,8 +281,8 @@ shaded right (`P` `4` `t`). The gold brim (`b`) darkens toward the front and sha
 gold `B b 3 A`; blue `g 7`; leather `% $ W`; navy collar `w`. A ramp may have 3–4 steps on these characters;
 the §3 2-tone rule is for the 0x72-style cast.
 
-**Motion.** Keep one hand-drawn body layer (the player grid above, legs removed) and draw the legs with the rule
-above each frame.
+**Motion.** Keep one hand-drawn body layer (the player grid above, legs removed) and draw the legs each frame
+with the rule above.
 
 - Walk: body bob 0 / −1 / 0 / +1; only the leg rows change.
 - Hurt: pushed back 2 px, then recovers.
