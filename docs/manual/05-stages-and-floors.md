@@ -272,10 +272,10 @@ slow), spike plates, poison pools (landing hit and ticks) — tests `footPoint(p
 sprite's bottom-centre, `PLAYER_FOOT_OFFSET` = `PLAYER_SPRITE_HEIGHT` 28 / 2 below the centre). Landing hits (oil pour
 circle, boulder, slam) and bot zones still use the centre.
 
-### Hell gimmicks (draft theme)
+### Hell gimmicks
 
-`HellGimmicks` (`src/game/combat/hell.ts`, rules in `src/battle/hellGimmicks.ts`) runs when the stage is `hell` (a
-`DRAFT_STAGES` theme: `?dev=battle&stage=hell` only, not in `STAGES` yet; layered floor `layers: 'hell'`).
+`HellGimmicks` (`src/game/combat/hell.ts`, rules in `src/battle/hellGimmicks.ts`) runs in every hell battle except the
+training room (`STAGES.hell` since 2026-11-26, unlocked by clearing the dungeon; layered floor `layers: 'hell'`).
 Placement (`src/battle/hellField.ts`, hell v3 user-approved 2026-11-26): per chunk, in order altar → vent → 0–2 lava
 bodies (a river stretch with chance `HELL_FIELD.lava.river`, else a pool s/m/l) → crack, each trying a few seeded
 spots. Every footprint (pool/river body, vent hit circle, altar footprint with its sigil radius 44, crack art box) is

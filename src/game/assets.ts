@@ -78,7 +78,7 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'skeleton-archer': { anim: 'skeleton_archer_run', scale: 1, radius: 6, color: 0xdeeed6 },
   // 30x34 base at scale 2 (the top 6 rows are the greatsword)
   'skeleton-king': { anim: 'skeleton_king_run', scale: 2, radius: 18, color: 0xdeeed6 },
-  // Hell (draft theme, dev battles only until its floor is approved): 0x72 chort / wogol; the brute is the darkened
+  // Hell: 0x72 chort / wogol; the brute is the darkened
   // chort at scale 1.5 (user decision 2026-11-26, against manual 10's whole-number scales).
   chort: { anim: 'chort_run_anim', scale: 1, radius: 6, color: 0xda4e38 },
   wogol: { anim: 'wogol_run_anim', scale: 1, radius: 6, color: 0xda4e38 },

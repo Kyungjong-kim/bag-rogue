@@ -117,7 +117,7 @@ export const STAGE_INFO: Readonly<Record<StageId, { name: string; bossName: stri
   camp: { name: '캠프', bossName: '오크 족장' },
   fortress: { name: '요새', bossName: '오가' },
   dungeon: { name: '던전', bossName: '해골 왕' },
-  hell: { name: '지옥', bossName: null },
+  hell: { name: '지옥', bossName: '대악마' },
   abyss: { name: '심연', bossName: null },
 }
 
@@ -240,14 +240,6 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
     ],
     boss: { enemyId: 'skeleton-king', hp: 4500, minionHpMult: hpMult(5), minions: [{ enemyId: 'skeleton', every: 1.0 }, { enemyId: 'zombie', every: 1.5 }] },
   },
-}
-
-/**
- * Themes being built that are not playable yet (not in STAGES, so no unlock, no menu): reachable only through dev
- * battles (`?dev=battle&stage=hell`). Hell (hell spec §0) waits for its approved floor before it moves into STAGES;
- * its waves are a first pass for the balance session.
- */
-export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   hell: {
     id: 'hell',
     name: '지옥',
@@ -260,6 +252,7 @@ export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       'chort-brute': elite('chort-brute', '성난 초르트', 150, 38, 14),
       'big-demon': boss('big-demon', '대악마', 1, 30, 18),
     },
+    // opened 2026-11-26 (user: 「승인, 지옥 열기」): unlocks after the dungeon is cleared
     waves: [
       // balance first pass (2026-11-26): about 12 % above the dungeon's HP/s on every wave; the extra comes from chorts
       // (the charge is the theme's threat), wogol fireballs at under half the dungeon's ranged rate
@@ -272,6 +265,12 @@ export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
     boss: { enemyId: 'big-demon', hp: 5000, minionHpMult: hpMult(5), minions: [{ enemyId: 'imp', every: 1.0 }, { enemyId: 'wogol', every: 4 }] },
   },
 }
+
+/**
+ * Themes being built that are not playable yet (not in STAGES, so no unlock, no menu): reachable only through dev
+ * battles (`?dev=battle&stage=<id>`). Empty since hell opened (2026-11-26).
+ */
+export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {}
 
 /** The theme has playable content. */
 export function isAvailable(id: StageId): boolean {
