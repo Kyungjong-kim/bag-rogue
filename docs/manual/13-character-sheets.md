@@ -332,6 +332,12 @@ Then: "어께가 사라져버리는데?" — a shoulder turned away must never v
 24 at most) and the torso's top stays 1 px inside the shoulders, so the back pauldron always shows past the torso
 edge.
 
+**Ogre attack keys approved, painted** (2026-11-26): "괜찮아, 승인" — `scripts/motion-kit/characters/ogre_r3_paint.py`
+(commit facf92d): quake, hammerSwing (with the swing-effect layer), boulder, slam, keys and in-betweens. Lint
+waivers for these keys by pose (not drawing errors): a foot lifted (quake f0/f1, swingUp, swingEnd) fails "two feet"
+and "feet centred"; the wide stride (swing) fails "feet centred"; the slam's air key has its feet off the ground.
+Next: the thrown, embedded and crumbling rock in the new look, then the final-round folder and manifest.
+
 **Blob animations approved** (2026-11-26): "그래 이런걸 원했어." (rig blob keys + smear, timing, squash and stretch,
 commit b5d72a1). Next: painting the keys on the rig.
 
