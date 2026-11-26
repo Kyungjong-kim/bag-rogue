@@ -24,8 +24,7 @@ def body_goblin(g, dy):
         for x in range(a, b + 1): put(g, OX + x, y + dy, 'Q')
     for y in range(6, 12): put(g, OX + 5, y + dy, 'J')                              # back column dark
     for x in range(6, 11): put(g, OX + x, 12 + dy, 'J')                             # lower band dark
-    for x, y in [(4, 7), (3, 7), (2, 6)]: put(g, OX + x, y + dy, 'Q')               # long back ear
-    put(g, OX + 3, 7 + dy, 'J')
+    for x, y, c in [(4, 6, 'Q'), (4, 7, 'Q'), (3, 7, 'J')]: put(g, OX + x, y + dy, c)   # back ear, short taper, no tip
     for x, y in [(7, 7), (8, 7), (7, 8), (8, 8), (10, 7), (11, 7), (10, 8), (11, 8)]: put(g, OX + x, y + dy, 'a')   # eyes
     put(g, OX + 8, 10 + dy, 'c'); put(g, OX + 11, 10 + dy, 'c')                    # two tusks, no mouth line
     put(g, OX + 13, 9 + dy, 'Q')                                                    # nose
