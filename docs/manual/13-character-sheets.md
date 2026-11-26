@@ -223,6 +223,9 @@ Review 2 (2026-11-26): "해머 모양은 직사각형이 아닌 gif 처럼 배�
 striking face on one side, a spike on the other side, a small spike on top. Overhead-and-down belongs to slam only;
 hammerSwing is a level baseball-bat swing around the body (wind-up behind at shoulder height, hit level in front,
 follow-through carried round in front of the body), the face leading the swing.
+Then: "슬램 동작에서도 손을 양손으로 잡진 않을거고 윗손 아랫손처럼 잡지 않나?" — the fists grip the handle one above
+the other along it (a lower hand at the handle's end and an upper hand further up), never side by side; this holds
+for every hammer key.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
