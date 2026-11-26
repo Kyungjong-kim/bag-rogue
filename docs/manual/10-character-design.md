@@ -215,7 +215,7 @@ What each kind of sprite carries:
 
 | Kind | Weapon in the sprite | Frames |
 |---|---|---|
-| Player character | **none**: weapons are bag items with their own art and swing | idle 6, walk 8, hit 1, death 4 |
+| Player character | **none**: weapons are bag items with their own art and swing | idle 6, run 4 (played twice), hit 1, death 4 |
 | Monster | yes: it holds its weapon and moves with it | run/walk with the weapon (the 0x72 cast uses 4 frames) |
 | Boss | yes | its run cycle plus one motion set per attack pattern (§7) |
 
@@ -287,8 +287,13 @@ with the rule above.
 
 - Legs hang from the hips and always end on the ground row. When the body rises 1 px, the legs gain a row.
   Never leave a gap under the skirt, and never let the body sink into the legs.
-- Walk (8 = 4 × 2): rest `KabKKbK / KfK.KgK` → up 1, back foot raised (`KabKKbK / KfK.KbK / ....KgK`) → rest →
-  up 1, front foot raised (`KabKKbK / KaK.KgK / KfK....`). `a`/`b` = light/dark leg, `f`/`g` = left/right foot.
+- Run (4 frames, after the 0x72 knight's run): the body stays up all cycle — 1 px on the contact stride, 2 px on
+  the rest — so it reads as running, not stepping in place. The legs swing **sideways** instead of lifting on the
+  spot. Patterns start 1 px left of the hips; `a`/`b` = light/dark leg, `f`/`g` = left/right foot.
+  1. Up 1, stride on the ground: `.KabKKbK / KabK..KbK / KfK...KgK`.
+  2. Up 2, passing: back foot tucked up, front foot down: `.KabKKbK / .KabKKbK / .KfK.KbK / .....KgK`.
+  3. Up 2, the same stride **in the air** (feet 1 px off the ground, like 0x72 f1).
+  4. Up 2, passing the other way: `.KabKKbK / .KabKKbK / .KaK.KgK / .KfK....`.
 - Idle: rest ×2, up 1 with both feet planted (`KabKKbK / KabKKbK / KfK.KgK`) ×2, rest ×2.
 - Hit (1 frame, as in the earlier character preset): body 1 px back, back eye squeezed to a 2 px line. The game
   adds the red tint and shake.
