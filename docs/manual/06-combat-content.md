@@ -45,8 +45,11 @@ ranged with the aimed shot above (`skeleton_archer_shoot`, `bone_arrow`, `bone_a
 stand up from the skeleton king's legion.
 
 **Hell enemies (draft)** (hell spec §0, rules in `src/battle/hell.ts`; `DRAFT_STAGES.hell` in `src/core/data/stages.ts`,
-reachable only by `?dev=battle&stage=hell` until its floor is approved and it moves into `STAGES`). Art is a placeholder
-(chort / brute = a scaled imp, wogol = the necromancer) until the 0x72 chort / wogol and the brute variant are approved.
+reachable only by `?dev=battle&stage=hell` until its floor is approved and it moves into `STAGES`). Art (approved
+2026-11-26, `custom/hellUnits.ts`): `chort_run_anim` / `wogol_run_anim` (0x72) at scale 1; `chort_brute_run` (16×23, the
+darkened chort with a red rim) at scale 1.5 by the user's decision. Big demon poses in `ENEMY_POSE_FRAMES`: `breath`
+(`big_demon_breath`, 48×36 on the run frame's centre and feet row) from the breath warning to the end of the jet,
+`leapCrouch` / `leapAir` (32×36) through the leap warning (air for the last `leapAir` s), `summon` for the imp summon.
 - `chort` / `chort-brute`: `Enemy.charge` (`stepCharge`, `CHARGE_LEGS` 1 / 2). Within `CHORT_CHARGE.range` 120 it stands
   for `warn` 0.5 s flashing red with its lane drawn (locked toward the player, length `chargeLaneLength`, bot zones), rushes
   `rush` 0.6 s at `speed` 180 through the crowd, then `cooldown` 1.5 s of walking; the brute re-aims (`reaim` 0.3 s) and
@@ -78,15 +81,16 @@ side (`SPAWN_MARGIN = 24`), retried away from props.
 ## Stage gate
 
 After the boss falls the round does not end at once (stage-gate spec; rules in `src/battle/gate.ts`, played by
-`BattleScene.openGate` / `tickGate`): every remaining mob vanishes in a puff without coins and enemy shots go
-(`BattleWorld.vanishMobs`), every coin on the field flies to the player (`magnetAll`), the fortress/dungeon gimmicks
+`BattleScene.openGate` / `tickGate`): every remaining mob vanishes in a puff without coins, and enemy shots and the boss's
+leftovers (spit globs, poison pools, embedded boulders, burning ground; `clearBossHazards`) go (`BattleWorld.vanishMobs`), every coin on the field flies to the player (`magnetAll`), the fortress/dungeon gimmicks
 are cleared and stop updating (camp too), spawns stop, the player takes no damage and the HUD timer hides. After
 `GATE_DELAY` 1.2 s the gate breaks out of the floor where the boss fell (`BattleWorld.bossFellAt`), at least
 `GATE_MIN_PLAYER_DIST` 80 px from the player and off props (`pickGateSpot`). The rise (`gateRise`, `GATE_RISE`, spec 2026-11-26 「더 손보기」): floor cracks grow
 out in 3 steps for 0.3 s (`gateCracks`: five zigzag rays, dark 2-px line over a light lip), it bursts up out of the floor
-line until 1.1 s (ease-out, cut at the line, shaking ±`GATE_SHAKE.from` 3 → `to` 1 px, `GATE_DEBRIS` 7 floor-coloured
-bits on gravity arcs (`gateDebris`), dust puffs, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT`
-2 px until 1.2 s, thumps down at 1.3 s (a ring of dust and a short shake), idle from 1.4 s; it can be entered only after
+line until 1.1 s (ease-out, cut at the line, shaking ±`GATE_SHAKE.from` 3 → `to` 1 px, `GATE_DEBRIS` 7 stone chips (2–3 px,
+outlined, in the cleared theme's two floor tones `GATE_FLOOR_TONES`) on gravity arcs (`gateDebris`), only a faint dust
+hint, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT` 2 px until 1.2 s, thumps down at 1.3 s (a
+thin floor ring behind the gate, `GATE_THUMP_RING` 16 → 34 px over 0.25 s, and a short shake), idle from 1.4 s; it can be entered only after
 that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 44 = HUD + gate height, sides and bottom 24),
 pulled toward the player when the boss fell near the edge. Off screen it gets a view-edge arrow
 (`edgeArrow` in `src/battle/field.ts`, drawn by `drawEdgeArrow` in `src/game/combat/marker.ts`, shared with the chests).
@@ -95,8 +99,10 @@ Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is 
 `BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Once the boss is down, later hits show no damage numbers (`floatNumber` skips them
 unless forced), so numbers do not pile up on the kill. Abandoning while the gate is open
 still records a clear. Art: `gateFor(stageId).kind` names the next theme's gate (spec §2); until the map session's gates
-are approved every gate is drawn by `BattleScene.drawGate`: floor cracks, two grey stone posts that rise, and a dark
-hole ringed in that colour between them (`GATE_RADIUS` 14). The bot walks straight to it.
+are approved every gate is drawn by `BattleScene.drawGate` as one picture (`drawTempGate`, `GATE_TEMP_ART` 40×30: two
+grey stone posts, a crossbar and a dark portal rimmed in that colour) round its foot point, masked at the floor line
+(`gateMask`) and moved up with the rise, so it comes out whole; the map's gate image takes its place under the same
+mask. The bot walks straight to it.
 
 ## Bosses
 
@@ -133,7 +139,7 @@ chase 1.1 s, shorter warnings (`*Enraged` timings), red tint, "광폭화!" label
 | `boulder` (ogre) | 1.0 s, lifting; landing circle `BOULDER_RADIUS` 36 locked on the player | rock flies in a straight line (no arc) from where `ogre_lift` holds it above his head (rock centre `BOULDER_ART.liftY`, about 70 world px above the feet) to the circle centre over `BOULDER_FLIGHT` 0.3 s, on `ogre_boulder_tilt_N` (`boulderTilt`: frame nearest the flight angle below horizontal in 15° steps, 0°..60°, flipX when thrown left; mark stays; a dark ellipse shadow on the landing point grows from 0.25 to full size) → `fx_boulder_impact`, shake; inside → damage × `BOULDER_DAMAGE` 1.0; then `ogre_boulder_embedded` (36×32, crater pivot 19, 26 on the landing point, × 2) holds `BOULDER_EMBED_HOLD` 0.45 s, `ogre_boulder_crumble` plays once (`BOULDER_CRUMBLE_FRAME` 0.08 s a frame) and its last frame fades over `BOULDER_FADE` 0.3 s. No obstacle, no collider, no bot zone after landing (`BattleWorld.rubble`, cleared with the round) | `boulderHits`, `boulderTilt`; `BattleWorld.throwBoulder` / `landBoulder` |
 | `boneSpikes` (skeleton king) | 0.8 / 0.6 s, sword planted; a line of `BONE_SPIKE_CELLS` 8 cells (radius `BONE_SPIKE_RADIUS` 14, centres `BONE_SPIKE_GAP` 18 px apart, the first one gap out from his feet) drawn toward the player, direction locked at the warning start; bot zones on every cell | cells erupt nearest first, `BONE_SPIKE_DELAY` 0.06 s apart (`boneSpikeSchedule`, stepped in `stepSpikes`): `bone_spikes` (4 frames, `BONE_SPIKE_FPS` 10, once) per cell, small shake; first cell touching the player → damage × `BONE_SPIKE_DAMAGE` 1.0, at most one hit per cast; zones shrink to the cells still pending; he holds the pose through the whole eruption (recover = `BONE_SPIKE_ERUPTION`) | `src/battle/skeletonKing.ts`: `boneSpikeCells`, `boneSpikeHits`, `boneSpikeZones` |
 | `spinSlash` (skeleton king) | 0.6 s (no enraged variant), sword raised; circle `SPIN_SLASH_RADIUS` 40 round him | the `act` phase: he spins for 2.5 s moving at the player at `SPIN_SLASH_SPEED` 70 (× 1.3 enraged); the ring and bot zone follow him (`stepSpin`); a hit check at once and every `SPIN_SLASH_TICK` 0.4 s (`spinSlashTicks`), inside → damage × `SPIN_SLASH_DAMAGE` 0.7; then a 0.8 s stagger (body rocks `STAGGER_WOBBLE` 6° in world) | `spinSlashHits`, `spinSlashZone`, `spinning(e)` (world) |
-| `flameBreath` (big demon) | 0.7 / 0.5 s; a straight band from his mouth (`BREATH_MOUTH` 20, 2 px from his centre, x mirrored facing left) toward the player, locked at the warning start, `BREATH_LENGTH` 120 long, `BREATH_HALF_WIDTH` 12 either side (`breathLine`), bot zones along it (`breathZones`); he faces the mouth side until the jet ends | the `act` phase: he stands breathing fire for 1.5 s along the same band (temporary orange band + `fx_fire_burst` puffs until the `flame-breath` fx is wired); a hit check at once and every `BREATH_TICK` 0.3 s (`breathTicks`), segment-to-circle (`breathHits`) → damage × `BREATH_DAMAGE` 0.5 | `src/battle/bigDemon.ts`, `stepBreath` (world) |
+| `flameBreath` (big demon) | 0.7 / 0.5 s; a straight band from his mouth (`BREATH_MOUTH` 20, 2 px from his centre, x mirrored facing left) toward the player, locked at the warning start, `BREATH_LENGTH` 120 long, `BREATH_HALF_WIDTH` 12 either side (`breathLine`), bot zones along it (`breathZones`); he faces the mouth side until the jet ends | the `act` phase: he stands breathing fire for 1.5 s along the same band (the looping `fx_flame_breath` jet at the mouth, turned to the locked direction, over a faint red band); a hit check at once and every `BREATH_TICK` 0.3 s (`breathTicks`), segment-to-circle (`breathHits`) → damage × `BREATH_DAMAGE` 0.5 | `src/battle/bigDemon.ts`, `stepBreath` (world) |
 | `lavaFissure` (big demon) | 0.8 s; `FISSURE_CELLS` 10 cells `FISSURE_GAP` 18 apart, radius `FISSURE_RADIUS` 14, from him toward the player (locked) | erupt nearest first `FISSURE_DELAY` 0.05 s apart (`fissureSchedule`, `fx_fire_burst` each), first cell touching the player → damage × 1.0 once; each erupted cell is burning ground for `FISSURE_BURN_TIME` 2 s (feet inside → burn 4/s for 2 s, also a bot danger zone); he stands through it (recover `FISSURE_ERUPTION`) | `fissureCells`, `fissureZones`; `BattleWorld.burningGround` |
 | `leap` (big demon) | 0.9 s; landing circle `LEAP_RADIUS` 60 locked on the player; crouch, then the jump arc over the last `leapAir` 0.6 s (`poseLeap`, no contact damage in the air) | lands on the spot: `fx_slam_land`, shake, inside → damage × `LEAP_DAMAGE` 1.2 + push (`LEAP_KNOCK` 5); then stands 0.8 s (`leapRecover`) | `inCircle` |
 | `impSummon` (big demon) | 1.0 s; `IMP_SUMMONS` 5 orange flame circles on a circle `IMP_SUMMON_RADIUS` 80 round him (`impPoints`), bot zones | an imp stands up on each (`fx_fire_burst`, the round's minion HP); no player damage | `impPoints` |

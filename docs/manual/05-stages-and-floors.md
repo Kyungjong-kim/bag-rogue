@@ -267,6 +267,30 @@ slow), spike plates, poison pools (landing hit and ticks) — tests `footPoint(p
 sprite's bottom-centre, `PLAYER_FOOT_OFFSET` = `PLAYER_SPRITE_HEIGHT` 28 / 2 below the centre). Landing hits (oil pour
 circle, boulder, slam) and bot zones still use the centre.
 
+### Hell gimmicks (draft theme)
+
+`HellGimmicks` (`src/game/combat/hell.ts`, rules in `src/battle/hellGimmicks.ts`) runs when the stage is `hell` (a
+`DRAFT_STAGES` theme: `?dev=battle&stage=hell` only, not in `STAGES` until its floor is approved; tile floor, no props).
+Placement is **provisional** in `src/battle/hellField.ts` (`lavaIn`, `cracksIn`, `ventsIn`, `altarsIn`; the map session
+replaces the bodies, the returned shapes stay): each chunk is cut into four quarters and each kind gets its own quarter
+(`HELL_FIELD` chance / distance from the start: pool 0.25 / 140, crack 0.35 / 100, vent 0.2 / 150, altar 0.2 / 200).
+Everything is drawn with plain shapes until the art is approved.
+
+- **Lava pools and rivers**: obstacles by their shape (ellipse 26×13, river stretch rect 80×16), in `obstaclesNear`
+  (player, enemies, bot prop zones).
+- **Lava cracks**: walkable; feet within `CRACK_HALF_WIDTH` 4 of the line (`onCrack`) set the player alight with
+  `CRACK_BURN` 4/s, lasting 2 s after stepping off (the shared player burn, `BattleWorld.burnPlayer`). Enemies are not
+  hurt. Bot soft zones along them.
+- **Fire vents** (a ground fissure, not a hole): `fissureVent(t)` over a 5 s cycle — `idle` (a healed scar), `crack1–3`
+  through the 1.0 s warning (the fissure grows and leaks light, the spot shakes), `erupt` 0.6 s (radius `VENT_RADIUS`
+  22: the player and every enemy inside take `VENT_DAMAGE` 12 once per eruption, `ventCycle`), `cool` 0.5 s. Each vent's
+  cycle is offset by `ventOffset(key, seed)`. Bot danger zones from `crack2` through the eruption. No collider.
+- **Demon altars**: structures of kind `'altar'` (`STRUCTURE_HP.altar` 80 × `hpMult` × `hpScale`, `STRUCTURE_COINS.altar`
+  2; HP bar, flash, cracks and first-sight hint like every structure), rect collider kept when broken. While the player
+  is within `ALTAR_RANGE` 200: first summon `ALTAR_FIRST` 2 s after coming in range, then every `ALTAR_EVERY` 7 s, after
+  an `ALTAR_WARN` 0.6 s red sigil glow, `ALTAR_SUMMONS` 2 imps (at most `ALTAR_MAX_ALIVE` 4 alive per altar,
+  `stepAltar`). None in the boss round.
+
 ## Add a new stage floor set (checklist)
 
 1. **Assets file**: `src/game/art/custom/<theme>.ts` exporting `SPRITES_<THEME>` with keys

@@ -39,26 +39,31 @@ export function attachedPieceAt(run: RunState, x: number, y: number): AttachedPi
   return run.pieces.find((p) => footprint(p.itemId, p.x, p.y, p.rot).some((c) => c.x === x && c.y === y)) ?? null
 }
 
+/** Is an item sitting on the attached piece (it cannot be turned or moved until that item goes)? */
+export function pieceBlocked(run: RunState, piece: AttachedPiece): boolean {
+  const cells = new Set(footprint(piece.itemId, piece.x, piece.y, piece.rot).map((c) => `${c.x},${c.y}`))
+  return run.bag.items.some((i) => footprint(i.itemId, i.x, i.y, i.rot).some((c) => cells.has(`${c.x},${c.y}`)))
+}
+
+/** Nudges a turned piece may take: its own spot, then one cell to a side (QA result 15: no wider search, no staging). */
+export const PIECE_KICKS: readonly Cell[] = ROTATE_KICKS.filter((k) => Math.abs(k.x) + Math.abs(k.y) <= 1)
+
 /**
- * Turning a bag piece attached in this prep, like a placed item: in place, else the nearest spot where the turned
- * piece attaches (the core's own move rule decides), else back to staging (turned); none with the core's reason when it
- * cannot be lifted at all (an item on it, or the bag would split).
+ * Turning a bag piece attached in this prep: in place, else one cell to a side where the turned piece attaches (the
+ * core's own move rule decides); otherwise it stays put — none, with the core's reason when it cannot be lifted at all
+ * (an item on it, or the bag would split), else no reason (no room to turn).
  */
 export function rotatePiece(run: RunState, uid: string): RotateResult {
   const piece = run.pieces.find((p) => p.uid === uid)
   if (!piece) return { kind: 'none' }
   const rot = nextRotation(piece.rot)
-  let reason: RejectReason | undefined
-  for (const k of ROTATE_KICKS) {
+  for (const k of PIECE_KICKS) {
     const x = piece.x + k.x
     const y = piece.y + k.y
     const ev = applyRun(run, { type: 'place', uid, x, y, rot }).events
     if (ev.some((e) => e.type === 'bagExpanded')) return { kind: 'place', x, y, rot }
     const r = ev.find((e) => e.type === 'rejected')
     if (r?.type === 'rejected' && (r.reason === 'pieceHoldsItems' || r.reason === 'bagWouldSplit')) return { kind: 'none', reason: r.reason }
-    if (r?.type === 'rejected') reason ??= r.reason
   }
-  const back = applyRun(run, { type: 'unplace', uid }).events.find((e) => e.type === 'rejected')
-  if (!back) return { kind: 'staging', rot }
-  return { kind: 'none', reason: back.type === 'rejected' ? back.reason : reason }
+  return { kind: 'none' }
 }

@@ -58,11 +58,11 @@ export const ENEMY_ART: Readonly<Record<EnemyId, { anim: string; scale: number; 
   'skeleton-archer': { anim: 'skeleton_archer_run', scale: 1, radius: 6, color: 0xdeeed6 },
   // 30x34 base at scale 2 (the top 6 rows are the greatsword)
   'skeleton-king': { anim: 'skeleton_king_run', scale: 2, radius: 18, color: 0xdeeed6 },
-  // Hell (draft, dev battles only): placeholders until the 0x72 chort / wogol frames and the brute variant are approved
-  // (hell spec §0); chort and its brute are a big imp, the wogol a necromancer.
-  chort: { anim: 'imp_run_anim', scale: 1.4, radius: 7, color: 0xd04648 },
-  wogol: { anim: 'necromancer_anim', scale: 1, radius: 6, color: 0xd04648 },
-  'chort-brute': { anim: 'imp_run_anim', scale: 2.1, radius: 10, color: 0xd04648 },
+  // Hell (draft theme, dev battles only until its floor is approved): 0x72 chort / wogol; the brute is the darkened
+  // chort at scale 1.5 (user decision 2026-11-26, against manual 10's whole-number scales).
+  chort: { anim: 'chort_run_anim', scale: 1, radius: 6, color: 0xda4e38 },
+  wogol: { anim: 'wogol_run_anim', scale: 1, radius: 6, color: 0xda4e38 },
+  'chort-brute': { anim: 'chort_brute_run', scale: 1.5, radius: 9, color: 0x9f294e },
 }
 
 /** Frame a boss shows while its tongue is out (mouth open); it returns to its run animation afterwards. */
@@ -92,6 +92,13 @@ export const ENEMY_POSE_FRAMES: Readonly<Partial<Record<EnemyId, PoseFrames>>> =
     lift: 'ogre_lift',
   },
   // no dedicated raised-sword frame: the run frame (sword held up) is held still for the spin warning and the stagger
+  // big demon (hell): the breath frame is 48x36 on the same centre and feet row as the 32x36 run frames (default origin)
+  'big-demon': {
+    breath: 'big_demon_breath',
+    leapCrouch: 'big_demon_leap_crouch',
+    leapAir: 'big_demon_leap_air',
+    summon: 'big_demon_summon',
+  },
   'skeleton-king': {
     spikes: 'skeleton_king_spikes',
     summon: 'skeleton_king_summon',

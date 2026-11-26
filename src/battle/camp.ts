@@ -209,10 +209,10 @@ export function firesIn(rect: { x: number; y: number; w: number; h: number }, se
  * "structures": the battle puts them in its enemy list so weapons target them like enemies, but they never move, deal
  * no contact damage and do not count toward the spawn cap.
  */
-export type StructureKind = 'tent' | 'drum' | 'tower' | 'tomb' | 'candelabrum'
+export type StructureKind = 'tent' | 'drum' | 'tower' | 'tomb' | 'candelabrum' | 'altar'
 
 /** Base HP before the wave's `hpMult` and the stage's `hpScale`. */
-export const STRUCTURE_HP: Readonly<Record<StructureKind, number>> = { tent: 80, drum: 60, tower: 100, tomb: 70, candelabrum: 40 }
+export const STRUCTURE_HP: Readonly<Record<StructureKind, number>> = { tent: 80, drum: 60, tower: 100, tomb: 70, candelabrum: 40, altar: 80 }
 /** A structure's HP in a round: base × the wave's `hpMult` (boss round: the minions' multiplier) × the stage's `hpScale`. */
 export function structureMaxHp(kind: StructureKind, stageId: StageId, round: Round): number {
   const stage = stageDef(stageId)
@@ -221,7 +221,7 @@ export function structureMaxHp(kind: StructureKind, stageId: StageId, round: Rou
 }
 
 /** Coins dropped when destroyed. */
-export const STRUCTURE_COINS: Readonly<Record<StructureKind, number>> = { tent: 3, drum: 2, tower: 3, tomb: 2, candelabrum: 1 }
+export const STRUCTURE_COINS: Readonly<Record<StructureKind, number>> = { tent: 3, drum: 2, tower: 3, tomb: 2, candelabrum: 1, altar: 2 }
 
 /** Tents send out goblins while the player is this close (world px, from the tent's collider centre). */
 export const TENT_SPAWN_RANGE = 140

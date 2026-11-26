@@ -109,6 +109,7 @@ export const isCharging = (state: Pick<BossAiState, 'mode' | 'attack'>): boolean
  */
 export type BossPose = 'slam' | 'jump' | 'charge' | 'roar' | 'cleave' | 'cleaveStrike' | 'quake' | 'swingUp' | 'swing' | 'swingEnd' | 'lift'
   | 'spikes' | 'spinUp' | 'spin' | 'stagger' | 'summon'
+  | 'breath' | 'leapCrouch' | 'leapAir'
 
 /**
  * Pose for the current state: slam (crouch) while the slam mark tracks, jump once it locks (the boss is in the air
@@ -130,6 +131,10 @@ export function bossPose(state: Pick<BossAiState, 'mode' | 'attack' | 'timer' | 
   if (state.attack === 'boneSpikes') return 'spikes'
   if (state.attack === 'spinSlash') return state.mode === 'telegraph' ? 'spinUp' : state.mode === 'act' ? 'spin' : 'stagger'
   if (state.attack === 'legion') return 'summon'
+  // big demon: breath from the warning to the end of the jet; crouch, then the air frame for the last `leapAir` s; summon throughout
+  if (state.attack === 'flameBreath') return state.mode === 'recover' ? null : 'breath'
+  if (state.attack === 'leap') return state.mode === 'telegraph' ? (state.timer > BIG_DEMON_TIMING.leapAir ? 'leapCrouch' : 'leapAir') : null
+  if (state.attack === 'impSummon') return 'summon'
   if (state.attack === 'hammerSwing') {
     if (state.mode === 'telegraph') return 'swingUp'
     if (state.mode !== 'recover') return 'swing'

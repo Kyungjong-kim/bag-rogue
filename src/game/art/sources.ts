@@ -9,6 +9,8 @@ export const ANIMATIONS = [
   'slug_anim', 'tiny_slug_anim', 'muddy_anim', 'orc_shaman_run_anim', 'masked_orc_run_anim',
   // dungeon chests (3 frames each, `_f0..f2`): gold, empty, mimic
   'chest_full_open_anim', 'chest_empty_open_anim', 'chest_mimic_open_anim',
+  // hell: charger and caster
+  'chort_run_anim', 'wogol_run_anim',
 ] as const
 
 export const IMAGES = [
@@ -56,4 +58,5 @@ export const FX_SOURCES = [
   { name: 'quake-band-3', key: 'fx_quake_band_3' },
   { name: 'hammer-swing', key: 'fx_hammer_swing' },
   { name: 'boulder-impact', key: 'fx_boulder_impact' },
+  { name: 'flame-breath', key: 'fx_flame_breath' },
 ] as const
