@@ -11,9 +11,9 @@ const lowestInk = (rows: readonly string[]): number => rows.reduce((low, row, y)
 describe('original cast art (final round 1)', () => {
   it('has the manifest frame counts, timing and canvases', () => {
     expect(ORIGINAL_ANIMS).toEqual({
-      orig_knight_idle: { frames: 6, ms: 160, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
-      orig_knight_run: { frames: 8, ms: 90, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
-      orig_knight_hit: { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+      orig_knight_idle: { frames: 6, ms: 160, loop: true, holdLast: 0, size: [30, 28], pivot: [13, 24] },
+      orig_knight_run: { frames: 8, ms: 90, loop: true, holdLast: 0, size: [30, 28], pivot: [13, 24] },
+      orig_knight_hit: { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [13, 24] },
       orig_goblin_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
       orig_skeleton_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
       fx_dust_poof: { frames: 6, ms: 80, loop: false, holdLast: 400, size: [30, 28], pivot: [12, 24] },
@@ -36,13 +36,42 @@ describe('original cast art (final round 1)', () => {
       else expect(grounded).toBe(all.length)
     }
   })
+})
 
-  it('centres the still knight legs on the pivot column', () => {
+describe('original knight alignment', () => {
+  /** Torso box columns (outline to outline): the first row under the collar that is one 7 px ink run. */
+  const torso = (rows: readonly string[]): [number, number] | null => {
+    for (const row of rows.slice(14, 25)) {
+      const m = /^(\.*)([^.]+)\.*$/.exec(row)
+      if (m && m[2]?.length === 7) return [m[1]?.length ?? 0, (m[1]?.length ?? 0) + 6]
+    }
+    return null
+  }
+
+  it('keeps the torso on the same columns in the idle, hit and run frames, so flipping never shifts the body', () => {
+    const seen = new Set<string>()
+    for (const key of ['orig_knight_idle', 'orig_knight_hit', 'orig_knight_run']) {
+      for (const rows of frames(key)) seen.add(JSON.stringify(torso(rows)))
+    }
+    expect([...seen]).toEqual([JSON.stringify([10, 16])])
+  })
+
+  it('has its manifest pivot under the torso centre (continuous x = pivot x + 0.5), so the sprite origin is the body', () => {
+    for (const key of ['orig_knight_idle', 'orig_knight_hit', 'orig_knight_run']) {
+      const pivotX = ORIGINAL_ANIMS[key]?.pivot[0] ?? 0
+      for (const rows of frames(key)) {
+        const box = torso(rows)
+        expect(box).not.toBeNull()
+        expect(((box?.[0] ?? 0) + (box?.[1] ?? 0) + 1) / 2).toBe(pivotX + 0.5)
+      }
+    }
+  })
+
+  it('centres the still legs under the torso', () => {
     for (const rows of frames('orig_knight_idle')) {
-      const ground = rows[24] ?? ''
-      const ink = [...ground].flatMap((c, x) => (c === '.' ? [] : [x]))
+      const ink = [...(rows[24] ?? '')].flatMap((c, x) => (c === '.' ? [] : [x]))
       // the sink frame spreads the feet 1 px each way
-      expect((Math.min(...ink) + Math.max(...ink)) / 2).toBe(12)
+      expect((Math.min(...ink) + Math.max(...ink)) / 2).toBe(13)
     }
   })
 })
@@ -59,7 +88,7 @@ describe('original cast placement', () => {
   it('keeps the hero feet PLAYER_FOOT_OFFSET below its position and a mob 8 below, like the 0x72 art', () => {
     const squire = CHARACTER_ANIMS.squire
     expect(feetBelow(squire.idle, squire.origin)).toBeCloseTo(PLAYER_FOOT_OFFSET)
-    expect(pivotX(squire.idle, squire.origin)).toBeCloseTo(12)
+    expect(pivotX(squire.idle, squire.origin)).toBeCloseTo(13)
     expect(squire.feet).toBe(PLAYER_FOOT_OFFSET)
     for (const id of ['goblin', 'skeleton'] as const) {
       const art = ENEMY_ART[id]
