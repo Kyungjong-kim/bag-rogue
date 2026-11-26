@@ -189,6 +189,23 @@ rig's spine.
 | Boulder | `rock()` | faceted warm grey-brown, 16 x 15 |
 | Swing trail effect | `trail(points, thick)` | crescent, white -> ice blue -> grey, <= 7 px, its own layer |
 
+**Requested for the library** (user form, 2026-11-26): weapons "대검(해골왕), 큰 칼·도끼(오크 족장), 창·지팡이";
+motions "돌진(charge), 포효(roar), 내리찍기(cleave)". Each is proposed below, confirmed by the user, then built by §2
+(blobs first) and added to the tables above.
+
+Proposal (to confirm):
+
+| Item | Proposal |
+|---|---|
+| Greatsword | long straight blade 20 px x 3 px (steel `S`/`P`/`#`, a dark fuller line), gold crossguard 7 px (`b`/`A`), dark grip 4 px, gold pommel; a flat blade in 3D: full width seen flat, a 1 px line seen edge-on |
+| Cleaver | broad blade 10 x 7 (steel, dark spine on the back edge, light edge band), on a 6 px grip; flat blade in 3D |
+| Axe | crescent bit 8 px tall on a 16 px haft (a T like the hammer: the bit across the haft's end), back spike optional |
+| Spear | 24 px haft, leaf blade 5 x 3 at the tip, a small collar |
+| Staff | 22 px haft, an ornament head 5 x 5 (an orb or a skull, the character's sheet picks) |
+| charge | gather (pelvis +2, spine +25, feet -2 / +1, weapon tucked) -> lunge (pelvis +1, spine +35, stretch +1, back foot -3 up 1, front foot +3) -> drive (spine +30, feet swapped +2 / -2 up 2); lunge and drive loop while rushing |
+| roar | inhale (spine -15 arched, stretch +2, hands low behind) -> roar (spine +10, head forward, stretch -1, hands spread wide at the sides, feet planted wide) -> hold (the roar key shaking 1 px) |
+| cleave | raise (spine -12, stretch +2, weapon cocked overhead behind the head) -> chop (smear) -> impact (spine +30, hands low in front, the blade into the ground in front) |
+
 The rig itself (`rig.py`: joints, shoulder ring, two-bone legs, in-betweens, timing, smear, squash and stretch) and a
 template's starting rig (`rig.rig_from_template`) are shared too. Character-specific pieces (the ogre's tabard,
 pauldron and fist stamps) stay in the character's files.
