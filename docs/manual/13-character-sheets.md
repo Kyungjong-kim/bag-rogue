@@ -51,12 +51,57 @@ Built by `scripts/motion-kit/small_monsters.py`.
 
 Custom notes are in 10 §7.1 and the fortress/dungeon/hell hand-over notes:
 
-- **Ogre.** Darker legs (the legs only). Fists, no arms. A hexagonal boulder. A big hammer head that grows
-  mid-swing.
+- **Ogre.** Full sheet below (round 2).
 - **Skeleton king.** Bone spears: one thin spear per cell, with joints. A bone hand has 3 fingers.
   Face and gear: 3/4 evil face with big sockets, a thin jaw and the keyhole silhouette. A crown sits properly
   on the head. A non-childish cape. A long decorated greatsword. One hand when summoning. Shown at ×2.
 - **Big demon.** A straight, long flame breath. Leap and summon poses.
+
+## Ogre (fortress boss) — round 2 requirements (user form; requirements confirmed 2026-11-26, base sprite not approved yet)
+
+Design source: the user's AI reference image (front view, kept as a design source only). Requirements from the
+user's form answers, confirmed before drawing.
+
+- **Kind:** boss. View: **3/4, facing right**, like every existing boss (flipped by movement).
+- **Size:** the same as the old ogre, measured.
+  - The figure is 26–27 rows tall in a 36-row canvas (the old ogre's body is 26 rows; its hammer used the top).
+  - Head ≈ 46 % (12 of 26), as in 10 §5.
+  - `ENEMY_ART` scale ×2, radius 20.
+  - The canvas grows sideways only, for the hammer: 58×36 with the feet centred, so a flip does not jump (10 §5).
+- **Lint:** `lint72.py ogre.json --canvas 58x36 --accents 3 --skin YZl`.
+  - 3 accent ramps (red, blue, gold) by this sheet.
+- **Detail:** medium (between the 0x72 bosses and the reference).
+- **Shading:** option B: up to 3 tones per material (base, dark, light band ≥ 2 px). No dithering, no gradient.
+  Rendering: `#222222` outline, flat fills, 0x72 palette.
+- **From the reference:**
+  - Bald green head, pointed ears, tusks.
+  - Dark iron armour, big pauldrons.
+  - Red | blue tabard, gold trim, lion and chevron charges (simplified to a few gold pixels each).
+  - Spiked hammer.
+  - Knee guards and boots.
+- **Not taken:**
+  - Heavy brows and angry eyes were not picked, so the face uses the standard eyes.
+  - Bracers and straps are dropped, since there are no arms.
+- **Arms:** none. Floating fists only.
+- **Hammer:** held in both fists, slanted across the front of the body.
+  - The head is bigger than the ogre's head.
+  - The head sits low at the back (left, when facing right). The handle rises toward the front.
+- **Colours:**
+  - Skin: reference olive.
+  - Armour: dark iron.
+  - Tabard: red | blue + gold.
+- **Legs and feet:** the leg rule (12 §3).
+  - No rounded, cut-out part shapes, and no separate knee or boot blobs.
+  - 2 rows below the body, 3 px each: a knee guard row, then a boot row, told apart by colour only.
+  - No foot shape, no toe, no ink under the feet.
+- **Poses (after the base is approved; notes kept from the old ogre, round 1):**
+  - A hexagonal boulder.
+  - A big hammer head that grows mid-swing.
+  - The old note "darker legs" is replaced by the leg rule above.
+- **Review notes:**
+  - Round 1 (v5–v12) was rejected: it was drawn without asking, and the front view was wrong.
+  - Round 2: the base `ogre_r2` passes lint and has been shown. **It waits for the user's approval** (status
+    2026-11-26). Handoff: [13a](13a-character-handoff.md).
 
 ## Template for a new character
 
