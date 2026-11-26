@@ -312,6 +312,11 @@ Speed (2026-11-26): "뭔가 속도감이 느껴지려면 길게 늘어지는 느
 - squash and stretch: the body stretches 1-2 px on the jump, the press and the wind-up, and squashes 1-2 px on the
   landing and the impacts.
 The swoosh arc was not picked: the game's `fx_hammer_swing` stays the trail.
+Painted review 1 (2026-11-26): "gif 애니메이션 보면 마지막프레임에 세로줄이 죽죽 그어져있는데 이거 수정 필요하고,
+프레임별로 다리나 어께부분에 빈공간 생기는거 이런거 수정 필요." — the stamps (head, pauldrons) are snapped to one
+pixel before placing (the stripes were half-pixel joints rounding cell by cell), and gaps a pose opens between body
+parts (pauldron off the torso, hip off the leg) are closed with the nearer part; fists and props stay floating and
+the space between the legs stays open.
 
 **Blob animations approved** (2026-11-26): "그래 이런걸 원했어." (rig blob keys + smear, timing, squash and stretch,
 commit b5d72a1). Next: painting the keys on the rig.
