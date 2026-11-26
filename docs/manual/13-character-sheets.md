@@ -198,6 +198,8 @@ Plan from these answers (to confirm before drawing):
   gives each frame's canvas and feet pivot.
 - No swing smear in the frames (the game draws `fx_hammer_swing`) unless the user asks.
 
+Confirmed (2026-11-26): "확정, 그려".
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
