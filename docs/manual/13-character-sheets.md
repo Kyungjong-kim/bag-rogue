@@ -123,6 +123,13 @@ round 2 above, they win.
 | Features kept from the reference | "대머리 초록·뾰족 귀·엄니, 큰 어깨갑옷, 빨강\|파랑 망토 + 금테, 가시 해머" — all four |
 | Iron on the grey fortress floor | "푸른빛 쇠" — the 0x72 blue steel ramp (`P` #7b8994 / `#` #414859 family) instead of dark iron |
 | Canvas | "해머만큼 넓힘" — widen sideways only as far as the hammer reaches, feet centred |
+| Hammer in the run | "몸과 같이만" — both fists and the hammer move only with the upper body (bob), no swing |
+| Hammer slant and size | "옛 시트대로" — head low at the back (left), handle rising toward the front, head bigger than the ogre's head, spiked |
+
+Kept from round 2 unless replaced above: 3/4 facing right; boss scale ×2, radius 20; shading B (≤ 3 tones per
+material, light band ≥ 2 px, no dithering); 0x72 palette; light from the top-left; olive skin; standard 2×2 eyes,
+white tusks; red | blue tabard with gold trim and a few gold pixels for the lion and chevron; no arms, no bracers;
+lint `--accents 3 --skin YZl` plus the template's `--legs 5 --ink rb`.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
