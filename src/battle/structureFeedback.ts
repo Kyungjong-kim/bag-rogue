@@ -5,16 +5,17 @@ import type { Point } from './geometry'
 /** The bar shows while the player is this close (world px, centre to centre) or once the structure is damaged. */
 export const STRUCTURE_BAR_RANGE = 200
 /** Bar size (world px; the 1-px dark outline is outside it) and its gap above the art's top edge. */
-export const STRUCTURE_BAR_HEIGHT = 2
+export const STRUCTURE_BAR_HEIGHT = 3
 export const STRUCTURE_BAR_MIN_WIDTH = 14
 export const STRUCTURE_BAR_MAX_WIDTH = 24
 export const STRUCTURE_BAR_GAP = 3
 /** White flash on a hit (s), and the shake: this many px either side for this long (s), at this rate (rad/s). */
 export const STRUCTURE_FLASH = 0.06
 export const STRUCTURE_SHAKE = { px: 1, time: 0.15, rate: 70 } as const
-/** Below this HP fraction the structure is darkened and cracked. */
+/** Below this HP fraction the structure shows cracks drawn over its art (no darkening, so the cracks read). */
 export const STRUCTURE_CRACK_AT = 0.5
-export const STRUCTURE_CRACK_TINT = 0x9a9a9a
+/** A structure's damage number starts this far above its HP bar's outline (QA result 12: it used to cover the bar). */
+export const STRUCTURE_NUMBER_GAP = 6
 
 /** Is the HP bar shown? While the player is near, or once it has taken damage. */
 export function structureBarShown(hp: number, maxHp: number, at: Point, player: Point): boolean {
@@ -35,6 +36,9 @@ export function structureShake(left: number): number {
   const t = STRUCTURE_SHAKE.time - left
   return Math.round(Math.sin(t * STRUCTURE_SHAKE.rate) * STRUCTURE_SHAKE.px * (left / STRUCTURE_SHAKE.time) * 2) / 2
 }
+
+/** Where a damage number on a structure starts: above its HP bar (art top edge `top`). */
+export const structureNumberY = (top: number): number => top - STRUCTURE_BAR_GAP - STRUCTURE_BAR_HEIGHT - 1 - STRUCTURE_NUMBER_GAP
 
 export const structureCracked = (hp: number, maxHp: number): boolean => maxHp > 0 && hp > 0 && hp / maxHp < STRUCTURE_CRACK_AT
 

@@ -237,10 +237,12 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   30% mimic (`chest_mimic_open`, then the chest and its collider go and enemy `mimic` hops off from the box), 5% gem
   (like gold, but one `dungeon_gem` pickup worth `CHEST_GEM_VALUE` 10, via `BattleWorld.dropLoot`, looping its
   `dungeon_gem_sparkle` shimmer). Opened state lasts the round. Gem art: `custom/dungeonUnits.ts`.
-  Visibility (`DungeonGimmicks.markChests`): a closed chest glints on its lid (a small gold plus, `chestGlint`:
-  `CHEST_GLINT_TIME` 0.3 s every `CHEST_GLINT_EVERY` 1.8 s, phase per key), and every closed chest within
-  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets a pulsing gold arrow `EDGE_ARROW_INSET` 8 px inside
-  the view edge pointing at it (`edgeArrow`): placed chests plus, outside the boss round, the nearest candidates
+  Visibility (`DungeonGimmicks.markChests`): a closed chest glints (`chestGlint`: `CHEST_GLINT_TIME` 0.4 s every
+  `CHEST_GLINT_EVERY` 1.2 s, phase per key): three small yellow stars on it light up `CHEST_GLINT_STAGGER` 0.08 s apart
+  and the whole chest brightens (a white copy of its art up to `CHEST_SHINE` 0.3 alpha); every closed chest within
+  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets an arrow `EDGE_ARROW_INSET` 8 px inside
+  the view edge pointing at it (`edgeArrow`; `drawEdgeArrow` in `src/game/combat/marker.ts`: 0x72 yellow `#facb3e`, `#222222`
+  outline, alpha never below `EDGE_ARROW.minAlpha` 0.85, the same arrow for the stage gate): placed chests plus, outside the boss round, the nearest candidates
   `admitChests` would place next (looked up every 0.25 s), so the 2-per-round cap holds.
 - **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
   (`STRUCTURE_HP.tomb` 70 × `hpMult` × `hpScale`, target radius 8 tombstone / 12 coffin), drawn with the
