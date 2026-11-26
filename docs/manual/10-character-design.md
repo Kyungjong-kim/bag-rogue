@@ -308,7 +308,20 @@ with the rule above.
      ink like the standing rows, and anything above the hem is clipped, because the thighs are under the skirt. At
      2 rows the knee itself cannot show: the run reads through the feet (the heel kicks out behind at hem level, the
      front foot plants, the feet cross under the body) plus the body lean. The body leans 1 px (head, chest) and its height follows the reference hip (0–1 px).
-  - Scratch scripts: `runref.py` (reference sheet), `runpix.py` (pixelation). Previews: `v30_step1…3`.
+  4. **The body runs too** (user: with the legs fixed, a still body looked wrong again). Per cut (contact, load,
+     mid-stance, toe-off; ×2 with the other leg):
+
+     | | contact | load | mid-stance | toe-off |
+     |---|---|---|---|---|
+     | Bob (px, + = down) | 0 | +1 (head drops 1 onto the collar) | 0 | −1 |
+     | Head lean | 1 | 1 | 1 | 2 |
+     | Chest lean | 0 | 1 | 1 | 1 |
+     | Skirt (hips twist toward the forward leg) | −1 / +1 | −1 / +1 | 0 | 0 |
+     | Crest | 0 | 0 | 0 | trails 1 (also in the next flight cut) |
+
+     On the load cut the legs fold under the body instead of sinking into the ground. A foot that pokes out past
+     the skirt keeps its top ink.
+  - Scratch scripts: `runref.py` (reference sheet), `runpix.py` (pixelation). Previews: `v30_step1…3`, `v32_*`.
   - The knee-up cut is 70° / 70° (a right angle); it only shows as a visible knee on taller legs (v30, 5 rows).
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
   with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
