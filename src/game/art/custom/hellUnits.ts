@@ -112,7 +112,7 @@ export const SPRITES_HELL_UNITS: Readonly<Record<string, Sprite>> = {
     '......ajja......',
     '.......aja......',
   ] },
-  /** 대악마 flameBreath pose, 48x36 (8 px added each side of the 32x36 run canvas, same centre and feet row; shown x2): head tipped up and forward, the mouth gaping with fire filling it and a tapering tongue of flame pouring out to the right edge. The fire stream itself is the pixelfx loop flame-breath (origin = the mouth, reach ~104 px, faces +x) running toward the front circle for the 1.5 s. */
+  /** 대악마 flameBreath pose, 48x36 (8 px added each side of the 32x36 run canvas, same centre and feet row; shown x2): head tipped up and forward, the mouth gaping with fire filling it and a tapering tongue of flame pouring out to the right edge. The fire stream itself is the pixelfx loop flame-breath: a straight jet, origin = the mouth (~(+20, +2) world px from the boss centre), ~122 px long, ~24 px wide, faces +x (rotate to the locked direction), for the 1.5 s. */
   big_demon_breath: { palette: P, rows: [
     '................................................',
     '................................................',
