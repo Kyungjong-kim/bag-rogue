@@ -212,6 +212,10 @@ Run correction 2 (2026-11-26): "지금은 걷는모션같고, 달리기 모션�
 the legs alternating front and back) and a fixed 1 px forward lean of the upper body (12 §7.2), the hip still in
 place.
 
+**Bulky run v2 approved** (2026-11-26): "승인" — `scripts/motion-kit/blob_motion.py` run (commit a282ef7):
+contact / passing / contact / passing at 150 ms, 2 px scissor stride (1 px on the near-forward contact so both feet
+show and the feet stay centred), 1 px forward lean, hip fixed. The idle 4 has not been approved yet.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
