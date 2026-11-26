@@ -210,9 +210,16 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 The planned replacement for the 0x72 cast. These rules come from the **knight the user drew** (Piskel, second pass)
 and the user's review corrections. They override §2–§5 for original player characters; monsters keep §1–§6
 (see below). The how-to and the full review log are in [12-asset-requirements.md](12-asset-requirements.md).
-Nothing is in the game yet. Previews and GIFs are in
-`.superpowers/previews/character-design/motion-kit/`. Round 1 final game frames are in
+Previews and GIFs are in `.superpowers/previews/character-design/motion-kit/` (review only). Round 1 final game frames are in
 `.superpowers/previews/character-design/final-round1/` (with `manifest.json` per character).
+
+**In the game (round 1, 2026-11-26):** the squire (idle, run, hit) and the goblin and skeleton small mobs (16×16
+walker run, no weapon, no hit frame) from the final export `character-design/final-round1/` (manual 03), plus the
+shared death dust. Each sprite's origin comes from its manifest's feet pivot (`originalOrigin`,
+`src/game/art/originalCast.ts`), with the feet where the 0x72 art had them (hero 14 px below the position, mob 8), so
+collision, ground hazards and HP bars are unchanged. The squire's hit frame shows for 250 ms over the red flash; a death
+hides the figure at once and plays `fx_dust_poof` at its feet (last frame held 400 ms). The hunter and every other enemy
+and boss are still 0x72.
 
 What each kind of sprite carries (weapon, canvas, motions) is in 12 §2.
 

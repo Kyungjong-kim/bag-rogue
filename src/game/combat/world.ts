@@ -24,7 +24,8 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN } from '../assets'
+import { DUST_POOF, DUST_POOF_ORIGIN } from '../art/originalCast'
+import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN, firstFrame } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -223,6 +224,7 @@ const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
   fortress_arrow_hit: [0.5, 0.5],
   bone_arrow_hit: [0.5, 0.5],
   bone_spikes: [11 / 22, 25 / 30],
+  [DUST_POOF]: DUST_POOF_ORIGIN,
 }
 /**
  * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
@@ -410,7 +412,8 @@ export class BattleWorld {
   spawnEnemy(enemyId: EnemyId, x: number, y: number): Enemy {
     const stats = enemyStats(this.stageId, this.round, enemyId)
     const art = ENEMY_ART[enemyId]
-    const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
+    const sprite = this.scene.add.sprite(x, y, firstFrame(art.anim)).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
+    if (art.origin) sprite.setOrigin(art.origin[0], art.origin[1])
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
@@ -626,6 +629,18 @@ export class BattleWorld {
     this.dropTelegraph(enemy)
     const s = enemy.sprite
     const boss = enemy.stats.boss
+    // the original cast is gone at once and leaves a puff of dust where it stood (manual 12 §5)
+    const feetPx = ENEMY_ART[enemy.stats.id].feet
+    if (feetPx !== undefined && !boss) {
+      if (this.deathsThisFrame < MAX_DEATH_BURSTS_PER_FRAME) {
+        this.deathsThisFrame += 1
+        const feet = s.y + feetPx * enemy.baseScale
+        this.playFx(DUST_POOF, s.x, feet, entityDepth(feet), enemy.baseScale)
+      }
+      this.scene.tweens.killTweensOf(s)
+      s.destroy()
+      return
+    }
     this.scene.tweens.killTweensOf(s)
     s.stop()
     s.setScale(enemy.baseScale).setTintFill(0xffffff)

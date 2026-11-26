@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest'
+import { PLAYER_FOOT_OFFSET } from '../../src/battle/constants'
+import { ORIGINAL_ANIMS, SPRITES_ORIGINALS } from '../../src/game/art/gen/originals'
+import { DUST_POOF, DUST_POOF_ORIGIN, ORIGINAL_FEET, originalOrigin } from '../../src/game/art/originalCast'
+import { CHARACTER_ANIMS, ENEMY_ART, firstFrame } from '../../src/game/assets'
+
+const frames = (key: string): (readonly string[])[] =>
+  Array.from({ length: ORIGINAL_ANIMS[key]?.frames ?? 0 }, (_, i) => SPRITES_ORIGINALS[`${key}_${i}`]?.rows ?? [])
+const lowestInk = (rows: readonly string[]): number => rows.reduce((low, row, y) => (/[^.]/.test(row) ? y : low), -1)
+
+describe('original cast art (final round 1)', () => {
+  it('has the manifest frame counts, timing and canvases', () => {
+    expect(ORIGINAL_ANIMS).toEqual({
+      orig_knight_idle: { frames: 6, ms: 160, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+      orig_knight_run: { frames: 8, ms: 90, loop: true, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+      orig_knight_hit: { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [12, 24] },
+      orig_goblin_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
+      orig_skeleton_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
+      fx_dust_poof: { frames: 6, ms: 80, loop: false, holdLast: 400, size: [30, 28], pivot: [12, 24] },
+    })
+  })
+
+  it('draws every frame on its canvas, never below the ground row (mob runs touch it in 2 of 4 frames)', () => {
+    for (const [key, art] of Object.entries(ORIGINAL_ANIMS)) {
+      const all = frames(key)
+      for (const rows of all) {
+        expect(rows).toHaveLength(art.size[1])
+        for (const row of rows) expect(row).toHaveLength(art.size[0])
+      }
+      if (key === DUST_POOF) continue
+      const lows = all.map(lowestInk)
+      expect(Math.max(...lows)).toBe(art.pivot[1])
+      const grounded = lows.filter((y) => y === art.pivot[1]).length
+      if (key.startsWith('orig_knight_run')) expect(grounded).toBe(6)
+      else if (key.endsWith('_run')) expect(grounded).toBe(2)
+      else expect(grounded).toBe(all.length)
+    }
+  })
+
+  it('centres the still knight legs on the pivot column', () => {
+    for (const rows of frames('orig_knight_idle')) {
+      const ground = rows[24] ?? ''
+      const ink = [...ground].flatMap((c, x) => (c === '.' ? [] : [x]))
+      // the sink frame spreads the feet 1 px each way
+      expect((Math.min(...ink) + Math.max(...ink)) / 2).toBe(12)
+    }
+  })
+})
+
+describe('original cast placement', () => {
+  /** Feet edge below the position for a sprite with this origin, on this animation's canvas. */
+  const feetBelow = (anim: string, origin: readonly [number, number] | undefined): number => {
+    const art = ORIGINAL_ANIMS[anim]
+    return (art?.pivot[1] ?? 0) + 1 - (origin?.[1] ?? 0) * (art?.size[1] ?? 0)
+  }
+  const pivotX = (anim: string, origin: readonly [number, number] | undefined): number =>
+    (origin?.[0] ?? 0) * (ORIGINAL_ANIMS[anim]?.size[0] ?? 0) - 0.5
+
+  it('keeps the hero feet PLAYER_FOOT_OFFSET below its position and a mob 8 below, like the 0x72 art', () => {
+    const squire = CHARACTER_ANIMS.squire
+    expect(feetBelow(squire.idle, squire.origin)).toBeCloseTo(PLAYER_FOOT_OFFSET)
+    expect(pivotX(squire.idle, squire.origin)).toBeCloseTo(12)
+    expect(squire.feet).toBe(PLAYER_FOOT_OFFSET)
+    for (const id of ['goblin', 'skeleton'] as const) {
+      const art = ENEMY_ART[id]
+      expect(feetBelow(art.anim, art.origin)).toBeCloseTo(ORIGINAL_FEET.mob)
+      expect(pivotX(art.anim, art.origin)).toBeCloseTo(8)
+      expect(art.feet).toBe(ORIGINAL_FEET.mob)
+    }
+  })
+
+  it('puts the dust pivot (feet centre, ground row) on the feet', () => {
+    expect(DUST_POOF_ORIGIN).toEqual(originalOrigin(DUST_POOF, 0))
+    expect(DUST_POOF_ORIGIN[0] * 30).toBe(12.5)
+    expect(DUST_POOF_ORIGIN[1] * 28).toBe(25)
+  })
+
+  it('starts original animations on `_0` and 0x72 ones on `_f0`; the hunter keeps the elf', () => {
+    expect(firstFrame('orig_knight_idle')).toBe('orig_knight_idle_0')
+    expect(firstFrame('elf_m_idle_anim')).toBe('elf_m_idle_anim_f0')
+    expect(CHARACTER_ANIMS.hunter).toEqual({ idle: 'elf_m_idle_anim', run: 'elf_m_run_anim' })
+    for (const key of [firstFrame(CHARACTER_ANIMS.squire.idle), firstFrame(ENEMY_ART.goblin.anim), firstFrame(ENEMY_ART.skeleton.anim)]) {
+      expect(SPRITES_ORIGINALS[key]).toBeDefined()
+    }
+  })
+})
