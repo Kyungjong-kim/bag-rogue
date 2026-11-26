@@ -2,8 +2,8 @@ import type Phaser from 'phaser'
 import { STRUCTURE_COINS, structureMaxHp } from '../../battle/camp'
 import { candlesIn, chestsIn } from '../../battle/dungeon'
 import {
-  CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestOpens, chestOutcome, curseMult,
-  stepTomb, type ChestOutcome, type TombClock,
+  CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
+  chestOutcome, curseMult, edgeArrow, stepTomb, type ChestOutcome, type TombClock,
 } from '../../battle/dungeonGimmicks'
 import type { Round } from '../../battle/enemies'
 import { tombsIn } from '../../battle/fieldDeco'
@@ -31,6 +31,11 @@ export const GEM_TEXTURE = 'dungeon_gem'
 const GEM_SPARKLE = 'dungeon_gem_sparkle'
 /** Tomb warning: a bone hand (18×22, pivot 9, 19) claws up out of the floor where the skeleton will stand. */
 const TOMB_HAND_ORIGIN = [9 / 18, 19 / 22] as const
+
+/** Glint spot on a closed chest's lid, from its pivot (bottom centre), and the glint's arm length. */
+const GLINT_AT = { dx: 4, dy: -11, arm: 3 } as const
+/** Off-screen chest candidates are looked up this often (s). */
+const CHEST_LOOKUP_EVERY = 0.25
 
 type ChestPhase = 'closed' | 'opening' | 'open' | 'gone'
 
@@ -106,6 +111,11 @@ export class DungeonGimmicks {
   private readonly ringStates = new Map<string, RingState>()
   /** Centres of the lit rings around the view, refreshed each update. */
   private lit: Point[] = []
+  /** Chest glints and edge arrows, redrawn each update; round time for the glint; the nearby closed chests to point at. */
+  private marks: Phaser.GameObjects.Graphics | null = null
+  private time = 0
+  private lookupLeft = 0
+  private pointAt: Point[] = []
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -118,6 +128,7 @@ export class DungeonGimmicks {
   update(dt: number, player: Point, view: { x: number; y: number; width: number; height: number }): void {
     if (this.round.kind !== 'boss') this.admitChests(view)
     for (const c of this.chests.values()) this.tickChest(c, dt, player)
+    this.markChests(dt, player, view)
     const rect = { x: view.x - SYNC_MARGIN, y: view.y - SYNC_MARGIN, w: view.width + 2 * SYNC_MARGIN, h: view.height + 2 * SYNC_MARGIN }
     this.syncTombs(rect)
     for (const site of this.tombs.values()) this.tickTomb(site, dt, player)
@@ -167,6 +178,7 @@ export class DungeonGimmicks {
 
   /** Round over: tomb warnings go (chests, tombs and rings stay as art). */
   clear(): void {
+    this.marks?.clear()
     for (const site of this.tombs.values()) this.endWarning(site)
   }
 
@@ -184,6 +196,54 @@ export class DungeonGimmicks {
         key: c.key, pivot: { x: c.x, y: c.y }, box: { x: c.collider.x, y: c.collider.y }, collider: { ...c.collider }, sprite,
         phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0,
       })
+    }
+  }
+
+  /**
+   * Closed chests glint now and then; the ones within CHEST_ARROW_RANGE that are off screen get a gold arrow at the view
+   * edge: placed closed chests, plus the candidates that would be placed next (the 2-per-round cap is kept).
+   */
+  private markChests(dt: number, player: Point, view: { x: number; y: number; width: number; height: number }): void {
+    this.time += dt
+    this.marks ??= this.scene.add.graphics().setDepth(DEPTH.text - 1)
+    const g = this.marks.clear()
+    this.lookupLeft -= dt
+    if (this.lookupLeft <= 0) {
+      this.lookupLeft = CHEST_LOOKUP_EVERY
+      const near = (p: Point) => Math.hypot(p.x - player.x, p.y - player.y) <= CHEST_ARROW_RANGE
+      const placed = [...this.chests.values()].filter((c) => c.phase === 'closed' && near(c.pivot)).map((c) => c.pivot)
+      let next: Point[] = []
+      if (this.round.kind !== 'boss') {
+        const r = CHEST_ARROW_RANGE
+        const cands = chestsIn({ x: player.x - r, y: player.y - r, w: 2 * r, h: 2 * r }, this.seed)
+          .filter((c) => !this.chests.has(c.key) && near(c))
+          .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y))
+        const keys = admitChests([...this.chests.keys()], cands.map((c) => c.key))
+        next = cands.filter((c) => keys.includes(c.key))
+      }
+      this.pointAt = [...placed, ...next]
+    }
+    for (const c of this.chests.values()) {
+      if (c.phase !== 'closed') continue
+      const k = chestGlint(this.time, c.key, this.seed)
+      if (k <= 0) continue
+      const x = c.pivot.x + GLINT_AT.dx
+      const y = c.pivot.y + GLINT_AT.dy
+      const a = Math.round(GLINT_AT.arm * k)
+      g.fillStyle(0xffcd75, k).fillRect(x - a, y, 2 * a + 1, 1).fillRect(x, y - a, 1, 2 * a + 1)
+      g.fillStyle(0xffffff, k).fillRect(x, y, 1, 1)
+    }
+    const pulse = 0.65 + 0.35 * Math.sin(this.time * 6)
+    for (const p of this.pointAt) {
+      const at = edgeArrow(view, p)
+      if (!at) continue
+      const ux = Math.cos(at.angle)
+      const uy = Math.sin(at.angle)
+      const tip = { x: at.x + ux * 4, y: at.y + uy * 4 }
+      const l = { x: at.x - ux * 2 - uy * 3, y: at.y - uy * 2 + ux * 3 }
+      const r = { x: at.x - ux * 2 + uy * 3, y: at.y - uy * 2 - ux * 3 }
+      g.fillStyle(0xffcd75, pulse).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y)
+      g.lineStyle(1, 0x222222, pulse).strokeTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y)
     }
   }
 

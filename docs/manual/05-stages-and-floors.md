@@ -233,10 +233,15 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   boss round. A placed chest is `chest_full_open_anim_f0` (pivot bottom centre) with its rect collider (16×10,
   `DUNGEON_CHEST`) for the whole round. It opens when the player's feet (`footPoint`) come within `CHEST_OPEN_RANGE` 36
   of the box centre: `CHEST_OPEN_TIME` 0.4 s open animation, outcome `chestOutcome(key, seed)` (`CHEST_ODDS`):
-  65% gold (`chest_full_open_anim`, then `CHEST_GOLD_COINS` 3 coins hop out and it stays as `chest_empty_open_anim_f2`),
+  65% gold (`chest_full_open_anim`, then `CHEST_GOLD_COINS` 2 coins hop out and it stays as `chest_empty_open_anim_f2`),
   30% mimic (`chest_mimic_open`, then the chest and its collider go and enemy `mimic` hops off from the box), 5% gem
   (like gold, but one `dungeon_gem` pickup worth `CHEST_GEM_VALUE` 10, via `BattleWorld.dropLoot`, looping its
   `dungeon_gem_sparkle` shimmer). Opened state lasts the round. Gem art: `custom/dungeonUnits.ts`.
+  Visibility (`DungeonGimmicks.markChests`): a closed chest glints on its lid (a small gold plus, `chestGlint`:
+  `CHEST_GLINT_TIME` 0.3 s every `CHEST_GLINT_EVERY` 1.8 s, phase per key), and every closed chest within
+  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets a pulsing gold arrow `CHEST_ARROW_INSET` 8 px inside
+  the view edge pointing at it (`edgeArrow`): placed chests plus, outside the boss round, the nearest candidates
+  `admitChests` would place next (looked up every 0.25 s), so the 2-per-round cap holds.
 - **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
   (`STRUCTURE_HP.tomb` 70 × `hpMult` × `hpScale`, target radius 8 tombstone / 12 coffin), drawn with the
   `dungeon_tomb_{kind}` glow loop; HP, broken state and clock per key. While the player is within `TOMB_RANGE` 160 of
