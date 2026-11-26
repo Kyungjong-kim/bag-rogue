@@ -328,6 +328,9 @@ both shoulders sit on a ring about the spine (3/4 view), the twist rotates the r
 forward and down while the far shoulder goes back and up behind the torso (and the other way on the wind-up); the
 shoulder away from the viewer is drawn behind the torso, and the torso's top follows the shoulders. The head is
 drawn over the shoulders, so a shoulder never covers the face.
+Then: "어께가 사라져버리는데?" — a shoulder turned away must never vanish: the ring turns less (6 degrees per twist px,
+24 at most) and the torso's top stays 1 px inside the shoulders, so the back pauldron always shows past the torso
+edge.
 
 **Blob animations approved** (2026-11-26): "그래 이런걸 원했어." (rig blob keys + smear, timing, squash and stretch,
 commit b5d72a1). Next: painting the keys on the rig.

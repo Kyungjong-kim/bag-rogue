@@ -134,6 +134,12 @@ def paint_key(k):
     for z, _, st, at, c in sh:
         if z >= 0: put_stamp(cv, st, at, c)
     put_stamp(cv, HEAD, j['head'], 'h')   # the head over the shoulders: a shoulder never covers the face
+    for z, _, st, at, c in sh:   # a shoulder never vanishes (user: "어께가 사라져버리는데?"): if the torso and head
+        need = min(5, sum(1 for v in st.values() if v != 'a'))   # hide it, it comes in front of the torso, pushed
+        side = -1 if c == 'S' else 1                             # outward until it shows, under the head
+        for push in range(0, 4):
+            if sum(r.count(c) for r in cv.code) >= need: break
+            put_stamp(cv, st, (at[0] + side * push, at[1]), c); put_stamp(cv, HEAD, j['head'], 'h')
     if k.get('hammer') and not k.get('back'): hands = hammer(cv, k['hammer'])
     if k.get('hold'):
         hx, hy = round(j['chest'][0] - 27), round(j['chest'][1] - 22)

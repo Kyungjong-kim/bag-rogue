@@ -44,7 +44,7 @@ def joints(rig, k):
         tn = math.radians(ring['near'] - tw * ring['deg_per_px']); tf = tn - math.pi
         loc = lambda t: (ring['r'] * math.cos(t), ring['h'] - 0.4 * ring['r'] * math.sin(t))   # nearer (z+) is lower
         (nx, ny), (fx, fy) = loc(tn), loc(tf); zn, zf = math.sin(tn), math.sin(tf)
-        top = (min(min(nx, fx) - 1, -4), max(max(nx, fx) + 1, 4))
+        top = (min(min(nx, fx) + 1, -4), max(max(nx, fx) - 1, 4))   # 1 px inside: the shoulder turned away still shows
     else:
         (nx, ny), (fx, fy) = rig['sh_near'], rig['sh_far']; nx += tw; fx -= rig['twist_far'] * tw; zn, zf = 1, -1; top = None
     sh_n = (chest[0] + rot((nx, ny), a)[0], chest[1] + rot((nx, ny), a)[1])
@@ -223,7 +223,7 @@ def rig_from_template(tpl):
         head_cells=[(x - head[0], y - head[1]) for y, r in enumerate(grid) for x, ch in enumerate(r) if ch == 'h'],
         sh_near=(c('S')[0] - chest[0], c('S')[1] - chest[1]), sh_far=(c('s')[0] - chest[0], c('s')[1] - chest[1]), twist_far=0.6,
         sh_ring=dict(r=(abs(c('S')[0] - chest[0]) + abs(c('s')[0] - chest[0])) / 2, near=160,
-                     h=(c('S')[1] + c('s')[1]) / 2 - chest[1], deg_per_px=12),
+                     h=(c('S')[1] + c('s')[1]) / 2 - chest[1], deg_per_px=6),
         sh_near_r=(max(2, (ext['S']['x'][1] - ext['S']['x'][0] + 1) // 2), max(2, (ext['S']['y'][1] - ext['S']['y'][0] + 1) // 2)),
         sh_far_r=(max(2, (ext['s']['x'][1] - ext['s']['x'][0] + 1) // 2), max(2, (ext['s']['y'][1] - ext['s']['y'][0] + 1) // 2)),
         hip_near=((legs[0]['x'][0] + legs[0]['x'][1]) / 2 - pel[0], 1), hip_far=((legs[1]['x'][0] + legs[1]['x'][1]) / 2 - pel[0], 1),
