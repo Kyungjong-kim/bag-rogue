@@ -206,6 +206,8 @@ Proposal (to confirm):
 | roar | inhale (spine -15 arched, stretch +2, hands low behind) -> roar (spine +10, head forward, stretch -1, hands spread wide at the sides, feet planted wide) -> hold (the roar key shaking 1 px) |
 | cleave | raise (spine -12, stretch +2, weapon cocked overhead behind the head) -> chop (smear) -> impact (spine +30, hands low in front, the blade into the ground in front) |
 
+Proposals confirmed (2026-11-26): "확정, 만들어" — built blobs first, shown, then added to the library when approved.
+
 The rig itself (`rig.py`: joints, shoulder ring, two-bone legs, in-betweens, timing, smear, squash and stretch) and a
 template's starting rig (`rig.rig_from_template`) are shared too. Character-specific pieces (the ogre's tabard,
 pauldron and fist stamps) stay in the character's files.
