@@ -155,6 +155,10 @@ The ogre's base grid is the user's edit 1 read cell by cell plus the handle-end 
 
 **Ogre base approved** (2026-11-26): "확정, 동작 진행" — `scripts/motion-kit/characters/ogre_r3_user1.json`. Next: the
 bulky template's run v2 + idle 4 on it (hammer and fists move with the upper body only, hip fixed).
+Then (2026-11-26): "어디까지나 블랍템플릿은 기본인거고, 그걸 그대로 적용하려하지마. 어느정도는 계산이 필요해,." — the
+template's motion is the starting point, not frame offsets to copy: the ogre's own numbers are worked out from its
+body (leg gap and the tabard tail between the legs, hammer weight and ground clearance, where the fists grip) and
+written here before the frames are made.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
