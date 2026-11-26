@@ -84,7 +84,10 @@ describe('pixelfx effects', () => {
 
   it('loops the mud puddles and the poison pool, plays the one-shot effects once', () => {
     const looping = Object.entries(FX_ANIMS).filter(([, fx]) => fx.loop).map(([k]) => k).sort()
-    expect(looping).toEqual(['fx_flame_breath', 'fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool', 'fx_shaman_fireball'])
+    // the gate sheets are loops too (the gates' idle frames; the crack and debris sheets are only shown frame by frame)
+    const gates = looping.filter((k) => k.startsWith('fx_gate_'))
+    expect(gates).toHaveLength(19)
+    expect(looping.filter((k) => !k.startsWith('fx_gate_'))).toEqual(['fx_flame_breath', 'fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool', 'fx_shaman_fireball'])
     expect(FX_ANIMS['fx_mud_s']?.size).toEqual([24, 12])
     expect(FX_ANIMS['fx_mud_m']?.size).toEqual([32, 16])
     expect(FX_ANIMS['fx_mud_l']?.size).toEqual([48, 24])

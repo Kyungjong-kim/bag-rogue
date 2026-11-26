@@ -86,9 +86,10 @@ leftovers (spit globs, poison pools, embedded boulders, burning ground; `clearBo
 are cleared and stop updating (camp too), spawns stop, the player takes no damage and the HUD timer hides. After
 `GATE_DELAY` 1.2 s the gate breaks out of the floor where the boss fell (`BattleWorld.bossFellAt`), at least
 `GATE_MIN_PLAYER_DIST` 80 px from the player and off props (`pickGateSpot`). The rise (`gateRise`, `GATE_RISE`, spec 2026-11-26 「더 손보기」): floor cracks grow
-out in 3 steps for 0.3 s (`gateCracks`: five zigzag rays, dark 2-px line over a light lip), it bursts up out of the floor
-line until 1.1 s (ease-out, cut at the line, shaking ±`GATE_SHAKE.from` 3 → `to` 1 px, `GATE_DEBRIS` 7 stone chips (2–3 px,
-outlined, in the cleared theme's two floor tones `GATE_FLOOR_TONES`) on gravity arcs (`gateDebris`), only a faint dust
+out in 3 steps for 0.3 s (the floor theme's `fx_gate_crack_<theme>` frames 0-2, `gateCrackFrame`; frame 3, the torn
+scar, after the landing), it bursts up out of the floor
+line until 1.1 s (ease-out, cut at the line, shaking ±`GATE_SHAKE.from` 3 → `to` 1 px, `GATE_DEBRIS` 7 chips of the floor
+theme's `fx_gate_debris` frames (`gateDebrisFrame`) on gravity arcs (`gateDebris`), only a faint dust
 hint, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT` 2 px until 1.2 s, thumps down at 1.3 s (a
 thin floor ring behind the gate, `GATE_THUMP_RING` 16 → 34 px over 0.25 s, and a short shake), idle from 1.4 s; it can be entered only after
 that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 44 = HUD + gate height, sides and bottom 24),
@@ -98,11 +99,13 @@ Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is 
 0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
 `BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Once the boss is down, later hits show no damage numbers (`floatNumber` skips them
 unless forced), so numbers do not pile up on the kill. Abandoning while the gate is open
-still records a clear. Art: `gateFor(stageId).kind` names the next theme's gate (spec §2); until the map session's gates
-are approved every gate is drawn by `BattleScene.drawGate` as one picture (`drawTempGate`, `GATE_TEMP_ART` 40×30: two
-grey stone posts, a crossbar and a dark portal rimmed in that colour) round its foot point, masked at the floor line
-(`gateMask`) and moved up with the rise, so it comes out whole; the map's gate image takes its place under the same
-mask. The bot walks straight to it.
+still records a clear. Art (user-approved 2026-11-26 as of pixelfx map-hell `0d10961` — render the `gate-*` records from that commit, not
+later ones whose material changes the user rejected; `gateArt`): `gateFor(stageId).kind` names the next
+theme's gate (spec §2; `default` = ladder). The picture stands on its pivot at the gate's foot under a floor-line mask
+(`gateMask`, cut at the art's bottom edge so its ground shadow shows) and is moved up with the rise, so it comes out
+whole. Gates that lead down (stairs, hole, ladder) rise as their standing frame alone (`fx_gate_<kind>_frame`) and
+open into their idle loop at the end of the rise; the others loop their 3 idle frames (6 fps) from the overshoot on.
+The bot walks straight to it.
 
 ## Bosses
 
