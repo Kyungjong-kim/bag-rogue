@@ -16,7 +16,10 @@ export interface DropPreview {
   outside: boolean
 }
 
+/** A staged or placed item, or a bag piece attached in this prep (as an owned ★1 piece). */
 export function findOwned(run: RunState, uid: string): OwnedItem | null {
+  const piece = run.pieces.find((p) => p.uid === uid)
+  if (piece) return { uid, itemId: piece.itemId, star: 1, paid: piece.paid }
   return run.staging.find((s) => s?.uid === uid) ?? run.bag.items.find((i) => i.uid === uid) ?? null
 }
 
