@@ -1,6 +1,6 @@
 import { createRandom, hashSeed } from '../core/rng'
 import { FORTRESS_TOWER } from '../game/art/custom/fortress'
-import { FIELD_CHUNK, PROP_GAP, ellipsesClash, latticeHash, shapesClash, type Ellipse, type Shape } from './fieldGrid'
+import { FIELD_CHUNK, NEIGHBOURS, PROP_GAP, chunkMemo, chunkOutranks, ellipsesClash, latticeHash, shapesClash, type Ellipse, type Shape } from './fieldGrid'
 import type { Point } from './geometry'
 
 /**
@@ -107,8 +107,8 @@ function weighted(r: () => number, weights: readonly number[]): number {
   return weights.length - 1
 }
 
-/** Towers of floor chunk (cx, cy), world px: collider (with half the prop gap) inside the chunk, clear of the start and the spike plates. */
-export function chunkTowers(cx: number, cy: number, seed: number): Tower[] {
+/** Tower candidates of floor chunk (cx, cy), world px: collider (with half the prop gap) inside the chunk, clear of the start and the spike plates. */
+function rawTowers(cx: number, cy: number, seed: number): Tower[] {
   const r = createRandom(hashSeed(seed, cx, cy, 0x70e7))
   const want = weighted(r, TOWER_COUNT)
   const out: Tower[] = []
@@ -129,6 +129,16 @@ export function chunkTowers(cx: number, cy: number, seed: number): Tower[] {
   }
   return out
 }
+
+/** Towers of floor chunk (cx, cy): the candidates, less any too close to a tower of an outranking neighbour chunk. */
+export const chunkTowers = chunkMemo((cx: number, cy: number, seed: number): Tower[] =>
+  rawTowers(cx, cy, seed).filter(
+    (t) =>
+      !NEIGHBOURS.some(
+        ([dx, dy]) => chunkOutranks(cx + dx, cy + dy, cx, cy, seed, 32) && rawTowers(cx + dx, cy + dy, seed).some((o) => ellipsesClash(o.collider, t.collider, PROP_GAP + TOWER_APART)),
+      ),
+  ),
+)
 
 /** Towers whose collider overlaps `rect` (world px). */
 export function towersIn(rect: { x: number; y: number; w: number; h: number }, seed: number): Tower[] {
