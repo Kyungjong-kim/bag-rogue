@@ -205,6 +205,84 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 - [ ] Boss: shown height measured against the other bosses; fists not arms; side faces 3/4; swings have
       in-between frames and a slash effect (§7.1).
 
+## 11. Original 2-head characters (draft, 2026-11-26)
+
+The planned replacement for the 0x72 cast. These rules come from the **knight the user drew** (Piskel, second pass)
+and the user's review corrections. They override §2–§5 for original characters only. Nothing is in the game yet;
+drafts, GIFs and `.piskel` files are in `.superpowers/previews/character-design/originals/v4/`.
+
+Reference grid (26×20, 0x72 palette chars as in `PALETTE_0X72`; rows 17–19 empty):
+
+```text
+ 0 ....KkjjjBK...............
+ 1 ...Kkjjjj3kK..............
+ 2 ..KkjKcPSbtKK.............
+ 3 .KkkScPSSS3P4K............
+ 4 .KyScPSSccSP4K............
+ 5 ..Kbbbbbbb33AK............
+ 6 ..KSP%%K%b3%4K............
+ 7 ..KSP%fKf%Kh4K............
+ 8 ..KSP%0ffff04K............
+ 9 ...KKPSSSSS4KK............
+10 ..KcSPwwwwwKK4KK..........
+11 ..KSP4jjjbjy4PKbKKKKKKKKKK
+12 .KSP4Kjkkkky44KbSccccccccS
+13 .K%%$WbWbWbW%%KbPSSSSSSSPK
+14 .K%$$gggg777%$KbPPPPPPPPK.
+15 ..KKKKPPKK4KKKKbKKKKKKKK..
+16 .....KSK.KPK...KK.........
+```
+
+**Proportion (2-head).** 17 rows tall: head with helmet and crest rows 0–9 (~60 %), torso rows 10–12, belt 13,
+skirt 14, legs 15–16. Head and hands a little big; torso and legs small and stubby. The torso is a box or a
+trapezoid with the short edge on top, never a rounded blob.
+
+**Lower body.** Two leg rows exactly `K c c K K c K` / `K c K . K c K` (screen-left leg 4 px wide including ink,
+screen-right 3 px). The second row is the feet, shown only by a colour change: no foot shape, no toe, and no
+outline row under the feet. A skirt, cloak or shield stops at the hip row.
+
+**The face is a window, not a circle** (3/4 view, facing right):
+
+- Headgear frames the face unevenly. On the back side (left) there are two lit cheek-guard columns (`S` `P`).
+  On the front side (right) there is one shaded column (`4`). The visible skin is only 7 × 3 px (x 5–11, rows 6–8).
+- The helmet casts a shadow on the face. The row under the brim is a skin-shadow tone (`%`), and so is the
+  back-side column (x 5). Lit skin (`f`) is only the lower middle. Use the front-cheek mid tone (`h`) at the front edge.
+- The brim dips toward the front: the gold drops one row on the front half (row 6, x 9–10). This one pixel step
+  makes the head read as turned.
+- The eyes are asymmetric. The back eye is 2 px tall and starts in the shadow row. The front eye is 1 px, under
+  the dipped brim. One shadow pixel between them is the nose (row 7, x 9). Blush is `0` on both cheeks (row 8).
+- No chin outline: a steel gorget (row 9) cuts the face off. Without headgear, hair or species features frame
+  the window the same way. Monster heads take their own shape (flat goblin skull with a wide jaw, boxy skull
+  with a narrow jaw) and get no mouth or teeth, only their telling features.
+
+**Arms.** The off-hand is on the back side (screen-left) and fully shown: lit pauldron `cSP`, steel arm `SP4`,
+and a 3×2 glove at the hip. The weapon arm is tucked behind the torso. The chest extends 1 px forward over it,
+the arm uses the shadow tones (`4` `P`) with no front pauldron, and only a 2×2 glove shows on the grip.
+
+**Helmet.** A crest curls back (`j` `k` `y` with a gold `B`/`3` tip). The dome is lit top-left (`c` `S`) and
+shaded right (`P` `4` `t`). The gold brim (`b`) darkens toward the front and shade (`3` `A`).
+
+**Sword.** A 5 px vertical gold guard (`b`), then a 3-row blade (`c` top, `S` middle, `P` shadow). Each row is
+1 px shorter than the one above, so the tip tapers.
+
+**Light.** From the top-left. Ramps used: steel `c S P 4/t`; skin `f h %` plus blush `0`; red `j k y`;
+gold `B b 3 A`; blue `g 7`; leather `% $ W`; navy collar `w`. A ramp may have 3–4 steps on these characters;
+the §3 2-tone rule is for the 0x72-style cast.
+
+**Motion.** Keep one hand-drawn body layer (the grid without the weapon glove and sword). Draw the legs with
+the rule above, and draw the glove + sword at an angle each frame. Frame counts: idle 6, walk 8, attack 7,
+hurt 4, death 4.
+
+- The swing stays outside the body, in front. The hand reaches forward, the blade rises in front of the face,
+  then comes down in a front arc. It never passes over the head or across the chest.
+- A crescent smear follows the blade, at most 7 px thick, white → ice blue (`d`) → grey, with a thin speed arc
+  outside it.
+- Don't keep the weapon's exact shape mid-swing or at a slant. A rotated 3-row blade turns into jagged noise.
+  Draw a stretched 2 px streak instead (white leading edge, ice-blue trail), a 2 px gold nub for the guard, and
+  the glove. The full sword is drawn only at rest (horizontal) and straight up.
+- Weapon ink never paints over the body.
+- A lying (death) pose must be drawn by hand; a plain 90° rotation looks wrong.
+
 ## Known inconsistencies in the current art
 
 1. `orc` and `masked-orc` use scale 1.25, `muddy` 1.5: uneven pixel sizes. Should be 1 (or a redraw on a larger canvas).
