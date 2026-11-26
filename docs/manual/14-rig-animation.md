@@ -207,6 +207,10 @@ Proposal (to confirm):
 | cleave | raise (spine -12, stretch +2, weapon cocked overhead behind the head) -> chop (smear) -> impact (spine +30, hands low in front, the blade into the ground in front) |
 
 Proposals confirmed (2026-11-26): "확정, 만들어" — built blobs first, shown, then added to the library when approved.
+Blob review 1 (2026-11-26): "내려찍기할때 대검인데 칼날에 손이 위치해있음. 포효 할때 몸통에 가려져야할 손이 몸통위에
+있어." — hands sit on each weapon's grip section (a greatsword's short grip: both hands close together below the
+guard; a long haft: spread along it), never on a blade; a hand on the far side of the body is drawn behind the
+torso (both hands when they are behind the back), not over it.
 
 The rig itself (`rig.py`: joints, shoulder ring, two-bone legs, in-betweens, timing, smear, squash and stretch) and a
 template's starting rig (`rig.rig_from_template`) are shared too. Character-specific pieces (the ogre's tabard,

@@ -220,3 +220,7 @@ def weapon(kind, grip, H, A, length=None):
                 if dx * dx + dy * dy <= 6.5:
                     out[(round(grip[0] + cx) + dx, round(grip[1] + cy) + dy)] = 'g' if dx + dy < -1 else '7' if dx + dy < 2 else 'w'
     return out
+
+# Where the two hands hold each weapon, along H from the grip point (lower hand, upper hand), in px: always on the
+# grip or haft, never on a blade (user, library blob review 2026-11-26).
+GRIP = {'hammer': (0, 7), 'greatsword': (-0.8, -3.2), 'cleaver': (-1.2, -4.8), 'axe': (1, 7), 'spear': (2, 9), 'staff': (2, 9)}

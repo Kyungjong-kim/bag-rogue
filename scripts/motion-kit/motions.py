@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rig      # noqa: E402  slop-exempt: the motion-kit folder on sys.path first
 import props    # noqa: E402  slop-exempt: same
 
-BODY = ('pelvis', 'spine', 'twist', 'stretch', 'near', 'far', 'back')
+BODY = ('pelvis', 'spine', 'twist', 'stretch', 'near', 'far', 'back', 'hands_behind')
 
 def _from_ogre():
     """Build the library from the ogre's approved table: props relative to the chest, in spine units."""
@@ -67,7 +67,7 @@ REQUESTED = {
                         ['roar', 60, 'ease'], ['shake', 60, 'ease'], ['roar', 300, 'ease'], ['rest', 300, None]],
              'keys': {
                  'inhale': {'pelvis': [0, 0], 'spine': -15, 'twist': 0, 'stretch': 2, 'near': [0, 0], 'far': [0, 0],
-                            'hands': [[-1.1, 1.0], [0.9, 0.9]]},
+                            'hands': [[-1.1, 1.0], [0.9, 0.9]], 'hands_behind': 'both'},
                  'roar': {'pelvis': [0, 1], 'spine': 10, 'twist': 0, 'stretch': -1, 'near': [-2, 0], 'far': [2, 0],
                           'hands': [[-1.6, 0.0], [1.7, -0.1]]},
                  'shake': {'pelvis': [1, 1], 'spine': 11, 'twist': 0, 'stretch': -1, 'near': [-2, 0], 'far': [2, 0],

@@ -16,8 +16,9 @@ A rig is a dict of joint positions and part sizes on a character's approved base
 
 A key is a pose from the character's joint table: pelvis (dx, dy), spine deg (+ forward), twist px (+ near shoulder
 forward), stretch px (squash and stretch), near / far foot (dx, lift), and props: hammer (grip, H, length, lead,
-back) with `weapon` naming a library weapon (props.weapon; default the battle hammer), rock (x, y) with hands
-((x, y), (x, y)), or hold. The rig redraws the parts from the joints (torso along the
+back) with `weapon` naming a library weapon (props.weapon; default the battle hammer; the hands go on its grip,
+props.GRIP), rock (x, y) with hands ((x, y), (x, y)), empty `hands` (the far hand drawn behind the torso, or both
+with hands_behind='both'), or hold. The rig redraws the parts from the joints (torso along the
 spine, legs by a two-bone solve), plays keys with eased in-betweens or smear frames and holds (timing), and draws the
 props in 3D (`props.py`). Output is flat-colour blobs for judging the motion (stage 2).
 """
@@ -99,13 +100,16 @@ def draw(rig, k):
         grip, H, length, lead = k['hammer'][:4]
         A = lead_of(H, lead)
         dx, dy = props.proj(props._n(H)); end = (grip[0] + dx * length, grip[1] + dy * length)
+        h0, h1 = props.GRIP.get(k.get('weapon', 'hammer'), (0, 7))   # the hands on the grip / haft, never the blade
+        hands = (grip[0] + dx * h0, grip[1] + dy * h0), (grip[0] + dx * h1, grip[1] + dy * h1)
         if k.get('weapon', 'hammer') != 'hammer':   # a library weapon (props.weapon), drawn from the grip
             b.cells(props.weapon(k['weapon'], (0, 0), H, A, round(length)).keys(), (round(grip[0]), round(grip[1])), 'W')
-            return grip, (grip[0] + dx * 7, grip[1] + dy * 7)
+            return hands
         b.line((grip[0] - dx * 4, grip[1] - dy * 4), end, 2, 'W')
         b.cells(props.hammer_head(end, H, A).keys(), (round(end[0]), round(end[1])), 'W')
-        return grip, (grip[0] + dx * 7, grip[1] + dy * 7)
+        return hands
     hands = None
+    behind = k.get('hands_behind', 'far' if k.get('hands') and not k.get('rock') and not k.get('hammer') else None)
     for hm in k.get('smear_hammer', ()):   # smear frame: the weapon along its path, one stretched shape
         g0, H0, l0, A0 = hm; ddx, ddy = props.proj(props._n(H0)); e0 = (g0[0] + ddx * l0, g0[1] + ddy * l0)
         if k.get('weapon', 'hammer') != 'hammer':
@@ -115,6 +119,9 @@ def draw(rig, k):
     for rc in k.get('smear_rock', ()): b.ell(rc, 8, 7, 'R')
     if k.get('hammer') and k.get('back'): hands = hammer()
     leg(j['hip_f'], j['foot_f'], 'l'); leg(j['hip_n'], j['foot_n'], 'L')
+    if behind and k.get('hands'):   # empty hands on the far side (or both, behind the back) go behind the torso
+        b.ell(k['hands'][1], *rig['fist_far_r'], 'f')
+        if behind == 'both': b.ell(k['hands'][0], *rig['fist_near_r'], 'F')
     sh = [(j['z_f'], j['sh_f'], rig['sh_far_r'], 's'), (j['z_n'], j['sh_n'], rig['sh_near_r'], 'S')]
     for z, at, r, c in sorted(sh):   # the shoulder turned away goes behind the torso
         if z < 0: b.ell(at, *r, c)
@@ -128,7 +135,8 @@ def draw(rig, k):
         b.ell(k['rock'], 8, 7, 'R'); hands = k['hands']
     if not hands and k.get('hands'): hands = k['hands']   # empty fists (a template's rest)
     if hands:
-        b.ell(hands[1], *rig['fist_far_r'], 'f'); b.ell(hands[0], *rig['fist_near_r'], 'F')
+        if behind is None: b.ell(hands[1], *rig['fist_far_r'], 'f')
+        if behind != 'both': b.ell(hands[0], *rig['fist_near_r'], 'F')
     return b.im, j
 
 def resolved(rig, k):
