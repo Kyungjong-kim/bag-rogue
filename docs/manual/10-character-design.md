@@ -288,34 +288,25 @@ with the rule above.
 
 - Legs hang from the hips and always end on the ground row. When the body rises 1 px, the legs gain a row.
   Never leave a gap under the skirt, and never let the body sink into the legs.
-- Run (8 frames, 90 ms). The standard keys are contact → down → passing → up. They play once with the dark leg
-  leading (A), then once with the light leg leading (B), so the legs really alternate. The bob is 0–2 px, carried
-  by the down/up keys and not by a stiff body. The upper body leans by blocks (head rows 0–11 / chest 12–15 /
-  skirt 16; (head, chest, skirt) shifts in px, + = forward). Never shift row by row: that breaks the helmet.
-  Secondary motion lags one frame (the crest trails after the rise, the skirt after the lean). Leg patterns start
-  1 px left of the hips; `a`/`b` = light/dark leg, `f`/`g` = light/dark foot. B mirrors A with the colours swapped.
+- Run (8 frames, 90 ms). Built the way the user asked: **draw a real human run in 8 cuts → pixelate → put it on
+  the character.** Hand-made leg patterns kept reading wrong (splayed sideways, horse riding, scurrying).
+  1. **Reference.** Joint angles of one leg over 8 cuts (thigh from vertical, + = forward / knee flexion). The
+     other leg is the same table 4 cuts later. Torso lean 10°.
 
-  **Legs scissor forward and back; they never splay sideways** (user: a real runner seen in 3/4 does not spread both
-  legs out to the sides). Each leg is a column hanging from the hips under the skirt, and only its foot slides
-  (dx, + = forward). The far (dark) leg is drawn first and the near (light) leg over it, so the legs overlap.
-  Leg widths and feet follow the leg rule: near leg 2 px inner, far leg 1 px, feet a colour change.
+     | Cut | contact | load | mid-stance | toe-off | rise | tuck | knee-up | reach |
+     |---|---|---|---|---|---|---|---|---|
+     | Thigh | 28 | 20 | 10 | −25 | −20 | 10 | 70 | 40 |
+     | Knee | 10 | 40 | 30 | 15 | 85 | 120 | 70 | 20 |
 
-  | Key | Up | Lean (head, chest, skirt) | Far leg (lift rows, foot dx) | Near leg (lift, dx) |
-  |---|---|---|---|---|
-  | Contact | 1 | (1, 0, +1) | 0, −2 trailing | knee bent 90° in front, foot on the ground |
-  | Down | 0, head −1 onto the collar | (1, 1, 0) | 0, −2 bent behind | 0, +1 taking the weight |
-  | Passing | 1 | (2, 1, 0) | 1, −1 tucked behind | 0, 0 under the body |
-  | Up | 2, crest −1 | (2, 1, −1) | knee bent 90° in front, foot in the air | 1, −2 pushing back |
-
-  The second half swaps far and near.
-
-  **A leg out in front bends at the knee at a right angle (user).** The thigh goes straight forward from the
-  hip, and the shin goes straight down to the foot (an ㄱ shape). Never draw it as a straight slanted stick.
-  - Far leg (1 px): thigh 3 px on the hip row, shin 1 px, foot.
-  - Near leg (2 px): thigh `a b b b` on the hip row, shin `a b`, foot `f` under the shin's first column.
-  - The leg pushing back stays straight.
-  - Check the run as a silhouette strip first (the guide's blocking step). Within one half, the four keys must
-    differ clearly. After any block shift, re-close the ink around uncovered pixels.
+     The hip height comes from the lower foot, so one foot is always on the ground.
+  2. **Pixelate.** Rasterise hip → knee → foot at 2 px per segment, and exaggerate x ×1.5 so the forward/back
+     swing reads in 3/4. The near (light) leg is 2 px wide, the far (dark) leg 1 px. The foot is one
+     colour-change pixel at the tip, with no ink under it.
+  3. **Put it on the character.** The hip pivots sit on the skirt row (body row 16), so the thighs swing under the
+     skirt and only knees, shins and feet show; this keeps the stubby proportion. Draw the legs first and the body
+     over them. The body leans 1 px (head, chest) and its height follows the reference hip (0–1 px).
+  - Scratch scripts: `runref.py` (reference sheet), `runpix.py` (pixelation). Previews: `v30_step1…3`.
+  - A leg out in front still bends at a right angle at the knee (the knee-up cut is 70° / 70°).
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
   with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
   stretch upward to breathe; that reads as a hop.

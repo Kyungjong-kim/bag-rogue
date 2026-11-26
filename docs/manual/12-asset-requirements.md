@@ -145,6 +145,17 @@ What it changed here:
 - Our generator still moves whole blocks (copy-move), which is what the article warns against. Where a motion
   stays stiff, the fix is a hand-drawn key, by the user in Piskel or pixel by pixel.
 
+## 8. Motion from a real reference (user, 2026-11-26)
+
+For any locomotion (run, walk, jump), don't invent leg patterns pixel by pixel:
+
+1. Describe a real human doing it in 8 cuts as joint angles, and draw that as a reference sheet.
+2. Pixelate the reference at the character's scale. Exaggerate the readable axis if needed (x ×1.5 for 3/4).
+3. Put it on the character, hiding what the costume hides (thighs under a skirt).
+
+Show all three stages to the user. Hand-made patterns failed four reviews in a row; the reference got the
+mechanics right: one foot always grounded, the heel kicked up behind, the knee up at a right angle, toe-off.
+
 ## Related
 
 [10 character design](10-character-design.md) (§7.1 boss lessons, §11 original characters) ·
