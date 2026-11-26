@@ -2,7 +2,7 @@ import { createRandom, hashSeed } from '../core/rng'
 import { chunkDrums, chunkTents, firesIn, tentsIn } from './camp'
 import { candlesIn, chestClear, chestsIn, chunkChests, ringShape } from './dungeon'
 import { chunkTowers, plateShape, spikesIn } from './fortress'
-import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
+import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, NEIGHBOURS, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
 import type { Obstacle } from './obstacles'
 import { puddlesIn } from './puddles'
 
@@ -598,6 +598,32 @@ export function dirtMask(set: FloorSet, cx: number, cy: number, seed: number): U
   return out
 }
 
+/** Would world tile (tx, ty) be worn on its own, and as which variant (before the neighbour rule)? Pure world hash. */
+function wornCandidate(def: FloorSetDef, tx: number, ty: number, seed: number): number | null {
+  const wear = def.wear
+  if (!wear) return null
+  const be = def.baseEdges
+  if (be && (latticeHash(tx, ty, seed, 0xba5e) < be.open || latticeHash(tx, ty + 1, seed, 0xba5e) < be.open)) return null
+  if (latticeHash(Math.floor(tx / wear.cell), Math.floor(ty / wear.cell), seed, 0x3ea1) >= wear.clump) return null
+  if (latticeHash(tx, ty, seed, 0x3ea2) >= wear.chance) return null
+  return wear.tiles[Math.floor(latticeHash(tx, ty, seed, 0x3ea3) * wear.tiles.length)] ?? null
+}
+
+/**
+ * The worn variant laid on world tile (tx, ty), or null. Two tiles of the same variant never touch (8 neighbours):
+ * of two touching candidates with the same variant only the one with the higher priority hash keeps it, so a clump
+ * mixes its variants instead of lining one up at 16 px steps. Pure, so chunks agree across their edges.
+ */
+export function wornTile(def: FloorSetDef, tx: number, ty: number, seed: number): number | null {
+  const v = wornCandidate(def, tx, ty, seed)
+  if (v === null) return null
+  const prio = (x: number, y: number): number => latticeHash(x, y, seed, 0x3ea4)
+  for (const [dx, dy] of NEIGHBOURS) {
+    if (wornCandidate(def, tx + dx, ty + dy, seed) === v && prio(tx + dx, ty + dy) > prio(tx, ty)) return null
+  }
+  return v
+}
+
 /** Decoration of chunk (cx, cy): deterministic for the same set, chunk and seed. */
 export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number): ChunkLayout {
   const def = FLOOR_SETS[set]
@@ -615,11 +641,8 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
       closed = !top && !bottom
       tile = weighted(r, def.base.map((w, k) => (be.edges[k]?.[0] === top && be.edges[k]?.[1] === bottom ? w : 0)))
     } else tile = weighted(r, def.base)
-    const wear = def.wear
-    if (!wear || !closed) return tile
-    const worn = latticeHash(Math.floor(tx / wear.cell), Math.floor(ty / wear.cell), seed, 0x3ea1) < wear.clump
-    if (!worn || latticeHash(tx, ty, seed, 0x3ea2) >= wear.chance) return tile
-    return wear.tiles[Math.floor(latticeHash(tx, ty, seed, 0x3ea3) * wear.tiles.length)] ?? tile
+    if (!closed) return tile
+    return wornTile(def, tx, ty, seed) ?? tile
   })
 
   const patches: Placed[] = []
