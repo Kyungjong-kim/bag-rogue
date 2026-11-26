@@ -2,7 +2,8 @@
 
 - run 4, 150 ms: the 0x72 walker (12 §7.2). The rigid upper body (head, shoulders, torso) bobs 0/-1/0/+1 px; the
   head never moves sideways. The feet stay on the last row: f1 strides 1 px wider on each side, f2/f3 close in
-  1 px on each side. Legs grow a row when the body rises and tuck under the torso when it sinks.
+  1 px on each side. The hip (each leg's top row) never moves sideways; the rows below shear toward the foot
+  ("골반은 그대로고 다리부분 픽셀들만"). Legs grow a row when the body rises and tuck under the torso when it sinks.
   Fists swing opposite to their leg, 1 px, along the torso's slope so the gap to the torso stays open: on the
   stride the near fist goes up-out and the far fist down, on f3 the near fist down and the far fist up-out.
 - idle 4, 200 ms: breathing sinks, never stretches up ("어깨 들썩임"). f0 rest; f1 torso, shoulders and fists sink
@@ -13,7 +14,7 @@ Parts move as rigid blobs with their own ink (the user's ink; each cell belongs 
 it is, `blob_template.ink_owner`).
 Usage: python3 blob_motion.py <out_dir> [template]   (default big_bulky; needs Pillow)
 """
-import json, os, sys
+import json, math, os, sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -57,11 +58,23 @@ def compose(P, moves, leg_dx, torso_dy):
         if p in 'Ll':
             dx = leg_dx[p]; top = min(y for _, y, c in cells if c != 'a')
             extra = [(x, top - k, c) for k in range(1, -torso_dy + 1) for x, y, c in cells if y == top] if torso_dy < 0 else []
-            for x, y, c in cells + extra: g[y][x + dx] = p if c != 'a' else 'a'
+            hip = top - max(0, -torso_dy)
+            for x, y, c in cells + extra:   # the hip stays; the rows below shear toward the foot (user 2026-11-26)
+                g[y][x + math.floor(dx * (y - hip) / (H - 1 - hip) + 0.5)] = p if c != 'a' else 'a'
         else:
             dx, dy = moves[p]
             for x, y, c in cells: g[y + dy][x + dx] = p if c != 'a' else 'a'
-    return [''.join(r) for r in fill_holes(g)]
+    return [''.join(r) for r in close_leg_ink(fill_holes(g))]
+
+def close_leg_ink(g):
+    """A sheared leg opens a step: give its right/bottom edge the ink the user's style puts there (not under the
+    feet, not under the lit left contour)."""
+    for y in range(H - 1):
+        for x in range(W - 1):
+            if g[y][x] not in 'Ll': continue
+            if g[y][x + 1] == '.': g[y][x + 1] = 'a'
+            if g[y + 1][x] == '.' and not (x and g[y][x - 1] == '.'): g[y + 1][x] = 'a'
+    return g
 
 def fill_holes(g):
     """Empty cells shut inside the figure (a part moved off what was behind it) show the torso."""
