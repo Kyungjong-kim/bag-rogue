@@ -193,6 +193,12 @@ Slim answers (form, 2026-11-26):
 mob is designed on one of them; the fists and blob pixels are adjusted a little to fit the weapon it holds (in that
 mob's own sheet).
 
+Bulky ink, user edit 2 (2026-11-26): "거인블랍도 잉크라인 다시잡았어" — the user redrew the bulky blob with its ink
+(`blob_templates/user_bulky_2_screenshot.png`, ~18.5 px per cell, 26 rows). Ink sits on the right and bottom of
+the parts, including some part boundaries: under the head, under and right of the near shoulder, between head and
+far shoulder, under the torso, between the legs. The fists and the far leg are as in the answers above (fists
+apart, far leg 2 px).
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
