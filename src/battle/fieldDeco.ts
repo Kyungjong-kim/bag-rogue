@@ -326,9 +326,10 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
   dungeon: {
     // slabs (DUNGEON_BASE_EDGES in the art file): three closed tiles, top-open, bottom-open, both, then the worn
     // variants (cracked, missing stone, mossy seams) that only come in rare clumps (≈1 tile in 10)
-    base: [4, 3, 3, 1, 1, 1, 0, 0, 0],
-    baseEdges: { open: 0.2, edges: [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0]] },
-    wear: { tiles: [6, 7, 8], cell: 4, clump: 0.3, chance: 0.5 },
+    base: [4, 3, 3, 1, 1, 1, 0, 0, 0, 0, 0],
+    baseEdges: { open: 0.2, edges: [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] },
+    // worn tiles: cracked ×2, the three missing-stone shapes ×1 each, mossy ×2
+    wear: { tiles: [6, 7, 8, 9, 10, 6, 8], cell: 4, clump: 0.3, chance: 0.5 },
     patches: {
       kinds: {
         cracked_m: { size: [28, 14], weight: 2 }, cracked_l: { size: [44, 20], weight: 1 },
