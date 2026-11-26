@@ -57,7 +57,7 @@ Custom notes are in 10 §7.1 and the fortress/dungeon/hell hand-over notes:
   on the head. A non-childish cape. A long decorated greatsword. One hand when summoning. Shown at ×2.
 - **Big demon.** A straight, long flame breath. Leap and summon poses.
 
-## Ogre (fortress boss) — round 2 requirements (user form, confirmed 2026-11-26)
+## Ogre (fortress boss) — round 2 requirements (user form; requirements confirmed 2026-11-26, base sprite not approved yet)
 
 Design source: the user's AI reference image (front view, kept as a design source only). Requirements from the
 user's form answers, confirmed before drawing.
@@ -94,7 +94,14 @@ user's form answers, confirmed before drawing.
   - No rounded, cut-out part shapes, and no separate knee or boot blobs.
   - 2 rows below the body, 3 px each: a knee guard row, then a boot row, told apart by colour only.
   - No foot shape, no toe, no ink under the feet.
-- **Review notes:** round 1 (v5–v12) rejected: drawn without asking; front view wrong.
+- **Poses (after the base is approved; notes kept from the old ogre, round 1):**
+  - A hexagonal boulder.
+  - A big hammer head that grows mid-swing.
+  - The old note "darker legs" is replaced by the leg rule above.
+- **Review notes:**
+  - Round 1 (v5–v12) was rejected: it was drawn without asking, and the front view was wrong.
+  - Round 2: the base `ogre_r2` passes lint and has been shown. **It waits for the user's approval** (status
+    2026-11-26). Handoff: [13a](13a-character-handoff.md).
 
 ## Template for a new character
 
