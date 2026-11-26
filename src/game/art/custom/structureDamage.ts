@@ -120,8 +120,9 @@ const candelabrum: StructureDamage = {
   name: '저주 촛대',
   frames: ['dungeon_candelabrum_0', 'dungeon_candelabrum_1', 'dungeon_candelabrum_2'],
   broken: 'dungeon_candelabrum_out',
-  // 60 %: a crack across the foot
-  d60: crack([[5, 24], [6, 25], [7, 25]], 'a', 'P'),
+  // 60 % (QA 24: it read as intact): a wider crack splitting the foot, notching its outline, a lit lip under it, and
+  // the left branch knocked 1 px askew (`tilt`)
+  d60: [...crack([[4, 24], [5, 24], [5, 25], [6, 25], [7, 26]], 'a', 'P'), [3, 25, 'a'], [8, 26, 'P'], [4, 25, 'P']],
   // 30 %: the foot crack and the right branch snapped off the bar (it droops 3 px, a gap at the break; its candle burns on)
   d30: [...crack([[5, 24], [6, 25], [7, 25]], 'a', 'P'), [11, 11, '.'], [11, 10, '.'], [10, 11, 'a']],
   chips: ['P', 's', 'p'],
@@ -160,6 +161,14 @@ function droop(g: Grid): void {
   for (let y = 11; y >= 0; y--) for (let x = 12; x <= 16; x++) if (g.get(x, y) !== '.') moved.push([x, y, g.get(x, y)])
   for (const [x, y] of moved) g.set(x, y, '.')
   for (const [x, y, ch] of moved) g.set(x, y + 3, ch)
+}
+
+/** The candelabrum's knocked branch at 60 %: the left arm's group (x 0-4, rows 0-9) sags 1 px. */
+function tilt(g: Grid): void {
+  const moved: Edit[] = []
+  for (let y = 9; y >= 0; y--) for (let x = 0; x <= 4; x++) if (g.get(x, y) !== '.') moved.push([x, y, g.get(x, y)])
+  for (const [x, y] of moved) g.set(x, y, '.')
+  for (const [x, y, ch] of moved) g.set(x, y + 1, ch)
 }
 
 function applyEdits(s: Sprite, edits: readonly Edit[], extra?: (g: Grid) => void): Sprite {
@@ -278,7 +287,7 @@ export const SPRITES_STRUCTURE_DAMAGE: Readonly<Record<string, Sprite>> = Object
     const base = d.frames[0] ?? ''
     const extra = d === candelabrum ? droop : undefined
     return [
-      ...d.frames.flatMap((k) => [[`${k}_d60`, applyEdits(art(k), d.d60)], [`${k}_d30`, applyEdits(art(k), d.d30, extra)]] as const),
+      ...d.frames.flatMap((k) => [[`${k}_d60`, applyEdits(art(k), d.d60, d === candelabrum ? tilt : undefined)], [`${k}_d30`, applyEdits(art(k), d.d30, extra)]] as const),
       ...Array.from({ length: STRUCTURE_HIT.frames }, (_, f) => [`${base}_hit_${f}`, hitFrame(d, art(base).palette, f)] as const),
       ...Array.from({ length: STRUCTURE_COLLAPSE.frames }, (_, f) => [`${base}_collapse_${f}`, collapseFrame(d, f)] as const),
     ]
