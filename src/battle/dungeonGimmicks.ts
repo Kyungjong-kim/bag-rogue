@@ -112,8 +112,8 @@ export function curseMult(p: Point, litRings: readonly Point[]): number {
 export const GLYPH_PIECES = 12
 /** Piece i starts at i × stagger, eases to 1 over rise and back to 0 over fall (the light goes round in 1.2 s). */
 export const GLYPH_SWEEP = { stagger: 0.1, rise: 0.4, fall: 0.6 } as const
-/** At `at` s into the cycle every piece eases to `peak` over rise and back over fall. */
-export const GLYPH_BREATHE = { at: 1.2, rise: 0.5, fall: 0.7, peak: 0.5 } as const
+/** At `at` s into the cycle every piece eases to `peak` over rise and back over fall (the approved preview's timing). */
+export const GLYPH_BREATHE = { at: 2.0, rise: 0.7, fall: 1.0, peak: 0.5 } as const
 /** Cycle lengths fall in [min, max] s: cycle k starts at k × mid + a seeded jitter of ±(max − min) / 4. */
 export const GLYPH_CYCLE = { min: 3.5, max: 4.5 } as const
 const GLYPH_MID = (GLYPH_CYCLE.min + GLYPH_CYCLE.max) / 2
@@ -139,12 +139,16 @@ function bump(x: number, rise: number, fall: number, peak: number): number {
   return peak * (0.5 - 0.5 * Math.cos(Math.PI * u))
 }
 
+/** The whole-ring breath `x` s into a cycle. */
+const breath = (x: number): number => bump(x - GLYPH_BREATHE.at, GLYPH_BREATHE.rise, GLYPH_BREATHE.fall, GLYPH_BREATHE.peak)
+
 /** Alpha 0..1 of each glow piece at battle time `t` for the ring with `seed` (deterministic). */
 export function glyphPulse(t: number, seed: number): number[] {
   let k = Math.floor((t + pulseUnit(seed, -1) * GLYPH_MID) / GLYPH_MID) + 1
   while (glyphCycleStart(k, seed) > t) k--
+  // a cycle lights for 3.7 s and may be as short as 3.5 s, so the last one's breath can run into this one
   const x = t - glyphCycleStart(k, seed)
-  const breathe = bump(x - GLYPH_BREATHE.at, GLYPH_BREATHE.rise, GLYPH_BREATHE.fall, GLYPH_BREATHE.peak)
+  const breathe = Math.max(breath(x), breath(t - glyphCycleStart(k - 1, seed)))
   return Array.from({ length: GLYPH_PIECES }, (_, i) =>
     Math.max(breathe, bump(x - i * GLYPH_SWEEP.stagger, GLYPH_SWEEP.rise, GLYPH_SWEEP.fall, 1)),
   )

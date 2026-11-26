@@ -5,11 +5,29 @@ describe('glyph pulse', () => {
   const seed = 1234
   const at = (k: number, x: number): number[] => glyphPulse(glyphCycleStart(k, seed) + x, seed)
 
-  it('is dark just before a cycle starts, at its start and once it has died out', () => {
-    for (const k of [1, 2, 5]) {
+  const lit = GLYPH_BREATHE.at + GLYPH_BREATHE.rise + GLYPH_BREATHE.fall
+  const len = (k: number, s = seed): number => glyphCycleStart(k + 1, s) - glyphCycleStart(k, s)
+
+  it('is dark just before a cycle starts and at its start when the last one has died out', () => {
+    const ks = Array.from({ length: 40 }, (_, k) => k + 1).filter((k) => len(k - 1) > lit + 0.02)
+    expect(ks.length).toBeGreaterThan(3)
+    for (const k of ks) {
       expect(at(k, -0.01)).toEqual(Array(GLYPH_PIECES).fill(0))
       expect(at(k, 0)).toEqual(Array(GLYPH_PIECES).fill(0))
-      expect(Math.max(...at(k, 2.45))).toBe(0)
+    }
+  })
+
+  it('carries the last breath on smoothly into a short cycle', () => {
+    const short = Array.from({ length: 200 }, (_, k) => k).find((k) => len(k) < lit - 0.1)
+    expect(short).toBeDefined()
+    const k = short! + 1
+    // the previous breath is still fading as this cycle starts
+    expect(Math.min(...at(k, 0))).toBeGreaterThan(0)
+    let prev = at(k, -0.3)
+    for (let x = -0.3; x < 0.5; x += 0.001) {
+      const now = at(k, x)
+      for (let i = 0; i < GLYPH_PIECES; i++) expect(Math.abs(now[i] - prev[i])).toBeLessThan(0.01)
+      prev = now
     }
   })
 
@@ -17,7 +35,7 @@ describe('glyph pulse', () => {
     const peak = (i: number): number => {
       let best = 0
       let when = 0
-      for (let x = 0; x < GLYPH_BREATHE.at; x += 0.01) {
+      for (let x = 0; x < 1.5; x += 0.01) {
         const a = at(3, x)[i]
         if (a > best) [best, when] = [a, x]
       }
