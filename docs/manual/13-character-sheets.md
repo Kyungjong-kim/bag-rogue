@@ -109,6 +109,18 @@ user's form answers, confirmed before drawing.
     the fortress floor). **On hold** (user 2026-11-26, "템플릿 나온 뒤 다시"): the ogre is remade on the big-mob
     blob template below. Handoff: [13a](13a-character-handoff.md).
 
+### Ogre round 3 — on the bulky template (requirements in progress, 2026-11-26)
+
+Started by the user: "오거 시작". The ogre is remade on `big_bulky` (run v2 + idle). Where these answers differ from
+round 2 above, they win.
+
+| Question | Answer (verbatim) |
+|---|---|
+| Hammer grip | "두 주먹 앞으로 모음" — both fists come to the front of the body and hold the handle slanted (as round 2); the template's fist positions change for this |
+| Legs | "5행 + 색 띠" — the template's 5-row cylinders with colour bands: trousers on top, knee guard in the middle, boot at the bottom, told apart by colour only |
+| Ink | "템플릿 잉크 그대로" — the template's ink (the user's, right and bottom), no ink on the lit left side |
+| Head size | "템플릿 그대로" — the bulky head (9 rows, ≈ 35 %), with ears and tusks added |
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
