@@ -287,6 +287,8 @@ shoulder moves the other way).
 | slam air | -6 (feet up 3) | -12 (arched) | 0 | knee 20 | knee 20 | overhead and back, hammer up |
 | slam impact | +3 | +32 | 0 | knee 70, foot 3 back | knee 70, foot 3 forward | low in front, hammer face on the ground |
 
+Joint table confirmed (2026-11-26): "확정, 블롭 그려".
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
