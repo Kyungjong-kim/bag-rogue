@@ -256,7 +256,7 @@ def evaluate():
     run = ANIM['run']
     face = PAL[SPEC.get('face_colour', 'f')][:3]
     def centre(f):
-        pts = [(x, y) for y in range(Hh) for x in range(W) if f.getpixel((x, y))[3] and f.getpixel((x, y))[:3] == face]
+        pts = [(x, y) for y in range(OY + HEAD_LAST + 3) for x in range(W) if f.getpixel((x, y))[3] and f.getpixel((x, y))[:3] == face]   # head region only
         return (sum(x for x, _ in pts) / len(pts), sum(y for _, y in pts) / len(pts))
     heads = [centre(f) for f in run]
     masks = [{(x, y) for y in range(Hh) for x in range(W) if f.getpixel((x, y))[3]} for f in run]

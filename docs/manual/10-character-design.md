@@ -268,6 +268,11 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
 - No chin outline: a steel gorget (row 11) cuts the face off. Without headgear, hair or species features frame
   the window the same way. Monster heads take their own shape (flat goblin skull with a wide jaw, boxy skull
   with a narrow jaw) and get no mouth or teeth, only their telling features.
+- Monsters stay smaller than the player: their head is no bigger than the knight's helmet block (≤ 10 × 8 px,
+  rows 4–11), so the whole figure is 16–17 rows against the knight's 19 (user: the goblin looked bigger than the
+  character). Faces use the approved knight face language: two 1×2 eyes, low and apart (goblin: yellow over black),
+  a short brow, a 1 px nose poke. The skeleton has plain dark sockets (far 1×2, near 2×2) and a small nose hole,
+  with no glowing glints.
 
 **Arms and hands.** Player characters have none: no arms, no hands, not even floating ones (tried and dropped,
 2026-11-26). The torso is a plain 5 px box under a navy collar as wide as the gorget, and weapon items are placed

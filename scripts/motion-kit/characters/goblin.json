@@ -2,18 +2,18 @@
  "name": "goblin",
  "note": "goblin: base sprite drawn on the knight body frame; holds its weapon (monster rule).",
  "grid": [
+  "..........................",
+  "..........................",
   ".............K............",
-  "......KKKK..KmK...........",
-  ".....KmmllKKlYK...........",
-  ".KK.KmmmllllKK............",
-  "KmlKmmllllllYK..KK........",
-  "KmlmmllQllllQK.Kh%K.......",
-  "KYYmllllQlQQlYKh%%$K......",
-  ".KKlllllbllbKYl%n%$K......",
-  "..KllllllllYYllY%$K.......",
-  "...KYllllllllYYK$K........",
-  "....KYYYYYYYYKKK$K........",
-  ".....KlllYYYK.K$K.........",
+  ".....KKKKKK.KmK...........",
+  "....KmmmlllKlK............",
+  ".KKKmmmllllYK.............",
+  "KmlmmllQllQQYK..KK........",
+  ".KlllllbllblYK.Kh%K.......",
+  "..KllllKllKllYKh%%$K......",
+  "..KlllllllllYK.K%$K.......",
+  "...KlYYYYYYYK..K$K........",
+  "....KllllYYK..K$K.........",
   ".....KoYYYoK.KK$K.........",
   ".....KonnqqKKllK..........",
   ".....KoqnnqKKYQK..........",
@@ -48,25 +48,20 @@
  },
  "hurt": [
   [
-   8,
+   7,
    7,
    "Q"
   ],
   [
-   11,
+   10,
    7,
-   "K"
-  ],
-  [
-   12,
-   7,
-   "K"
+   "Q"
   ]
  ],
  "shut": [
   [
-   8,
    7,
+   8,
    "K"
   ]
  ],
