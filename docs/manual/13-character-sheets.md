@@ -337,6 +337,9 @@ edge.
 waivers for these keys by pose (not drawing errors): a foot lifted (quake f0/f1, swingUp, swingEnd) fails "two feet"
 and "feet centred"; the wide stride (swing) fails "feet centred"; the slam's air key has its feet off the ground.
 Next: the thrown, embedded and crumbling rock in the new look, then the final-round folder and manifest.
+**Rock art approved** (2026-11-26): "승인, manifest 진행" — `scripts/motion-kit/characters/ogre_r3_rock.py` (commit
+93f4d85): ogre_boulder_tilt_0..4 (24x22), ogre_boulder_embedded and ogre_boulder_crumble_0..3 (36x32), the current
+slots and canvases; the rock is the lift keys' 16x15 boulder. Next: final-round 2 folder + manifest for the developer.
 
 **Blob animations approved** (2026-11-26): "그래 이런걸 원했어." (rig blob keys + smear, timing, squash and stretch,
 commit b5d72a1). Next: painting the keys on the rig.
