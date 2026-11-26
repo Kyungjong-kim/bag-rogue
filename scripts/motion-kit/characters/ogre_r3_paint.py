@@ -39,7 +39,10 @@ PAULDRON_F = stamp_of('s', (35, 16))
 HOLD = [(x, y, c) for x, y, c in P0['F']]          # the base's hammer and fists (quake keys)
 
 def put_stamp(cv, st, at, code):
-    for (dx, dy), c in st.items(): cv.put(round(at[0] + dx) + op.OX, round(at[1] + dy) + op.OY, code, c)
+    """Place a stamp on a joint: the joint is snapped to one pixel first (so the stamp never tears apart, as
+    rounding each cell of a half-pixel joint would)."""
+    ax, ay = math.floor(at[0] + 0.5), math.floor(at[1] + 0.5)
+    for (dx, dy), c in st.items(): cv.put(ax + dx + op.OX, ay + dy + op.OY, code, c)
 
 def torso(cv, j, k):
     a = j['a']; pel, ch = j['pel'], j['chest']; R = orig.RIG
@@ -138,8 +141,38 @@ def paint_key(k):
         for x, y, c in HOLD: cv.put(x + hx + op.OX, y + hy + op.OY, 'F', c)
     if k.get('rock'): rock(cv, k['rock']); hands = k['hands']
     if hands: fists(cv, hands)
+    close_gaps(cv)
     grid, meta = op.finish(cv)
     return close_ink(grid), meta
+
+BODY, UPPER = set('htSsLl'), set('htSs')
+
+def close_gaps(cv, reach=2):
+    """Gaps the pose opens between body parts (a pauldron off the torso, the hip off the leg) are closed: an empty
+    cell with body on both sides within `reach` px, across or down, at least one side upper body, takes the nearer
+    side's part and colour. Fists and props are left floating; the space between the two legs stays open."""
+    code, paint = cv.code, cv.paint; H, W = len(code), len(code[0])
+    def side(x, y, dx, dy):
+        for k in range(1, reach + 1):
+            nx, ny = x + dx * k, y + dy * k
+            if not (0 <= nx < W and 0 <= ny < H): return None
+            c = code[ny][nx]
+            if c == '.': continue
+            if c == 'a':   # look past a part's own ink to the part
+                continue
+            return (k, c, nx, ny)
+        return None
+    for _ in range(2):
+        fills = []
+        for y in range(H):
+            for x in range(W):
+                if code[y][x] != '.': continue
+                for (ax, ay), (bx, by) in (((-1, 0), (1, 0)), ((0, -1), (0, 1))):
+                    a, b = side(x, y, ax, ay), side(x, y, bx, by)
+                    if a and b and a[1] in BODY and b[1] in BODY and (a[1] in UPPER or b[1] in UPPER):
+                        k, c, nx, ny = min(a, b)
+                        p = paint.get((nx, ny), 'a'); fills.append((x, y, c, p if p != 'a' else om.DEFAULT[c])); break
+        for x, y, c, p in fills: code[y][x] = c; paint[(x, y)] = p
 
 def close_ink(g):
     """The template's ink side, closed on the finished key: an empty cell right of or below a colour gets ink, except
