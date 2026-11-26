@@ -44,7 +44,7 @@ Original characters (details and the reference grid: 10 §11):
   - goblin: ears, nose, eyes;
   - skeleton: keyhole skull, big sockets, thin jaw.
 
-  The eye or socket on the facing side is the bigger one (user).
+  On 2-head originals the eye on the facing side is the bigger one; 0x72-style monsters may use two equal eyes (user).
 - **Bosses** (10 §7.1). The face is 3/4 and evil, not front-on. A crown sits properly on the head and is not
   childish. Capes are not childish. On the skull king, the keyhole silhouette matters more than the teeth. A boss
   is a small base × an integer scale; check its height against the other bosses. The ogre's legs are darker than

@@ -273,9 +273,8 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
   with the dark tone on the back column and lower band, a 4-frame walker run (head top 0/−1/0/+1, feet gap
   1/2/0/0, f1 stride 1 px wider each side, f2 1 px taller), no mouth, and a small weapon held at the front.
   Generator: `scripts/motion-kit/small_monsters.py`.
-- **Eye and socket size follows the facing (user).** The eye or socket on the side the creature faces is the
-  bigger one (2×2), and the other is smaller (1×2). A sprite facing left has the bigger eye on the left. This
-  replaces the 0x72 far-eye notch (§5) for originals.
+- **Eyes on 0x72-style monsters**: two equal 2×2 eyes or sockets are fine (user). On the original 2-head
+  characters, the eye on the facing side is the bigger one (the knight's 2 px / 1 px eyes).
 
 **Arms and hands.** Player characters have none: no arms, no hands, not even floating ones (tried and dropped,
 2026-11-26). The torso is a plain 5 px box under a navy collar as wide as the gorget, and weapon items are placed

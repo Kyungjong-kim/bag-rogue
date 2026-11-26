@@ -19,7 +19,7 @@ def body_goblin(g, dy):
     for x in range(6, 11): g[12 + dy][x] = 'J'                                     # lower band dark
     for x, y in [(4, 7), (3, 7), (2, 6)]: g[y + dy][x] = 'Q'                       # long back ear (the front one is hidden in 3/4)
     g[7 + dy][2] = '.'; g[6 + dy][2] = 'Q'; g[7 + dy][3] = 'J'
-    for x, y in [(8, 7), (8, 8), (10, 7), (11, 7), (10, 8), (11, 8)]: g[y + dy][x] = 'a'   # eye toward the facing side bigger (2x2), back eye 1x2 (user)
+    for x, y in [(7, 7), (8, 7), (7, 8), (8, 8), (10, 7), (11, 7), (10, 8), (11, 8)]: g[y + dy][x] = 'a'   # two equal 2x2 eyes (0x72 style)
     g[9 + dy][13] = 'Q'                                                            # hooked nose, 1 px
     for x in range(6, 11): g[11 + dy][x] = 'z'
     g[11 + dy][6] = 'y'                                                            # loincloth, back dark
@@ -31,7 +31,7 @@ def body_skeleton(g, dy):
     for y in range(3, 8): g[y + dy][4] = 'D'                                       # back column
     for x in range(5, 12): g[8 + dy][x] = 'D'
     g[9 + dy][6] = 'D'
-    for x, y in [(6, 4), (6, 5), (9, 4), (10, 4), (9, 5), (10, 5)]: g[y + dy][x] = 'a'   # socket toward the facing side bigger (2x2), back one 1x2
+    for x, y in [(6, 4), (7, 4), (6, 5), (7, 5), (9, 4), (10, 4), (9, 5), (10, 5)]: g[y + dy][x] = 'a'   # two equal 2x2 sockets (0x72 style)
     g[7 + dy][8] = 'a'                                                             # nose hole between, below
     g[10 + dy][8] = 'c'                                                            # neck
     for x in range(6, 11): g[11 + dy][x] = 'c'                                     # ribs
