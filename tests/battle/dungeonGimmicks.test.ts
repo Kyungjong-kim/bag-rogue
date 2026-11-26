@@ -70,27 +70,41 @@ describe('glyph pulse', () => {
     }
   })
 
-  it('lets neighbouring rings drift apart instead of pulsing together all round (QA 18)', () => {
-    // rings within 400 px (one screen) round the start, seeds 1-5, 120 s (30 cycles): a pair is in step when at least
-    // half of one ring's cycles start within 0.5 s of one of the other's
-    let pairs = 0
-    let inStep = 0
-    for (let seed = 1; seed <= 5; seed++) {
-      const rings = candlesIn({ x: -1200, y: -1200, w: 2400, h: 2400 }, seed)
+  it('lets neighbouring rings drift apart instead of pulsing together all round (QA 18, 19)', () => {
+    // candle cells -6..5 round the start, seeds 1-40, 120 s (~30 cycles). For each pair, one ring's cycles that start
+    // within 0.5 s of one of the other's: "in step" when that is at least half of them, "locked" when 10 in a row (~40 s)
+    const tally = { near: { pairs: 0, inStep: 0, locked: 0 }, screen: { pairs: 0, inStep: 0, locked: 0 } }
+    for (let seed = 1; seed <= 40; seed++) {
+      const rings = candlesIn({ x: -960, y: -960, w: 1920, h: 1920 }, seed)
+      const cells = rings.map((r) => r.key.split(',').map(Number))
       const starts = rings.map((r) => {
         const c = glyphClock(seed, r.key)
         return Array.from({ length: 40 }, (_, k) => glyphCycleStart(k, c)).filter((t) => t >= 0 && t <= 120)
       })
       for (let a = 0; a < rings.length; a++) {
         for (let b = a + 1; b < rings.length; b++) {
-          if (Math.hypot(rings[a].x - rings[b].x, rings[a].y - rings[b].y) > 400) continue
-          pairs++
-          const together = starts[a].filter((t) => starts[b].some((u) => Math.abs(u - t) <= 0.5)).length
-          if (together >= starts[a].length / 2) inStep++
+          const together = starts[a].map((t) => starts[b].some((u) => Math.abs(u - t) <= 0.5))
+          let run = 0
+          let longest = 0
+          for (const t of together) {
+            run = t ? run + 1 : 0
+            longest = Math.max(longest, run)
+          }
+          const count = (k: { pairs: number; inStep: number; locked: number }): void => {
+            k.pairs++
+            if (together.filter(Boolean).length >= together.length / 2) k.inStep++
+            if (longest >= 10) k.locked++
+          }
+          // the 8 cells round a ring, and the pairs one screen shows together (QA: 180 × 320 px)
+          if (Math.max(Math.abs(cells[a][0] - cells[b][0]), Math.abs(cells[a][1] - cells[b][1])) === 1) count(tally.near)
+          if (Math.abs(rings[a].x - rings[b].x) <= 180 && Math.abs(rings[a].y - rings[b].y) <= 320) count(tally.screen)
         }
       }
     }
-    expect(pairs).toBeGreaterThan(100)
-    expect(inStep / pairs).toBeLessThan(0.05)
+    for (const k of [tally.near, tally.screen]) {
+      expect(k.pairs).toBeGreaterThan(300)
+      expect(k.inStep / k.pairs).toBeLessThan(0.05)
+      expect(k.locked / k.pairs).toBeLessThan(0.02)
+    }
   })
 })

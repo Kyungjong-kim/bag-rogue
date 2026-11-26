@@ -118,14 +118,17 @@ export const GLYPH_BREATHE = { at: 2.0, rise: 0.7, fall: 1.0, peak: 0.5 } as con
 export const GLYPH_CYCLE = { min: 3.5, max: 4.5 } as const
 /**
  * Each ring keeps its own base period in [min, max] s, so neighbouring rings slide past each other instead of pulsing
- * together all round (QA 18); every cycle start is nudged by ±wobble s, so a cycle is base ± 2 × wobble long.
+ * together all round (QA 18, 19); every cycle start is nudged by ±wobble s, so a cycle is base ± 2 × wobble long.
+ * The wide base range matters more than the wobble: 3.7–4.3 with ±0.1 still left 2% of side-by-side pairs in step for
+ * 10 cycles under the best step below.
  */
-export const GLYPH_PERIOD = { min: 3.7, max: 4.3, wobble: 0.1 } as const
+export const GLYPH_PERIOD = { min: 3.6, max: 4.4, wobble: 0.05 } as const
 /**
- * Base periods step across the ring cells by these fractions of the range (golden ratio, √2 − 1), shifted by the round
- * seed: nearby rings get well-apart periods, where independent random ones left ~6% of neighbours in step for 30 cycles.
+ * Base periods step across the ring cells by these fractions of the range, shifted by the round seed. Sixths put every
+ * cell offset a screen can hold (|dx| ≤ 1, |dy| ≤ 2, including the diagonals) at least 1/6 of the range apart — the
+ * most any step pair reaches (searched); the golden-ratio steps left the (1, 1) diagonal 0.032 apart (QA 19).
  */
-const GLYPH_PERIOD_STEP = { x: 0.6180339887, y: 0.4142135624 } as const
+const GLYPH_PERIOD_STEP = { x: 1 / 6, y: 1 / 3 } as const
 
 /** A ring's pulse clock: its seed (phase, wobble) and its base period. */
 export interface GlyphClock {
