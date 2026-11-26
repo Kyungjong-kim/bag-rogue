@@ -48,8 +48,11 @@ content (`isAvailable`), board bounds, staging 3–4 slots, `isMods` bounds, `pi
 - Rules (`src/core/run.ts`): `place` of an attached piece's uid moves it (`movePiece`: lift, then the same
   `checkBagPiecePlacement` as from staging); `unplace` puts it back in staging; `sell` refunds it. Lifting needs no item
   on its cells (`pieceHoldsItems`) and the rest of the bag still in one piece (`bagConnected`, else `bagWouldSplit`).
-  `nextWave` empties `pieces` (fixed from then on). Prep: tap selects it (rim drawn on its cells, yellow when
-  selected), rotate tries in place / nearby / staging (`rotatePiece` in `src/prep/rotate.ts`), drag moves it.
+  `nextWave` empties `pieces` (fixed from then on). Prep: a movable piece gets a light `#d3bfa9` 1-px rim pulsing
+  (alpha 1 ↔ 0.6), yellow when selected; none while an item sits on it (`pieceBlocked`; a tap then toasts
+  「조각 위 아이템을 먼저 옮겨요」). Tap selects it; rotate tries in place, then one cell to a side (`PIECE_KICKS`,
+  `rotatePiece` in `src/prep/rotate.ts`) and otherwise leaves it where it is (「돌릴 자리가 없어요」, never back to
+  staging); drag moves it.
 
 ### How v3 → v4 was done (theme ids)
 

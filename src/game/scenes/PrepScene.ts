@@ -10,7 +10,7 @@ import { REJECT_MESSAGES, itemLines, itemTitle, shapeLabel } from '../../prep/de
 import { BOARD, CELL, GIVE_UP, GIVE_UP_HIT, NEXT, QUIT_CANCEL, QUIT_CONFIRM, QUIT_PANEL, REROLL, ROTATE, SELL, STAGING_Y, SUMMARY_Y, anchorCell, boardCellAt, cardRect, cellOrigin, contains, stagingRect, stagingSlotAt, type Rect } from '../../prep/layout'
 import { ACCESSORY_HINT, FIRST_PREP_HINT, firstAccessoryBought, showFirstPrepHint } from '../../prep/hints'
 import { canSwap, findOwned, previewDrop } from '../../prep/preview'
-import { attachedPieceAt, nextRotation, rotateInBag, rotatePiece } from '../../prep/rotate'
+import { attachedPieceAt, nextRotation, pieceBlocked, rotateInBag, rotatePiece } from '../../prep/rotate'
 import { loadoutSummary, summaryChanges, type LoadoutSummary } from '../../prep/summary'
 import { itemTexture, itemTint } from '../assets'
 import { COLORS, TEXT_STYLE, VIEW_W } from '../view'
@@ -22,6 +22,8 @@ const HOVER_MS = 300
 const ART_SCALE = 3
 /** Cell size (px) of a bag piece drawn in a shop card or staging slot. */
 const PIECE_ICON_CELL = 18
+/** Rim of a bag piece that can still be moved: the light 0x72 bone colour (QA result 15: brown read too weak). */
+const MOVABLE_RIM = 0xd3bfa9
 const KIND_COLORS = {
   weapon: { fill: 0x405c8c, line: 0x96b4e6 },
   accessory: { fill: 0x786028, line: 0xf0c86e },
@@ -67,6 +69,8 @@ export class PrepScene extends Phaser.Scene {
   private overlayText!: Phaser.GameObjects.Text
   private press: Press | null = null
   private selected: string | null = null
+  /** Rim of the movable bag pieces, pulsing (its tween is dropped with each render). */
+  private rimPulse: Phaser.GameObjects.Graphics | null = null
   /** Rotation chosen for staged items (core keeps rotation only for placed ones); used when they are dragged. */
   private stagingRot = new Map<string, Rotation>()
   private tooltip: Phaser.GameObjects.Container | null = null
@@ -123,6 +127,8 @@ export class PrepScene extends Phaser.Scene {
 
   private render(): void {
     const run = this.run
+    if (this.rimPulse) this.tweens.killTweensOf(this.rimPulse)
+    this.rimPulse = null
     this.layer.removeAll(true)
     if (!run || run.phase.type !== 'prep') return
     const index = run.phase.index
@@ -169,17 +175,21 @@ export class PrepScene extends Phaser.Scene {
         add(this.add.rectangle(o.x + 1, o.y + 1, CELL - 2, CELL - 2, inBag ? 0x2b3463 : 0x1a1c2c).setOrigin(0).setStrokeStyle(1, inBag ? 0x3b4a80 : 0x262b40))
       }
     }
-    // pieces attached in this prep can still be turned or moved: their cells get the piece's rim (yellow when selected)
+    // pieces attached in this prep can still be turned or moved: a light rim pulsing slowly (yellow when selected);
+    // none while an item sits on the piece (it cannot be moved then)
     const rims = add(this.add.graphics())
+    const selectedRim = add(this.add.graphics())
     for (const p of run.pieces) {
-      if (p === lifted) continue
+      if (p === lifted || pieceBlocked(run, p)) continue
       const selected = p.uid === this.selected
-      rims.lineStyle(selected ? 2 : 1, selected ? 0xffcd75 : KIND_COLORS.bagPiece.line, 1)
+      const g = selected ? selectedRim.lineStyle(2, 0xffcd75, 1) : rims.lineStyle(1, MOVABLE_RIM, 1)
       for (const c of footprint(p.itemId, p.x, p.y, p.rot)) {
         const o = cellOrigin(c)
-        rims.strokeRect(o.x + 2, o.y + 2, CELL - 4, CELL - 4)
+        g.strokeRect(o.x + 2, o.y + 2, CELL - 4, CELL - 4)
       }
     }
+    this.rimPulse = rims
+    this.tweens.add({ targets: rims, alpha: { from: 1, to: 0.6 }, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
     for (const item of run.bag.items) if (!(this.press?.dragging && item.uid === this.press.uid)) this.renderPlaced(item, add, text)
 
     const s = loadoutSummary(run)
@@ -341,6 +351,7 @@ export class PrepScene extends Phaser.Scene {
     }
     // A bag piece attached in this prep (no item on top): select it, so it can be turned or dragged elsewhere.
     const piece = cell ? attachedPieceAt(run, cell.x, cell.y) : null
+    if (piece && pieceBlocked(run, piece)) return this.toast(REJECT_MESSAGES.pieceHoldsItems)
     if (piece) {
       this.selected = piece.uid
       const o = cellOrigin(piece)
@@ -457,14 +468,8 @@ export class PrepScene extends Phaser.Scene {
     if (run.pieces.some((pc) => pc.uid === uid)) {
       const r = rotatePiece(run, uid)
       if (r.kind === 'place') return this.dispatch({ type: 'place', uid, x: r.x, y: r.y, rot: r.rot })
-      if (r.kind === 'staging') {
-        this.stagingRot.set(uid, r.rot)
-        this.dispatch({ type: 'unplace', uid })
-        this.selected = uid
-        this.toast('자리가 없어 대기칸으로 옮겼어요')
-        return this.render()
-      }
-      return this.toast(REJECT_MESSAGES[r.reason ?? 'stagingFull'])
+      // a piece stays where it is when it cannot turn (never back to staging)
+      return this.toast(r.kind === 'none' && r.reason ? REJECT_MESSAGES[r.reason] : '돌릴 자리가 없어요')
     }
     // In the bag: turn in place, else nudge to the nearest spot that fits, else back to staging (turned).
     const r = rotateInBag(run, uid)
