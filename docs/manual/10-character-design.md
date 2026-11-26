@@ -245,7 +245,7 @@ weapon-item reference further down.
 18 .....KSK.KPK
 ```
 
-**Proportion (2-head).** 19 rows tall: head with helmet and crest rows 0–11 (~60 %), collar 12, tunic 13–14,
+**Proportion (2-head, common).** 19 rows tall: head zone rows 0–11 (~60 %, headgear or hair included), collar 12, tunic 13–14,
 belt 15, skirt 16, legs 17–18. The head is big; the torso (5 px wide) and legs are small and stubby. The torso is a box or a
 trapezoid with the short edge on top, never a rounded blob.
 
