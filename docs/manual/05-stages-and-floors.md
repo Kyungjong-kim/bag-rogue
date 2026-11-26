@@ -24,7 +24,7 @@ whether a theme has content. The select screen lists all seven in `STAGE_ORDER` 
 | `StageDef` field | Meaning |
 |---|---|
 | `id`, `name` | `StageId`, short Korean theme name (same as `STAGE_INFO[id].name`) |
-| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, camp 1.25, fortress 1.35, dungeon 1.5) |
+| `hpScale` | Stage HP multiplier on top of each wave's `hpMult` (forest 1, swamp 1.15, camp 1.1, fortress 1.12, dungeon 1.3) |
 | `enemies` | `Partial<Record<EnemyId, EnemyDef>>` — every enemy that can appear in this stage, boss included |
 | `waves` | 5 × `WaveDef { duration, hpMult, maxAlive, spawns: SpawnRule[] }` |
 | `boss` | `BossDef { enemyId, hp, minionHpMult, minions }` |

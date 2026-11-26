@@ -87,6 +87,8 @@ export interface StageDef {
 }
 
 const COIN_CHANCE = 0.3
+/** Kill coin chance from the camp on (2026-11-26 tuning: the shop has to keep up with the later themes). */
+const LATE_COIN_CHANCE = 0.4
 const enemy = (id: EnemyId, name: string, hp: number, speed: number, damage: number, ranged = false): EnemyDef => ({
   id, name, hp, speed, damage, coinChance: COIN_CHANCE, coinAmount: 1, ranged,
 })
@@ -95,6 +97,8 @@ const elite = (id: EnemyId, name: string, hp: number, speed: number, damage: num
 })
 /** Keeps its distance, never shoots (`EnemyDef.support`). */
 const support = (id: EnemyId, name: string, hp: number, speed: number, damage: number): EnemyDef => ({ ...enemy(id, name, hp, speed, damage), support: true })
+/** A normal enemy of a later theme: drops coins more often. */
+const late = (def: EnemyDef): EnemyDef => ({ ...def, coinChance: LATE_COIN_CHANCE })
 const boss = (id: EnemyId, name: string, hp: number, speed: number, damage: number): EnemyDef => ({
   id, name, hp, speed, damage, coinChance: 0, coinAmount: 0, ranged: false,
 })
@@ -162,14 +166,14 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   camp: {
     id: 'camp',
     name: '캠프',
-    hpScale: 1.25,
+    hpScale: 1.1,
     theme: { puddles: false, layers: 'camp', campfires: true },
     enemies: {
-      goblin: enemy('goblin', '고블린', 14, 45, 6),
-      orc: enemy('orc', '오크 전사', 30, 38, 9),
-      'orc-shaman': enemy('orc-shaman', '오크 주술사', 26, 32, 7, true),
+      goblin: late(enemy('goblin', '고블린', 14, 45, 6)),
+      orc: late(enemy('orc', '오크 전사', 30, 38, 9)),
+      'orc-shaman': late(enemy('orc-shaman', '오크 주술사', 26, 32, 7, true)),
       'masked-orc': elite('masked-orc', '가면 오크', 120, 30, 13),
-      'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 15),
+      'orc-chief': boss('orc-chief', '오크 족장', 1, 28, 17),
     },
     waves: [
       // wave 1 is goblins only (orcs from wave 2): about the swamp's opening pressure at 1.25× HP
@@ -184,13 +188,13 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   fortress: {
     id: 'fortress',
     name: '요새',
-    hpScale: 1.35,
+    hpScale: 1.12,
     theme: { puddles: false, layers: 'fortress', spikes: true },
     enemies: {
-      goblin: enemy('goblin', '고블린', 14, 45, 6),
-      'orc-soldier': enemy('orc-soldier', '오크 병사', 40, 36, 10),
-      'orc-archer': enemy('orc-archer', '오크 궁수', 24, 34, 7, true),
-      'orc-shaman': support('orc-shaman', '오크 주술사', 26, 32, 7),
+      goblin: late(enemy('goblin', '고블린', 14, 45, 6)),
+      'orc-soldier': late(enemy('orc-soldier', '오크 병사', 40, 36, 10)),
+      'orc-archer': late(enemy('orc-archer', '오크 궁수', 24, 34, 7, true)),
+      'orc-shaman': late(support('orc-shaman', '오크 주술사', 26, 32, 7)),
       'masked-orc': elite('masked-orc', '가면 오크', 130, 30, 13),
       ogre: boss('ogre', '오가', 1, 26, 18),
     },
@@ -202,20 +206,20 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'goblin', every: 0.5 }, { enemyId: 'orc-soldier', every: 2 }, { enemyId: 'orc-archer', every: 3 }, { enemyId: 'orc-shaman', every: 6 }, { enemyId: 'masked-orc', every: 10 }] },
       { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'goblin', every: 0.4 }, { enemyId: 'orc-soldier', every: 1.5 }, { enemyId: 'orc-archer', every: 3.5 }, { enemyId: 'orc-shaman', every: 5 }, { enemyId: 'masked-orc', every: 6 }] },
     ],
-    boss: { enemyId: 'ogre', hp: 4250, minionHpMult: hpMult(5), minions: [{ enemyId: 'orc-soldier', every: 1.7 }, { enemyId: 'orc-archer', every: 8 }] },
+    boss: { enemyId: 'ogre', hp: 4500, minionHpMult: hpMult(5), minions: [{ enemyId: 'orc-soldier', every: 1.7 }, { enemyId: 'orc-archer', every: 8 }] },
   },
   dungeon: {
     id: 'dungeon',
     name: '던전',
-    hpScale: 1.5,
+    hpScale: 1.3,
     theme: { puddles: false, layers: 'dungeon' },
     enemies: {
-      skeleton: enemy('skeleton', '해골', 18, 45, 7),
-      zombie: enemy('zombie', '꼬마 좀비', 10, 72, 5),
-      necromancer: enemy('necromancer', '강령술사', 24, 30, 9, true),
+      skeleton: late(enemy('skeleton', '해골', 18, 45, 7)),
+      zombie: late(enemy('zombie', '꼬마 좀비', 10, 72, 5)),
+      necromancer: late(enemy('necromancer', '강령술사', 24, 30, 9, true)),
       'big-zombie': elite('big-zombie', '거대 좀비', 160, 35, 14),
-      'skeleton-soldier': enemy('skeleton-soldier', '해골 병사', 40, 34, 9),
-      'skeleton-archer': enemy('skeleton-archer', '해골 궁수', 20, 36, 6, true),
+      'skeleton-soldier': late(enemy('skeleton-soldier', '해골 병사', 40, 34, 9)),
+      'skeleton-archer': late(enemy('skeleton-archer', '해골 궁수', 20, 36, 6, true)),
       // only from treasure chests (dungeon spec §1): always drops 6 coins
       mimic: elite('mimic', '미믹', 80, 60, 9),
       'skeleton-king': boss('skeleton-king', '해골 왕', 1, 28, 17),
