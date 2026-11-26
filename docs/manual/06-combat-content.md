@@ -44,8 +44,8 @@ ranged with the aimed shot above (`skeleton_archer_shoot`, `bone_arrow`, `bone_a
 (16×16, `SKELETON_ARCHER_SIZE`), scale 1, radius 6. Both spawn in dungeon waves (soldiers from W2, archers from W3) and
 stand up from the skeleton king's legion.
 
-**Hell enemies (draft)** (hell spec §0, rules in `src/battle/hell.ts`; `DRAFT_STAGES.hell` in `src/core/data/stages.ts`,
-reachable only by `?dev=battle&stage=hell` until its floor is approved and it moves into `STAGES`). Art (approved
+**Hell enemies** (hell spec §0, rules in `src/battle/hell.ts`; `STAGES.hell` in `src/core/data/stages.ts`, opened
+2026-11-26 after the dungeon). Art (approved
 2026-11-26, `custom/hellUnits.ts`): `chort_run_anim` / `wogol_run_anim` (0x72) at scale 1; `chort_brute_run` (16×23, the
 darkened chort with a red rim) at scale 1.5 by the user's decision. Big demon poses in `ENEMY_POSE_FRAMES`: `breath`
 (`big_demon_breath`, 48×36 on the run frame's centre and feet row) from the breath warning to the end of the jet,

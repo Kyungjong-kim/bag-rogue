@@ -37,14 +37,14 @@ export function perksFromParam(param: string | null): PerkId[] {
 }
 
 /**
- * Builds a battle from URL params: ?stage=<available stage id, or a draft one like hell; crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N
+ * Builds a battle from URL params: ?stage=<available stage id, or a draft one (DRAFT_STAGES); crypt = dungeon>&round=1..5|boss&char=squire|hunter&build=start|mid|strong&seed=N
  * &level=0..GROWTH_MAX&perks=none|all|tier1|tier2|tier3|<id,id>&gate=1 (boss round: the stage gate opens at once). Level and perks go through `runModsFor` (the same run
  * mods a menu run gets from that meta) into `computeLoadout`; both default to none (no growth, today's dev battle).
  */
 export function configFromUrl(search: string): BattleConfig {
   const q = new URLSearchParams(search)
   const wanted = q.get('stage') === 'crypt' ? 'dungeon' : q.get('stage')
-  // draft themes (not playable from the menu yet, e.g. hell) are reachable here by name
+  // draft themes (DRAFT_STAGES: not playable from the menu yet) are reachable here by name
   const draft = (Object.keys(DRAFT_STAGES) as StageId[]).find((s) => s === wanted)
   const stageId: StageId = availableOrder().find((s) => s === wanted) ?? draft ?? 'forest'
   const r = q.get('round') ?? '1'

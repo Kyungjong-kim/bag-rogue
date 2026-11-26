@@ -301,7 +301,7 @@ export class BattleScene extends Phaser.Scene {
     return stageDef(this.config.stageId).theme.layers === 'dungeon' && !this.config.training
   }
 
-  /** Lava, cracks, fire vents and demon altars (hell spec §1-§3; the theme is a dev-only draft for now). */
+  /** Lava, cracks, fire vents and demon altars (hell spec §1-§3), in every hell battle but the training room. */
   private hellGimmicks(): boolean {
     return this.config.stageId === 'hell' && !this.config.training
   }
