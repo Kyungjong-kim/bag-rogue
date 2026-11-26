@@ -130,8 +130,9 @@ User answers (form, 2026-11-26):
 
 User edit 1 (2026-11-26): "덩치 프로포션임" — the user's own Piskel drawing of the bulky proportion (screenshot
 `blob_templates/user_bulky_1_screenshot.png`). The user's drawing wins over the draft below. Read at ~18.4 px per
-cell; the screenshot is cropped (29 of 40 columns) and **cut at the bottom inside the legs**, so the full height is
-not known yet. What it shows:
+cell; the screenshot is cropped to 29 of 40 columns. It is the whole figure, legs to the end (user: "방금 줬던게
+다리끝까지 나온 전체 그림임. 다리는 원통형으로 하기로 했었잖아." — I wrongly read it as cut at the bottom). What it
+shows:
 
 - Head 9 rows, about half of it above the shoulders (sunk 5 rows between them).
 - Torso an inverted trapezoid: wide under the shoulders, narrowing to 8 px at the hips.
@@ -139,7 +140,8 @@ not known yet. What it shows:
   the lower torso.
 - The light (front) parts are on screen-left, the dark (back) parts on screen-right; the head leans right.
 - No ink between parts; parts touch directly.
-- The legs start under the hips and run at least 5 rows, the front leg slanting.
+- The legs are plain cylinders (as already decided: no foot shape, no toe), 5 rows under the hips, the near leg
+  wider at the hip and slanting. Feet are the last row.
 
 Answers on edit 1 (form, 2026-11-26):
 
