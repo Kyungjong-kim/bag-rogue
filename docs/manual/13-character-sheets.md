@@ -174,6 +174,29 @@ Started by the user: "공격 포즈 시작". Reference: the old poses (`ogre_r3/
 | quake | "한발 들어 밟기" — lift one foot and stomp, as the old pose |
 | Swing (swingUp / swing / swingEnd) | "신규 포즈 도트 진행해야함. 망치를 든 양 손과 함께 멀리 보내서 스윙하듯. 야구배트로 공을 치는 동작처럼." — new pixel poses: both fists with the hammer sent far out, a full swing like a baseball bat hitting a ball |
 | lift (boulder) | "해머는 숨기고 양손을 머리위로 들어서 바위를 들어 던지는느낌으로. 밀리터리프레스 느낌으로 들어올려서 냅다 내리 꽃는 느낌이 중요함" — the hammer is hidden; both hands push the rock overhead like a military press, then slam it down hard: the press-up and the hurl down are what matter |
+| Frames | "키 3장씩. 필요한 동작은 내가 확인후 추가요청하겠음" — 3 keys per attack; the user asks for more after checking |
+| slam | "웅크리고 해머 머리 위" — crouch with the hammer raised overhead in both fists |
+| Rock | "육각형 회색 돌 새로" — a new hexagonal grey stone, in the pose and for the thrown rock art too |
+| Workflow | "전부 그린 뒤 한번에" — all keys drawn, then shown together |
+
+Plan from these answers (to confirm before drawing):
+
+- **quake** (3): weight back + near foot lifted → foot at its highest, body leaning back → stomp down, body dropped
+  1 px, hammer held in front throughout.
+- **hammerSwing** (3, = swingUp / swing / swingEnd): wind-up with the hammer and both fists pulled far back (left),
+  body twisted back → the hit: both fists and the hammer sent far out front (right), arms' reach shown by the fists
+  only (no arms), hammer head level like a bat meeting a ball → follow-through: hammer carried on round and up
+  behind the front shoulder.
+- **boulder** (3, = lift): hammer hidden; both fists low gripping the rock → military press: rock overhead, fists
+  above the head → the hurl: rock driven forward and down, body bent forward. The rock leaves the hands after this
+  key (the thrown rock art takes over).
+- **slam** (3): crouch, hammer overhead in both fists (the slam's tracking) → in the air (the game's jump; may reuse
+  the run frame) → impact: hammer head on the ground in front, body low.
+- Rock: hexagonal grey stone in the 0x72 grey-blue steel ramp (`S`/`P`/`#`), the only grey ramp the 0x72 palette has
+  above #545454; thrown, embedded and crumble frames redrawn after the poses.
+- Canvas: each key grows sideways or upward only as far as the hammer or rock reaches, feet centred; the manifest
+  gives each frame's canvas and feet pivot.
+- No swing smear in the frames (the game draws `fx_hammer_swing`) unless the user asks.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
