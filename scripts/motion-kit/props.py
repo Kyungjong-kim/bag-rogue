@@ -129,3 +129,94 @@ def trail(points, thick):
                 if (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2 <= r * r:
                     if (x, y) not in cells or TRAIL.index(col) < TRAIL.index(cells[(x, y)]): cells[(x, y)] = col
     return cells
+
+
+# ---- weapons (library request 2026-11-26: greatsword, cleaver, axe, spear, staff) --------------------------------
+# A weapon is built in its own frame: u along the handle (from the grip toward the head), v across (A, the edge or
+# head axis), w through (B = A x H, the thickness). Solids are drawn far to near and shaded by their normals; each
+# solid has a material: steel S/P/#, gold b/b/A, grip #/#/p, wood %/$/$ (light, mid, dark).
+
+MATERIALS = {'steel': ('S', 'P', '#'), 'gold': ('b', 'b', 'A'), 'grip': ('#', '#', 'p'), 'wood': ('%', '$', '$')}
+
+def _frame(H, A):
+    H = _n(H); A = _n(tuple(a - _dot(A, H) * h for a, h in zip(A, H))); return H, A, _cross(A, H)
+
+def _shade(n, mat):
+    light, mid, dark = MATERIALS[mat]
+    return light if n[1] > 0.5 else mid if _dot(n, _n(LIGHT)) > 0.35 else dark
+
+def _box(origin, H, A, B, u0, u1, v0, v1, w0, w1, mat):
+    """An axis box in the weapon frame: six faces with outward normals."""
+    P = lambda u, v, w: tuple(origin[i] + u * H[i] + v * A[i] + w * B[i] for i in range(3))
+    faces = []
+    for axis, sign, val in ((0, 1, u1), (0, -1, u0), (1, 1, v1), (1, -1, v0), (2, 1, w1), (2, -1, w0)):
+        rng = [(u0, u1), (v0, v1), (w0, w1)]; o = [k for k in range(3) if k != axis]; quad = []
+        for s1, s2 in ((1, 1), (1, 0), (0, 0), (0, 1)):
+            c = [None, None, None]; c[axis] = val; c[o[0]] = rng[o[0]][s1]; c[o[1]] = rng[o[1]][s2]; quad.append(P(*c))
+        n = (H, A, B)[axis]; faces.append((tuple(sign * x for x in n), quad, mat))
+    return faces
+
+def _plate(origin, H, A, B, poly_uv, t, mat):
+    """A flat plate: a 2D outline in (u, v) extruded `t` thick along w (front and back faces and the rim)."""
+    P = lambda u, v, w: tuple(origin[i] + u * H[i] + v * A[i] + w * B[i] for i in range(3))
+    faces = [(B, [P(u, v, t / 2) for u, v in poly_uv], mat), (tuple(-x for x in B), [P(u, v, -t / 2) for u, v in poly_uv], mat)]
+    for (u0, v0), (u1, v1) in zip(poly_uv, poly_uv[1:] + poly_uv[:1]):
+        du, dv = u1 - u0, v1 - v0; ln = math.hypot(du, dv) or 1
+        n = _n(tuple((dv / ln) * H[i] - (du / ln) * A[i] for i in range(3)))
+        cu = sum(p[0] for p in poly_uv) / len(poly_uv); cv = sum(p[1] for p in poly_uv) / len(poly_uv)
+        out = tuple((u0 - cu) * H[i] + (v0 - cv) * A[i] for i in range(3))
+        if _dot(n, out) < 0: n = tuple(-x for x in n)
+        faces.append((n, [P(u0, v0, t / 2), P(u1, v1, t / 2), P(u1, v1, -t / 2), P(u0, v0, -t / 2)], mat))
+    return faces
+
+def _render(faces, origin2d):
+    out = {}
+    for n, poly, mat in sorted(faces, key=lambda f: _dot(f[0], CAM)):
+        if _dot(n, CAM) <= 0: continue
+        c = _shade(n, mat)
+        for px in _fill([proj(p) for p in poly]): out[px] = c
+    return out
+
+def weapon(kind, grip, H, A, length=None):
+    """A library weapon held at `grip` (screen coords) along the 3D direction H, its edge / head axis A. Returns
+    {(x, y): char} in screen coords (absolute). `length` overrides the haft / blade length."""
+    H, A, B = _frame(H, A); g3 = (0.0, 0.0, 0.0); faces = []
+    if kind == 'greatsword':   # grip 4, crossguard 7 gold, blade 20 x 3 x 1 with a tapered tip, gold pommel
+        L = length or 20
+        faces += _box(g3, H, A, B, -5, -4, -1, 1, -1, 1, 'gold')
+        faces += _box(g3, H, A, B, -4, 0, -0.75, 0.75, -0.75, 0.75, 'grip')
+        faces += _box(g3, H, A, B, 0, 1.5, -3.5, 3.5, -1, 1, 'gold')
+        faces += _plate(g3, H, A, B, [(1.5, -1.5), (L - 3, -1.5), (L, 0), (L - 3, 1.5), (1.5, 1.5)], 1, 'steel')
+    elif kind == 'cleaver':   # grip 6, a broad blade 10 x 7 on one side of the line
+        L = length or 10
+        faces += _box(g3, H, A, B, -6, 0, -0.75, 0.75, -0.75, 0.75, 'grip')
+        faces += _plate(g3, H, A, B, [(0, -1), (L, -1), (L, 6), (2, 6), (0, 4)], 1, 'steel')
+    elif kind == 'axe':   # a 16 px haft, a crescent bit across its end (a T like the hammer)
+        L = length or 16
+        faces += _box(g3, H, A, B, -2, L, -0.75, 0.75, -0.75, 0.75, 'wood')
+        faces += _plate(g3, H, A, B, [(L - 6, 1), (L - 7, 4), (L - 4, 7), (L + 1, 7), (L + 3, 4), (L + 2, 1)], 1, 'steel')
+        faces += _box(g3, H, A, B, L - 4, L, -2.5, 1, -1, 1, 'steel')
+    elif kind == 'spear':   # a 24 px haft, a leaf blade 5 x 3 at the tip, a small collar
+        L = length or 24
+        faces += _box(g3, H, A, B, -4, L, -0.6, 0.6, -0.6, 0.6, 'wood')
+        faces += _box(g3, H, A, B, L - 1, L + 0.5, -1, 1, -1, 1, 'gold')
+        faces += _plate(g3, H, A, B, [(L + 0.5, 0), (L + 2, -1.5), (L + 5.5, 0), (L + 2, 1.5)], 1, 'steel')
+    elif kind == 'staff':   # a 22 px haft, an orb head 5 x 5
+        L = length or 22
+        faces += _box(g3, H, A, B, -4, L, -0.6, 0.6, -0.6, 0.6, 'wood')
+        faces += _box(g3, H, A, B, L - 1, L, -1.2, 1.2, -1.2, 1.2, 'gold')
+    else:
+        raise ValueError(kind)
+    out = {(x + round(grip[0]), y + round(grip[1])): c for (x, y), c in _render(faces, grip).items()}
+    if kind == 'greatsword':   # the dark fuller line down the blade's middle, where the flat face shows
+        for t in range(3, (length or 20) - 3):
+            x, y = proj(tuple(t * H[i] for i in range(3)))
+            p = (round(grip[0] + x), round(grip[1] + y))
+            if out.get(p) in ('S', 'P'): out[p] = '#'
+    if kind == 'staff':   # the orb: a lit disc on the haft's end
+        cx, cy = proj(tuple((L + 2.5) * H[i] for i in range(3)))
+        for dy in range(-3, 4):
+            for dx in range(-3, 4):
+                if dx * dx + dy * dy <= 6.5:
+                    out[(round(grip[0] + cx) + dx, round(grip[1] + cy) + dy)] = 'g' if dx + dy < -1 else '7' if dx + dy < 2 else 'w'
+    return out
