@@ -80,6 +80,22 @@ export function spikesIn(rect: { x: number; y: number; w: number; h: number }, s
 /** Tower footprint collider and muzzle relative to its pivot (bottom centre), read from the art (`FORTRESS_TOWER`). */
 export const TOWER_COLLIDER = FORTRESS_TOWER.collider
 export const TOWER_MUZZLE = FORTRESS_TOWER.muzzle
+/** The tower's stone drum in its art, rows from the top and half width (the hit chips land on it). */
+export const TOWER_DRUM = { top: 17, base: 43, rx: 10 } as const
+/** Heights on the drum the chips land at, hit after hit, so repeated hits do not stack on one spot. */
+const HIT_ROWS = [0.35, 0.7, 0.5, 0.85, 0.2] as const
+
+/**
+ * Where hit `n` on the tower at `pivot` (art bottom centre) shows its stone chips: on the drum's side facing `from`
+ * (the front when straight below), at a height that steps along HIT_ROWS.
+ */
+export function towerHitPoint(pivot: Point, from: Point, n: number): Point {
+  const [, h] = FORTRESS_TOWER.intact.size
+  const dx = from.x - pivot.x
+  const side = Math.abs(dx) < TOWER_DRUM.rx ? 0 : Math.sign(dx)
+  const row = TOWER_DRUM.top + (TOWER_DRUM.base - TOWER_DRUM.top) * (HIT_ROWS[n % HIT_ROWS.length] ?? 0.5)
+  return { x: pivot.x + side * (TOWER_DRUM.rx - 2), y: pivot.y - h + Math.round(row) }
+}
 /** No tower collider reaches within this distance of the start. */
 export const TOWER_SAFE_RADIUS = 250
 /** Weights of 0, 1, 2 towers per chunk: 0.3 per chunk on average. */
