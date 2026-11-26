@@ -2,8 +2,8 @@ import type { Sprite } from '../grid'
 import { PALETTE_0X72 as P } from '../gen/0x72'
 
 /**
- * 지옥 (hell) units, per docs/specs/2026-11-26-hell-design.md §0 and docs/manual/10-character-design.md. For review only:
- * not in SPRITES yet. chort and wogol are the 0x72 run frames (sources.ts ANIMATIONS). Big demon poses share the
+ * 지옥 (hell) units, per docs/specs/2026-11-26-hell-design.md §0 and docs/manual/10-character-design.md. Approved by the
+ * user 2026-11-26 and wired (SPRITES, ENEMY_ART, ENEMY_POSE_FRAMES). chort and wogol are the 0x72 run frames (sources.ts ANIMATIONS). Big demon poses share the
  * big_demon_run_anim 32x36 canvas and feet row.
  */
 export const CHORT_BRUTE_SIZE = [16, 23] as const

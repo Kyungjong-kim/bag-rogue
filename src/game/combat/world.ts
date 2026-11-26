@@ -95,7 +95,7 @@ interface DemonState {
   breathAt: BreathLine | null
   /** He faces this way from the breath warning to the end of the jet (the mouth side was picked by it). */
   breathFlip: boolean
-  breath: { line: BreathLine; t: number; ticks: number; g: Phaser.GameObjects.Graphics } | null
+  breath: { line: BreathLine; t: number; ticks: number; g: Phaser.GameObjects.Graphics; fx: Phaser.GameObjects.Sprite | null } | null
   fissureCells: Point[] | null
   fissure: { cells: Point[]; t: number; done: number; hit: boolean; g: Phaser.GameObjects.Graphics } | null
   leapAt: Point | null
@@ -1636,7 +1636,12 @@ export class BattleWorld {
     if (attack === 'flameBreath' && e.demon?.breathAt) {
       const line = e.demon.breathAt
       e.demon.breathAt = null
-      e.demon.breath = { line, t: 0, ticks: 0, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      // the approved pixelfx jet (`fx_flame_breath`, faces +x, pivot = the mouth), turned to the locked direction
+      const fx = FX_ANIMS.fx_flame_breath
+      const jet = fx
+        ? this.scene.add.sprite(line.from.x, line.from.y, 'fx_flame_breath_0').setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setRotation(Math.atan2(line.dir.y, line.dir.x)).setDepth(DEPTH.projectile - 1).play('fx_flame_breath')
+        : null
+      e.demon.breath = { line, t: 0, ticks: 0, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1), fx: jet }
       this.stepBreath(e, e.demon, e.demon.breath, 0, player)
       return
     }
@@ -1754,6 +1759,7 @@ export class BattleWorld {
   /** Ends the demon's running drawings (breath, fissure line); locked targets stay for `fire`. */
   private dropDemonFx(demon: DemonState): void {
     demon.breath?.g.destroy()
+    demon.breath?.fx?.destroy()
     demon.breath = null
     demon.fissure?.g.destroy()
     demon.fissure = null
@@ -1763,6 +1769,7 @@ export class BattleWorld {
   private stepBreath(e: Enemy, demon: DemonState, br: NonNullable<DemonState['breath']>, dt: number, player: Point): void {
     if (!e.ai || e.ai.mode !== 'act' || e.ai.attack !== 'flameBreath') {
       br.g.destroy()
+      br.fx?.destroy()
       demon.breath = null
       e.zones = []
       return
@@ -1771,14 +1778,13 @@ export class BattleWorld {
     const due = breathTicks(br.t)
     const l = br.line
     for (; br.ticks < due; br.ticks++) {
-      const t = this.rand() * l.length
-      this.playFx('fx_fire_burst', l.from.x + l.dir.x * t, l.from.y + l.dir.y * t, DEPTH.coin - 2)
       if (!breathHits(l, player, PLAYER_RADIUS)) continue
       const taken = hurt(this.player, e.stats.damage * BREATH_DAMAGE)
       if (taken > 0) this.onPlayerHit(taken, l.from)
     }
-    // temporary jet until the approved `flame-breath` fx is wired: a flickering orange band along the line
-    this.drawBreathLine(br.g.clear(), l, 0xf77622, 0.35 + 0.1 * Math.sin(br.t * 30), 0xfeae34)
+    // a faint scorched band under the jet (the jet itself is the fx sprite; without it, a flickering orange band)
+    if (br.fx) this.drawBreathLine(br.g.clear(), l, 0xe43b44, 0.12, 0xe43b44)
+    else this.drawBreathLine(br.g.clear(), l, 0xf77622, 0.35 + 0.1 * Math.sin(br.t * 30), 0xfeae34)
     e.zones = breathZones(l, PLAYER_RADIUS)
   }
 
@@ -1829,13 +1835,8 @@ export class BattleWorld {
     if (!ai || !at) return
     const s = e.sprite
     const air = BIG_DEMON_TIMING.leapAir
-    if (ai.timer > air) {
-      const c = Math.min(1, Math.max(0, 1 - (ai.timer - air) / (BIG_DEMON_TIMING.leapTelegraph - air)))
-      const k = c * c
-      e.posed = true
-      s.setScale(e.baseScale * (1 + (CROUCH_SCALE.x - 1) * k), e.baseScale * (1 + (CROUCH_SCALE.y - 1) * k))
-      return
-    }
+    // the crouch is its own pose frame (`leapCrouch`); the jump arc starts for the last `leapAir` s
+    if (ai.timer > air) return
     const to = { x: at.x, y: at.y - e.radius }
     if (!e.jump) {
       const shadow = this.scene.add.ellipse(s.x, s.y + e.radius, e.radius * 2, e.radius * 0.7, 0x000000, 0.35).setDepth(DEPTH.coin - 1)

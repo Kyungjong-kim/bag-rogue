@@ -165,6 +165,7 @@ effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the 
 | `fx_drum_beat` (`drum-beat`) | 456×240, [228, 122], rings to R220 | once | war drum beat, at the ring centre, `DEPTH.coin - 2` (under the drum) |
 | `fx_quake_band_1/2/3` (`quake-band-1/2/3`) | 76×66 [38, 36] / 140×98 [70, 52] / 204×130 [102, 68], bands 0–32 / 32–64 / 64–96 | once | ogre quake: each band's burst at the quake centre when it detonates (`QUAKE_BAND_FX`), `DEPTH.coin - 2` |
 | `fx_hammer_swing` (`hammer-swing`) | 188×120, [94, 58], 13 frames at 20 fps, sweep r56–80, ring to 80 | once | ogre hammer swing release, at the swing circle centre (his feet), `DEPTH.coin - 2` |
+| `fx_flame_breath` (`flame-breath`) | 140×48, [10, 24] = the mouth, faces +x, 8 frames at 16 fps | loop | big demon flame breath jet, rotated to the locked direction, at `DEPTH.projectile - 1` for the 1.5 s act |
 | `fx_boulder_impact` (`boulder-impact`) | 88×60, [44, 30], dust ring to R36 | once | ogre boulder landing, at the circle centre under the embedded boulder, `DEPTH.coin - 2` |
 
 ## Licences
