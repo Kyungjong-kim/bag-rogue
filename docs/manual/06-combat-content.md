@@ -5,7 +5,7 @@
 | What | Where |
 |---|---|
 | Id union | `EnemyId` in `src/core/data/stages.ts` |
-| Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1), `support(...)` (an `enemy` with `support: true`), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
+| Stats | Per stage, in `STAGES[stage].enemies`, built with `enemy(id, name, hp, speed, damage, ranged?)` (coin 30% × 1; camp, fortress and dungeon wrap their normal enemies in `late(...)` = coin 40%), `support(...)` (an `enemy` with `support: true`), `elite(...)` (always 5 coins), `boss(...)` (no coins; HP comes from `boss.hp`, the table value is a placeholder 1) |
 | Art | `ENEMY_ART[id] = { anim, scale, radius, color }` in `src/game/assets.ts` — animation key, display scale, body radius (world px, used for contact, separation, obstacles), death-burst colour |
 | Open-mouth frame | `ENEMY_LASH_FRAME` (giant frog → `frog_open`) |
 | Attack pose frames | `ENEMY_POSE_FRAMES` (orc chief → `orc_chief_slam` / `orc_chief_run_f0` (jump: plain cleaver-holding frame; the drawn `orc_chief_jump` is unused) / `orc_chief_charge_f0` / `orc_chief_roar` / `orc_chief_cleave_up` / `orc_chief_cleave_down`; ogre → `ogre_slam` / `ogre_run_f0` (jump) / `ogre_quake` / `ogre_swing_up` / `ogre_swing` / `ogre_swing_end` / `ogre_lift`; skeleton king → `skeleton_king_spikes` / `skeleton_king_summon` / `skeleton_king_run_f0` (spin up) / `skeleton_king_run_f2` (stagger)), rush loop `ENEMY_RUSH_ANIM`, pose loops `ENEMY_POSE_ANIMS` (skeleton king spin → `skeleton_king_spin`), see Bosses |
@@ -221,7 +221,7 @@ red film sprite follows the enemy while it burns.
 
 `PLAYER_IFRAMES` 0.5 s · `PLAYER_RADIUS` 6 · `BASE_MOVE_SPEED` 80 · armor: damage − armor, min 1 (`mitigated`) ·
 `BASE_MAGNET_RADIUS` 40 · `COIN_PICKUP_RADIUS` 8 · `COIN_MAGNET_SPEED` 260 · `CAMERA_ZOOM` 2 (view = 180×320 world px) ·
-enemy coin chance 0.3 · boss damage perk via `bossDamagePct`.
+enemy coin chance 0.3 (camp on: 0.4, `LATE_COIN_CHANCE`) · boss damage perk via `bossDamagePct`.
 
 ## Recipes (what to touch)
 
