@@ -235,6 +235,18 @@ Then: "스윙 모습에 해머 자루 빠졌고, 슬램동작에서도 마찬가
 짧뚱해보임" — the handle must show: longer, with a pommel below the lower hand, a stretch between the hands and a
 clear length up to the head; the war-hammer head is longer and slimmer (a smaller face, a longer block and spike),
 in every hammer key.
+Then: "스윙 자세도 해머가 짧아보이고, 몸통이나 하체 모션이 어색함. 실제 사람의 모션을 생각해보고 적용해주면 좋겠음" —
+the swing goes through the motion pipeline (12 §7.1): a real batter's swing, cut by cut, first; then the keys.
+
+Real bat swing for the ogre (he faces right, the hit goes right; the near leg is the back leg):
+
+| Key | Feet and legs | Hips and torso | Shoulders | Hands and hammer |
+|---|---|---|---|---|
+| swingUp (load) | weight on the back leg, back knee bent (foot 2 px back); front foot lifted 2 rows, 1 px forward | body 1 px lower, upper body leaning back 2 px | closed: near shoulder pulled back 2 px, far shoulder up 1 | high at the back shoulder; hammer cocked up and back ~45° |
+| swing (contact) | front foot planted 4 px forward, front leg braced; back leg bent, foot 2 px back | hips open, body 1 px lower, upper body 1 px forward | near shoulder swung forward 3 px, far shoulder back and up 1 | out in front at chest height, hammer level and long, face leading |
+| swingEnd (follow-through) | weight on the front leg (3 px forward); back foot pivoted on its toe, 1 px forward, 1 row up | rising, upper body 1 px forward | fully round: near shoulder 4 px forward and up 1, far shoulder up 2 behind | high by the front shoulder; hammer wrapped round behind it |
+
+Handles are drawn longer (the user: the hammer looked short).
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
