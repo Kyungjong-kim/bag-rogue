@@ -827,8 +827,7 @@ function ringCandle(frame: number | 'out'): Sprite {
 
 /**
  * The ring's floor glyph (spec §3): two thin concentric circles round the candelabrum, radius 48 and 43 in world px,
- * with a rune mark between them every 30°, in faint purple — dashed (a pixel left out every third), so it stays a
- * whisper on the floor. Floor class: no outline, no shading. Pivot = centre.
+ * with a rune mark between them every 30°, in faint purple, 1 px solid lines (dashes vanished at real size). Floor class: no outline, no shading. Pivot = centre.
  */
 function glyphRing(): Sprite {
   const R = DUNGEON_CANDLES.ringRadius
@@ -838,8 +837,7 @@ function glyphRing(): Sprite {
   for (let y = 0; y < S; y++) {
     for (let x = 0; x < S; x++) {
       const d = Math.hypot(x + 0.5 - c, y + 0.5 - c)
-      const step = Math.round((Math.atan2(y + 0.5 - c, x + 0.5 - c) + Math.PI) * R)
-      if ((Math.abs(d - R) < 0.55 || Math.abs(d - (R - 5)) < 0.5) && step % 3 !== 0) g.set(x, y, 'x')
+      if (Math.abs(d - R) < 0.55 || Math.abs(d - (R - 5)) < 0.5) g.set(x, y, 'x')
     }
   }
   const RUNES = [['x.x', '.x.', 'x.x'], ['xxx', '.x.', '.x.'], ['x..', 'xxx', '..x'], ['.x.', 'x.x', '.x.']]
