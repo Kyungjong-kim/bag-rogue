@@ -218,6 +218,11 @@ only). It replaces "육각형 회색 돌": a roundish, faceted boulder, not a he
 facets lit from the top-left (light facets top-left, mid in the middle, dark facets bottom-right); thin dark cracks
 across the facets; the outline darkest on the bottom-right. Colours: 0x72 `o` #aa8d7a light, `n` #775c55 mid,
 `q` #483b3a dark (cracks in `q`), so the lift keys carry a 4th material; lint gets `--material onq` for them.
+Review 2 (2026-11-26): "해머 모양은 직사각형이 아닌 gif 처럼 배틀해머 모양이고 휘두르는것도 머리위로 내려치는건 slam
+스윙은 야구배트 휘두르듯이임" — the head is a battle hammer as in the GIF, not a box: a short block with a flat
+striking face on one side, a spike on the other side, a small spike on top. Overhead-and-down belongs to slam only;
+hammerSwing is a level baseball-bat swing around the body (wind-up behind at shoulder height, hit level in front,
+follow-through carried round in front of the body), the face leading the swing.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
