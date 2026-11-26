@@ -178,9 +178,18 @@ function collapseFrame(f: number): Sprite {
   const ox = Math.round(W / 2 - TW / 2)
   const oy = H - TH
   if (f < TOWER_COLLAPSE.frames - 1) {
-    // the standing part: everything below a jagged break line that sinks from the top to the stump's height
-    const ease = t * t * (3 - 2 * t)
-    const cut = (x: number): number => Math.round(ease * 30 + Math.sin(x * 1.3) * 2)
+    // the standing part: everything below a break line that sinks from the top and, by the frame before the last,
+    // lies exactly on the broken tower's own jagged outline (so the last frame takes over without a jump)
+    const [bw, bh] = FORTRESS_TOWER.broken.size
+    const bx = Math.round(W / 2 - bw / 2)
+    const brokenTop = (X: number): number => {
+      const c = X - bx
+      const y = BROKEN.rows.findIndex((row) => (row[c] ?? '.') !== '.')
+      return c < 0 || c >= bw || y < 0 ? H : H - bh + y
+    }
+    const p = Math.min(1, f / (TOWER_COLLAPSE.frames - 2))
+    const ease = p * p * (3 - 2 * p)
+    const cut = (x: number): number => Math.round((brokenTop(ox + x) - oy) * ease + Math.sin(x * 1.3) * 2 * (1 - ease))
     INTACT.rows.forEach((row, y) => [...row].forEach((ch, x) => {
       if (ch === '.' || y < cut(x)) return
       g.set(ox + x, oy + y, y === cut(x) && ch !== 'a' ? 'S' : ch)

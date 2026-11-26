@@ -216,14 +216,21 @@ function collapseFrame(d: StructureDamage, f: number): Sprite {
   const H = Math.max(ih, bh)
   const g = new Grid(W, H)
   const t = f / (STRUCTURE_COLLAPSE.frames - 1)
-  // the wreck's top row in the shared box: the standing part never sinks below it
-  const wreckTop = H - bh + wreck.rows.findIndex((r) => /[^.]/.test(r))
+  // the wreck's own outline in the shared box, column by column: by the frame before the last the break line lies
+  // exactly on it, so the last frame (the wreck) takes over without a jump
+  const bx = Math.round((W - bw) / 2)
+  const wreckTop = (X: number): number => {
+    const c = X - bx
+    const y = wreck.rows.findIndex((row) => (row[c] ?? '.') !== '.')
+    return c < 0 || c >= bw || y < 0 ? H : H - bh + y
+  }
   const intactTop = H - ih + intact.rows.findIndex((r) => /[^.]/.test(r))
   const last = f === STRUCTURE_COLLAPSE.frames - 1
   const ox = Math.round((W - iw) / 2)
   if (!last) {
-    const ease = t * t * (3 - 2 * t)
-    const line = (x: number): number => Math.round(intactTop + ease * Math.max(0, wreckTop - intactTop) + Math.sin(x * 1.3) * 1.5)
+    const p = Math.min(1, f / (STRUCTURE_COLLAPSE.frames - 2))
+    const ease = p * p * (3 - 2 * p)
+    const line = (X: number): number => Math.round(intactTop + ease * Math.max(0, wreckTop(X) - intactTop) + Math.sin(X * 1.3) * 1.5 * (1 - ease))
     intact.rows.forEach((row, y) => [...row].forEach((ch, x) => {
       const yy = H - ih + y
       if (ch === '.' || yy < line(x + ox)) return
@@ -240,7 +247,6 @@ function collapseFrame(d: StructureDamage, f: number): Sprite {
       for (const [dx, dy] of [[-1, 0], [-1, 1], [2, 0], [2, 1], [0, -1], [1, -1], [0, 2], [1, 2]] as const) if (g.get(x + dx, y + dy) === '.') g.set(x + dx, y + dy, 'a')
     }
   } else {
-    const bx = Math.round((W - bw) / 2)
     wreck.rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && g.set(bx + x, H - bh + y, ch)))
   }
   // dust: pale clusters in a widening ring round the foot, thinning at the end
