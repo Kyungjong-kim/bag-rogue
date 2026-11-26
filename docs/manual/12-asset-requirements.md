@@ -25,7 +25,8 @@ disagree, the user's drawing wins.
 | Kind | Weapon | Motions |
 |---|---|---|
 | Player character | none (weapons are bag items with their own art and swing) | idle, run, hit; death = the shared dust effect |
-| Monster | a small weapon in a floating fist, 1 clear column away from the body; built like the 0x72 cast (head-body blob), not human-proportioned | 4-frame walker run; death = the shared dust effect |
+| Small monster | none, and no red band (it reads as a mouth); built like the 0x72 cast (16×16 head-body blob) | 4-frame walker run; death = the shared dust effect |
+| Elite monster | a weapon in a floating fist, 1 clear column from the body, plus a little extra detail; bigger | its run; death = the shared dust effect |
 | Boss | holds its weapon | run + one motion set per attack pattern |
 
 ## 3. Bodies and faces

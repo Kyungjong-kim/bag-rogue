@@ -1,12 +1,14 @@
 """Monsters in the 0x72 cast's way (manual 10 §1-§6): head-body blob, #222222 outline, 2 tones per material with
 the dark tone on the back column and lower band, two equal 2x2 eyes, no mouth (tusks allowed), 4-frame walker run
 (head top 0/-1/0/+1, feet gap 1/2/0/0, f1 stride 1 px wider each side, f2 1 px taller).
-The weapon is a separate piece with its own ink and at least 1 transparent column between it and the body (user:
-a weapon stuck to the body doesn't read). Canvas 26x16 so the body stays centred and the weapon fits.
+Small mobs carry no weapon and no red band (user: a red band reads as a mouth on a small mob; weapons and extra
+detail are for the bigger elite mobs). Canvas 16x16. weapon_* is kept for elites: a separate piece with its own
+ink, one clear column from the body, on a 26x16 canvas.
 Usage: python3 scripts/motion-kit/small_monsters.py <out_dir>   (writes monsters_small.json)"""
 import json, sys
 OUT = sys.argv[1]
-W, H, OX = 26, 16, 4                     # body drawn in 16-wide coordinates, placed 4 px in (centred within 1 px)
+ELITE = '--elite' in sys.argv            # elites: weapon on a 26x16 canvas; small mobs: 16x16, no weapon
+W, H, OX = (26, 16, 4) if ELITE else (16, 16, 0)
 WX = 1                                   # weapon shift right, so even the goblin's nose keeps a clear column
 def blank(): return [['.'] * W for _ in range(H)]
 def outline(g):
@@ -27,8 +29,6 @@ def body_goblin(g, dy):
     for x, y in [(7, 7), (8, 7), (7, 8), (8, 8), (10, 7), (11, 7), (10, 8), (11, 8)]: put(g, OX + x, y + dy, 'a')   # eyes
     put(g, OX + 8, 10 + dy, 'c'); put(g, OX + 11, 10 + dy, 'c')                    # two tusks, no mouth line
     put(g, OX + 13, 9 + dy, 'Q')                                                    # nose
-    for x in range(6, 11): put(g, OX + x, 11 + dy, 'z')
-    put(g, OX + 6, 11 + dy, 'y')                                                    # loincloth
 def weapon_goblin(g, dy):
     # floating fist + club, upright, one clear column right of the body
     for x, y, c in [(20, 10, 'Q'), (21, 10, 'Q'), (20, 11, 'J'), (21, 11, 'J'),
@@ -66,7 +66,8 @@ def build(body, weapon, legc):
     frames = []
     for f, (dy, gap) in enumerate([(0, 1), (-1, 2), (0, 0), (1, 0)]):
         b = blank(); body(b, dy); legs(b, f, 13 + dy, legc); outline(b)
-        w = blank(); weapon(w, dy); outline(w)
+        w = blank()
+        if ELITE: weapon(w, dy); outline(w)
         g = [[w[y][x] if b[y][x] == '.' else b[y][x] for x in range(W)] for y in range(H)]
         low = max(y for y in range(H) for x in range(W) if b[y][x] != '.')
         shift = (H - 1 - gap) - low
@@ -75,7 +76,7 @@ def build(body, weapon, legc):
         frames.append([''.join(r) for r in g])
     return frames
 out = {'goblin': build(body_goblin, weapon_goblin, ('J', 'Q')), 'skeleton': build(body_skeleton, weapon_skeleton, ('D', 'c'))}
-json.dump(out, open(f'{OUT}/monsters_small.json', 'w'))
+json.dump(out, open(f"{OUT}/monsters_{'elite' if ELITE else 'small'}.json", 'w'))
 for k, fr in out.items():
     print(k)
     for y in range(H): print('  '.join(f[y] for f in fr))

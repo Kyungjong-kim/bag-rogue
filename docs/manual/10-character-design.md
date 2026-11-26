@@ -272,9 +272,10 @@ outline row under the feet. A skirt, cloak or shield stops at the hip row.
   proportions). Each one is a 16×16 head-body blob that follows §1–§6: `#222222` outline, 2 tones per material
   with the dark tone on the back column and lower band, a 4-frame walker run (head top 0/−1/0/+1, feet gap
   1/2/0/0, f1 stride 1 px wider each side, f2 1 px taller), no mouth line (orc/goblin tusks are fine: 1 px
-  `c` each), and a small weapon in a floating fist. The weapon is its own piece with its own ink and at least
-  one clear column between it and the body. A weapon stuck to the body didn't read (user). The canvas is 26×16,
-  so the body stays centred within 1 px and the weapon fits. Generator: `scripts/motion-kit/small_monsters.py`.
+  `c` each). **Small mobs carry no weapon and no red band.** A red loincloth under the face read as a mouth, and a
+  weapon is not needed at that size (user). Weapons and a little extra detail are for the bigger **elite** mobs.
+  There the weapon sits in a floating fist, as its own piece with its own ink, one clear column from the body, on
+  a 26×16 canvas. Generator: `scripts/motion-kit/small_monsters.py` (`--elite` adds the weapon).
 - **Eyes on 0x72-style monsters**: two equal 2×2 eyes or sockets are fine (user). On the original 2-head
   characters, the eye on the facing side is the bigger one (the knight's 2 px / 1 px eyes).
 
