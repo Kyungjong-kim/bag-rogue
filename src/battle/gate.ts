@@ -4,9 +4,12 @@ import type { Point } from './geometry'
 
 /** Stage gate after the boss falls (stage-gate spec §1, §3): timings, placement and entry. Engine-free; `BattleScene` plays it. */
 
-/** Seconds from the boss's death to the gate showing up, and how long it takes to appear. */
+/** Seconds from the boss's death to the gate breaking through the floor. */
 export const GATE_DELAY = 1.2
-export const GATE_APPEAR = 0.6
+/** The rise (spec §1.3): cracks spread, then it pushes up shaking, then a small hop and it settles. Seconds from the start of the rise. */
+export const GATE_RISE = { crack: 0.3, up: 1.2, settle: 1.4 } as const
+/** Shake while it rises: up to this many px either side, at this rate (rad/s), dying out toward the top. */
+export const GATE_SHAKE = { px: 2, rate: 60 } as const
 /** The gate never opens closer than this to the player (world px). */
 export const GATE_MIN_PLAYER_DIST = 80
 /** The player's feet within this distance of the gate's centre enter it. */
@@ -49,14 +52,33 @@ export function gateFor(stageId: StageId): { kind: GateKind; color: number; next
 }
 
 /** Where the gate is in its life `t` s after the boss died. */
-export type GatePhase = 'waiting' | 'appearing' | 'open'
+export type GatePhase = 'waiting' | 'rising' | 'open'
 export function gatePhase(t: number): GatePhase {
   if (t < GATE_DELAY) return 'waiting'
-  return t < GATE_DELAY + GATE_APPEAR ? 'appearing' : 'open'
+  return t < GATE_DELAY + GATE_RISE.settle ? 'rising' : 'open'
 }
 
-/** Appear progress 0..1 (0 before it starts). */
-export const gateAppear = (t: number): number => Math.max(0, Math.min(1, (t - GATE_DELAY) / GATE_APPEAR))
+/**
+ * The rise `r` s after it started: `stage` (crack, up, settle, idle), how much of the gate is above the floor line (0..1,
+ * eased), its shake x offset (half-px steps, fading out) and the settle hop (y offset, −1 px for the first half).
+ */
+export function gateRise(r: number): { stage: 'crack' | 'up' | 'settle' | 'idle'; risen: number; shakeX: number; hopY: number } {
+  if (r < GATE_RISE.crack) {
+    const shakeX = Math.round(Math.sin(r * GATE_SHAKE.rate) * 0.5 * 2) / 2
+    return { stage: 'crack', risen: 0, shakeX, hopY: 0 }
+  }
+  if (r < GATE_RISE.up) {
+    const k = (r - GATE_RISE.crack) / (GATE_RISE.up - GATE_RISE.crack)
+    const risen = 1 - (1 - k) * (1 - k)
+    const shakeX = Math.round(Math.sin(r * GATE_SHAKE.rate) * GATE_SHAKE.px * (1 - k) * 2) / 2
+    return { stage: 'up', risen, shakeX, hopY: 0 }
+  }
+  if (r < GATE_RISE.settle) {
+    const half = (GATE_RISE.up + GATE_RISE.settle) / 2
+    return { stage: 'settle', risen: 1, shakeX: 0, hopY: r < half ? -1 : 0 }
+  }
+  return { stage: 'idle', risen: 1, shakeX: 0, hopY: 0 }
+}
 
 /** Gate spot: the boss's spot pushed out to GATE_MIN_PLAYER_DIST, else the nearest free far-enough ring spot (8 px rings, ≤160). */
 export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) => boolean): Point {

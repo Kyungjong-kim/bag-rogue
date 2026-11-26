@@ -5,7 +5,8 @@ import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import { footPoint, type Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { edgeArrow, pointOutside } from '../../battle/field'
-import { GATE_PULL, GATE_FADE, GATE_RADIUS, gateAppear, gateEntered, gateFor, gatePhase, gatePull, pickGateSpot } from '../../battle/gate'
+import { GATE_DELAY, GATE_PULL, GATE_FADE, GATE_RADIUS, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
+import { crackLines } from '../../battle/structureFeedback'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
 import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
@@ -91,6 +92,10 @@ export class BattleScene extends Phaser.Scene {
     at: Point | null
     color: number
     g: Phaser.GameObjects.Graphics
+    /** The standing frame that rises out of the floor (temporary art), sorted with the field. */
+    frame: Phaser.GameObjects.Graphics
+    /** Dust puffs thrown so far while it rises. */
+    dust: number
     entered: { t: number; from: Point } | null
     fading: boolean
   } | null = null
@@ -561,7 +566,7 @@ export class BattleScene extends Phaser.Scene {
     this.fortress?.clear()
     this.dungeon?.clear()
     this.state.iframes = Number.POSITIVE_INFINITY
-    this.gate = { t: 0, at: null, color: gateFor(this.config.stageId).color, g: this.add.graphics().setDepth(DEPTH.coin - 1), entered: null, fading: false }
+    this.gate = { t: 0, at: null, color: gateFor(this.config.stageId).color, g: this.add.graphics().setDepth(DEPTH.coin - 1), frame: this.add.graphics(), dust: 0, entered: null, fading: false }
   }
 
   /** Dev (`&gate=1`): no boss; the gate opens as if one had fallen just above the player. */
@@ -587,13 +592,8 @@ export class BattleScene extends Phaser.Scene {
     if (gatePhase(gate.t) === 'waiting') return
     gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0)
     const at = gate.at
-    // temporary art until the map session's gates are approved: a dark hole ringed in the next theme's colour
-    const k = gateAppear(gate.t)
+    this.drawGate(gate, at)
     const pulse = 0.7 + 0.3 * Math.sin(gate.t * 5)
-    gate.g.clear()
-    gate.g.fillStyle(0x1a1c2c, 0.9 * k).fillCircle(at.x, at.y, GATE_RADIUS * k)
-    gate.g.lineStyle(2, gate.color, pulse * k).strokeCircle(at.x, at.y, GATE_RADIUS * k)
-    gate.g.lineStyle(1, gate.color, 0.4 * pulse * k).strokeCircle(at.x, at.y, (GATE_RADIUS + 4) * k)
     const arrow = edgeArrow(this.cameras.main.worldView, at)
     if (arrow && !gate.entered) drawEdgeArrow(gate.g, arrow, gate.color, pulse)
     if (!gate.entered) {
@@ -609,6 +609,42 @@ export class BattleScene extends Phaser.Scene {
     this.cameras.main.fade(GATE_FADE * 1000, c.red, c.green, c.blue, false, (_cam: Phaser.Cameras.Scene2D.Camera, progress: number) => {
       if (progress >= 1) this.leaveThroughGate()
     })
+  }
+
+  /**
+   * Temporary gate art until the map session's gates are approved (spec §1.3 timeline from `gateRise`): floor cracks,
+   * then two stone posts pushing up out of the floor line (cut there, shaking, dust and a light camera shake), a hop,
+   * and finally a dark hole ringed in the next theme's colour between them. Cracks stay on the floor.
+   */
+  private drawGate(gate: NonNullable<BattleScene['gate']>, at: Point): void {
+    const r = gate.t - GATE_DELAY
+    const rise = gateRise(r)
+    const g = gate.g.clear()
+    g.lineStyle(1, 0x222222, 0.9)
+    for (const line of crackLines(at, 36, 18, 3)) g.strokePoints(line)
+    if (rise.stage === 'crack') return
+    if (gate.dust === 0) this.cameras.main.shake(900, 0.002)
+    if (rise.stage === 'up' && gate.dust < Math.floor(rise.risen * 6) + 1) {
+      gate.dust += 1
+      const side = gate.dust % 2 === 0 ? -1 : 1
+      this.world.playFx('fx_death_poof', at.x + side * (GATE_RADIUS + 2), at.y, DEPTH.weaponFx)
+    }
+    // the posts: drawn from the floor line up to how far they have risen (below the line stays hidden)
+    const post = { w: 6, h: 26 }
+    const top = at.y - post.h * rise.risen + rise.hopY
+    const x = at.x + rise.shakeX
+    const f = gate.frame.clear().setDepth(entityDepth(at.y))
+    for (const side of [-1, 1]) {
+      const px = x + side * (GATE_RADIUS + 1) - post.w / 2
+      f.fillStyle(0x545454, 1).fillRect(px, top, post.w, at.y - top)
+      f.fillStyle(0x7d7d7d, 1).fillRect(px, top, post.w, 1)
+      f.lineStyle(1, 0x222222, 1).strokeRect(px, top, post.w, at.y - top)
+    }
+    if (rise.stage === 'up') return
+    const pulse = 0.7 + 0.3 * Math.sin(gate.t * 5)
+    g.fillStyle(0x1a1c2c, 0.9).fillEllipse(x, at.y, GATE_RADIUS * 2, GATE_RADIUS)
+    g.lineStyle(2, gate.color, pulse).strokeEllipse(x, at.y, GATE_RADIUS * 2, GATE_RADIUS)
+    if (rise.risen >= 1) f.fillStyle(gate.color, 0.9).fillRect(x - GATE_RADIUS - 4, top - 2, GATE_RADIUS * 2 + 8, 3)
   }
 
   /** The screen has turned: settle the coins and go straight to the result (no end banner). */
