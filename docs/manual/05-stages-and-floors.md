@@ -258,8 +258,9 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   centre take × `CURSE_DAMAGE_MULT` 0.7 of every hit (`curseMult`, applied in `BattleWorld.damage` before the shield) and
   wear a purple film (`curseGlow`, alpha `CURSE_FILM_ALPHA` 0.3). The lit ring's glyph pulses: the 12 slices
   `dungeon_glyph_ring_glow_{0..11}` sit on the ring centre at `DEPTH.floor + 1` (over the baked floor glyph), alpha each
-  frame from `glyphPulse(roundTime, hashSeed(seed, keyHash(ringKey)))` (`dungeonGimmicks.ts`: a light runs round from the
-  top, then the ring breathes to 0.5; cycles 3.5–4.5 s, offset per ring). Destroyed: 1 coin, `dungeon_candelabrum_out` and
+  frame from `glyphPulse(roundTime, glyphClock(seed, ringKey))` (`dungeonGimmicks.ts`: a light runs round from the
+  top, then the ring breathes to 0.5; each ring its own base period 3.7–4.3 s stepped across the candle cells by the
+  golden ratio so neighbours drift apart, each cycle ±0.2 s of it, so 3.5–4.5 s; phase offset per ring). Destroyed: 1 coin, `dungeon_candelabrum_out` and
   `dungeon_ring_candle_out`, the glow slices go, effect off for the round.
 
 **Poison pools** (`src/battle/spit.ts`, any stage with a spitting boss): see

@@ -114,10 +114,24 @@ export const GLYPH_PIECES = 12
 export const GLYPH_SWEEP = { stagger: 0.1, rise: 0.4, fall: 0.6 } as const
 /** At `at` s into the cycle every piece eases to `peak` over rise and back over fall (the approved preview's timing). */
 export const GLYPH_BREATHE = { at: 2.0, rise: 0.7, fall: 1.0, peak: 0.5 } as const
-/** Cycle lengths fall in [min, max] s: cycle k starts at k × mid + a seeded jitter of ±(max − min) / 4. */
+/** Cycle lengths always fall in [min, max] s. */
 export const GLYPH_CYCLE = { min: 3.5, max: 4.5 } as const
-const GLYPH_MID = (GLYPH_CYCLE.min + GLYPH_CYCLE.max) / 2
-const GLYPH_JITTER = (GLYPH_CYCLE.max - GLYPH_CYCLE.min) / 4
+/**
+ * Each ring keeps its own base period in [min, max] s, so neighbouring rings slide past each other instead of pulsing
+ * together all round (QA 18); every cycle start is nudged by ±wobble s, so a cycle is base ± 2 × wobble long.
+ */
+export const GLYPH_PERIOD = { min: 3.7, max: 4.3, wobble: 0.1 } as const
+/**
+ * Base periods step across the ring cells by these fractions of the range (golden ratio, √2 − 1), shifted by the round
+ * seed: nearby rings get well-apart periods, where independent random ones left ~6% of neighbours in step for 30 cycles.
+ */
+const GLYPH_PERIOD_STEP = { x: 0.6180339887, y: 0.4142135624 } as const
+
+/** A ring's pulse clock: its seed (phase, wobble) and its base period. */
+export interface GlyphClock {
+  seed: number
+  period: number
+}
 
 /** Seeded unit in [0, 1) for (seed, n); the finaliser spreads neighbouring n. */
 function pulseUnit(seed: number, n: number): number {
@@ -127,9 +141,19 @@ function pulseUnit(seed: number, n: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296
 }
 
-/** Battle time cycle `k` of the ring with `seed` starts at (each ring offset by up to one cycle). */
-export function glyphCycleStart(k: number, seed: number): number {
-  return k * GLYPH_MID + (pulseUnit(seed, k) * 2 - 1) * GLYPH_JITTER - pulseUnit(seed, -1) * GLYPH_MID
+/** The pulse clock of the ring with `candlesIn` key `cx,cy` (its candle cell) for the round `seed`. */
+export function glyphClock(seed: number, key: string): GlyphClock {
+  const [cx = 0, cy = 0] = key.split(',').map(Number)
+  const step = pulseUnit(seed, 0x9a7e) + cx * GLYPH_PERIOD_STEP.x + cy * GLYPH_PERIOD_STEP.y
+  return {
+    seed: hashSeed(seed, cx, cy, 0x617c),
+    period: GLYPH_PERIOD.min + (step - Math.floor(step)) * (GLYPH_PERIOD.max - GLYPH_PERIOD.min),
+  }
+}
+
+/** Battle time cycle `k` of the ring starts at (each ring offset by up to one period). */
+export function glyphCycleStart(k: number, clock: GlyphClock): number {
+  return (k - pulseUnit(clock.seed, -1)) * clock.period + (pulseUnit(clock.seed, k) * 2 - 1) * GLYPH_PERIOD.wobble
 }
 
 /** Cosine-eased bump `x` s after its start: 0 → peak over rise, back to 0 over fall, 0 outside. */
@@ -142,13 +166,13 @@ function bump(x: number, rise: number, fall: number, peak: number): number {
 /** The whole-ring breath `x` s into a cycle. */
 const breath = (x: number): number => bump(x - GLYPH_BREATHE.at, GLYPH_BREATHE.rise, GLYPH_BREATHE.fall, GLYPH_BREATHE.peak)
 
-/** Alpha 0..1 of each glow piece at battle time `t` for the ring with `seed` (deterministic). */
-export function glyphPulse(t: number, seed: number): number[] {
-  let k = Math.floor((t + pulseUnit(seed, -1) * GLYPH_MID) / GLYPH_MID) + 1
-  while (glyphCycleStart(k, seed) > t) k--
+/** Alpha 0..1 of each glow piece at battle time `t` for the ring with this clock (deterministic). */
+export function glyphPulse(t: number, clock: GlyphClock): number[] {
+  let k = Math.floor(t / clock.period + pulseUnit(clock.seed, -1)) + 1
+  while (glyphCycleStart(k, clock) > t) k--
   // a cycle lights for 3.7 s and may be as short as 3.5 s, so the last one's breath can run into this one
-  const x = t - glyphCycleStart(k, seed)
-  const breathe = Math.max(breath(x), breath(t - glyphCycleStart(k - 1, seed)))
+  const x = t - glyphCycleStart(k, clock)
+  const breathe = Math.max(breath(x), breath(t - glyphCycleStart(k - 1, clock)))
   return Array.from({ length: GLYPH_PIECES }, (_, i) =>
     Math.max(breathe, bump(x - i * GLYPH_SWEEP.stagger, GLYPH_SWEEP.rise, GLYPH_SWEEP.fall, 1)),
   )
