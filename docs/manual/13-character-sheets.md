@@ -247,6 +247,12 @@ Real bat swing for the ogre (he faces right, the hit goes right; the near leg is
 | swingEnd (follow-through) | weight on the front leg (3 px forward); back foot pivoted on its toe, 1 px forward, 1 row up | rising, upper body 1 px forward | fully round: near shoulder 4 px forward and up 1, far shoulder up 2 behind | high by the front shoulder; hammer wrapped round behind it |
 
 Handles are drawn longer (the user: the hammer looked short).
+Then: "망치를 바닥에 내려쳤을때 몸이 굽혀지는거나 다리를 굽히는동작이나, 스윙을 할때 무게때문에 몸이 동작하는 모습등을
+고려해줘야지." — the hammer's weight drives the body in every attack key: the upper body bends about the hip (forward
+into a ground hit, back to counter a hammer held out or behind), the knees bend on loading and landing, the hips sit
+back as the torso folds. Bend per key (degrees, + forward): quake lift -10 / top -10 / stomp +12; swing load -12 /
+contact -6 (leaning back against the hammer out front) / follow-through +15 (pulled round); lift grab +25 (squat) /
+press -6 / hurl +30; slam gather +15 / air -12 / impact +32, knees deep.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
