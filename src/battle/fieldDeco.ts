@@ -29,6 +29,12 @@ export interface FloorSetDef {
    * chunks line up), and each tile is drawn from the tiles whose edges match, by `base` weight.
    */
   baseEdges?: { open: number; edges: readonly (readonly [top: number, bottom: number])[] }
+  /**
+   * Worn variant tiles laid in rare clumps (dungeon: cracked, missing and mossy slabs), not scattered: the world is
+   * cut into `cell`-tile squares, a square is worn with chance `clump`, and in a worn square each closed-edge tile
+   * turns into one of `tiles` with chance `chance` (world-space hashes, so chunks line up). Weight 0 in `base`.
+   */
+  wear?: { tiles: readonly number[]; cell: number; clump: number; chance: number }
   /** Ground patches under everything else (lush grass, moss, muck). Texture `${set}_patch_${kind}`. */
   patches: { kinds: Readonly<Record<string, { size: Size; weight: number }>>; count: readonly number[] }
   /** Winding dirt trails in world space: contour of noise on a `cell` lattice, gated on/off by a coarser noise; null = none. */
@@ -318,9 +324,11 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     avoidSpikes: true,
   },
   dungeon: {
-    // slabs (DUNGEON_BASE_EDGES in the art file): three closed tiles, top-open, bottom-open, both
-    base: [4, 3, 3, 1, 1, 1],
-    baseEdges: { open: 0.2, edges: [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1]] },
+    // slabs (DUNGEON_BASE_EDGES in the art file): three closed tiles, top-open, bottom-open, both, then the worn
+    // variants (cracked, missing stone, mossy seams) that only come in rare clumps (≈1 tile in 10)
+    base: [4, 3, 3, 1, 1, 1, 0, 0, 0],
+    baseEdges: { open: 0.2, edges: [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0]] },
+    wear: { tiles: [6, 7, 8], cell: 4, clump: 0.3, chance: 0.5 },
     patches: {
       kinds: {
         cracked_m: { size: [28, 14], weight: 2 }, cracked_l: { size: [44, 20], weight: 1 },
@@ -573,7 +581,12 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
     const top = edgeOpen(ty)
     const bottom = edgeOpen(ty + 1)
     const fits = def.base.map((w, k) => (be.edges[k]?.[0] === top && be.edges[k]?.[1] === bottom ? w : 0))
-    return weighted(r, fits)
+    const tile = weighted(r, fits)
+    const wear = def.wear
+    if (!wear || top || bottom) return tile
+    const worn = latticeHash(Math.floor(tx / wear.cell), Math.floor(ty / wear.cell), seed, 0x3ea1) < wear.clump
+    if (!worn || latticeHash(tx, ty, seed, 0x3ea2) >= wear.chance) return tile
+    return wear.tiles[Math.floor(latticeHash(tx, ty, seed, 0x3ea3) * wear.tiles.length)] ?? tile
   })
 
   const patches: Placed[] = []

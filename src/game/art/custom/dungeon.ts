@@ -33,7 +33,7 @@ const P: Palette = {
   b: C.b, f: C['5'], A: C.A,
   // living tombs only: the green glow leaking from the cracks
   E: C.Q, F: C['6'], e: C.m,
-  // the darkest split (living tombs' cracks, holes in the floor)
+  // the darkest split (living tombs' cracks)
   K: C.E,
   // cursed candle ring only: violet-pink flames, pale core, the faint purple floor glyph
   C: C.C, I: C.T, j: C.d, x: C.x,
@@ -188,10 +188,11 @@ function baseTile(n: number): Sprite {
         }
         const far = !inHole(x, y - 1) || !inHole(x, y - 2) || !inHole(x - 1, y)
         const near = !inHole(x, y + 1)
-        g.set(x, y, near ? 'L' : far ? 'K' : 'X')
+        // dark brown, not black: a shallow socket in the floor, not a pit or a trap
+        g.set(x, y, near || far ? 'L' : 'W')
       }
     }
-    for (const [x, y] of [[5, 8], [6, 8], [4, 9]] as const) g.set(x, y, x === 6 ? 'n' : 'W')
+    for (const [x, y] of [[5, 8], [6, 8], [4, 9]] as const) g.set(x, y, x === 6 ? 'H' : 'G')
   }
   if (s.wear === 'moss') {
     // moss cushions along the seams: dark under, lit on top, in two clumps
@@ -904,7 +905,7 @@ const PROP_ART: Record<keyof typeof DUNGEON_PROPS, () => Sprite> = {
 }
 
 /**
- * Texture keys: `dungeon_base_{0..5}`, `dungeon_patch_{kind}`, `dungeon_decal_{kind}`, `dungeon_prop_{kind}`.
+ * Texture keys: `dungeon_base_{0..8}`, `dungeon_patch_{kind}`, `dungeon_decal_{kind}`, `dungeon_prop_{kind}`.
  * Laid out by `FLOOR_SETS.dungeon`.
  */
 export const SPRITES_DUNGEON: Readonly<Record<string, Sprite>> = {
