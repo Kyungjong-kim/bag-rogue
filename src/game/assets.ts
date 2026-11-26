@@ -29,23 +29,23 @@ export const firstFrame = (anim: string): string => (ORIGINAL_ANIMS[anim] ? `${a
 
 /**
  * Original-cast extras (manuals 12, 13): the sprite origin that keeps the feet where the 0x72 art had them
- * (`originalCast.ts`), the hit frame shown over the red flash (player only; small mobs have none), and `feet`: px from
- * the position down to the feet, where the shared death dust plays once the figure vanishes.
+ * (`originalCast.ts`) and the hit frame shown over the red flash (player only; small mobs have none). They die like the
+ * 0x72 cast (`combat/death.ts`).
  */
 interface OriginalArt {
   hit?: string
   origin?: readonly [number, number]
-  feet?: number
 }
 
 /** The squire is the original knight (no weapon in the sprite); the hunter keeps the 0x72 elf. */
-export const CHARACTER_ANIMS: Readonly<Record<CharacterId, { idle: string; run: string } & OriginalArt>> = {
-  squire: { idle: 'orig_knight_idle', run: 'orig_knight_run', hit: 'orig_knight_hit', origin: originalOrigin('orig_knight_idle', ORIGINAL_FEET.hero), feet: ORIGINAL_FEET.hero },
+/** `death`: the hero dies with the bodies' death look (`DEATH_POP`) and the end banner waits for it. */
+export const CHARACTER_ANIMS: Readonly<Record<CharacterId, { idle: string; run: string; death?: boolean } & OriginalArt>> = {
+  squire: { idle: 'orig_knight_idle', run: 'orig_knight_run', hit: 'orig_knight_hit', origin: originalOrigin('orig_knight_idle', ORIGINAL_FEET.hero), death: true },
   hunter: { idle: 'elf_m_idle_anim', run: 'elf_m_run_anim' },
 }
 
 /** An original small mob: its 16×16 walker run, no weapon, no hit frame (manual 13). */
-const originalMob = (anim: string): { anim: string } & OriginalArt => ({ anim, origin: originalOrigin(anim, ORIGINAL_FEET.mob), feet: ORIGINAL_FEET.mob })
+const originalMob = (anim: string): { anim: string } & OriginalArt => ({ anim, origin: originalOrigin(anim, ORIGINAL_FEET.mob) })
 
 /** Animation, display scale and body radius (world px) per enemy. */
 /** Battle art per enemy; `color` is its dominant colour, used for the death burst. */

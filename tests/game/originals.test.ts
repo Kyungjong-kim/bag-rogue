@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_FOOT_OFFSET } from '../../src/battle/constants'
 import { ORIGINAL_ANIMS, SPRITES_ORIGINALS } from '../../src/game/art/gen/originals'
-import { DUST_POOF, DUST_POOF_ORIGIN, ORIGINAL_FEET, dustTime, heroAnim, hitUntil, originalOrigin } from '../../src/game/art/originalCast'
+import { ORIGINAL_FEET, heroAnim, hitUntil } from '../../src/game/art/originalCast'
+import { DEATH_POP, deathTime } from '../../src/game/combat/death'
 import { CHARACTER_ANIMS, ENEMY_ART, firstFrame } from '../../src/game/assets'
 
 const frames = (key: string): (readonly string[])[] =>
@@ -16,7 +17,6 @@ describe('original cast art (final round 1)', () => {
       orig_knight_hit: { frames: 1, ms: 250, loop: false, holdLast: 0, size: [30, 28], pivot: [13, 24] },
       orig_goblin_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
       orig_skeleton_run: { frames: 4, ms: 125, loop: true, holdLast: 0, size: [16, 16], pivot: [8, 15] },
-      fx_dust_poof: { frames: 6, ms: 80, loop: false, holdLast: 400, size: [30, 28], pivot: [12, 24] },
     })
   })
 
@@ -27,7 +27,6 @@ describe('original cast art (final round 1)', () => {
         expect(rows).toHaveLength(art.size[1])
         for (const row of rows) expect(row).toHaveLength(art.size[0])
       }
-      if (key === DUST_POOF) continue
       const lows = all.map(lowestInk)
       expect(Math.max(...lows)).toBe(art.pivot[1])
       const grounded = lows.filter((y) => y === art.pivot[1]).length
@@ -101,12 +100,10 @@ describe('original cast placement', () => {
     const squire = CHARACTER_ANIMS.squire
     expect(feetBelow(squire.idle, squire.origin)).toBeCloseTo(PLAYER_FOOT_OFFSET)
     expect(pivotX(squire.idle, squire.origin)).toBeCloseTo(13)
-    expect(squire.feet).toBe(PLAYER_FOOT_OFFSET)
     for (const id of ['goblin', 'skeleton'] as const) {
       const art = ENEMY_ART[id]
       expect(feetBelow(art.anim, art.origin)).toBeCloseTo(ORIGINAL_FEET.mob)
       expect(pivotX(art.anim, art.origin)).toBeCloseTo(8)
-      expect(art.feet).toBe(ORIGINAL_FEET.mob)
     }
   })
 
@@ -121,11 +118,6 @@ describe('original cast placement', () => {
     }
   })
 
-  it('puts the dust pivot (feet centre, ground row) on the feet', () => {
-    expect(DUST_POOF_ORIGIN).toEqual(originalOrigin(DUST_POOF, 0))
-    expect(DUST_POOF_ORIGIN[0] * 30).toBe(12.5)
-    expect(DUST_POOF_ORIGIN[1] * 28).toBe(25)
-  })
 
   it('starts original animations on `_0` and 0x72 ones on `_f0`; the hunter keeps the elf', () => {
     expect(firstFrame('orig_knight_idle')).toBe('orig_knight_idle_0')
@@ -137,7 +129,7 @@ describe('original cast placement', () => {
   })
 })
 
-describe('original hero hit and death timing (QA 20)', () => {
+describe('original hero hit and death (QA 20; death look 2026-11-26)', () => {
   const squire = CHARACTER_ANIMS.squire
 
   it('shows the hit frame from the hurt itself (hit-stop included) for the 250 ms hold, then run or idle', () => {
@@ -158,7 +150,12 @@ describe('original hero hit and death timing (QA 20)', () => {
     expect(heroAnim(1000, 5000, true, hunter)).toBe('elf_m_run_anim')
   })
 
-  it('lets the death dust play out (6 x 80 ms + 400 ms) before the end banner', () => {
-    expect(dustTime()).toBe(880)
+  it('dies with the 0x72 death look (pop 140 ms, the 15-frame 30 fps puff), which the end banner waits for', () => {
+    expect(DEATH_POP).toEqual({ scale: 1.35, ms: 140, fx: 'fx_death_poof' })
+    expect(deathTime()).toBe(500)
+    expect(squire.death).toBe(true)
+    expect(CHARACTER_ANIMS.hunter.death).toBeUndefined()
+    // the dust is no longer converted
+    expect(Object.keys(ORIGINAL_ANIMS).some((k) => k.includes('dust'))).toBe(false)
   })
 })

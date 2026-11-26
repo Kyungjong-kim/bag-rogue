@@ -27,7 +27,8 @@ import { stageDef, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS, firstFrame } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
-import { DUST_POOF, dustTime, heroAnim, hitUntil } from '../art/originalCast'
+import { heroAnim, hitUntil } from '../art/originalCast'
+import { DEATH_POP, deathTime } from '../combat/death'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld, type Enemy } from '../combat/world'
@@ -764,7 +765,7 @@ export class BattleScene extends Phaser.Scene {
 
   private checkEnd(): void {
     const round = this.config.round
-    if (isDead(this.state)) return this.finish({ kind: 'died' }, false, CHARACTER_ANIMS[this.config.characterId].feet !== undefined)
+    if (isDead(this.state)) return this.finish({ kind: 'died' }, false, CHARACTER_ANIMS[this.config.characterId].death === true)
     if (round.kind === 'boss') {
       if (this.world.bossDefeated) return this.openGate()
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
@@ -777,8 +778,8 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** Ends the battle along `endPlan`; `dust`: the hero vanishes into its death dust, which the banner waits for. */
-  private finish(result: BattleResult, timedOut = false, dust = false): void {
+  /** Ends the battle along `endPlan`; `death`: the hero plays the death look, which the banner waits for. */
+  private finish(result: BattleResult, timedOut = false, death = false): void {
     if (this.over) return
     this.over = true
     this.tweens.timeScale = 1
@@ -793,25 +794,25 @@ export class BattleScene extends Phaser.Scene {
           this.cameras.main.flash(300, 177, 62, 83)
         }
       },
-      dust: () => this.dieInDust(),
+      death: () => this.heroDeath(),
       banner: () => this.events.emit('battle-finishing', result, { timedOut }),
       ended: () => this.game.events.emit(BATTLE_ENDED, result),
     }
-    for (const { step, at } of endPlan(dust ? dustTime() : 0)) {
+    for (const { step, at } of endPlan(death ? deathTime() : 0)) {
       if (at > 0) this.time.delayedCall(at, steps[step])
       else steps[step]()
     }
   }
 
-  /** The original knight is gone at once and leaves a puff of dust at its feet (manual 12 §5); other heroes stay. */
-  private dieInDust(): void {
-    const feetPx = CHARACTER_ANIMS[this.config.characterId].feet
-    if (feetPx === undefined) return
+  /** The hero dies like the bodies on the field: white flash, a pop that fades out, and the puff on its position. */
+  private heroDeath(): void {
     const p = this.player
-    const feet = p.y + feetPx
-    p.setVisible(false)
-    this.world.playFx(DUST_POOF, p.x, feet, entityDepth(feet))
+    this.tweens.killTweensOf(p)
+    p.stop().setTintFill(0xffffff)
+    this.world.playFx(DEATH_POP.fx, p.x, p.y, DEPTH.weaponFx)
+    this.tweens.add({ targets: p, scale: DEATH_POP.scale, alpha: 0, duration: DEATH_POP.ms, onComplete: () => p.setVisible(false) })
   }
+
 
 
   /** Dev overlay: seconds a boss was on the field, and of those, seconds one stood within the shortest weapon's reach. */
