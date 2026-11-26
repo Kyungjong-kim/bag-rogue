@@ -164,6 +164,17 @@ written here before the frames are made.
 0725e92). Next: the attack poses (quake, swing_up / swing / swing_end, lift, slam; hexagonal boulder; the hammer head
 grows mid-swing), requirements asked first.
 
+### Ogre round 3 — attack poses (requirements in progress, 2026-11-26)
+
+Started by the user: "공격 포즈 시작". Reference: the old poses (`ogre_r3/old_ogre_poses.png`).
+
+| Question | Answer (verbatim) |
+|---|---|
+| Still frames or animations | "짧은 애니로" — each attack pose is a short animation, not one held frame; the game side needs wiring (coordinator) |
+| quake | "한발 들어 밟기" — lift one foot and stomp, as the old pose |
+| Swing (swingUp / swing / swingEnd) | "신규 포즈 도트 진행해야함. 망치를 든 양 손과 함께 멀리 보내서 스윙하듯. 야구배트로 공을 치는 동작처럼." — new pixel poses: both fists with the hammer sent far out, a full swing like a baseball bat hitting a ball |
+| lift (boulder) | "해머는 숨기고 양손을 머리위로 들어서 바위를 들어 던지는느낌으로. 밀리터리프레스 느낌으로 들어올려서 냅다 내리 꽃는 느낌이 중요함" — the hammer is hidden; both hands push the rock overhead like a military press, then slam it down hard: the press-up and the hurl down are what matter |
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
