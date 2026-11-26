@@ -15,16 +15,6 @@ export function originalOrigin(anim: string, feet: number): readonly [number, nu
   return [(art.pivot[0] + 0.5) / w, (art.pivot[1] + 1 - feet) / h]
 }
 
-/** The shared death dust (manual 12 §5): played with its pivot on the feet of the figure that vanished. */
-export const DUST_POOF = 'fx_dust_poof'
-export const DUST_POOF_ORIGIN = originalOrigin(DUST_POOF, 0)
-
-/** Ms the death dust takes to play out, its last frame's hold included (the end banner waits for it). */
-export function dustTime(): number {
-  const a = ORIGINAL_ANIMS[DUST_POOF]
-  return a ? a.frames * a.ms + a.holdLast : 0
-}
-
 /**
  * The hero's animation at `now` (scene ms, running through hit-stop): the hit frame from the hurt until `hitUntil`,
  * then run or idle.

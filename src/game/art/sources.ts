@@ -100,6 +100,5 @@ export const ORIGINAL_SOURCES = [
   { dir: 'knight', key: 'orig_knight' },
   { dir: 'goblin', key: 'orig_goblin' },
   { dir: 'skeleton', key: 'orig_skeleton' },
-  // the shared death dust: animation `fx_dust_poof`
-  { dir: 'fx_dust', key: 'fx_dust' },
+  // not `fx_dust`: the originals die with the 0x72 death look (user, 2026-11-26), so the dust is not converted
 ] as const

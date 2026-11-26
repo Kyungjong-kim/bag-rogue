@@ -24,7 +24,7 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { DUST_POOF, DUST_POOF_ORIGIN } from '../art/originalCast'
+import { DEATH_POP } from './death'
 import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN, firstFrame } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
@@ -224,7 +224,6 @@ const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
   fortress_arrow_hit: [0.5, 0.5],
   bone_arrow_hit: [0.5, 0.5],
   bone_spikes: [11 / 22, 25 / 30],
-  [DUST_POOF]: DUST_POOF_ORIGIN,
 }
 /**
  * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
@@ -629,18 +628,6 @@ export class BattleWorld {
     this.dropTelegraph(enemy)
     const s = enemy.sprite
     const boss = enemy.stats.boss
-    // the original cast is gone at once and leaves a puff of dust where it stood (manual 12 §5)
-    const feetPx = ENEMY_ART[enemy.stats.id].feet
-    if (feetPx !== undefined && !boss) {
-      if (this.deathsThisFrame < MAX_DEATH_BURSTS_PER_FRAME) {
-        this.deathsThisFrame += 1
-        const feet = s.y + feetPx * enemy.baseScale
-        this.playFx(DUST_POOF, s.x, feet, entityDepth(feet), enemy.baseScale)
-      }
-      this.scene.tweens.killTweensOf(s)
-      s.destroy()
-      return
-    }
     this.scene.tweens.killTweensOf(s)
     s.stop()
     s.setScale(enemy.baseScale).setTintFill(0xffffff)
@@ -650,15 +637,16 @@ export class BattleWorld {
         this.deaths.particleTint = ENEMY_ART[enemy.stats.id].color
         this.deaths.emitParticleAt(s.x, s.y, BOSS_DEATH_PARTICLES)
       } else {
-        this.playFx('fx_death_poof', s.x, s.y, DEPTH.weaponFx)
+        // on the position, as for the 0x72 cast: the originals' origin keeps it the same height over the feet
+        this.playFx(DEATH_POP.fx, s.x, s.y, DEPTH.weaponFx)
       }
     }
     if (boss) this.scene.cameras.main.shake(350, 0.01)
     this.scene.tweens.add({
       targets: s,
-      scale: enemy.baseScale * (boss ? 1.6 : 1.35),
+      scale: enemy.baseScale * (boss ? 1.6 : DEATH_POP.scale),
       alpha: 0,
-      duration: boss ? 450 : 140,
+      duration: boss ? 450 : DEATH_POP.ms,
       onComplete: () => s.destroy(),
     })
   }

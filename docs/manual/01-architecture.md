@@ -102,8 +102,8 @@ prep          PrepScene → session.dispatchPrep(cmd) (buy/sell/reroll/place/unp
 8. Player blink during i-frames, `followFloor()`, `checkEnd()` (death, wave timer, boss defeated / timeout).
 
 `finish()` runs the steps of `endPlan` (`src/battle/endPlan.ts`) in order: clear the world (which removes live effects),
-then, when the original knight dies, its death dust, then `'battle-finishing'` for the UI banner and `BATTLE_ENDED`
-1.2 s later. With the dust both wait `dustTime()` (0.88 s) so it plays out before the banner covers it.
+then, when the original knight dies, its death look (`DEATH_POP`), then `'battle-finishing'` for the UI banner and
+`BATTLE_ENDED` 1.2 s later. With the death look both wait `deathTime()` (0.5 s, the puff) so the banner does not cover it.
 
 ## Depth layers
 
