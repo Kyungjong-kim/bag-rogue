@@ -226,6 +226,11 @@ follow-through carried round in front of the body), the face leading the swing.
 Then: "슬램 동작에서도 손을 양손으로 잡진 않을거고 윗손 아랫손처럼 잡지 않나?" — the fists grip the handle one above
 the other along it (a lower hand at the handle's end and an upper hand further up), never side by side; this holds
 for every hammer key.
+Then: "스윙할때 하체 도트도 다시 계산해서 그려줘. 그리고 슬램 동작도 덩크슬램 모션을 생각하고 그려주면 좋겠어." —
+the swing's legs are worked out for a bat swing (load on the back leg -> stride and plant the front foot, back leg
+driving -> weight through onto the front leg, back foot pivoting round), and the slam follows a basketball dunk
+(gather low with the hammer cocked behind the head -> high in the air, stretched, hammer up and back -> slammed down
+in front on landing, crouched).
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
