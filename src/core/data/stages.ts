@@ -162,7 +162,7 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   camp: {
     id: 'camp',
     name: '캠프',
-    hpScale: 1.25,
+    hpScale: 1.1,
     theme: { puddles: false, layers: 'camp', campfires: true },
     enemies: {
       goblin: enemy('goblin', '고블린', 14, 45, 6),
@@ -184,7 +184,7 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   fortress: {
     id: 'fortress',
     name: '요새',
-    hpScale: 1.35,
+    hpScale: 1.12,
     theme: { puddles: false, layers: 'fortress', spikes: true },
     enemies: {
       goblin: enemy('goblin', '고블린', 14, 45, 6),
@@ -207,7 +207,7 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   dungeon: {
     id: 'dungeon',
     name: '던전',
-    hpScale: 1.5,
+    hpScale: 1.3,
     theme: { puddles: false, layers: 'dungeon' },
     enemies: {
       skeleton: enemy('skeleton', '해골', 18, 45, 7),
