@@ -29,8 +29,6 @@ export const GATE_FLOOR_TONES: Readonly<Record<StageId, readonly [number, number
 }
 /** The thump at the landing: a thin ring on the floor growing from `from` to `to` px over `time` s. */
 export const GATE_THUMP_RING = { from: 16, to: 34, time: 0.25 } as const
-/** The temporary gate picture's size (world px): posts, crossbar and the portal between them, standing on its foot point. */
-export const GATE_TEMP_ART = { w: 40, h: 30 } as const
 
 /** The gate stays this far inside the camera's view: below the HUD plus its own height on top, `side` and `bottom` px elsewhere. */
 export const GATE_VIEW_MARGIN = { top: 44, side: 24, bottom: 24 } as const
@@ -116,22 +114,6 @@ export function gateRise(r: number): { stage: GateRiseStage; crack: number; rise
   return { stage: 'idle', crack: 3, risen: 1, shakeX: 0, hopY: 0, quake: 0 }
 }
 
-/** Floor cracks at growth `level` (1..3): five zigzag rays out from the centre, each `level` × 6 px long. */
-export function gateCracks(center: Point, level: number): Point[][] {
-  return Array.from({ length: 5 }, (_, i) => {
-    const a = (i / 5) * Math.PI * 2 + 0.4
-    const steps = Math.max(0, Math.min(3, level)) * 2
-    const pts: Point[] = [{ x: Math.round(center.x), y: Math.round(center.y) }]
-    for (let s = 1; s <= steps; s++) {
-      const d = s * 3
-      const wobble = (s % 2 === 0 ? 1 : -1) * 1.5
-      // flattened vertically: the floor is seen from above at a slant
-      pts.push({ x: Math.round(center.x + Math.cos(a) * d - Math.sin(a) * wobble), y: Math.round(center.y + (Math.sin(a) * d + Math.cos(a) * wobble) * 0.6) })
-    }
-    return pts
-  })
-}
-
 /** Debris bit `i` (0..GATE_DEBRIS.count − 1) `t` s after the rise starts pushing up: thrown out and up from the gate's foot, then falling (null once back below the floor line). */
 export function gateDebris(i: number, t: number, foot: Point): Point | null {
   if (t < 0) return null
@@ -194,3 +176,22 @@ export function gatePull(from: Point, gate: Point, t: number): { x: number; y: n
   const e = 1 - (1 - k) * (1 - k)
   return { x: from.x + (gate.x - from.x) * e, y: from.y + (gate.y - from.y) * e, scale: 1 - k }
 }
+
+/** Gates whose way leads down: the standing frame rises alone and the stairs / hole / ladder inside open at the end of the rise. */
+const FRAME_FIRST: ReadonlySet<GateKind> = new Set(['stairs', 'hole', 'default'])
+
+/**
+ * The gate's art keys (baked pixelfx, user-approved 2026-11-26): `idle` loops once it stands; `rising` is the still
+ * shown while it rises (the frame alone for gates that lead down, else the idle loop's first frame). `default` = ladder.
+ */
+export function gateArt(kind: GateKind): { idle: string; rising: string } {
+  const name = kind === 'default' ? 'ladder' : kind
+  const idle = `fx_gate_${name}`
+  return { idle, rising: FRAME_FIRST.has(kind) ? `fx_gate_${name}_frame_0` : `${idle}_0` }
+}
+
+/** The floor crack art of the theme the gate stands on: frames 0-2 grow with `crack` 1-3, frame 3 is the torn scar left after the landing. */
+export const gateCrackFrame = (stageId: StageId, crack: number, landed: boolean): string => `fx_gate_crack_${stageId}_${landed ? 3 : Math.max(0, Math.min(2, crack - 1))}`
+
+/** A debris chip's frame: 3 shapes per floor theme, themes in STAGE_ORDER (the gate-debris sheet's order). */
+export const gateDebrisFrame = (stageId: StageId, i: number): string => `fx_gate_debris_${Math.max(0, STAGE_ORDER.indexOf(stageId)) * 3 + (i % 3)}`

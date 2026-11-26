@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GATE_DELAY, GATE_MIN_PLAYER_DIST, GATE_OVERSHOOT, GATE_RISE, GATE_VIEW_MARGIN, gateCracks, gateDebris, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../src/battle/gate'
+import { GATE_DELAY, GATE_MIN_PLAYER_DIST, GATE_OVERSHOOT, GATE_RISE, GATE_VIEW_MARGIN, gateArt, gateCrackFrame, gateDebris, gateDebrisFrame, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../src/battle/gate'
 
 const never = () => false
 
@@ -48,8 +48,6 @@ describe('gate', () => {
     const up = gateDebris(0, 0.1, foot)
     expect(up && up.y).toBeLessThan(0)
     expect(gateDebris(0, 2, foot)).toBeNull()
-    expect(gateCracks(foot, 3)).toHaveLength(5)
-    expect(gateCracks(foot, 3)[0]!.length).toBeGreaterThan(gateCracks(foot, 1)[0]!.length)
   })
 
   it('keeps the gate inside the view below the HUD, pulled toward the player', () => {
@@ -72,6 +70,15 @@ describe('gate', () => {
     const end = gatePull({ x: 0, y: 0 }, { x: 10, y: 0 }, 10)
     expect(end.x).toBe(10)
     expect(end.scale).toBe(0)
+  })
+
+  it('names the art: gates that lead down rise as their frame alone, the default gate is the ladder', () => {
+    expect(gateArt('vines')).toEqual({ idle: 'fx_gate_vines', rising: 'fx_gate_vines_0' })
+    expect(gateArt('stairs')).toEqual({ idle: 'fx_gate_stairs', rising: 'fx_gate_stairs_frame_0' })
+    expect(gateArt('default')).toEqual({ idle: 'fx_gate_ladder', rising: 'fx_gate_ladder_frame_0' })
+    expect(gateCrackFrame('camp', 2, false)).toBe('fx_gate_crack_camp_1')
+    expect(gateCrackFrame('camp', 3, true)).toBe('fx_gate_crack_camp_3')
+    expect(gateDebrisFrame('swamp', 4)).toBe('fx_gate_debris_4')
   })
 
   it('names the next theme and has no next one after the last', () => {
