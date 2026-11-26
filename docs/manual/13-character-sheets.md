@@ -214,7 +214,8 @@ place.
 
 **Bulky run v2 approved** (2026-11-26): "승인" — `scripts/motion-kit/blob_motion.py` run (commit a282ef7):
 contact / passing / contact / passing at 150 ms, 2 px scissor stride (1 px on the near-forward contact so both feet
-show and the feet stay centred), 1 px forward lean, hip fixed. The idle 4 has not been approved yet.
+show and the feet stay centred), 1 px forward lean, hip fixed.
+**Bulky idle 4 approved** (2026-11-26): "대기는 괜찮은듯" — sink 1, head a frame late, shoulders drop 1 more, back (200 ms).
 
 Plan from these answers (confirmed with the answers):
 
