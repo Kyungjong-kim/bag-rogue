@@ -69,8 +69,13 @@ export function candlesIn(rect: Rect, seed: number): CandleRing[] {
 
 // ---------------------------------------------------------------- treasure chests
 
-/** Weights of 0 and 1 chest per chunk: 0.1 per chunk on average (spec §1; the battle spawns only the first few). */
-export const CHEST_COUNT = [9, 1] as const
+/** Weights of 0 and 1 chest per chunk: 0.25 per chunk on average (spec §1; the battle spawns only the first few). */
+export const CHEST_COUNT = [3, 1] as const
+/** Chunks this close to the start (Chebyshev, in chunks) are where play happens first: weights 0.5 per chunk there. */
+export const CHEST_NEAR_CHUNKS = 3
+export const CHEST_COUNT_NEAR = [1, 1] as const
+/** Props and decals keep off this circle round a chest's footprint centre, so it stands in open floor in plain sight. */
+export const CHEST_CLEAR = 40
 /** No chest collider within this distance of the start. */
 export const CHEST_SAFE_RADIUS = 200
 /** The chest's footprint, relative to its pivot (bottom centre), from the art (`DUNGEON_CHEST`). */
@@ -88,7 +93,8 @@ export interface Chest {
 /** Chests of floor chunk (cx, cy), world px: collider (with half the prop gap) inside the chunk, clear of the start and the candle rings. */
 export function chunkChests(cx: number, cy: number, seed: number): Chest[] {
   const r = createRandom(hashSeed(seed, cx, cy, 0xc4e57))
-  const want = r() * (CHEST_COUNT[0] + CHEST_COUNT[1]) < CHEST_COUNT[0] ? 0 : 1
+  const [none, one] = Math.max(Math.abs(cx), Math.abs(cy)) <= CHEST_NEAR_CHUNKS ? CHEST_COUNT_NEAR : CHEST_COUNT
+  const want = r() * (none + one) < none ? 0 : 1
   const out: Chest[] = []
   if (want === 0) return out
   const x0 = cx * FIELD_CHUNK
@@ -108,6 +114,9 @@ export function chunkChests(cx: number, cy: number, seed: number): Chest[] {
   }
   return out
 }
+
+/** The open floor kept round a chest, as a layout footprint (centre = the chest's footprint centre). */
+export const chestClear = (c: Chest['collider'], ox = 0, oy = 0): Shape => ({ x: c.x - ox, y: c.y - oy, rx: CHEST_CLEAR, ry: CHEST_CLEAR })
 
 /** Chests whose collider overlaps `rect` (world px). */
 export function chestsIn(rect: Rect, seed: number): Chest[] {

@@ -1,6 +1,6 @@
 import { createRandom, hashSeed } from '../core/rng'
 import { chunkDrums, chunkTents, firesIn } from './camp'
-import { candlesIn, chunkChests, ringShape } from './dungeon'
+import { candlesIn, chestClear, chestsIn, chunkChests, ringShape } from './dungeon'
 import { chunkTowers, plateShape, spikesIn } from './fortress'
 import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
 import type { Obstacle } from './obstacles'
@@ -63,7 +63,7 @@ export interface FloorSetDef {
   tents?: boolean
   /** Place the fortress's arrow towers (`chunkTowers`) as obstacles in `ChunkLayout.towers`, drawn as `${set}_tower`. */
   towers?: boolean
-  /** Dungeon: treasure chests (`chunkChests`) as obstacles in `ChunkLayout.chests`. */
+  /** Dungeon: treasure chests (`chunkChests`) as obstacles in `ChunkLayout.chests`, props and decals kept off their clear circle. */
   chests?: boolean
   /**
    * Dungeon: cursed candle rings (`candlesIn`): each candelabrum an obstacle in `ChunkLayout.candles` (in the chunk that
@@ -600,7 +600,11 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const plates: Shape[] = def.avoidSpikes ? spikesIn(around, seed).map((p) => plateShape({ x: p.x - ox, y: p.y - oy })) : []
   // dungeon candle rings (chunk-local): props keep half a gap off the clear area, decals keep off it
   const ringsHere = def.candleRings ? candlesIn(around, seed) : []
-  const rings: Shape[] = ringsHere.map((q) => ringShape({ x: q.x - ox, y: q.y - oy }))
+  // dungeon chests stand in open floor: their clear circles count like the rings (also chests of neighbour chunks)
+  const rings: Shape[] = [
+    ...ringsHere.map((q) => ringShape({ x: q.x - ox, y: q.y - oy })),
+    ...(def.chests ? chestsIn(around, seed).map((c) => chestClear(c.collider, ox, oy)) : []),
+  ]
   // camp tents: placed on their own seed (the fires depend on them), obstacles for everything below
   const local = (kind: string, t: { x: number; y: number; collider: Ellipse }): PlacedProp => ({
     kind, x: t.x - ox, y: t.y - oy, collider: { dx: t.collider.x - t.x, dy: t.collider.y - t.y, r: t.collider.rx, ry: t.collider.ry },
