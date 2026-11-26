@@ -221,6 +221,11 @@ User 2026-11-26: "그래 이런걸 원했어. 지금은 오거용이지만 공�
    the strike as one 50 ms smear frame, the impact held (hit-stop), eased recovery, squash and stretch 1-2 px.
 4. **Approval** of the motion, then painting on the rig.
 
+Files: `scripts/motion-kit/rig.py` (rig, two-bone legs, in-betweens, timing, smear, squash and stretch, blob
+sheets and GIFs; `python3 rig.py <template>.json` draws a template's starting rig in four generic poses),
+`scripts/motion-kit/props.py` (3D projection, battle-hammer head). A character keeps its rig values, joint table and
+timing in its own file (the ogre: `characters/ogre_r3_rig.py`).
+
 ### 7.4 Gates (`stage5_qa.json`)
 
 | Gate | Value |
