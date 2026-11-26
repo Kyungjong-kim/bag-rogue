@@ -199,6 +199,10 @@ the parts, including some part boundaries: under the head, under and right of th
 far shoulder, under the torso, between the legs. The fists and the far leg are as in the answers above (fists
 apart, far leg 2 px).
 
+Ink answer (form, 2026-11-26): "내가 그린 잉크 그대로" — both templates use the ink the user drew, cell for cell
+(bulky edit 2, slim edit 1), replacing "A 바깥만". In motions each ink cell moves with the part whose right/bottom
+edge it is.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
