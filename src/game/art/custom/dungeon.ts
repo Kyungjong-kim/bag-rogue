@@ -851,11 +851,11 @@ function glyphRing(): Sprite {
 }
 
 /**
- * The glyph's pulse (spec §3 「문양 맥동」): the same circles and runes as `glyphRing`, same size and centre, drawn
- * whole (no dashes) in bright violet, with a 1 px faint-purple glow just outside every line. Laid over the plain glyph,
- * only its alpha changes (`glyphPulse`), so it needs no extra frames.
+ * The glyph's pulse light (spec §3 「문양 맥동」): the same circles and runes as `glyphRing`, same size and centre, in
+ * bright violet, with a 1 px faint-purple glow just outside every line. The game uses it cut into slices
+ * (`glyphGlowSlice`); exported whole so a test can check the slices add up to it.
  */
-function glyphRingGlow(): Sprite {
+export function glyphRingGlow(): Sprite {
   const base = glyphRing()
   const R = DUNGEON_CANDLES.ringRadius
   const S = R * 2 + 3
@@ -876,11 +876,32 @@ function glyphRingGlow(): Sprite {
   return sprite(g.rows())
 }
 
+/** Slices of the pulse light: 30° sectors round the centre, slice 0 starting at the top, then clockwise. */
+export const DUNGEON_GLYPH_SLICES = 12
+
+/** Sector of pixel (x, y) of an S×S glyph: 0 = the 30° clockwise from straight up, … 11. Every pixel in one sector. */
+export function glyphSector(x: number, y: number, size: number): number {
+  const c = size / 2
+  // screen angle (y down) measured clockwise from straight up, in [0, 2π)
+  const a = (Math.atan2(y + 0.5 - c, x + 0.5 - c) + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2)
+  return Math.min(DUNGEON_GLYPH_SLICES - 1, Math.floor((a / (Math.PI * 2)) * DUNGEON_GLYPH_SLICES))
+}
+
+/**
+ * Slice `i` of the pulse light (`dungeon_glyph_ring_glow_{i}`): rune i and its stretch of both circles and glow, the
+ * rest transparent; the same size and pivot (centre) as the whole, so the twelve laid on each other are the whole.
+ * Each slice's alpha follows the light running round the ring (spec §3).
+ */
+function glyphGlowSlice(whole: Sprite, i: number): Sprite {
+  const size = whole.rows.length
+  return sprite(whole.rows.map((row, y) => [...row].map((ch, x) => (glyphSector(x, y, size) === i ? ch : '.')).join('')))
+}
+
 /**
  * Cursed candle ring geometry (spec §3), relative to the ring centre: the candelabrum stands on the centre (pivot = its
  * bottom centre at the ring centre; circle footprint), `candles` floor candles on the circle of `ringRadius` (pivot =
  * bottom centre), the glyph sprite centred. Animated keys: `dungeon_candelabrum_{0..2}` / `_out`,
- * `dungeon_ring_candle_{0..2}` / `_out` at `fps`; `dungeon_glyph_ring` and its pulse overlay `dungeon_glyph_ring_glow`.
+ * `dungeon_ring_candle_{0..2}` / `_out` at `fps`; `dungeon_glyph_ring` and its pulse light in slices `dungeon_glyph_ring_glow_{0..11}`.
  */
 export const DUNGEON_CANDLES = {
   ringRadius: 48,
@@ -956,5 +977,5 @@ export const SPRITES_DUNGEON: Readonly<Record<string, Sprite>> = {
   ...Object.fromEntries([0, 1, 2].map((f) => [`dungeon_ring_candle_${f}`, ringCandle(f)])),
   dungeon_ring_candle_out: ringCandle('out'),
   dungeon_glyph_ring: glyphRing(),
-  dungeon_glyph_ring_glow: glyphRingGlow(),
+  ...Object.fromEntries(Array.from({ length: DUNGEON_GLYPH_SLICES }, (_, i) => [`dungeon_glyph_ring_glow_${i}`, glyphGlowSlice(glyphRingGlow(), i)])),
 }
