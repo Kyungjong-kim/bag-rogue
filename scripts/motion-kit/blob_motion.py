@@ -3,12 +3,14 @@
 - run 4, 150 ms: the 0x72 walker (12 §7.2). The rigid upper body (head, shoulders, torso) bobs 0/-1/0/+1 px; the
   head never moves sideways. The feet stay on the last row: f1 strides 1 px wider on each side, f2/f3 close in
   1 px on each side. Legs grow a row when the body rises and tuck under the torso when it sinks.
-  Fists swing opposite to their leg, 1 px: on the stride the near fist goes up and the far fist down, on f3 the
-  other way.
+  Fists swing opposite to their leg, 1 px, along the torso's slope so the gap to the torso stays open: on the
+  stride the near fist goes up-out and the far fist down, on f3 the near fist down and the far fist up-out.
 - idle 4, 200 ms: breathing sinks, never stretches up ("어깨 들썩임"). f0 rest; f1 torso, shoulders and fists sink
   1 (the head a frame late); f2 the head sinks too and the shoulders drop 1 more; f3 the shoulders come back to 1.
+  A gap a moving part opens inside the figure shows the torso behind it.
 
-Parts move as rigid blobs; ink is added after compositing (right and bottom of the outer silhouette).
+Parts move as rigid blobs with their own ink (the user's ink; each cell belongs to the part whose right/bottom edge
+it is, `blob_template.ink_owner`).
 Usage: python3 blob_motion.py <out_dir> [template]   (default big_bulky; needs Pillow)
 """
 import json, os, sys
@@ -23,11 +25,11 @@ import blob_template as bt   # noqa: E402  slop-exempt: needs sys.path set and a
 W, H = bt.W, bt.H
 ORDER = 'lLfstShF'   # back to front: far leg, near leg, far fist, far shoulder, torso, head, near shoulder, near fist
 
-RUN = {'ms': 150, 'frames': [   # body dy, near-leg dx, far-leg dx, near-fist dy, far-fist dy (relative to the body)
-    dict(body=0, L=0, l=0, F=0, f=0),
-    dict(body=-1, L=-1, l=1, F=-1, f=1),
-    dict(body=0, L=1, l=-1, F=0, f=0),
-    dict(body=1, L=1, l=-1, F=1, f=-1),
+RUN = {'ms': 150, 'frames': [   # body dy, near/far leg dx, near/far fist (dx, dy) relative to the body
+    dict(body=0, L=0, l=0, F=(0, 0), f=(0, 0)),
+    dict(body=-1, L=-1, l=1, F=(-1, -1), f=(0, 1)),
+    dict(body=0, L=1, l=-1, F=(0, 0), f=(0, 0)),
+    dict(body=1, L=1, l=-1, F=(0, 1), f=(1, -1)),
 ]}
 IDLE = {'ms': 200, 'frames': [   # dy per part group
     dict(head=0, torso=0, shoulders=0, fists=0),
@@ -36,30 +38,49 @@ IDLE = {'ms': 200, 'frames': [   # dy per part group
     dict(head=1, torso=1, shoulders=1, fists=1),
 ]}
 
-def parts(flat):
-    return {p: [(x, y) for y, r in enumerate(flat) for x, c in enumerate(r) if c == p] for p in ORDER}
+def parts(grid):
+    """part -> [(x, y, char)]: its colour cells and the ink cells it owns."""
+    own = bt.ink_owner(grid); P = {p: [] for p in ORDER}
+    for y, r in enumerate(grid):
+        for x, c in enumerate(r):
+            if c == '.': continue
+            p = own.get((x, y)) if c == 'a' else c
+            if p: P[p].append((x, y, c))
+    return P
 
 def compose(P, moves, leg_dx, torso_dy):
     """moves: part -> (dx, dy). Legs keep their feet on the last row; a raised torso stretches them by repeating each
-    leg's top row, a lowered torso covers their top."""
+    leg's top row, a lowered torso covers their top. Each part is drawn with its ink, back to front."""
     g = [['.'] * W for _ in range(H)]
     for p in ORDER:
         cells = P[p]
         if p in 'Ll':
-            dx = leg_dx[p]; top = min(y for _, y in cells)
-            extra = [(x, top - k) for k in range(1, -torso_dy + 1) for x, y in cells if y == top] if torso_dy < 0 else []
-            for x, y in cells + extra: g[y][x + dx] = p
+            dx = leg_dx[p]; top = min(y for _, y, c in cells if c != 'a')
+            extra = [(x, top - k, c) for k in range(1, -torso_dy + 1) for x, y, c in cells if y == top] if torso_dy < 0 else []
+            for x, y, c in cells + extra: g[y][x + dx] = p if c != 'a' else 'a'
         else:
             dx, dy = moves[p]
-            for x, y in cells: g[y + dy][x + dx] = p
-    return [''.join(r) for r in g]
+            for x, y, c in cells: g[y + dy][x + dx] = p if c != 'a' else 'a'
+    return [''.join(r) for r in fill_holes(g)]
+
+def fill_holes(g):
+    """Empty cells shut inside the figure (a part moved off what was behind it) show the torso."""
+    outside, stack = set(), [(x, y) for x in range(W) for y in (0, H - 1)] + [(x, y) for y in range(H) for x in (0, W - 1)]
+    while stack:
+        x, y = stack.pop()
+        if (x, y) in outside or not (0 <= x < W and 0 <= y < H) or g[y][x] != '.': continue
+        outside.add((x, y)); stack += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    for y in range(H):
+        for x in range(W):
+            if g[y][x] == '.' and (x, y) not in outside: g[y][x] = 't'
+    return g
 
 def run_frames(P):
     out = []
     for f in RUN['frames']:
         b = f['body']
         moves = {p: (0, b) for p in 'htSs'}
-        moves['F'] = (0, b + f['F']); moves['f'] = (0, b + f['f'])
+        moves['F'] = (f['F'][0], b + f['F'][1]); moves['f'] = (f['f'][0], b + f['f'][1])
         out.append(compose(P, moves, {'L': f['L'], 'l': f['l']}, b))
     return out
 
@@ -87,7 +108,7 @@ def gates(frames, name):
     }
 
 def strip(frames, sc):
-    im = Image.new('RGBA', (W * sc * len(frames) + 10 * (len(frames) - 1), H * sc), (232, 232, 232, 255))
+    im = Image.new('RGBA', (W * sc * len(frames) + 10 * (len(frames) - 1), (H + 2) * sc), (232, 232, 232, 255))
     for i, g in enumerate(frames):
         im.alpha_composite(bt.render(g, sc), (i * (W * sc + 10), 0))
     return im
@@ -105,7 +126,7 @@ def main():
     motions = {'run': (run_frames(P), RUN['ms']), 'idle': (idle_frames(P), IDLE['ms'])}
     report = {'template': NAME, 'motions': {}}
     for m, (flat, ms) in motions.items():
-        frames = [bt.outer_ink(f) for f in flat]
+        frames = flat
         report['motions'][m] = {'ms': ms, 'gates': gates(frames, m), 'lint': []}
         for i, g in enumerate(frames):
             legs = bt.extent(g, 'Ll')['y']
@@ -120,15 +141,15 @@ def main():
     sc, tick = 6, 50; both = []
     for t in range(0, 2400, tick):
         im = Image.new('RGBA', (W * sc * 2 + 20, H * sc), (232, 232, 232, 255))
-        im.alpha_composite(bt.render(bt.outer_ink(run[(t // RUN['ms']) % 4]), sc), (0, 0))
-        im.alpha_composite(bt.render(bt.outer_ink(idle[(t // IDLE['ms']) % 4]), sc), (W * sc + 20, 0))
+        im.alpha_composite(bt.render(run[(t // RUN['ms']) % 4], sc), (0, 0))
+        im.alpha_composite(bt.render(idle[(t // IDLE['ms']) % 4], sc), (W * sc + 20, 0))
         both.append(im.convert('P'))
     both[0].save(f'{out}/all_motions.gif', save_all=True, append_images=both[1:], duration=tick, loop=0, disposal=2)
     # game scale: on the fortress floor beside the player knight (x1), blob x2, run
     pal = bt.palette()
     knight = [r for r in json.load(open(os.path.join(bt.ROOT, 'scripts/motion-kit/characters/knight.json')))['grid'] if r.strip('.')]
     k = bt.sprite(knight, pal); games = []
-    for g in [bt.outer_ink(f) for f in run]:
+    for g in run:
         im = bt.floor_image(120, 80); im.alpha_composite(k, (10, 76 - k.height))
         b = bt.render(g, 2); im.alpha_composite(b, (36, 76 - b.height))
         games.append(im.resize((im.width * 3, im.height * 3), Image.NEAREST).convert('P'))

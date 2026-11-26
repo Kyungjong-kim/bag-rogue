@@ -1,22 +1,22 @@
 """Blob silhouette templates per body type (manual 12 §11, sheet 13 "Big-mob blob template").
 
-A template is a grid of PART codes, not colours: one char per pixel, '.' empty, 'a' #222222 ink. Ink goes only on
-the right and bottom sides of the outer silhouette, outside the colours (user 2026-11-26, "오른쪽·아래만 잉크",
-"A 바깥만"); parts inside are told apart by colour now and by shading once painted.
+A template is a grid of PART codes, not colours: one char per pixel, '.' empty, 'a' #222222 ink. The ink is the
+user's own, cell for cell (user 2026-11-26, "내가 그린 잉크 그대로"): mostly on the right and bottom of the parts.
+Each ink cell belongs to the part whose right/bottom edge it is (`ink_owner`), so it moves with that part.
 The grid is the part mask; the json also stores the row map, the feet pivot and the fist anchors. Characters are
 painted on top later; motions move the parts.
 
 Parts: h head, t torso, S/s near/far shoulder, F/f near/far fist, L/l near/far leg. Near = screen-left (light),
 far = screen-right (dark), as the knight (user 2026-11-26); the head leans right, the figure faces right in 3/4.
 
-Sources: the user's own drawings (Piskel), read cell by cell as flat colours: B near (light blue), D far (dark
-blue), h head, t torso, a ink. Each connected B/D piece is labelled shoulder / fist / leg by position.
-Templates: big_bulky (edit 1 + answers), big_slim (edit 1; the drawn inner ink is replaced by the neighbouring part).
+Sources: the user's own drawings (Piskel), read cell by cell: B near (light blue), D far (dark blue), h head,
+t torso, a ink. Each connected B/D piece is labelled shoulder / fist / leg by position.
+Templates: big_bulky (bulky edit 2, with ink), big_slim (slim edit 1, with ink).
 
 Usage: python3 blob_template.py <out_dir>   (per template: <name>.json, _zoom.png, _game.png, _lint.json,
 _lint.txt and .piskel; needs Pillow)
 
-The .piskel (1 frame, guide colours, no ink) is only for the user to edit in Piskel (sheet 13, 2026-11-26).
+The .piskel (1 frame, guide colours, with the ink) is only for the user to edit in Piskel (sheet 13, 2026-11-26).
 """
 import base64, io, json, os, re, subprocess, sys
 from PIL import Image
@@ -32,36 +32,17 @@ LINT_CHARS = {'h': 'Y', 't': 't', 'S': 'P', 'F': 'P', 'L': 'P', 's': 'p', 'f': '
 
 W, H = 40, 36
 
-# the user's bulky proportion (edit 1, 2026-11-26), 28 rows; the last row is the feet
-USER_BULKY_1 = [
-    '.............................',
-    '.............................',
-    '...............hhhh..........',
-    '.............hhhhhhh.........',
-    '............hhhhhhhhh........',
-    '............hhhhhhhhh........',
-    '......BBBBBBhhhhhhhhhDDD.....',
-    '.....BBBBBBBhhhhhhhhhtDDDD...',
-    '.....BBBBBBBhhhhhhhhhttDDD...',
-    '.....BBBBBBBthhhhhhhhttDDD...',
-    '.....BBBBBBtttthhhhhhttDDD...',
-    '.....BBBBBtttttttttttttDD....',
-    '.....BBBBttttttttttttttDD....',
-    '......tttttttttttttttttD.....',
-    '......ttttttttttttttttt......',
-    '......ttttttttttttttttt......',
-    '...BB..ttttttttttttttt..DD...',
-    '..BBBB..tttttttttttttt..DDD..',
-    '..BBBBB..tttttttttttt..DDDD..',
-    '..BBBBB...tttttttttt..DDDDD..',
-    '..BBBBB....tttttttt...DDDDD..',
-    '..BBBBB....tttttttt...DDDDD..',
-    '...BBB.....tttttttt....DDD...',
-    '...........BBBBBBDD..........',
-    '...........BBBBBDDD..........',
-    '...........BBB..DDD..........',
-    '...........BB...DDD..........',
-    '...........BB...DD...........',
+# the user's bulky proportion with its ink (edit 2, 2026-11-26), 26 rows; the last row is the feet
+USER_BULKY_2 = [
+    '...............hhha..........', '.............hhhhhha.........', '............hhhhhhhha........',
+    '............hhhhhhhhaaa......', '......BBBBBBahhhhhhhaDDa.....', '.....BBBBBBBahhhhhhhaaDDDa...',
+    '.....BBBBBBBahhhhhhhataDDa...', '.....BBBBBBBahhhhhhhataDDa...', '.....BBBBBaattahhhhhataDDa...',
+    '.....BBBBaattttaaaaaataDDa...', '.....BBBaattttttttttttaDa....', '......aaatttttttttttttaDa....',
+    '......ttttttttttttttttaa.....', '......tttttttttttttttta......', '...Ba..tttttttttttttta..Da...',
+    '..BBBa..ttttttttttttta..DDa..', '..BBBBa..ttttttttttta..DDDa..', '..BBBBa...ttttttttta..DDDDa..',
+    '..BBBBa....ttttttta...DDDDa..', '..BBBBa....ttttttta...DDDDa..', '...BBa.....aaaaaaaa....DDa...',
+    '...aa......BBBBBaDa....aa....', '...........BBBBaDDa..........', '...........BBBa.DDa..........',
+    '...........BBa..DDa..........', '...........BBa..DDa..........',
 ]
 
 # the user's lean proportion (slim edit 1, 2026-11-26), 29 rows; 'a' = ink the user drew
@@ -75,27 +56,6 @@ USER_SLIM_1 = [
     '..........BBBaDDa......', '.........BBBaDDDa......', '.........BBa.DDa.......', '.........BBa.DDa.......',
     '.........BBa.DDa.......',
 ]
-
-def drop_ink(src):
-    """Remove drawn ink. An ink cell that sits between two coloured cells (looking past other ink, across or down)
-    is inside the figure: it was the right/bottom edge of a part, so it takes that part (the one above it on a
-    horizontal ink line, else the one on its left, else above). Any other ink cell becomes empty (the outer ink is
-    added again later)."""
-    g = [list(r) for r in src]; h, w = len(g), len(g[0])
-    def first(x, y, dx, dy):
-        while 0 <= x < w and 0 <= y < h and g[y][x] == 'a': x += dx; y += dy
-        return g[y][x] if 0 <= x < w and 0 <= y < h else '.'
-    out = [r[:] for r in g]
-    for y in range(h):
-        for x in range(w):
-            if g[y][x] != 'a': continue
-            L, R, U, D = first(x - 1, y, -1, 0), first(x + 1, y, 1, 0), first(x, y - 1, 0, -1), first(x, y + 1, 0, 1)
-            across, down = L != '.' and R != '.', U != '.' and D != '.'
-            if not (across or down): out[y][x] = '.'; continue
-            line = (x and g[y][x - 1] == 'a') or (x < w - 1 and g[y][x + 1] == 'a')
-            up = g[y - 1][x] if y else '.'; left = g[y][x - 1] if x else '.'
-            out[y][x] = up if line and up not in '.a' else left if left not in '.a' else up if up not in '.a' else (L if across else U)
-    return [''.join(r) for r in out]
 
 def label(src):
     """B/D pieces -> shoulder / fist / leg (top piece = shoulder, piece on the last row = leg, the rest = fist)."""
@@ -114,31 +74,20 @@ def label(src):
                             if 0 <= nx < w and 0 <= ny < h and g[ny][nx] == colour and (nx, ny) not in seen:
                                 seen.add((nx, ny)); stack.append((nx, ny))
                     pieces.append(cells)
+        while len(pieces) > 3:   # a stray cell cut off by ink joins the nearest bigger piece
+            small = min(pieces, key=len); pieces.remove(small)
+            near = min(pieces, key=lambda c: min(abs(x - a) + abs(y - b) for x, y in c for a, b in small)); near += small
         assert len(pieces) == 3, f'{colour}: expected shoulder, fist and leg, found {len(pieces)} pieces'
         pieces.sort(key=lambda c: min(y for _, y in c))
         for cells, code in zip(pieces, codes):
             for x, y in cells: g[y][x] = code
     return [''.join(r) for r in g]
 
-def apply_answers(src):
-    """The user's answers on the inked edit 1 (sheet 13, 2026-11-26): fists 1 px outward ("틈 1px 더 벌리기"),
-    the far leg's lower 3 rows a straight 2 px cylinder ("2px로 가늘게")."""
-    g = [list(r) for r in src]; h, w = len(g), len(g[0])
-    moved = [(x, y, c) for y in range(h) for x in range(w) for c in [g[y][x]] if c in 'Ff']
-    for x, y, c in moved: g[y][x] = '.'
-    for x, y, c in moved: g[y][x - 1 if c == 'F' else x + 1] = c
-    far = [[x for x in range(w) if g[y][x] == 'l'] for y in range(h)]
-    x0 = min(far[h - 1])
-    for y in range(h - 3, h):
-        for x in far[y]: g[y][x] = '.'
-        g[y][x0] = g[y][x0 + 1] = 'l'
-    return [''.join(r) for r in g]
-
 def place(src):
     """Into W x H: feet on the last row, feet centred (±1 px) so a flip does not jump."""
     rows_ = [r for r in src]
     while rows_ and not rows_[0].strip('.'): rows_.pop(0)
-    feet = [x for x, c in enumerate(rows_[-1]) if c != '.']
+    feet = [x for x, c in enumerate(rows_[-1]) if c not in '.a']
     dx = round((W - 1) / 2 - (min(feet) + max(feet)) / 2); dy = H - len(rows_)
     g = [['.'] * W for _ in range(H)]
     for y, r in enumerate(rows_):
@@ -146,14 +95,24 @@ def place(src):
             if c != '.': g[y + dy][x + dx] = c
     return g
 
-def outer_ink(g):
-    """#222222 on the right and bottom sides of the outer silhouette, outside the colours; none under the feet."""
-    out = [list(r) for r in g]
-    for y in range(H):
-        for x in range(W):
-            if g[y][x] == '.' and ((x and g[y][x - 1] != '.') or (y and g[y - 1][x] != '.')):
-                out[y][x] = 'a'
-    return [''.join(r) for r in out]
+def ink_owner(g):
+    """{(x, y): part} for every ink cell: the part whose right/bottom edge it is. On a horizontal ink run the part
+    above owns it, else the part on the left, else above, else below (ink on a part's top edge); failing those, the
+    nearest part past other ink."""
+    h, w = len(g), len(g[0]); own = {}
+    def scan(x, y, dx, dy):
+        while 0 <= x < w and 0 <= y < h and g[y][x] == 'a': x += dx; y += dy
+        return g[y][x] if 0 <= x < w and 0 <= y < h and g[y][x] != '.' else None
+    for y in range(h):
+        for x in range(w):
+            if g[y][x] != 'a': continue
+            up = g[y - 1][x] if y and g[y - 1][x] not in '.a' else None
+            left = g[y][x - 1] if x and g[y][x - 1] not in '.a' else None
+            down = g[y + 1][x] if y < h - 1 and g[y + 1][x] not in '.a' else None
+            run = (x and g[y][x - 1] == 'a') or (x < w - 1 and g[y][x + 1] == 'a')
+            own[(x, y)] = (up if run and up else left or up or down or scan(x, y - 1, 0, -1) or scan(x - 1, y, -1, 0)
+                           or scan(x + 1, y, 1, 0) or scan(x, y + 1, 0, 1))
+    return own
 
 def extent(grid, codes):
     cells = [(x, y) for y, r in enumerate(grid) for x, c in enumerate(r) if c in codes]
@@ -191,12 +150,12 @@ def write_piskel(im, name, path):
     json.dump(doc, open(path, 'w'))
 
 TEMPLATES = {
-    'big_bulky': ('big mob (boss), bulky type', lambda: apply_answers(label(USER_BULKY_1))),
-    'big_slim': ('big mob (boss), lean type', lambda: label(drop_ink(USER_SLIM_1))),
+    'big_bulky': ('big mob (boss), bulky type', lambda: label(USER_BULKY_2)),
+    'big_slim': ('big mob (boss), lean type', lambda: label(USER_SLIM_1)),
 }
 
 def flat_grid(name):
-    """The template's part grid in W x H, without ink (motions move these parts, then ink is added)."""
+    """The template's part grid in W x H, with the user's ink."""
     return [''.join(r) for r in place(TEMPLATES[name][1]())]
 
 def lint_grid(grid, name, legs):
@@ -216,17 +175,16 @@ def floor_image(GW, GH):
     return im
 
 def write_template(name):
-    flat = flat_grid(name)
-    grid = outer_ink(flat)
+    grid = flat = flat_grid(name)
     body = [y for y, r in enumerate(grid) if r.strip('.')]
     feet = [x for x, c in enumerate(grid[-1]) if c not in '.a']
     legs = extent(grid, 'Ll')['y']
     tpl = {
         'name': name, 'kind': TEMPLATES[name][0], 'canvas': [W, H], 'scale': 2,
-        'note': "Part-code grid from the user's Piskel drawing (manual 13 big-mob blob template). Ink: right and bottom sides of the outer silhouette.",
+        'note': "Part-code grid from the user's Piskel drawing (manual 13 big-mob blob template), ink as the user drew it.",
         'parts': {'h': 'head', 't': 'torso', 'S': 'near shoulder', 's': 'far shoulder', 'F': 'near fist',
                   'f': 'far fist', 'L': 'near leg', 'l': 'far leg', 'a': 'ink'},
-        'grid': grid, 'flat': flat,
+        'grid': grid,
         'rows': {'body': [body[0], body[-1]], 'head': extent(grid, 'h')['y'], 'shoulders': extent(grid, 'Ss')['y'],
                  'torso': extent(grid, 't')['y'], 'legs': legs},
         'pivot_feet': [(min(feet) + max(feet)) / 2, H - 1],
@@ -237,12 +195,11 @@ def write_template(name):
     lint = lint_grid(grid, name, legs[1] - legs[0] + 1)
     open(f'{OUT}/{name}_lint.txt', 'w').write(lint)
 
-    # zoom: flat parts / with ink / silhouette / flipped, x10
-    sc = 10; z = Image.new('RGBA', (W * sc * 4 + 60, H * sc), (232, 232, 232, 255))
-    g = render(grid, sc)
-    z.alpha_composite(render(flat, sc), (0, 0)); z.alpha_composite(g, (W * sc + 20, 0))
+    # zoom: template / silhouette / flipped, x10
+    sc = 10; z = Image.new('RGBA', (W * sc * 3 + 40, H * sc), (232, 232, 232, 255))
+    g = render(grid, sc); z.alpha_composite(g, (0, 0))
     sil = Image.new('RGBA', g.size, (0, 0, 0, 0)); sil.paste((34, 34, 34, 255), (0, 0), g)
-    z.alpha_composite(sil, (W * sc * 2 + 40, 0)); z.alpha_composite(g.transpose(Image.FLIP_LEFT_RIGHT), (W * sc * 3 + 60, 0))
+    z.alpha_composite(sil, (W * sc + 20, 0)); z.alpha_composite(g.transpose(Image.FLIP_LEFT_RIGHT), (W * sc * 2 + 40, 0))
     top = (body[0] - 2) * sc   # crop the empty rows above, keep a margin under the feet
     out = Image.new('RGBA', (z.width, z.height - top + 2 * sc), (232, 232, 232, 255)); out.alpha_composite(z.crop((0, top, z.width, z.height)), (0, 0))
     out.save(f'{OUT}/{name}_zoom.png')

@@ -17,10 +17,12 @@ res[f'canvas {CW}x{CH}'] = (W, H) == (CW, CH)
 edge_bad = [(x, y) for y in range(H) for x in range(W) if grid[y][x] not in '.a' and any(
     (not (0 <= x + dx < W and 0 <= y + dy < H) and not (y == H - 1 and dy == 1)) or
     (0 <= x + dx < W and 0 <= y + dy < H and grid[y + dy][x + dx] == '.') for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]   # feet: no ink under them
-if opt('--ink', 'all') == 'rb':   # big-mob blob templates: ink only on the right and bottom sides (sheet 13)
+if opt('--ink', 'all') == 'rb':   # big-mob blob templates: the user's ink sits on the right and bottom (sheet 13);
+    # a bottom edge on the lit left contour (empty on its left) stays bare, as the user draws it
     edge_bad = [(x, y) for y in range(H) for x in range(W) if grid[y][x] not in '.a' and any(
         (not (0 <= x + dx < W and 0 <= y + dy < H) and not (y == H - 1 and dy == 1)) or
-        (0 <= x + dx < W and 0 <= y + dy < H and grid[y + dy][x + dx] == '.') for dx, dy in ((1, 0), (0, 1)))]
+        (0 <= x + dx < W and 0 <= y + dy < H and grid[y + dy][x + dx] == '.' and not (dy and x and grid[y][x - 1] == '.'))
+        for dx, dy in ((1, 0), (0, 1)))]
     res['right and bottom edge pixels are #222222 ink'] = not edge_bad
 else:
     res['every edge pixel is #222222 ink'] = not edge_bad
