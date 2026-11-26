@@ -217,6 +217,14 @@ contact / passing / contact / passing at 150 ms, 2 px scissor stride (1 px on th
 show and the feet stay centred), 1 px forward lean, hip fixed.
 **Bulky idle 4 approved** (2026-11-26): "대기는 괜찮은듯" — sink 1, head a frame late, shoulders drop 1 more, back (200 ms).
 
+Slim motion answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Slim run | "보폭 3px + 쏠림 2px" — the bulky v2 cycle with a 3 px stride at the foot and a 2 px forward lean |
+| Slim idle | "덩치형 그대로" — the bulky idle |
+| Slim timing | "125 / 200" — run 125 ms, idle 200 ms |
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
