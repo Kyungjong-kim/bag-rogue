@@ -35,3 +35,22 @@ export function isFarFromView(p: Point, view: ViewRect, factor = RELOCATE_FACTOR
   const cy = view.y + view.height / 2
   return Math.hypot(p.x - cx, p.y - cy) > factor * Math.hypot(view.width, view.height)
 }
+
+/** An off-screen marker arrow (chests, the stage gate) sits this far inside the view edge (world px). */
+export const EDGE_ARROW_INSET = 8
+
+/**
+ * Where an off-screen target's arrow sits: the point where the line from the view centre to `target` leaves the view
+ * shrunk by `inset`, and the arrow's angle. Null when the target is inside the view.
+ */
+export function edgeArrow(view: { x: number; y: number; width: number; height: number }, target: Point, inset = EDGE_ARROW_INSET): { x: number; y: number; angle: number } | null {
+  if (target.x >= view.x && target.x <= view.x + view.width && target.y >= view.y && target.y <= view.y + view.height) return null
+  const cx = view.x + view.width / 2
+  const cy = view.y + view.height / 2
+  const dx = target.x - cx
+  const dy = target.y - cy
+  const hw = view.width / 2 - inset
+  const hh = view.height / 2 - inset
+  const k = Math.min(dx !== 0 ? hw / Math.abs(dx) : Infinity, dy !== 0 ? hh / Math.abs(dy) : Infinity)
+  return { x: cx + dx * k, y: cy + dy * k, angle: Math.atan2(dy, dx) }
+}

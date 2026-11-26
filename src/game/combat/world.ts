@@ -283,6 +283,10 @@ export class BattleWorld {
   /** Raw coins picked up this round. */
   collected = 0
   bossDefeated = false
+  /** Where the boss fell (the stage gate opens there). */
+  bossFellAt: Point | null = null
+  /** Stage gate: every coin on the field flies to the player. */
+  magnetAll = false
 
   private readonly scene: Phaser.Scene
   private readonly stageId: StageId
@@ -553,7 +557,10 @@ export class BattleWorld {
     if (index >= 0) this.enemies.splice(index, 1)
     const coins = coinDrop(enemy.stats, this.rand())
     if (coins > 0) this.dropCoin(enemy.sprite.x, enemy.sprite.y, coins)
-    if (enemy.stats.boss) this.bossDefeated = true
+    if (enemy.stats.boss) {
+      this.bossDefeated = true
+      this.bossFellAt = { x: enemy.sprite.x, y: enemy.sprite.y }
+    }
     if (enemy.structure) {
       // the wreck stays: the owner swaps the art; only a puff of dust here
       this.dropTelegraph(enemy)
@@ -781,6 +788,17 @@ export class BattleWorld {
       c.sprite.destroy()
     }
     this.coins.length = 0
+  }
+
+  /** Stage gate: every remaining mob (structures stay) vanishes in a puff without rewards, and enemy shots go. */
+  vanishMobs(): void {
+    for (const e of [...this.enemies]) {
+      if (e.structure) continue
+      this.dropAim(e)
+      this.playFx('fx_death_poof', e.sprite.x, e.sprite.y, DEPTH.weaponFx)
+      this.removeEnemy(e)
+    }
+    for (const p of [...this.projectiles]) if (p.kind === 'bullet') this.removeProjectile(p)
   }
 
   /** Removes every enemy and projectile without rewards (round over). */
@@ -1863,7 +1881,7 @@ export class BattleWorld {
         this.scene.tweens.killTweensOf(c.sprite)
         c.sprite.destroy()
         this.coins.splice(this.coins.indexOf(c), 1)
-      } else if (d2 <= this.magnetRadius ** 2) {
+      } else if (this.magnetAll || d2 <= this.magnetRadius ** 2) {
         const d = Math.sqrt(d2)
         c.sprite.x += ((player.x - c.sprite.x) / d) * COIN_MAGNET_SPEED * dt
         c.sprite.y += ((player.y - c.sprite.y) / d) * COIN_MAGNET_SPEED * dt

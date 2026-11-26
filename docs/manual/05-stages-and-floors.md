@@ -239,7 +239,7 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   `dungeon_gem_sparkle` shimmer). Opened state lasts the round. Gem art: `custom/dungeonUnits.ts`.
   Visibility (`DungeonGimmicks.markChests`): a closed chest glints on its lid (a small gold plus, `chestGlint`:
   `CHEST_GLINT_TIME` 0.3 s every `CHEST_GLINT_EVERY` 1.8 s, phase per key), and every closed chest within
-  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets a pulsing gold arrow `CHEST_ARROW_INSET` 8 px inside
+  `CHEST_ARROW_RANGE` 400 px of the player that is off screen gets a pulsing gold arrow `EDGE_ARROW_INSET` 8 px inside
   the view edge pointing at it (`edgeArrow`): placed chests plus, outside the boss round, the nearest candidates
   `admitChests` would place next (looked up every 0.25 s), so the 2-per-round cap holds.
 - **Rising tombs**: living tombs within `SYNC_MARGIN` 192 of the view are structure targets of kind `tomb`
