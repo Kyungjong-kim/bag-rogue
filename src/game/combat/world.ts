@@ -844,24 +844,14 @@ export class BattleWorld {
       this.removeEnemy(e)
     }
     for (const p of [...this.projectiles]) if (p.kind === 'bullet') this.removeProjectile(p)
+    // and whatever the boss's attacks left on the field (QA result 16): globs, poison pools, boulders, burning ground
+    this.clearBossHazards()
   }
 
-  /** Removes every enemy and projectile without rewards (round over). */
-  clear(): void {
-    this.structureBars?.clear()
-    this.playerBurn = null
+  /** Spit globs and their marks, poison pools, embedded boulders, the big demon's burning ground. */
+  private clearBossHazards(): void {
     this.burningGround = []
     this.burningGroundG?.clear()
-    for (const e of this.enemies) {
-      this.dropTelegraph(e)
-      this.dropFilms(e)
-      e.sprite.destroy()
-    }
-    this.enemies.length = 0
-    for (const p of this.projectiles) p.sprite.destroy()
-    this.projectiles.length = 0
-    for (const s of this.spins) s.hammer.destroy()
-    this.spins.length = 0
     for (const gl of this.globs) {
       gl.tween.stop()
       gl.sprite.destroy()
@@ -882,6 +872,23 @@ export class BattleWorld {
       r.destroy()
     }
     this.rubble.clear()
+  }
+
+  /** Removes every enemy and projectile without rewards (round over). */
+  clear(): void {
+    this.structureBars?.clear()
+    this.playerBurn = null
+    this.clearBossHazards()
+    for (const e of this.enemies) {
+      this.dropTelegraph(e)
+      this.dropFilms(e)
+      e.sprite.destroy()
+    }
+    this.enemies.length = 0
+    for (const p of this.projectiles) p.sprite.destroy()
+    this.projectiles.length = 0
+    for (const s of this.spins) s.hammer.destroy()
+    this.spins.length = 0
     for (const g of this.flashes) g.destroy()
     this.flashes.clear()
     for (const fx of this.fxSprites) fx.destroy()

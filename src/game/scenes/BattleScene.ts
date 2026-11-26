@@ -5,7 +5,7 @@ import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import { footPoint, type Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { edgeArrow, pointOutside } from '../../battle/field'
-import { GATE_DEBRIS, GATE_DELAY, GATE_PULL, GATE_FADE, GATE_RADIUS, GATE_RISE, gateCracks, gateDebris, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
+import { GATE_DEBRIS, GATE_DELAY, GATE_FLOOR_TONES, GATE_TEMP_ART, GATE_THUMP_RING, GATE_PULL, GATE_FADE, GATE_RADIUS, GATE_RISE, gateCracks, gateDebris, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
 import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
@@ -93,10 +93,11 @@ export class BattleScene extends Phaser.Scene {
     g: Phaser.GameObjects.Graphics
     /** The standing frame that rises out of the floor (temporary art), sorted with the field. */
     frame: Phaser.GameObjects.Graphics
-    /** Dust puffs thrown so far while it rises; round time of the last camera shake; the thump has played. */
-    dust: number
+    /** Round time of the last camera shake; the thump has played (and when); the floor-line mask of the rising picture. */
     shookAt: number
     landed: boolean
+    landedAt: number
+    mask: Phaser.Display.Masks.GeometryMask | null
     entered: { t: number; from: Point } | null
     fading: boolean
   } | null = null
@@ -567,7 +568,7 @@ export class BattleScene extends Phaser.Scene {
     this.fortress?.clear()
     this.dungeon?.clear()
     this.state.iframes = Number.POSITIVE_INFINITY
-    this.gate = { t: 0, at: null, color: gateFor(this.config.stageId).color, g: this.add.graphics().setDepth(DEPTH.coin - 1), frame: this.add.graphics(), dust: 0, shookAt: 0, landed: false, entered: null, fading: false }
+    this.gate = { t: 0, at: null, color: gateFor(this.config.stageId).color, g: this.add.graphics().setDepth(DEPTH.coin - 1), frame: this.add.graphics(), shookAt: 0, landed: false, landedAt: 0, mask: null, entered: null, fading: false }
   }
 
   /** Dev (`&gate=1`): no boss; the gate opens as if one had fallen just above the player. */
@@ -612,14 +613,16 @@ export class BattleScene extends Phaser.Scene {
   }
 
   /**
-   * Temporary gate art until the map session's gates are approved (spec §1.3 timeline from `gateRise`): cracks grow out
-   * of the floor (dark line, light lip), two stone posts burst up out of the floor line (cut there, shaking strong →
-   * weak, floor-coloured debris on gravity arcs, dust, camera shake strong → weak), overshoot 2 px and thump down (dust
-   * ring, a short shake), then a dark hole ringed in the next theme's colour sits between them. Cracks stay.
+   * Temporary gate art until the map session's gates are approved (spec §1.3 timeline from `gateRise`). The gate is one
+   * picture (posts, crossbar, portal) drawn round its foot point and masked at the floor line, so it rises whole: the
+   * map's gate image will take its place under the same mask. Floor cracks (dark line, light lip) grow first; while it
+   * rises: shaking strong → weak, floor-coloured stone chips on gravity arcs, faint dust, camera shake strong → weak; it
+   * overshoots 2 px and thumps down with a thin floor ring behind it and a short shake. Cracks stay.
    */
   private drawGate(gate: NonNullable<BattleScene['gate']>, at: Point): void {
     const r = gate.t - GATE_DELAY
     const rise = gateRise(r)
+    const [dark, light] = GATE_FLOOR_TONES[this.config.stageId]
     const g = gate.g.clear()
     const cracks = gateCracks(at, rise.crack)
     g.lineStyle(1, 0xd3bfa9, 0.8)
@@ -627,45 +630,65 @@ export class BattleScene extends Phaser.Scene {
     g.lineStyle(2, 0x222222, 1)
     for (const line of cracks) g.strokePoints(line)
     if (rise.stage === 'crack') return
-    const x = at.x + rise.shakeX
     if (rise.stage === 'up') {
-      // camera shake fading with the rise; dust puffs at the foot
       if (gate.t - gate.shookAt >= 0.1 && rise.quake > 0) {
         gate.shookAt = gate.t
         this.cameras.main.shake(120, 0.006 * rise.quake)
       }
-      if (gate.dust < Math.floor(rise.risen * 4) + 1) {
-        gate.dust += 1
-        this.world.playFx('fx_death_poof', at.x + (gate.dust % 2 === 0 ? -1 : 1) * (GATE_RADIUS + 2), at.y, DEPTH.weaponFx)
-      }
+      // faint dust at the foot, only a hint under the chips
+      g.fillStyle(light, 0.2 * (1 - rise.risen)).fillEllipse(at.x, at.y, GATE_TEMP_ART.w + 8, 8)
     }
+    // stone chips in the floor's two tones
     for (let i = 0; i < GATE_DEBRIS.count; i++) {
       const p = gateDebris(i, r - GATE_RISE.crack, { x: at.x + (i - (GATE_DEBRIS.count - 1) / 2) * 3, y: at.y })
-      if (p) g.fillStyle(i % 2 === 0 ? 0x5d3a1a : 0x8a503e, 1).fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, 2, 2)
+      if (!p) continue
+      const size = i % 3 === 0 ? 3 : 2
+      g.fillStyle(0x222222, 1).fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, size + 1, size + 1)
+      g.fillStyle(i % 2 === 0 ? dark : light, 1).fillRect(Math.round(p.x) - 1, Math.round(p.y) - 1, size, size)
     }
-    if (rise.stage === 'land' && !gate.landed) {
-      gate.landed = true
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2
-        this.world.playFx('fx_death_poof', at.x + Math.cos(a) * (GATE_RADIUS + 4), at.y + Math.sin(a) * (GATE_RADIUS + 4) * 0.5, DEPTH.weaponFx)
+    // the thump: a thin ring on the floor, behind the gate, quick
+    if (rise.stage === 'land' || rise.stage === 'idle') {
+      if (!gate.landed) {
+        gate.landed = true
+        gate.landedAt = gate.t
+        this.cameras.main.shake(150, 0.008)
       }
-      this.cameras.main.shake(150, 0.008)
+      const k = (gate.t - gate.landedAt) / GATE_THUMP_RING.time
+      if (k < 1) {
+        const rr = GATE_THUMP_RING.from + (GATE_THUMP_RING.to - GATE_THUMP_RING.from) * k
+        g.lineStyle(1, light, 1 - k).strokeEllipse(at.x, at.y, rr * 2, rr)
+      }
     }
-    // the posts: drawn from the floor line up to how far they have risen (below the line stays hidden)
-    const post = { w: 6, h: 26 }
-    const top = at.y - post.h * rise.risen + rise.hopY
+    // the gate picture, risen out of the floor line (the mask hides what is still below it)
+    gate.mask ??= this.gateMask(at)
     const f = gate.frame.clear().setDepth(entityDepth(at.y))
-    for (const side of [-1, 1]) {
-      const px = x + side * (GATE_RADIUS + 1) - post.w / 2
-      f.fillStyle(0x545454, 1).fillRect(px, top, post.w, at.y - top)
-      f.fillStyle(0x7d7d7d, 1).fillRect(px, top, post.w, 1)
-      f.lineStyle(1, 0x222222, 1).strokeRect(px, top, post.w, at.y - top)
+    f.setPosition(at.x + rise.shakeX, at.y + GATE_TEMP_ART.h * (1 - rise.risen) + rise.hopY)
+    this.drawTempGate(f, gate.color, 0.7 + 0.3 * Math.sin(gate.t * 5))
+  }
+
+  /** Clips the rising gate at the floor line (everything below `at.y` is hidden). */
+  private gateMask(at: Point): Phaser.Display.Masks.GeometryMask {
+    const m = this.make.graphics({}, false)
+    m.fillStyle(0xffffff, 1).fillRect(at.x - GATE_TEMP_ART.w, at.y - GATE_TEMP_ART.h * 3, GATE_TEMP_ART.w * 2, GATE_TEMP_ART.h * 3)
+    const mask = m.createGeometryMask()
+    this.gate?.frame.setMask(mask)
+    return mask
+  }
+
+  /** The temporary gate around its foot point (0, 0): two stone posts, a crossbar, the portal between them in the next theme's colour. */
+  private drawTempGate(f: Phaser.GameObjects.Graphics, color: number, pulse: number): void {
+    const { w, h } = GATE_TEMP_ART
+    const post = 6
+    f.fillStyle(0x1a1c2c, 0.95).fillRect(-w / 2 + post, -h + 4, w - 2 * post, h - 4)
+    f.lineStyle(2, color, pulse).strokeRect(-w / 2 + post + 1, -h + 5, w - 2 * post - 2, h - 6)
+    for (const x0 of [-w / 2, w / 2 - post]) {
+      f.fillStyle(0x545454, 1).fillRect(x0, -h, post, h)
+      f.fillStyle(0x7d7d7d, 1).fillRect(x0, -h, post, 1)
+      f.lineStyle(1, 0x222222, 1).strokeRect(x0, -h, post, h)
     }
-    if (rise.stage === 'up') return
-    const pulse = 0.7 + 0.3 * Math.sin(gate.t * 5)
-    g.fillStyle(0x1a1c2c, 0.9).fillEllipse(x, at.y, GATE_RADIUS * 2, GATE_RADIUS)
-    g.lineStyle(2, gate.color, pulse).strokeEllipse(x, at.y, GATE_RADIUS * 2, GATE_RADIUS)
-    f.fillStyle(gate.color, 0.9).fillRect(x - GATE_RADIUS - 4, top - 2, GATE_RADIUS * 2 + 8, 3)
+    f.fillStyle(0x545454, 1).fillRect(-w / 2 - 2, -h - 3, w + 4, 4)
+    f.lineStyle(1, 0x222222, 1).strokeRect(-w / 2 - 2, -h - 3, w + 4, 4)
+    f.fillStyle(color, 0.9).fillRect(-w / 2 + post, -h + 1, w - 2 * post, 2)
   }
 
   /** The screen has turned: settle the coins and go straight to the result (no end banner). */

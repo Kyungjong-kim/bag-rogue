@@ -17,6 +17,21 @@ export const GATE_SHAKE = { from: 3, to: 1, rate: 60 } as const
 export const GATE_OVERSHOOT = 2
 /** Debris thrown up while it rises: count, launch speed (px/s), gravity (px/s²). */
 export const GATE_DEBRIS = { count: 7, speed: 70, gravity: 260 } as const
+/** Floor tones of each theme (dark, light) for the debris chips and the thump ring (0x72 palette), by the stage cleared. */
+export const GATE_FLOOR_TONES: Readonly<Record<StageId, readonly [number, number]>> = {
+  forest: [0x3d734f, 0x5c7a56],
+  swamp: [0x3e5442, 0x5c7a56],
+  camp: [0x775c55, 0xaa8d7a],
+  fortress: [0x4d4d4d, 0x7b8994],
+  dungeon: [0x302c2b, 0x494949],
+  hell: [0x38262d, 0x8a503e],
+  abyss: [0x1f1833, 0x5956bd],
+}
+/** The thump at the landing: a thin ring on the floor growing from `from` to `to` px over `time` s. */
+export const GATE_THUMP_RING = { from: 16, to: 34, time: 0.25 } as const
+/** The temporary gate picture's size (world px): posts, crossbar and the portal between them, standing on its foot point. */
+export const GATE_TEMP_ART = { w: 40, h: 30 } as const
+
 /** The gate stays this far inside the camera's view: below the HUD plus its own height on top, `side` and `bottom` px elsewhere. */
 export const GATE_VIEW_MARGIN = { top: 44, side: 24, bottom: 24 } as const
 /** The gate never opens closer than this to the player (world px). */
