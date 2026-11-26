@@ -253,6 +253,11 @@ into a ground hit, back to counter a hammer held out or behind), the knees bend 
 back as the torso folds. Bend per key (degrees, + forward): quake lift -10 / top -10 / stomp +12; swing load -12 /
 contact -6 (leaning back against the hammer out front) / follow-through +15 (pulled round); lift grab +25 (squat) /
 press -6 / hurl +30; slam gather +15 / air -12 / impact +32, knees deep.
+Then: "인체 아나토미를 고려한 동작 모션을 생각해주고, 각 블롭형태를 그대로 유지하려하지말고 초기 idle 상태에서
+인체아나토미를 고려한 모션에 맞게 도트들을 유동적으로 변경해줘야지." — moving the base's blobs as rigid pieces is not
+enough: each key starts from an anatomical pose (pelvis, spine, chest, neck, head, shoulders, hands, hips, knees,
+ankles) and the base's pixels are reshaped to fit it (torso bending and twisting, legs bending at the knee, shoulders
+rolling), keeping the base's look.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
