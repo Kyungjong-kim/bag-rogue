@@ -74,7 +74,13 @@ def build(body, weapon, legc):
         elif shift < 0: g = g[-shift:] + [['.'] * W for _ in range(-shift)]
         frames.append([''.join(r) for r in g])
     return frames
-out = {'goblin': build(body_goblin, weapon_goblin, ('J', 'Q')), 'skeleton': build(body_skeleton, weapon_skeleton, ('D', 'c'))}
+# goblin skin: the 0x72 frog/slug ramp l (#4ba747) / Q (#3d734f) instead of the orc ramp, so it stands out on the
+# dark-green forest floor (QA + user pick "A", 2026-11-26)
+GOBLIN_RAMP = {'Q': 'l', 'J': 'Q'}
+def recolour(frames, ramp):
+    return [[''.join(ramp.get(c, c) for c in r) for r in f] for f in frames]
+out = {'goblin': recolour(build(body_goblin, weapon_goblin, ('J', 'Q')), GOBLIN_RAMP),
+       'skeleton': build(body_skeleton, weapon_skeleton, ('D', 'c'))}
 json.dump(out, open(f"{OUT}/monsters_{'elite' if ELITE else 'small'}.json", 'w'))
 for k, fr in out.items():
     print(k)

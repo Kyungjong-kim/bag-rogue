@@ -31,7 +31,7 @@ Details: [06 Bosses](06-combat-content.md#bosses).
    (`enemyId`, `hp`, `minionHpMult`, `minions`).
 2. `BOSS_ATTACKS[id]` in `src/battle/bossAi.ts` (existing attacks, or recipe 3 first).
 3. Art per [10 §7](10-character-design.md#7-bosses): a small base (≈16–32 px) from the nearest 0x72 enemy's frames and
-   2-tone ramp, ≤ 3 accents, pose frames derived from a run frame; catalog review before wiring.
+   ≤ 3-tone ramp, ≤ 3 accents, pose frames derived from a run frame; catalog review before wiring.
 4. `ENEMY_ART[id]`: integer scale 2–3 (giant slime/frog/orc chief scale 3, radius 18; big demon scale 2, radius 22);
    `ENEMY_LASH_FRAME` if it opens its mouth.
 5. Tests: `tests/battle/bossAi.test.ts` (attack cycle), `tests/battle/enemies.test.ts`, balance cases; tune boss HP
@@ -145,7 +145,8 @@ Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
 
 ## 11. Make an original character's motions
 
-1. Get the base sprite approved (the user's own drawing wins; read it into a grid from a Piskel screenshot or file).
+1. Fill in a sheet for the character in [13](13-character-sheets.md) from the template. Get the base sprite approved
+   (the user's own drawing wins; read it into a grid from a screenshot).
 2. Copy `scripts/motion-kit/characters/knight.json` to `<name>.json`. Fill in:
    - the grid;
    - the row map;
@@ -157,7 +158,10 @@ Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
    feedback, and record each new rule in 10 §11 / 12.
 6. After approval, convert the frames to code grids in `src/game/art/custom/`, then wire them up (recipe 7).
 
-Details: [10 §11](10-character-design.md), [12 §8](12-asset-requirements.md).
+Small monsters: edit `scripts/motion-kit/small_monsters.py`, run it, and check the run frames beside the 0x72
+cast at game scale (no weapon, no red band, equal eyes).
+
+Details: [10 §11](10-character-design.md), [12](12-asset-requirements.md) (§2 kinds, §7 motion, §9 checklist).
 
 ## Related
 

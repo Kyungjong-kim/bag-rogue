@@ -8,7 +8,7 @@
   6. iterate             change the spec or the tables below, run again, compare
 
 Usage:  python3 scripts/motion-kit/motion_kit.py scripts/motion-kit/characters/knight.json [out_dir]
-Needs Pillow. Reads the palette from src/game/art/gen/0x72.ts. Output (PNGs, GIFs, .piskel) goes outside git.
+Needs Pillow. Reads the palette from src/game/art/gen/0x72.ts. Output (PNGs, GIFs, frame PNGs) goes outside git.
 """
 import base64, io, json, math, os, re, sys
 from PIL import Image, ImageDraw
@@ -145,9 +145,10 @@ def frame(body=BODY, dx=0, dy=0, legs=True, dust=0, gone=False):
     if dust == 1: stamp(im, ['..D..D..D...', '.DcD.DoD.DD.', 'DDoDDDDoDDoD', '.oooooooooo.'], bx + 2, GROUND - 4)
     if dust == 2: stamp(im, ['..DD...DD...', '.DcDD.DcDD..', 'DDDoD.DDDoD.', '.oooo..oooo.', '....DD......', '...DooD.....'], bx + 2, GROUND - 7)
     return im
+IDLE_DX = 1   # QA 2026-11-26: idle/hit torso was 1-2 px left of the run's, so flipping shifted the body
 def idle_frame(sink=0, head_lag=0, spread=False):
     # breathing out like the 0x72 knight: the body sinks onto the feet, the head follows a frame late
-    im = Image.new('RGBA', (W, Hh), (0, 0, 0, 0)); bx, by = OX, OY + sink
+    im = Image.new('RGBA', (W, Hh), (0, 0, 0, 0)); bx, by = OX + IDLE_DX, OY + sink   # IDLE_DX: torso centre on the run's column
     im.alpha_composite(BODY.crop((0, CH0, GW, GH)), (bx, by + CH0))
     im.alpha_composite(BODY.crop((0, 0, GW, CH0)), (bx, by + head_lag))
     rows = REST if not sink else (['KfK...KgK'] if spread else ['.KfK.KgK'])
@@ -233,7 +234,7 @@ DUST = dust_poof()
 ANIM = {
     'idle': [idle_frame(), idle_frame(), idle_frame(1), idle_frame(1, 1, spread=True), idle_frame(1), idle_frame()],
     'run': [run_frame(i) for i in range(8)],
-    'hit': [frame(HURT, dx=-1)],
+    'hit': [frame(HURT, dx=IDLE_DX)],                 # torso centred like the run; the knock-back is code
     'death': DUST,
 }
 TIMING = {'idle': 160, 'run': 90, 'hit': 300, 'death': 80}
@@ -277,14 +278,6 @@ def evaluate():
 # outputs
 def bg(f, sc=6):
     return Image.alpha_composite(Image.new('RGBA', f.size, (75, 105, 47, 255)), f).convert('RGB').resize((f.width * sc, f.height * sc), Image.NEAREST)
-def piskel(name, frames, fps):
-    w, h = frames[0].size; strip = Image.new('RGBA', (w * len(frames), h), (0, 0, 0, 0))
-    for i, f in enumerate(frames): strip.alpha_composite(f, (i * w, 0))
-    buf = io.BytesIO(); strip.save(buf, 'PNG')
-    layer = {'name': 'Layer 1', 'opacity': 1, 'frameCount': len(frames),
-             'chunks': [{'layout': [[i] for i in range(len(frames))], 'base64PNG': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()}]}
-    doc = {'modelVersion': 2, 'piskel': {'name': name, 'description': 'Bag Rogue original (0x72 palette)', 'fps': fps, 'height': h, 'width': w, 'layers': [json.dumps(layer)], 'hiddenFrames': []}}
-    open(f'{OUT}/{name}.piskel', 'w').write(json.dumps(doc))
 def write_outputs():
     sheet = Image.new('RGBA', (W * 8, Hh * len(ANIM)), (0, 0, 0, 0))
     for r, frs in enumerate(ANIM.values()):
@@ -296,7 +289,7 @@ def write_outputs():
         if k == 'death': d[-1] = 400
         if k == 'hit': d = [300, 250, 300, 300]
         g = [bg(f) for f in seq]; g[0].save(f'{OUT}/stage4_{k}.gif', save_all=True, append_images=g[1:], duration=d, loop=0)
-        piskel(f"{SPEC['name']}_{k}", frs, max(1, round(1000 / TIMING[k])))
+        for i, f in enumerate(frs): f.save(f'{OUT}/{k}_f{i}.png')                 # 1x frames, transparent, for the game
     allm = []
     for t in range(32):
         c = Image.new('RGBA', (W * 4, Hh), (75, 105, 47, 255))

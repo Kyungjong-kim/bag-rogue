@@ -4,8 +4,8 @@ export const PLAYER_IFRAMES = 0.5
 /** Player and enemy bodies are circles; contact happens when centers are closer than the sum. */
 export const PLAYER_RADIUS = 6
 /**
- * The player's position is the sprite centre (origin 0.5, scale 1); hero frames are 16×28 (0x72 `knight_m` / `elf_m`)
- * with the feet on the bottom row, so the feet are half the frame height below it. Ground hazards test this point.
+ * The player's feet are half a 0x72 hero frame (16×28, origin 0.5, feet on the bottom row) below its position; the
+ * original knight's origin keeps them there (`originalOrigin` in `game/art/originalCast.ts`). Ground hazards test this point.
  */
 export const PLAYER_SPRITE_HEIGHT = 28
 export const PLAYER_FOOT_OFFSET = PLAYER_SPRITE_HEIGHT / 2

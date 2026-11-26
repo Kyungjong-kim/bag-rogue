@@ -17,6 +17,7 @@ import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, hurt, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
+import { endPlan, type EndStep } from '../../battle/endPlan'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../battle/training'
 import type { Loadout } from '../../core/bag/loadout'
@@ -24,8 +25,9 @@ import { copySlots, createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
 import { stageDef, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
-import { CHARACTER_ANIMS } from '../assets'
+import { CHARACTER_ANIMS, firstFrame } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
+import { DUST_POOF, dustTime, heroAnim, hitUntil } from '../art/originalCast'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld, type Enemy } from '../combat/world'
@@ -83,6 +85,8 @@ export class BattleScene extends Phaser.Scene {
   private timers: { left: number }[] = []
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>
   private elapsed = 0
+  /** Scene time (ms, runs through hit-stop) until which the player shows its hit frame. */
+  private hitFrameUntil = 0
   private over = false
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
@@ -182,7 +186,8 @@ export class BattleScene extends Phaser.Scene {
     this.drawFloor()
 
     const anims = CHARACTER_ANIMS[characterId]
-    this.player = this.add.sprite(0, 0, `${anims.idle}_f0`).play(anims.idle)
+    this.player = this.add.sprite(0, 0, firstFrame(anims.idle)).play(anims.idle)
+    if (anims.origin) this.player.setOrigin(anims.origin[0], anims.origin[1])
     this.state = createPlayerState(loadout.player)
     this.world = new BattleWorld({
       scene: this,
@@ -480,6 +485,12 @@ export class BattleScene extends Phaser.Scene {
     this.world.floatNumber(this.player.x, this.player.y - 16, damage, { color: '#ff5d5d', size: 10, prefix: '-', force: true })
     this.player.setTint(0xff3b3b)
     this.time.delayedCall(110, () => this.player.clearTint())
+    // the hit frame starts at the hurt, through the hit-stop that follows, so it shows under the red flash (QA 20)
+    const anims = CHARACTER_ANIMS[this.config.characterId]
+    if (anims.hit) {
+      this.hitFrameUntil = hitUntil(this.time.now, anims.hit)
+      this.player.play(anims.hit, true)
+    }
     this.cameras.main.shake(120, 0.006)
     this.hitStop = requestHitStop(this.hitStop, HIT_STOP.playerHit, this.elapsed)
     this.events.emit('player-hit', damage)
@@ -738,10 +749,9 @@ export class BattleScene extends Phaser.Scene {
     }
     this.player.setDepth(entityDepth(this.player.y))
     const anims = CHARACTER_ANIMS[this.config.characterId]
-    if (len > 0.1) {
-      this.player.play(anims.run, true)
-      if (Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
-    } else this.player.play(anims.idle, true)
+    if (len > 0.1 && Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
+    // the original knight holds its hit frame for a moment after a hit (manual 12 §5)
+    this.player.play(heroAnim(this.time.now, this.hitFrameUntil, len > 0.1, anims), true)
   }
 
   /** The boss walks in from just above the view; minions start spawning from now on. */
@@ -754,7 +764,7 @@ export class BattleScene extends Phaser.Scene {
 
   private checkEnd(): void {
     const round = this.config.round
-    if (isDead(this.state)) return this.finish({ kind: 'died' })
+    if (isDead(this.state)) return this.finish({ kind: 'died' }, false, CHARACTER_ANIMS[this.config.characterId].feet !== undefined)
     if (round.kind === 'boss') {
       if (this.world.bossDefeated) return this.openGate()
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
@@ -767,21 +777,42 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private finish(result: BattleResult, timedOut = false): void {
+  /** Ends the battle along `endPlan`; `dust`: the hero vanishes into its death dust, which the banner waits for. */
+  private finish(result: BattleResult, timedOut = false, dust = false): void {
     if (this.over) return
     this.over = true
     this.tweens.timeScale = 1
-    this.world.clear()
-    this.fortress?.clear()
-    this.dungeon?.clear()
-    this.hell?.clear()
-    if (timedOut) {
-      this.cameras.main.shake(600, 0.01)
-      this.cameras.main.flash(300, 177, 62, 83)
+    const steps: Record<EndStep, () => void> = {
+      clear: () => {
+        this.world.clear()
+        this.fortress?.clear()
+        this.dungeon?.clear()
+        this.hell?.clear()
+        if (timedOut) {
+          this.cameras.main.shake(600, 0.01)
+          this.cameras.main.flash(300, 177, 62, 83)
+        }
+      },
+      dust: () => this.dieInDust(),
+      banner: () => this.events.emit('battle-finishing', result, { timedOut }),
+      ended: () => this.game.events.emit(BATTLE_ENDED, result),
     }
-    this.events.emit('battle-finishing', result, { timedOut })
-    this.time.delayedCall(1200, () => this.game.events.emit(BATTLE_ENDED, result))
+    for (const { step, at } of endPlan(dust ? dustTime() : 0)) {
+      if (at > 0) this.time.delayedCall(at, steps[step])
+      else steps[step]()
+    }
   }
+
+  /** The original knight is gone at once and leaves a puff of dust at its feet (manual 12 §5); other heroes stay. */
+  private dieInDust(): void {
+    const feetPx = CHARACTER_ANIMS[this.config.characterId].feet
+    if (feetPx === undefined) return
+    const p = this.player
+    const feet = p.y + feetPx
+    p.setVisible(false)
+    this.world.playFx(DUST_POOF, p.x, feet, entityDepth(feet))
+  }
+
 
   /** Dev overlay: seconds a boss was on the field, and of those, seconds one stood within the shortest weapon's reach. */
   private countBossTime(dt: number): void {

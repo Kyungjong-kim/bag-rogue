@@ -101,7 +101,9 @@ prep          PrepScene → session.dispatchPrep(cmd) (buy/sell/reroll/place/unp
    (separation, knockback, obstacle push — bosses too, except mid-jump; bosses sort by their feet `y + radius` — contact damage) → burn ticks + ranged fire → projectiles → spins → coins.
 8. Player blink during i-frames, `followFloor()`, `checkEnd()` (death, wave timer, boss defeated / timeout).
 
-`finish()` clears the world, emits `'battle-finishing'` for the UI banner and `BATTLE_ENDED` 1.2 s later.
+`finish()` runs the steps of `endPlan` (`src/battle/endPlan.ts`) in order: clear the world (which removes live effects),
+then, when the original knight dies, its death dust, then `'battle-finishing'` for the UI banner and `BATTLE_ENDED`
+1.2 s later. With the dust both wait `dustTime()` (0.88 s) so it plays out before the banner covers it.
 
 ## Depth layers
 
