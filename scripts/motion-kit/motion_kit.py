@@ -199,14 +199,44 @@ def slump(body):
     out = Image.new('RGBA', body.size, (0, 0, 0, 0))
     out.paste(body.crop((0, 0, GW, CH0)), (0, 1)); out.paste(body.crop((0, CH0 + 1, GW, GH)), (0, CH0 + 1))
     return reink(out)                                       # a dropped row can uncover a fist or weapon edge
+def dust_poof():
+    # shared death effect (user: "just one dust-spreading effect"): the figure is gone at once, a dust cloud bursts
+    # from where it stood, spreads out, breaks into puffs and thins away. 6 frames, drawn on the character canvas.
+    cx, cy = OX + 8, GROUND - 3
+    # hand-placed puffs (dx, dy, r) per frame: a lumpy burst that spreads, splits into separate puffs and shrinks
+    PLAN = [[(0, 0, 2.5), (-2, 0, 1.8), (2, 0, 1.8)],
+            [(0, -1, 3.0), (-3, 0, 2.4), (3, 0, 2.4), (-1, -3, 2.0)],
+            [(-1, -2, 3.0), (-5, 0, 2.5), (4, 0, 2.5), (1, -4, 2.2), (6, -2, 1.7), (-6, -2, 1.6)],
+            [(-2, -4, 2.3), (-7, -1, 2.1), (6, -1, 2.1), (2, -6, 1.9), (8, -3, 1.6), (-8, -4, 1.6)],
+            [(-3, -6, 1.7), (-9, -2, 1.6), (8, -2, 1.6), (2, -8, 1.6), (10, -5, 1.4)],
+            [(-3, -8, 1.4), (-10, -3, 1.4), (9, -3, 1.4), (3, -10, 1.4)]]
+    frames = []
+    for plan in PLAN:
+        puffs = [(cx + dx, cy + dy, r) for dx, dy, r in plan]
+        cells = {}
+        for px_, py_, r in puffs:
+            for y in range(int(py_ - r) - 1, int(py_ + r) + 2):
+                for x in range(int(px_ - r) - 1, int(px_ + r) + 2):
+                    dx, dy = x - px_, y - py_
+                    if dx * dx + dy * dy <= r * r + 0.5 and y <= GROUND:
+                        lit = dy < -r * 0.35 and dx < r * 0.3
+                        shade = dy > r * 0.4
+                        cells[(x, y)] = 'c' if lit else ('o' if shade else 'D')
+        im = Image.new('RGBA', (W, Hh), (0, 0, 0, 0))
+        for (x, y), c in cells.items(): put(im, x, y, PAL[c])
+        for (x, y) in list(cells):
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if (nx, ny) not in cells: put(im, nx, ny, K)
+        frames.append(im)
+    return frames
+DUST = dust_poof()
 ANIM = {
     'idle': [idle_frame(), idle_frame(), idle_frame(1), idle_frame(1, 1, spread=True), idle_frame(1), idle_frame()],
     'run': [run_frame(i) for i in range(8)],
     'hit': [frame(HURT, dx=-1)],
-    'death': [frame(HURT, dx=-1), frame(SHUT, dy=1, legs=False), frame(slump(SHUT), dy=1, legs=False, dust=1),
-              frame(SHUT, legs=False, dust=2, gone=True)],
+    'death': DUST,
 }
-TIMING = {'idle': 160, 'run': 90, 'hit': 300, 'death': 220}
+TIMING = {'idle': 160, 'run': 90, 'hit': 300, 'death': 80}
 
 # stage 5 — measured gates
 GATES = {'off_palette': 0, 'loose_ink': 0, 'head_x_travel_max': 0, 'head_y_travel_max': 2,
@@ -263,7 +293,7 @@ def write_outputs():
     for k, frs in ANIM.items():
         seq = frs if k != 'hit' else [ANIM['idle'][0], frs[0], ANIM['idle'][0], ANIM['idle'][0]]
         d = [TIMING[k]] * len(seq)
-        if k == 'death': d[-1] = 900
+        if k == 'death': d[-1] = 400
         if k == 'hit': d = [300, 250, 300, 300]
         g = [bg(f) for f in seq]; g[0].save(f'{OUT}/stage4_{k}.gif', save_all=True, append_images=g[1:], duration=d, loop=0)
         piskel(f"{SPEC['name']}_{k}", frs, max(1, round(1000 / TIMING[k])))
@@ -273,7 +303,7 @@ def write_outputs():
         for j, k in enumerate(ANIM):
             frs = ANIM[k]
             if k == 'hit': f = frs[0] if t % 8 in (2, 3) else ANIM['idle'][0]
-            elif k == 'death': f = frs[min(t // 2, 3)] if t < 24 else Image.new('RGBA', (W, Hh))
+            elif k == 'death': f = frs[t % 16] if t % 16 < len(frs) else Image.new('RGBA', (W, Hh))
             else: f = frs[(t // (2 if k == 'idle' else 1)) % len(frs)]
             c.alpha_composite(f, (j * W, 0))
         allm.append(c)

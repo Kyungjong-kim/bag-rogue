@@ -24,8 +24,8 @@ disagree, the user's drawing wins.
 
 | Kind | Weapon | Motions |
 |---|---|---|
-| Player character | none (weapons are bag items with their own art and swing) | idle, run, hit, death |
-| Monster | holds its weapon and moves with it | run with the weapon |
+| Player character | none (weapons are bag items with their own art and swing) | idle, run, hit; death = the shared dust effect |
+| Monster | holds its weapon and moves with it | run with the weapon; death = the shared dust effect |
 | Boss | holds its weapon | run + one motion set per attack pattern |
 
 ## 3. Bodies and faces
