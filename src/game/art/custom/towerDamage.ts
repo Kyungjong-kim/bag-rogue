@@ -153,14 +153,22 @@ function hitFrame(f: number): Sprite {
   dust.forEach(([dx, dy], i) => {
     if (i >= dust.length - Math.floor(t * dust.length)) return
     const s = 1 + t * 2
-    g.set(Math.round(px + dx * s), Math.round(py + dy * s), t < 0.4 ? 'S' : 'P')
+    // QA 24: a touch denser dust, in pairs, so it reads on the grey tower
+    const x = Math.round(px + dx * s)
+    const y = Math.round(py + dy * s)
+    g.set(x, y, t < 0.4 ? 'S' : 'P')
+    if (t < 0.6) g.set(x + 1, y, 'P')
   })
-  // chips: lit stone, flung up and out, falling back (the last frame lets them drop out of the box)
-  const chips: readonly (readonly [number, number, string, number])[] = [[-6, -9, 'S', 2], [5, -11, 'P', 1], [7, -6, 'S', 1], [-4, -5, 'P', 1]]
-  for (const [vx, vy, ch, size] of chips) {
+  // chips: four 2 px stones, lit and dark mixed so they read against the grey drum, flung up and out, falling back
+  // (the last frame lets them drop out of the box); each chip a lit top pixel over a dark one
+  const chips: readonly (readonly [number, number, string, string])[] = [[-6, -9, 'S', 'r'], [5, -11, 'P', 'p'], [7, -6, 'S', 'r'], [-4, -5, 'p', 'a']]
+  for (const [vx, vy, top, under] of chips) {
     const x = Math.round(px + vx * t)
     const y = Math.round(py + vy * t + 22 * t * t)
-    for (let k = 0; k < size; k++) g.set(x + k, y, ch)
+    g.set(x, y, top)
+    g.set(x + 1, y, top)
+    g.set(x, y + 1, under)
+    g.set(x + 1, y + 1, under)
   }
   return toSprite(g)
 }
