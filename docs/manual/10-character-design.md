@@ -6,9 +6,9 @@ and the extra characters of the 0x72 v1.7 pack, not chosen by taste. General sty
 palette) are in [04-art-style-guide.md](04-art-style-guide.md); how to build and register grids is in
 [03-art-pipeline.md](03-art-pipeline.md).
 
-Lesson behind this page (2026-11-25): a boss redrawn with 3+ shading steps and many small details looked foreign
+Lesson behind this page (2026-11-25): a boss redrawn with 4+ shading steps and many small details looked foreign
 next to the 0x72 cast, and so did a native 1-px redraw of the camp chief next to the upscaled bosses. What works:
-the base enemy's silhouette, 2 tones per material, a few accents, and the same display scale as the other bosses.
+the base enemy's silhouette, at most 3 tones per material, a few accents, and the same display scale as the other bosses.
 
 ## 1. The base cast
 
@@ -42,19 +42,23 @@ Rules from it:
 | Share of `#222222` | 30–58% of opaque pixels: it is also the interior **ink** — pupils, mouths, seams between head/belt/legs, limb gaps |
 | Interior lines | 1 px `#222222`, only where two parts meet (jaw, belt, arm over body). No lines inside one material |
 
-## 3. Shading: 2 tones per material
+## 3. Shading: up to 3 tones per material
 
-- Every material has a **base tone** (≈ 60–70% of its area) and **one dark tone** (≈ 30–40%). Flat fills, no
-  gradients, no dithering, no highlight dots. Measured: every in-game animation except the slime, slug and frog
-  bodies uses exactly 2 tones per material (big sprites included: big zombie skin `#aa8d7a/#775c55`, ogre `#3d734f/#314152`).
+- **Up to 3 tones per material** (user, 2026-11-26). The tones are a **base** (≈ 50–70 % of the area), a
+  **dark** (≈ 20–40 %), and optionally one **light** tone (≤ 20 %).
+  - The light tone sits on the lit top/front of the part, in a band or cluster of ≥ 2 px.
+  - Fills stay flat: no gradients, no dithering, no single-pixel highlight dots.
+  - Measured on the 0x72 cast, most sprites use 2 tones (big zombie skin `#aa8d7a/#775c55`, ogre
+    `#3d734f/#314152`), and slime and slug use 3. Use 2 where it reads; use the third tone where a part needs
+    volume (pauldrons, a big head, a weapon head).
 - The dark tone is **hue-shifted**, not just darker: green → slate blue, red → purple/crimson, cyan → steel blue.
 - Where the dark tone goes: characters face right, so the **back (left) 1-px column** inside the outline, the
   underside of the head, the back leg and the lower band. Large sprites widen that back band to 2–3 px.
   (This is relative to facing; sprites flip, so the world top-left light of 04 §2 applies to props only.)
 - Front rim light is rare and only on hard materials: the knight's armour has a `#fdf7ed` 1-px rim on its front
   (right) edge. Skin and cloth get none.
-- Allowed third step: slime and slug bodies (swampy `#97da3f/#49a790/#417089`, slug `#4ba747/#3d734f/#323e4f`)
-  use the darkest only as the 1-px back rim. Nothing else gets a third step.
+- The cast's own 3-step examples: slime and slug bodies (swampy `#97da3f/#49a790/#417089`, slug
+  `#4ba747/#3d734f/#323e4f`) use the darkest as a 1-px back rim.
 - White `#fdf7ed` is reserved for eyes, teeth/tusks, bone and that armour rim (≤ 10% of pixels; bone creatures more).
 
 ## 4. Palette ramps by creature type
@@ -132,9 +136,9 @@ How to build one:
 
 1. Start from the **nearest 0x72 enemy's frames** (its 4 run frames, silhouette, ramp). Copy them into a
    `custom/<theme>.ts` grid; widen the canvas only as much as the accents need (≤ +4 px per side).
-2. Keep its 2-tone ramp, outline, eye and foot rules (§2–§5) exactly — at this size they are what make it match.
+2. Keep its ramp (up to 3 tones), outline, eye and foot rules (§2–§5) exactly — at this size they are what make it match.
 3. Add **at most 3 accents** that read at ×1 of the base: horns, a weapon, shoulder pads, a crown. Each accent
-   is itself 2-tone + outline and breaks the silhouette by ≤ 3 base px.
+   is itself ≤ 3-tone + outline and breaks the silhouette by ≤ 3 base px.
 4. Scale: 3 for a 16–24 px base, 2 for a 32–36 px base, so every boss shows 48–72 px tall. Integer scales only.
 5. Attack poses: one run frame with a minimal change (§6). Anchors (mouth, hand) are in base px and multiplied
    by the scale (`mouthPoint(center, scale, flipX)`).
@@ -166,7 +170,7 @@ fuller and lit rim plus 1–2 decorations (gem guard, gold ricasso), not a thin 
 
 | Don't | Instead |
 |---|---|
-| 3+ shading steps, gradients, dithering, highlight dots on a character | base + dark per material (§3) |
+| 4+ shading steps, gradients, dithering, single-pixel highlight dots on a character | base + dark (+ one light band) per material (§3) |
 | Many small details (stitches, scales, studs) that blur at ×1 | ≤ 3 accents, each ≥ 2 px |
 | A boss redrawn at native 1-px resolution (looks like another tileset next to the upscaled bosses) | small base × scale 2–3 (§7) |
 | Non-integer `scale` (1.25, 1.5): art pixels come out 1 and 2 px wide | scale 1 for non-bosses, integer 2–3 for bosses |
@@ -195,7 +199,8 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 
 - [ ] Canvas is a class size (§1) or a boss base ≤ 32 px; body centred ±1 px; side margins ≥ 1 px.
 - [ ] `#222222` 1-px outline on every edge pixel; interior ink only between parts.
-- [ ] 2 tones per material, dark tone hue-shifted and on the back/bottom; no gradients or highlight dots.
+- [ ] ≤ 3 tones per material: base, hue-shifted dark on the back/bottom, optional light band on the lit top/front.
+      No gradients, dithering or single-pixel highlight dots.
 - [ ] Colours from one family ramp + ≤ 2 accent ramps (§4); white only for eyes/teeth/bone.
 - [ ] Faces right; 2×2 pupils (or white eyes) on the front half; feet 2 px wide.
 - [ ] Silhouette breaks 1–3 px; boss accents ≤ 3.
@@ -262,7 +267,7 @@ character wears or grows (hair, hood, hat, helmet), and that framing is custom p
   13.
 
 - **Monsters are made like the 0x72 cast, not on the human pipeline** (user: they don't need human
-  proportions). Each one is a 16×16 head-body blob that follows §1–§6: `#222222` outline, 2 tones per material
+  proportions). Each one is a 16×16 head-body blob that follows §1–§6: `#222222` outline, up to 3 tones per material
   with the dark tone on the back column and lower band, a 4-frame walker run (head top 0/−1/0/+1, feet gap
   1/2/0/0, f1 stride 1 px wider each side, f2 1 px taller), no mouth line (orc/goblin tusks are fine: 1 px
   `c` each). **Small mobs carry no weapon and no red band.** A red loincloth under the face read as a mouth, and a
@@ -277,7 +282,7 @@ character wears or grows (hair, hood, hat, helmet), and that framing is custom p
 beside it by the game. Elite monsters and bosses may show floating fists where they hold a weapon (§7.1).
 
 **Light (common).** Light comes from the top-left, and only 0x72 palette colours are used. A ramp may have 3–4
-steps on originals (the §3 2-tone rule is for the 0x72-style cast). Highlights go in blocks. Each character's
+steps on originals (0x72-style sprites: ≤ 3, §3). Highlights go in blocks. Each character's
 ramps, headgear and items are in its sheet (13).
 
 **Motion — the approved standard (user, 2026-11-26).** Every motion goes through the same six stages, and the

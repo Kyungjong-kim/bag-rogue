@@ -46,7 +46,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | [08-testing-and-tools.md](08-testing-and-tools.md) | Commands, test layout, e2e notes, dev server and dev URLs |
 | [09-recipes.md](09-recipes.md) | Copy-able step lists for common jobs |
 | [11-team-roles.md](11-team-roles.md) | Role sessions (coordinator, character design, map design, balance), ownership, branches, ports |
-| [10-character-design.md](10-character-design.md) | Measured character/monster patterns: size classes, 2-tone ramps, faces, run cycles, boss scale, checklist |
+| [10-character-design.md](10-character-design.md) | Measured character/monster patterns: size classes, ≤ 3-tone ramps, faces, run cycles, boss scale, checklist |
 | [12-asset-requirements.md](12-asset-requirements.md) | Asset generation guide (shared rules only): process, kinds, base proportions, common face/monster/effect rules, motion pipeline and gates, principles, checklist, feedback log |
 | [13-character-sheets.md](13-character-sheets.md) | Per-character custom requirements (knight, goblin, skeleton, bosses) and the sheet template for new characters |
 
