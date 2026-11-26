@@ -120,6 +120,9 @@ round 2 above, they win.
 | Legs | "5행 + 색 띠" — the template's 5-row cylinders with colour bands: trousers on top, knee guard in the middle, boot at the bottom, told apart by colour only |
 | Ink | "템플릿 잉크 그대로" — the template's ink (the user's, right and bottom), no ink on the lit left side |
 | Head size | "템플릿 그대로" — the bulky head (9 rows, ≈ 35 %), with ears and tusks added |
+| Features kept from the reference | "대머리 초록·뾰족 귀·엄니, 큰 어깨갑옷, 빨강\|파랑 망토 + 금테, 가시 해머" — all four |
+| Iron on the grey fortress floor | "푸른빛 쇠" — the 0x72 blue steel ramp (`P` #7b8994 / `#` #414859 family) instead of dark iron |
+| Canvas | "해머만큼 넓힘" — widen sideways only as far as the hammer reaches, feet centred |
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
