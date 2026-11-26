@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PLAYER_FOOT_OFFSET } from '../../src/battle/constants'
 import { ORIGINAL_ANIMS, SPRITES_ORIGINALS } from '../../src/game/art/gen/originals'
-import { DUST_POOF, DUST_POOF_ORIGIN, ORIGINAL_FEET, originalOrigin } from '../../src/game/art/originalCast'
+import { DUST_POOF, DUST_POOF_ORIGIN, ORIGINAL_FEET, dustTime, heroAnim, hitUntil, originalOrigin } from '../../src/game/art/originalCast'
 import { CHARACTER_ANIMS, ENEMY_ART, firstFrame } from '../../src/game/assets'
 
 const frames = (key: string): (readonly string[])[] =>
@@ -93,5 +93,31 @@ describe('original cast placement', () => {
     for (const key of [firstFrame(CHARACTER_ANIMS.squire.idle), firstFrame(ENEMY_ART.goblin.anim), firstFrame(ENEMY_ART.skeleton.anim)]) {
       expect(SPRITES_ORIGINALS[key]).toBeDefined()
     }
+  })
+})
+
+describe('original hero hit and death timing (QA 20)', () => {
+  const squire = CHARACTER_ANIMS.squire
+
+  it('shows the hit frame from the hurt itself (hit-stop included) for the 250 ms hold, then run or idle', () => {
+    const hurtAt = 1000
+    const until = hitUntil(hurtAt, squire.hit)
+    expect(until).toBe(hurtAt + 250)
+    // the first frame after the hurt, still inside the ~85 ms hit-stop
+    expect(heroAnim(hurtAt, until, false, squire)).toBe('orig_knight_hit')
+    expect(heroAnim(hurtAt + 85, until, true, squire)).toBe('orig_knight_hit')
+    expect(heroAnim(hurtAt + 249, until, true, squire)).toBe('orig_knight_hit')
+    expect(heroAnim(hurtAt + 250, until, true, squire)).toBe('orig_knight_run')
+    expect(heroAnim(hurtAt + 250, until, false, squire)).toBe('orig_knight_idle')
+  })
+
+  it('never shows a hit frame for a hero without one', () => {
+    const hunter = CHARACTER_ANIMS.hunter
+    expect(hitUntil(1000, hunter.hit)).toBe(0)
+    expect(heroAnim(1000, 5000, true, hunter)).toBe('elf_m_run_anim')
+  })
+
+  it('lets the death dust play out (6 x 80 ms + 400 ms) before the end banner', () => {
+    expect(dustTime()).toBe(880)
   })
 })

@@ -26,8 +26,7 @@ import { stageDef, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
 import { CHARACTER_ANIMS, firstFrame } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
-import { DUST_POOF } from '../art/originalCast'
-import { ORIGINAL_ANIMS } from '../art/gen/originals'
+import { DUST_POOF, dustTime, heroAnim, hitUntil } from '../art/originalCast'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld, type Enemy } from '../combat/world'
@@ -85,7 +84,7 @@ export class BattleScene extends Phaser.Scene {
   private timers: { left: number }[] = []
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>
   private elapsed = 0
-  /** Battle time until which the player shows its hit frame. */
+  /** Scene time (ms, runs through hit-stop) until which the player shows its hit frame. */
   private hitFrameUntil = 0
   private over = false
   /** Dev bot drives the movement (`?bot=1`). */
@@ -485,8 +484,12 @@ export class BattleScene extends Phaser.Scene {
     this.world.floatNumber(this.player.x, this.player.y - 16, damage, { color: '#ff5d5d', size: 10, prefix: '-', force: true })
     this.player.setTint(0xff3b3b)
     this.time.delayedCall(110, () => this.player.clearTint())
-    const hit = CHARACTER_ANIMS[this.config.characterId].hit
-    if (hit) this.hitFrameUntil = this.elapsed + (ORIGINAL_ANIMS[hit]?.ms ?? 0) / 1000
+    // the hit frame starts at the hurt, through the hit-stop that follows, so it shows under the red flash (QA 20)
+    const anims = CHARACTER_ANIMS[this.config.characterId]
+    if (anims.hit) {
+      this.hitFrameUntil = hitUntil(this.time.now, anims.hit)
+      this.player.play(anims.hit, true)
+    }
     this.cameras.main.shake(120, 0.006)
     this.hitStop = requestHitStop(this.hitStop, HIT_STOP.playerHit, this.elapsed)
     this.events.emit('player-hit', damage)
@@ -747,8 +750,7 @@ export class BattleScene extends Phaser.Scene {
     const anims = CHARACTER_ANIMS[this.config.characterId]
     if (len > 0.1 && Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
     // the original knight holds its hit frame for a moment after a hit (manual 12 §5)
-    if (anims.hit && this.elapsed < this.hitFrameUntil) this.player.play(anims.hit, true)
-    else this.player.play(len > 0.1 ? anims.run : anims.idle, true)
+    this.player.play(heroAnim(this.time.now, this.hitFrameUntil, len > 0.1, anims), true)
   }
 
   /** The boss walks in from just above the view; minions start spawning from now on. */
@@ -761,10 +763,7 @@ export class BattleScene extends Phaser.Scene {
 
   private checkEnd(): void {
     const round = this.config.round
-    if (isDead(this.state)) {
-      this.finish({ kind: 'died' })
-      return this.dieInDust()
-    }
+    if (isDead(this.state)) return this.finish({ kind: 'died' }, false, this.dieInDust())
     if (round.kind === 'boss') {
       if (this.world.bossDefeated) return this.openGate()
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
@@ -777,7 +776,8 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private finish(result: BattleResult, timedOut = false): void {
+  /** `wait`: ms before the end banner (and so the result screen) comes, e.g. while the hero's death dust plays. */
+  private finish(result: BattleResult, timedOut = false, wait = 0): void {
     if (this.over) return
     this.over = true
     this.tweens.timeScale = 1
@@ -789,18 +789,23 @@ export class BattleScene extends Phaser.Scene {
       this.cameras.main.shake(600, 0.01)
       this.cameras.main.flash(300, 177, 62, 83)
     }
-    this.events.emit('battle-finishing', result, { timedOut })
-    this.time.delayedCall(1200, () => this.game.events.emit(BATTLE_ENDED, result))
+    if (wait > 0) this.time.delayedCall(wait, () => this.events.emit('battle-finishing', result, { timedOut }))
+    else this.events.emit('battle-finishing', result, { timedOut })
+    this.time.delayedCall(wait + 1200, () => this.game.events.emit(BATTLE_ENDED, result))
   }
 
-  /** The original knight is gone at once and leaves a puff of dust at its feet (manual 12 §5); other heroes stay. */
-  private dieInDust(): void {
+  /**
+   * The original knight is gone at once and leaves a puff of dust at its feet (manual 12 §5); other heroes stay.
+   * Returns ms until the dust has played out, so the end banner does not cover it (QA 20).
+   */
+  private dieInDust(): number {
     const feetPx = CHARACTER_ANIMS[this.config.characterId].feet
-    if (feetPx === undefined) return
+    if (feetPx === undefined) return 0
     const p = this.player
     const feet = p.y + feetPx
     p.setVisible(false)
     this.world.playFx(DUST_POOF, p.x, feet, entityDepth(feet))
+    return dustTime()
   }
 
   /** Dev overlay: seconds a boss was on the field, and of those, seconds one stood within the shortest weapon's reach. */
