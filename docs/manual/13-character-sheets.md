@@ -131,6 +131,9 @@ material, light band ≥ 2 px, no dithering); 0x72 palette; light from the top-l
 white tusks; red | blue tabard with gold trim and a few gold pixels for the lion and chevron; no arms, no bracers;
 lint `--accents 3 --skin YZl` plus the template's `--legs 5 --ink rb`.
 
+Confirmed (2026-11-26): "확정해서 일단 한컷만 그려봐. 내가 픽스켈로 다시 조정해서 제공해줄게." — one base cut is drawn
+from this sheet and handed over as a `.piskel`; the user adjusts it in Piskel and sends it back.
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
