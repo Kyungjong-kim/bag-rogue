@@ -340,7 +340,9 @@ straw. Previews: `fortress_layout_wide.png` / `fortress_layout_zoom.png` (scratc
 ### Dungeon set
 
 Old worn slabs on the 0x72 dungeon floor colour `#483b3a` (lit edges `DUNGEON_STONE`), laid in courses with open
-edges like the fortress (`baseEdges`, `DUNGEON_BASE_EDGES`), soft seams one step below the ground. Patches: cracked
+edges like the fortress (`baseEdges`, `DUNGEON_BASE_EDGES`), soft seams one step below the ground. Worn slabs
+(cracked, a missing stone as a dark-brown socket, mossy seams; base weight 0) come only in rare world-space clumps
+(`FloorSetDef.wear`: 4×4-tile squares worn at 30 %, half their closed tiles worn ≈ 1 tile in 10). Patches: cracked
 floor, damp stains, slime, dirt, old dark stains. Props (footprints = `DUNGEON_PROPS` in `custom/dungeon.ts`):
 `coffin`, `sarcophagus`, `tombstone`, `statue` rects; `pillar`, `pillar_stump` circles; `bones` (bone pile) an
 ellipse. A burial corner (`grove` with `around`: tombstones and coffins round a sarcophagus or statue), a ruined aisle

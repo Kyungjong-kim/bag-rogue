@@ -99,8 +99,8 @@ Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is 
 0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
 `BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Once the boss is down, later hits show no damage numbers (`floatNumber` skips them
 unless forced), so numbers do not pile up on the kill. Abandoning while the gate is open
-still records a clear. Art (user-approved 2026-11-26 as of pixelfx map-hell `0d10961` — render the `gate-*` records from that commit, not
-later ones whose material changes the user rejected; `gateArt`): `gateFor(stageId).kind` names the next
+still records a clear. Art (user-approved 2026-11-26; rendered from pixelfx map-hell `8a5a7f4` — top-left light fix in `solid()` and the
+dungeon crack contrast; material changes after that stay opt-in; `gateArt`): `gateFor(stageId).kind` names the next
 theme's gate (spec §2; `default` = ladder). The picture stands on its pivot at the gate's foot under a floor-line mask
 (`gateMask`, cut at the art's bottom edge so its ground shadow shows) and is moved up with the rise, so it comes out
 whole. Gates that lead down (stairs, hole, ladder) rise as their standing frame alone (`fx_gate_<kind>_frame`) and
