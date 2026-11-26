@@ -153,6 +153,9 @@ The ogre's base grid is the user's edit 1 read cell by cell plus the handle-end 
 `scripts/motion-kit/characters/ogre_r3_user1.json` (53×36), lint `--canvas 53x36 --accents 3 --skin YZl --legs 5
 --ink rb --skip eyes,toe --allow-ink '29,33'` (29,33 = the far thigh the user kept without ink).
 
+**Ogre base approved** (2026-11-26): "확정, 동작 진행" — `scripts/motion-kit/characters/ogre_r3_user1.json`. Next: the
+bulky template's run v2 + idle 4 on it (hammer and fists move with the upper body only, hip fixed).
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
