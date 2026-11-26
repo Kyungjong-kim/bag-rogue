@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BIG_DEMON_TIMING, BREATH_OFFSET, FISSURE_CELLS, FISSURE_GAP, IMP_SUMMONS, IMP_SUMMON_RADIUS, breathArea, breathTicks, fissureCells, fissureSchedule, impPoints } from '../../src/battle/bigDemon'
+import { BIG_DEMON_TIMING, BREATH_HALF_WIDTH, BREATH_LENGTH, BREATH_MOUTH, FISSURE_CELLS, FISSURE_GAP, IMP_SUMMONS, IMP_SUMMON_RADIUS, breathHits, breathLine, breathTicks, fissureCells, fissureSchedule, impPoints } from '../../src/battle/bigDemon'
 import { BOSS_ATTACKS, actTime, recoverTime, telegraphTime } from '../../src/battle/bossAi'
 
 describe('big demon', () => {
@@ -7,8 +7,18 @@ describe('big demon', () => {
     expect(BOSS_ATTACKS['big-demon']).toEqual(['flameBreath', 'lavaFissure', 'leap', 'impSummon', 'lavaFissure'])
   })
 
-  it('breathes in front of itself for its act, ticking at once and every 0.3 s', () => {
-    expect(breathArea({ x: 0, y: 0 }, { x: 1, y: 0 }).x).toBe(BREATH_OFFSET)
+  it('breathes a straight jet from its mouth toward the player, mirrored when facing left', () => {
+    const right = breathLine({ x: 0, y: 0 }, false, { x: 200, y: BREATH_MOUTH.y })
+    expect(right.from).toEqual({ x: BREATH_MOUTH.x, y: BREATH_MOUTH.y })
+    expect(right.dir).toEqual({ x: 1, y: 0 })
+    expect(breathLine({ x: 0, y: 0 }, true, { x: -200, y: 0 }).from.x).toBe(-BREATH_MOUTH.x)
+    // segment vs circle: inside the band along its length, not past its end
+    expect(breathHits(right, { x: BREATH_MOUTH.x + 60, y: BREATH_MOUTH.y + BREATH_HALF_WIDTH + 6 }, 6)).toBe(true)
+    expect(breathHits(right, { x: BREATH_MOUTH.x + 60, y: BREATH_MOUTH.y + BREATH_HALF_WIDTH + 7 }, 6)).toBe(false)
+    expect(breathHits(right, { x: BREATH_MOUTH.x + BREATH_LENGTH + BREATH_HALF_WIDTH + 7, y: BREATH_MOUTH.y }, 6)).toBe(false)
+  })
+
+  it('burns for its act, ticking at once and every 0.3 s', () => {
     expect(actTime('flameBreath')).toBe(BIG_DEMON_TIMING.flameBreath)
     expect(breathTicks(0)).toBe(1)
     expect(breathTicks(0.31)).toBe(2)

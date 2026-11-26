@@ -19,14 +19,47 @@ export const BIG_DEMON_TIMING = {
 
 // ---------------------------------------------------------------- flame breath
 
-/** A circle this far in front of the demon (locked toward the player), burning for `flameBreath` s, hitting every tick. */
-export const BREATH_OFFSET = 60
-export const BREATH_RADIUS = 56
+/**
+ * A straight jet from the mouth (hell spec §0, 2026-11-26 user: a line, not a circle in front): the mouth sits at
+ * BREATH_MOUTH from the demon's centre (x mirrored when he faces left), the direction is locked toward the player when
+ * the warning starts, BREATH_LENGTH long and BREATH_HALF_WIDTH either side; it burns for `flameBreath` s, hitting every tick.
+ */
+export const BREATH_MOUTH = { x: 20, y: 2 } as const
+export const BREATH_LENGTH = 120
+export const BREATH_HALF_WIDTH = 12
 export const BREATH_TICK = 0.3
 export const BREATH_DAMAGE = 0.5
 
-export function breathArea(origin: Point, dir: Point): { x: number; y: number; r: number } {
-  return { x: origin.x + dir.x * BREATH_OFFSET, y: origin.y + dir.y * BREATH_OFFSET, r: BREATH_RADIUS }
+export interface BreathLine {
+  from: Point
+  dir: Point
+  length: number
+  halfWidth: number
+}
+
+/** The jet for a demon at `center` facing left (`flip`) or right, aimed at `target` (the player when the warning starts). */
+export function breathLine(center: Point, flip: boolean, target: Point): BreathLine {
+  const from = { x: center.x + (flip ? -BREATH_MOUTH.x : BREATH_MOUTH.x), y: center.y + BREATH_MOUTH.y }
+  const d = Math.hypot(target.x - from.x, target.y - from.y)
+  const dir = d > 0 ? { x: (target.x - from.x) / d, y: (target.y - from.y) / d } : { x: flip ? -1 : 1, y: 0 }
+  return { from, dir, length: BREATH_LENGTH, halfWidth: BREATH_HALF_WIDTH }
+}
+
+/** Does a target circle touch the jet (distance from the segment ≤ half width + its radius)? */
+export function breathHits(line: BreathLine, p: Point, targetRadius: number): boolean {
+  const along = Math.max(0, Math.min(line.length, (p.x - line.from.x) * line.dir.x + (p.y - line.from.y) * line.dir.y))
+  const cx = line.from.x + line.dir.x * along
+  const cy = line.from.y + line.dir.y * along
+  return Math.hypot(p.x - cx, p.y - cy) <= line.halfWidth + targetRadius
+}
+
+/** Danger circles along the jet (dev bot), one every half width. */
+export function breathZones(line: BreathLine, playerRadius: number): DangerZone[] {
+  const steps = Math.ceil(line.length / line.halfWidth)
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const t = (line.length * i) / steps
+    return { x: line.from.x + line.dir.x * t, y: line.from.y + line.dir.y * t, r: line.halfWidth + playerRadius }
+  })
 }
 
 /** Hit checks due `t` s into the breath: one at once, then one every BREATH_TICK while it lasts. */

@@ -12,7 +12,7 @@ import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battl
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
 import { STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, hintBrackets, inView, structureBar, structureBarShown, structureCracked, structureHintLit, structureNumberY, structureShake } from '../../battle/structureFeedback'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
-import { BREATH_DAMAGE, FISSURE_BURN_TIME, FISSURE_DAMAGE, FISSURE_GROUND_BURN, FISSURE_RADIUS, IMP_FLAME_RADIUS, LEAP_DAMAGE, LEAP_KNOCK, LEAP_RADIUS, BIG_DEMON_TIMING, breathArea, breathTicks, fissureCells, fissureSchedule, fissureZones, impPoints, inCircle } from '../../battle/bigDemon'
+import { BREATH_DAMAGE, FISSURE_BURN_TIME, FISSURE_DAMAGE, FISSURE_GROUND_BURN, FISSURE_RADIUS, IMP_FLAME_RADIUS, LEAP_DAMAGE, LEAP_KNOCK, LEAP_RADIUS, BIG_DEMON_TIMING, breathHits, breathLine, breathTicks, breathZones, type BreathLine, fissureCells, fissureSchedule, fissureZones, impPoints, inCircle } from '../../battle/bigDemon'
 import { CHARGE_LEGS, CHORT_CHARGE, NO_CHARGE, WOGOL_AIM, WOGOL_BURN, WOGOL_FIREBALL_RADIUS, applyPlayerBurn, chargeLaneLength, stepCharge, stepPlayerBurn, type ChargeState, type PlayerBurn } from '../../battle/hell'
 import { BONE_SPIKE_DAMAGE, BONE_SPIKE_RADIUS, LEGION_HAND_RADIUS, SPIN_SLASH_DAMAGE, SPIN_SLASH_RADIUS, SPIN_SLASH_SPEED, boneSpikeCells, boneSpikeHits, boneSpikeSchedule, boneSpikeZones, legionPoints, legionRoster, legionZones, spinSlashHits, spinSlashTicks, spinSlashZone } from '../../battle/skeletonKing'
 import { SHIELD_ABSORB, SHIELD_DURATION, SHIELD_EVERY, SHIELD_RADIUS, SHIELD_TARGETS, absorb, pickShieldTargets } from '../../battle/shield'
@@ -92,8 +92,10 @@ export interface Enemy {
 
 /** Big demon: what is locked between warning and fire (breath circle, fissure line, landing spot, imp points) and the running breath and fissure. */
 interface DemonState {
-  breathAt: { x: number; y: number; r: number } | null
-  breath: { area: { x: number; y: number; r: number }; t: number; ticks: number; g: Phaser.GameObjects.Graphics } | null
+  breathAt: BreathLine | null
+  /** He faces this way from the breath warning to the end of the jet (the mouth side was picked by it). */
+  breathFlip: boolean
+  breath: { line: BreathLine; t: number; ticks: number; g: Phaser.GameObjects.Graphics } | null
   fissureCells: Point[] | null
   fissure: { cells: Point[]; t: number; done: number; hit: boolean; g: Phaser.GameObjects.Graphics } | null
   leapAt: Point | null
@@ -1074,7 +1076,10 @@ export class BattleWorld {
       const cleaving = !!e.ai && e.ai.attack === 'cleave' && e.ai.mode !== 'chase' && !!e.aim
       // the skeleton king faces his locked spike line; the spin frames turn on their own (never mirrored)
       const spiking = !!e.ai && e.ai.attack === 'boneSpikes' && e.ai.mode !== 'chase' && !!e.aim
+      // the big demon faces the side of his mouth from the breath warning to the end of the jet
+      const breathing = !!e.ai && e.ai.attack === 'flameBreath' && e.ai.mode !== 'chase' && !!e.demon
       if (spinning(e)) s.setFlipX(false)
+      else if (breathing) s.setFlipX(e.demon?.breathFlip ?? false)
       else if (rush || e.charge?.mode === 'warn') s.setFlipX((e.charge?.dir?.x ?? 0) < 0)
       else s.setFlipX((charging || spiking) && e.aim ? e.aim.x < 0 : cleaving && e.aim ? e.aim.x < s.x : player.x < s.x)
       // bosses are drawn big around their centre: sort them by their feet, like props sort by their base
@@ -1456,13 +1461,14 @@ export class BattleWorld {
       g.fillStyle(0xe43b44, 0.2).fillCircle(s.x, s.y, SPIN_SLASH_RADIUS).lineStyle(2, 0xff5b5b, 0.9).strokeCircle(s.x, s.y, SPIN_SLASH_RADIUS)
       e.zones = [spinSlashZone(s, PLAYER_RADIUS)]
     } else if (attack === 'flameBreath') {
-      // a circle in front of the demon, locked toward the player now (drawn like the cleave)
-      const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
-      e.aim = { x: (player.x - s.x) / d, y: (player.y - s.y) / d }
-      const area = breathArea(s, e.aim)
-      this.demonOf(e).breathAt = area
-      g.fillStyle(0xe43b44, 0.25).fillCircle(area.x, area.y, area.r).lineStyle(2, 0xff5b5b, 0.9).strokeCircle(area.x, area.y, area.r)
-      e.zones = [{ x: area.x, y: area.y, r: area.r + PLAYER_RADIUS }]
+      // a straight jet from the mouth, locked toward the player now (the side he faces picks the mouth)
+      const demon = this.demonOf(e)
+      demon.breathFlip = player.x < s.x
+      const line = breathLine(s, demon.breathFlip, player)
+      demon.breathAt = line
+      e.aim = line.dir
+      this.drawBreathLine(g, line, 0xe43b44, 0.3, 0xff5b5b)
+      e.zones = breathZones(line, PLAYER_RADIUS)
     } else if (attack === 'lavaFissure') {
       // a line of cells from the demon toward the player (direction locked now)
       const d = Math.hypot(player.x - s.x, player.y - s.y) || 1
@@ -1626,9 +1632,9 @@ export class BattleWorld {
       return
     }
     if (attack === 'flameBreath' && e.demon?.breathAt) {
-      const area = e.demon.breathAt
+      const line = e.demon.breathAt
       e.demon.breathAt = null
-      e.demon.breath = { area, t: 0, ticks: 0, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+      e.demon.breath = { line, t: 0, ticks: 0, g: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
       this.stepBreath(e, e.demon, e.demon.breath, 0, player)
       return
     }
@@ -1739,7 +1745,7 @@ export class BattleWorld {
   // --- big demon ---------------------------------------------------------------
 
   private demonOf(e: Enemy): DemonState {
-    e.demon ??= { breathAt: null, breath: null, fissureCells: null, fissure: null, leapAt: null, impAt: null }
+    e.demon ??= { breathAt: null, breathFlip: false, breath: null, fissureCells: null, fissure: null, leapAt: null, impAt: null }
     return e.demon
   }
 
@@ -1761,17 +1767,30 @@ export class BattleWorld {
     }
     br.t += dt
     const due = breathTicks(br.t)
+    const l = br.line
     for (; br.ticks < due; br.ticks++) {
-      const a = this.rand() * Math.PI * 2
-      const r = this.rand() * br.area.r * 0.8
-      this.playFx('fx_fire_burst', br.area.x + Math.cos(a) * r, br.area.y + Math.sin(a) * r, DEPTH.coin - 2)
-      if (!inCircle(br.area, player, PLAYER_RADIUS)) continue
+      const t = this.rand() * l.length
+      this.playFx('fx_fire_burst', l.from.x + l.dir.x * t, l.from.y + l.dir.y * t, DEPTH.coin - 2)
+      if (!breathHits(l, player, PLAYER_RADIUS)) continue
       const taken = hurt(this.player, e.stats.damage * BREATH_DAMAGE)
-      if (taken > 0) this.onPlayerHit(taken, br.area)
+      if (taken > 0) this.onPlayerHit(taken, l.from)
     }
-    const flicker = 0.3 + 0.1 * Math.sin(br.t * 30)
-    br.g.clear().fillStyle(0xf77622, flicker).fillCircle(br.area.x, br.area.y, br.area.r).lineStyle(2, 0xfeae34, 0.8).strokeCircle(br.area.x, br.area.y, br.area.r)
-    e.zones = [{ x: br.area.x, y: br.area.y, r: br.area.r + PLAYER_RADIUS }]
+    // temporary jet until the approved `flame-breath` fx is wired: a flickering orange band along the line
+    this.drawBreathLine(br.g.clear(), l, 0xf77622, 0.35 + 0.1 * Math.sin(br.t * 30), 0xfeae34)
+    e.zones = breathZones(l, PLAYER_RADIUS)
+  }
+
+  /** The breath's band: filled `color` at `alpha`, rimmed with `rim`. */
+  private drawBreathLine(g: Phaser.GameObjects.Graphics, l: BreathLine, color: number, alpha: number, rim: number): void {
+    const to = { x: l.from.x + l.dir.x * l.length, y: l.from.y + l.dir.y * l.length }
+    const n = { x: -l.dir.y * l.halfWidth, y: l.dir.x * l.halfWidth }
+    const pts = [
+      { x: l.from.x + n.x, y: l.from.y + n.y },
+      { x: to.x + n.x, y: to.y + n.y },
+      { x: to.x - n.x, y: to.y - n.y },
+      { x: l.from.x - n.x, y: l.from.y - n.y },
+    ]
+    g.fillStyle(color, alpha).fillPoints(pts, true).lineStyle(1, rim, 0.9).strokePoints(pts, true)
   }
 
   /** Lava fissure: cells erupt nearest first (the cast hits at most once); each erupted cell burns on for FISSURE_BURN_TIME s. */
