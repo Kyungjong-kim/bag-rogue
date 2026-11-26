@@ -234,7 +234,7 @@ DUST = dust_poof()
 ANIM = {
     'idle': [idle_frame(), idle_frame(), idle_frame(1), idle_frame(1, 1, spread=True), idle_frame(1), idle_frame()],
     'run': [run_frame(i) for i in range(8)],
-    'hit': [frame(HURT, dx=IDLE_DX + 1)],             # torso centred like the run; the knock-back is code
+    'hit': [frame(HURT, dx=IDLE_DX)],                 # torso centred like the run; the knock-back is code
     'death': DUST,
 }
 TIMING = {'idle': 160, 'run': 90, 'hit': 300, 'death': 80}
