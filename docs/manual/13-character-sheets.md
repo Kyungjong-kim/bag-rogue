@@ -291,6 +291,14 @@ Joint table confirmed (2026-11-26): "확정, 블롭 그려".
 Then (2026-11-26): "관절리그를 만든상태로 애니메이션 모션을 보고 색칠을하면될거같은데" — the rig's blob keys are played
 as animations (keys with in-betweens worked out by the rig) to judge the motion; painting starts once the motion is
 approved.
+Blob animation review (2026-11-26): "스윙은 머리위로 스윙이 아니라 몸통 옆으로 가로로 횡스윙을 말한거임. 돌도 던지는거면
+무거운 짐을 머리위로 들어서 힘껏 던지는느낌이 나야함. 슬램의 경우는 손이 몸보다 더 아래쪽에 있어야 확 내려친 느낌이
+날듯 야구 횡스윙 모션을 생각하면됨" —
+- hammerSwing: a level side swing past the trunk (a baseball swing), the hammer at waist-to-chest height in every
+  frame, never above the head; in-betweens turn it round the body on that level.
+- boulder: a heavy load: hoisted from low, pressed overhead and cocked back behind the head, then thrown hard
+  forward with the whole body.
+- slam: at impact the hands are lower than the body (below the pelvis), the body bent over them.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
