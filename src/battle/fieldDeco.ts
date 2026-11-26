@@ -4,13 +4,14 @@ import { candlesIn, chestClear, chestsIn, chunkChests, ringShape } from './dunge
 import { chunkTowers, plateShape, spikesIn } from './fortress'
 import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, NEIGHBOURS, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
 import type { Obstacle } from './obstacles'
+import { altarsIn, cracksIn, lavaIn, ventsIn } from './hellField'
 import { puddlesIn } from './puddles'
 
 export { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING }
 /** The dirt mask carries a 1 px apron around the chunk, so a painter can see its neighbours' edge pixels. */
 export const DIRT_SPAN = FIELD_CHUNK + 2
 
-export type FloorSet = 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon'
+export type FloorSet = 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon' | 'hell'
 
 type Size = readonly [w: number, h: number]
 
@@ -66,6 +67,11 @@ export interface FloorSetDef {
   avoidPuddles?: boolean
   /** Keep props and decals off the camp's fires (`firesIn`, the battle's seed). */
   avoidFires?: boolean
+  /**
+   * Keep props and decals off the hell gimmicks (`hellField.ts`): lava bodies, the fire vents' hit circles, the altars
+   * with their floor sigil, the walkable cracks' art.
+   */
+  avoidHell?: boolean
   /** Place the camp's tents (`chunkTents`) and war drums (`chunkDrums`) as obstacles in `ChunkLayout.tents` / `drums`, drawn as `${set}_tent` / `${set}_drum`. */
   tents?: boolean
   /** Place the fortress's arrow towers (`chunkTowers`) as obstacles in `ChunkLayout.towers`, drawn as `${set}_tower`. */
@@ -442,6 +448,44 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     candleRings: true,
     livingTombs: { kinds: ['tombstone', 'coffin'], chance: 0.16, safe: 200 },
   },
+  hell: {
+    // red-black basalt (HELL_BASE in the art file): six plain tiles, then two worn variants (a cooled crust chip,
+    // loose pebbles) only in rare clumps
+    base: [3, 2, 2, 2, 2, 2, 0, 0],
+    wear: { tiles: [6, 7], cell: 4, clump: 0.3, chance: 0.4 },
+    patches: {
+      kinds: {
+        ash_m: { size: [32, 16], weight: 2 }, ash_l: { size: [48, 22], weight: 1 },
+        crust_m: { size: [30, 14], weight: 2 }, crust_l: { size: [46, 20], weight: 1 },
+        scorch_m: { size: [26, 13], weight: 1 }, scorch_l: { size: [40, 18], weight: 1 },
+      },
+      // few dark marks (v2: they read as holes when many): 0-3 per chunk
+      count: [1, 2, 2, 1],
+    },
+    trails: null,
+    clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
+    decals: { bones: [12, 8], skull: [8, 8], horn: [10, 7], rocks: [10, 7], ash_pile: [9, 5], ribs: [12, 6], chain: [18, 6] },
+    clusters: [
+      { kinds: ['rocks', 'rocks', 'ash_pile'], count: [1, 2], weight: 3, onDirt: 1, spread: 8 },
+      { kinds: ['bones', 'skull', 'horn', 'ribs'], count: [1, 2], weight: 2, onDirt: 1, spread: 8 },
+      { kinds: ['chain', 'rocks'], count: [1, 1], weight: 0.5, onDirt: 1, spread: 8 },
+    ],
+    decalCount: [3, 6],
+    clumpOnly: { kinds: [], group: [], radius: 0 },
+    edgeTufts: { kinds: [], count: [0, 0] },
+    // footprints match HELL_PROPS in the art file
+    props: {
+      column: { size: [16, 34], collider: { dx: 0, dy: -5, r: 5.5 } },
+      columns: { size: [30, 36], collider: { dx: 1, dy: -6, r: 13, ry: 5 } },
+      boulder: { size: [18, 15], collider: { dx: 0, dy: -5, r: 7.5, ry: 4.5 } },
+      obelisk: { size: [14, 38], collider: { kind: 'rect', dx: 0, dy: -5, hw: 6, hh: 2 } },
+      skulls: { size: [22, 16], collider: { dx: 0, dy: -5.5, r: 9, ry: 4.5 } },
+    },
+    // a few basalt columns standing together, single boulders, an obelisk now and then, skull heaps
+    grove: { kinds: { column: 3, columns: 1, boulder: 1 }, chance: 0.35, trees: [2, 3], around: true },
+    scatter: { kinds: { boulder: 3, column: 2, skulls: 2, obelisk: 1, columns: 1 }, count: [1, 3, 3, 1] },
+    avoidHell: true,
+  },
 }
 
 /** Patches and decals are placed by their top-left corner; props by their pivot (bottom centre). Chunk-local px. */
@@ -663,6 +707,16 @@ export function wornTile(def: FloorSetDef, tx: number, ty: number, seed: number)
   return v
 }
 
+/** The hell gimmicks round `rect` as ellipses props and decals keep off (world px). */
+function hellShapes(rect: { x: number; y: number; w: number; h: number }, seed: number): Ellipse[] {
+  return [
+    ...lavaIn(rect, seed).map((p) => ({ x: p.x, y: p.y, rx: p.collider.kind === 'rect' ? p.collider.hw : p.collider.r, ry: p.collider.kind === 'rect' ? p.collider.hh : (p.collider.ry ?? p.collider.r) })),
+    ...ventsIn(rect, seed).map((v) => ({ x: v.x, y: v.y, rx: 24, ry: 24 })),
+    ...altarsIn(rect, seed).map((a) => ({ x: a.collider.x, y: a.collider.y, rx: 44, ry: 44 })),
+    ...cracksIn(rect, seed).map((c) => ({ x: c.x, y: c.y, rx: 42, ry: 9 })),
+  ]
+}
+
 /** Decoration of chunk (cx, cy): deterministic for the same set, chunk and seed. */
 export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number): ChunkLayout {
   const def = FLOOR_SETS[set]
@@ -701,9 +755,10 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const puddles: Ellipse[] = [
     ...(def.avoidPuddles ? puddlesIn(around, seed) : []),
     ...(def.avoidFires ? firesIn(around, seed) : []),
+    ...(def.avoidHell ? hellShapes(around, seed) : []),
   ].map((q) => ({ x: q.x - ox, y: q.y - oy, rx: q.rx, ry: q.ry }))
   // decals keep off the fires too (mud puddles may cover decals)
-  const fires = def.avoidFires ? puddles : []
+  const fires = def.avoidFires || def.avoidHell ? puddles : []
   // fortress spike plates (chunk-local hit squares): props keep a full gap, decals keep off
   const plates: Shape[] = def.avoidSpikes ? spikesIn(around, seed).map((p) => plateShape({ x: p.x - ox, y: p.y - oy })) : []
   // dungeon candle rings (chunk-local): props keep half a gap off the clear area, decals keep off it

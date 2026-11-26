@@ -80,6 +80,15 @@ export const FX_SOURCES = [
   { name: 'gate-crack-hell', key: 'fx_gate_crack_hell' },
   { name: 'gate-crack-abyss', key: 'fx_gate_crack_abyss' },
   { name: 'gate-debris', key: 'fx_gate_debris' },
+  // hell hazards (user-approved 2026-11-26, hell v3): lava pools, river stretches, the walkable cracks, the fire vent
+  { name: 'hell-pool-s', key: 'fx_hell_pool_s' },
+  { name: 'hell-pool-m', key: 'fx_hell_pool_m' },
+  { name: 'hell-pool-l', key: 'fx_hell_pool_l' },
+  { name: 'hell-river-m', key: 'fx_hell_river_m' },
+  { name: 'hell-river-l', key: 'fx_hell_river_l' },
+  { name: 'hell-crack-line-a', key: 'fx_hell_crack_a' },
+  { name: 'hell-crack-line-b', key: 'fx_hell_crack_b' },
+  { name: 'hell-fissure', key: 'fx_hell_fissure' },
 ] as const
 
 /**
