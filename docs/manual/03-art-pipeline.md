@@ -130,6 +130,9 @@ embedded sprite in `BattleWorld.landBoulder`) and returns the sprite (or null wh
   the dungeon slab colour `DUNGEON_STONE` (`#5b4a47`: the worn lit edges of the dungeon floor slabs and the lit lip of
   their cracks and pits; the ground is the 0x72 floor's `#483b3a`), because 0x72 jumps from `#483b3a` straight to
   `#775c55` (`custom/dungeon.ts`, in `SPRITES`);
+  the hell basalt colour `HELL_STONE` (`#4a3236`: lit grains and seam lips of the hell floor, the lit ground lip of the
+  lava pools and river; the ground is 0x72 `#38262d`), because 0x72 jumps from `#38262d` straight to the dungeon's
+  `#483b3a` (`custom/hell.ts`, for review, not in `SPRITES` yet);
   code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
   lightning-orb icon tint `itemTint()`). A new exception must be written here first.
 - Style choices (shading steps, outline use, readability) are in [04-art-style-guide.md](04-art-style-guide.md).
