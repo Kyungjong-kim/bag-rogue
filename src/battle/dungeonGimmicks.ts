@@ -103,3 +103,36 @@ export const CURSE_FILM_ALPHA = 0.3
 export function curseMult(p: Point, litRings: readonly Point[]): number {
   return litRings.some((r) => Math.hypot(p.x - r.x, p.y - r.y) <= CURSE_RADIUS) ? CURSE_DAMAGE_MULT : 1
 }
+
+// ---------------------------------------------------------------- chest visibility
+
+/** A closed chest glints for CHEST_GLINT_TIME s every CHEST_GLINT_EVERY s (each chest on its own phase). */
+export const CHEST_GLINT_EVERY = 1.8
+export const CHEST_GLINT_TIME = 0.3
+/** Closed chests (placed, or the candidates that would be placed next) this close to the player get an edge arrow when off screen. */
+export const CHEST_ARROW_RANGE = 400
+/** The arrow sits this far inside the view edge (world px). */
+export const CHEST_ARROW_INSET = 8
+
+/** Glint brightness 0..1 at time `t` for chest `key` (a quick rise and fall, 0 between glints). */
+export function chestGlint(t: number, key: string, seed: number): number {
+  const phase = (t + keyUnit(key, seed ^ 0x61e7) * CHEST_GLINT_EVERY) % CHEST_GLINT_EVERY
+  if (phase >= CHEST_GLINT_TIME) return 0
+  return Math.sin((phase / CHEST_GLINT_TIME) * Math.PI)
+}
+
+/**
+ * Where an off-screen target's arrow sits: the point where the line from the view centre to `target` leaves the view
+ * shrunk by `inset`, and the arrow's angle. Null when the target is inside the view.
+ */
+export function edgeArrow(view: { x: number; y: number; width: number; height: number }, target: Point, inset = CHEST_ARROW_INSET): { x: number; y: number; angle: number } | null {
+  if (target.x >= view.x && target.x <= view.x + view.width && target.y >= view.y && target.y <= view.y + view.height) return null
+  const cx = view.x + view.width / 2
+  const cy = view.y + view.height / 2
+  const dx = target.x - cx
+  const dy = target.y - cy
+  const hw = view.width / 2 - inset
+  const hh = view.height / 2 - inset
+  const k = Math.min(dx !== 0 ? hw / Math.abs(dx) : Infinity, dy !== 0 ? hh / Math.abs(dy) : Infinity)
+  return { x: cx + dx * k, y: cy + dy * k, angle: Math.atan2(dy, dx) }
+}
