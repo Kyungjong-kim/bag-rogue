@@ -1,16 +1,17 @@
 import { createRandom } from '../../../core/rng'
 import type { Palette, Sprite } from '../grid'
 import { PALETTE_0X72 as C } from '../gen/0x72'
-import { Grid, at, blobMask, int, n4, valueNoise, type Mask } from './draw'
+import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
 
 /**
- * 캠프 (camp) floor and gimmick assets, by layer (camp spec §5), 0x72 palette plus two ground colours (CAMP_GROUND,
- * CAMP_DAMP). Assets for review: nothing places them yet. The ground is packed warm-brown earth, away from the forest
- * greens and the bog's green-grey; props are wood, hide, bone and cool stone; the campfire owns the hot colours.
+ * 캠프 (camp) floor and gimmick assets, by layer (camp spec §5), 0x72 palette plus three ground colours (CAMP_GROUND,
+ * CAMP_DAMP, CAMP_PACKED). v3 (user-approved 2026-11-26): the ground tells the camp at real size — trodden earth round
+ * the tents and racks, a scorched ring under each fire, small ash beds, bone litter. Packed warm-brown earth, away from
+ * the forest greens and the bog's olive; props are wood, hide, bone and stone; the campfire owns the hot colours.
  *
- * a outline · B ground · K damp earth · q/W/X/L earth and wood darks · n/v/o light earths · t/M/N/h straw, wood, hide ·
- * D/c bone · y/k/x dull crimson cloth and paint · P/j/S/J cool stone and iron · s/r/u/T/p ash greys ·
- * Y/Z dried olive · campfire only: E charcoal, G/F/R embers, O/A/e/f/b/w flame
+ * a outline · B ground · K damp earth · Q packed earth · q/W/X/L earth and wood darks · n/v/o light earths ·
+ * t/M/N/h straw, wood, hide · D/c bone · y/k/x dull crimson cloth and paint · P/j/S/J cool stone and iron ·
+ * s/r/u/T/p ash greys · Y/Z dried olive · campfire only: E charcoal, G/F/R embers, O/A/e/f/b/w flame
  */
 /**
  * The camp ground: packed warm-brown earth. 0x72's earths are either pink-grey (#775c55, the forest's dirt) or dark
@@ -22,6 +23,12 @@ export const CAMP_GROUND = '#6b4b3a'
  * clods, damp patches, ruts, prints and the soft rim of prop and tent shadows. Never in decals or the campfire.
  */
 export const CAMP_DAMP = '#5b4134'
+/**
+ * Third exception (user-approved 2026-11-26, camp v3 「B로 승인」): packed earth, the ground's warm brown one value step
+ * up. 0x72 has none: #8a503e reads as rust or blood, #775c55 as grey-pink, and the two mixed read as camouflage.
+ * Trodden earth and dust patches only.
+ */
+export const CAMP_PACKED = '#7c5644'
 
 const P: Palette = {
   a: C.a, B: CAMP_GROUND, K: CAMP_DAMP,
@@ -31,6 +38,7 @@ const P: Palette = {
   y: C.y, k: C.k, x: C.x,
   P: C.P, j: C['#'], S: C.S, J: C.J, s: C.s, r: C.r, u: C.u, T: C.t, p: C.p,
   Y: C.Y, Z: C.Z,
+  Q: CAMP_PACKED,
   E: C.E, G: C['9'], F: C['!'], R: C.j, O: C.O, A: C.A, e: C['3'], f: C.B, b: C.b, w: C['5'],
 }
 
@@ -72,10 +80,22 @@ const cyl = (u: number): number => (u < -0.5 ? 0 : u < 0.2 ? 1 : u < 0.65 ? 2 : 
 /** Faint marks, all 1 px inside the tile so tiles are seamless: a pebble on its shadow, damp clods (no reddish specks: they read as embers). */
 const BASE_MARKS: readonly (readonly string[])[] = [['n', 'K'], ['K'], ['KK'], ['K', '.K'], ['nK']]
 
+function stampIn(g: Grid, x0: number, y0: number, rows: readonly string[]): void {
+  rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== '.' && x0 + x >= 1 && x0 + x <= 14 && y0 + y >= 1 && y0 + y <= 14 && g.set(x0 + x, y0 + y, ch)))
+}
+
 function baseTile(n: number): Sprite {
   const r = createRandom(0xca9 + n * 7919)
   const g = new Grid(16, 16, 'B')
-  const marks = [4, 3, 3, 2][n] ?? 3
+  if (n >= 4) {
+    // worn variants, laid only in rare clumps: a scatter of pebbles, trodden straw, a stone set in the earth, a hoof dent
+    if (n === 4) for (const [x, y] of [[3, 4], [9, 9]] as const) stampIn(g, x, y, ['.on.', 'onnq', 'qqqW', '.KK.'])
+    else if (n === 5) for (const [x, y] of [[2, 5], [6, 4], [4, 9], [9, 8], [11, 3]] as const) stampIn(g, x, y, ['tt.', '.oN'])
+    else if (n === 6) stampIn(g, 4, 5, ['..WWWW..', '.Wonnqq.', 'Wonnnqqq', 'WqqqqWWX', '.KXXXXK.', '..KKKK..'])
+    else for (const [x, y] of [[4, 5], [9, 9]] as const) stampIn(g, x, y, ['qqq', 'KKK', '.n.'])
+    return sprite(g.rows())
+  }
+  const marks = [1, 1, 0, 0][n] ?? 0
   const used: [number, number][] = []
   for (let i = 0, tries = 0; i < marks && tries < 60; tries++) {
     const art = BASE_MARKS[int(r, 0, BASE_MARKS.length - 1)] ?? ['K']
@@ -96,15 +116,20 @@ export const CAMP_PATCH_SIZES = {
   ruts_m: [48, 14], ruts_l: [80, 16],
   prints: [52, 15],
   straw_m: [36, 20], straw_l: [56, 28],
-  ash_m: [28, 16], ash_l: [44, 22],
+  ash_m: [20, 12], ash_l: [30, 16],
   damp_m: [36, 20], damp_l: [56, 28],
+  // v2, after the reviewed kinds so their seeds stay the same
+  trodden_m: [56, 30], trodden_l: [80, 40], trodden_xl: [104, 52],
+  scorch: [40, 22],
+  // broad soft value shifts over the open ground: lighter dust, darker earth
+  dust: [72, 36], dark: [72, 36],
 } as const
 type PatchKind = keyof typeof CAMP_PATCH_SIZES
 
 /** How likely a pixel survives toward the ends of a long mark, so ruts and trails fade into the ground. */
 const fade = (x: number, w: number): number => Math.min(1, Math.min(x + 1, w - x) / (w * 0.22))
 
-/** Cart ruts: two shallow damp grooves with a darker bottom line, a crumb of lighter earth on the ridge, fading at the ends. */
+/** Cart ruts: two shallow grooves shaded as hollows (dark far wall, damp bottom, lit near lip), fading at the ends. */
 function rutsPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = CAMP_PATCH_SIZES[kind]
   const r = createRandom(seed)
@@ -114,10 +139,10 @@ function rutsPatch(kind: PatchKind, seed: number): Sprite {
     for (let x = 0; x < w; x++) {
       if (r() > fade(x, w) + 0.15) continue
       const y = Math.round(base + Math.sin(x / 13 + phase) * 1.2)
-      g.set(x, y, 'K')
-      g.set(x, y + 1, r() < fade(x, w) ? 'q' : 'K')
-      if (r() < 0.12) g.set(x, y - 1, 'K')
-      if (r() < 0.07 && fade(x, w) > 0.6) g.set(x, y + 2, 'n')
+      // a hollow (manual 04 §3): the far (upper) wall dark, the groove's damp bottom, the near lip catching the light
+      g.set(x, y, r() < fade(x, w) ? 'q' : 'K')
+      g.set(x, y + 1, 'K')
+      if (r() < 0.45 * fade(x, w)) g.set(x, y + 2, 'n')
     }
   }
   // hoof and boot dents between the ruts
@@ -131,8 +156,8 @@ function rutsPatch(kind: PatchKind, seed: number): Sprite {
   return sprite(g.rows())
 }
 
-/** One orc boot print pointing right: heel, gap, broad toe, pressed dark into the earth with a damp rim. */
-const BOOT = ['qq.qqqK', 'qqKqqqq', 'Kq..qqK'] as const
+/** One orc boot print pointing right: heel, gap, broad toe, pressed into the earth (dark far edge, damp floor, lit near lip). */
+const BOOT = ['qq.qqqq', 'KK.KKKK', 'nn..nnn'] as const
 
 /** A trail of boot prints walking left to right, left and right feet staggered, fading at the ends. */
 function printsPatch(kind: PatchKind, seed: number): Sprite {
@@ -174,53 +199,142 @@ function strawPatch(kind: PatchKind, seed: number): Sprite {
 }
 
 /**
- * An old burnt spot: warm-dark soot fading through damp earth into the ground, charcoal bits, a few pale ash flecks.
- * Kept off the fire pit's greys (its ring and bed own them) and with no embers or ring.
+ * An old burnt spot, the scorch ring's small cousin: a soft bed of ash a touch lighter in the middle, sparse sooty dots
+ * at the edge, two or three burnt sticks lying in it. Small, not a spilled flat grey.
  */
 function ashPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = CAMP_PATCH_SIZES[kind]
   const r = createRandom(seed)
-  const m = blobMask(r, w, h, 2)
   const g = new Grid(w, h)
-  const core = blobMask(r, w, h, Math.round(h / 3.5))
-  const noise = valueNoise(r, w, h, 4)
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (!at(m, x, y)) continue
-      if (n4(m, x, y) < 4) {
-        if (r() < 0.6) g.set(x, y, 'K')
-        continue
-      }
-      // soot lies in drifts: darkest where the noise is high, damp earth between them
-      const v = noise(x, y) + (at(core, x, y) ? 0.35 : -0.25)
-      g.set(x, y, v > 0.3 ? 'W' : v > 0 ? 'q' : 'K')
+  const cx = w / 2
+  const cy = h / 2
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const d = Math.hypot((x + 0.5 - cx) / (w / 2 - 1), (y + 0.5 - cy) / (h / 2 - 1)) + (r() - 0.5) * 0.2
+      if (d < 0.45) g.set(x, y, 'T')
+      else if (d < 0.75) g.set(x, y, 'u')
+      else if (d < 1 && (x * 7 + y * 3) % 4 === 0) g.set(x, y, 'q')
     }
   }
-  // charcoal bits and pale ash flecks in the core
-  for (let i = 0; i < (w * h) / 40; i++) {
-    const x = int(r, 2, w - 4)
-    const y = int(r, 2, h - 3)
-    if (!at(core, x, y) || !at(core, x + 1, y)) continue
-    if (r() < 0.65) {
-      g.set(x, y, 'X')
-      if (r() < 0.5) g.set(x + 1, y, 'X')
-    } else g.set(x, y, 'o')
+  // burnt sticks: a dark core with a lit ash-grey top
+  const sticks = kind === 'ash_l' ? 3 : 2
+  for (let i = 0; i < sticks; i++) {
+    const x = int(r, Math.round(cx - w / 4), Math.round(cx + w / 4) - 3)
+    const y = int(r, Math.round(cy - h / 5), Math.round(cy + h / 5))
+    for (let k = 0; k < 3; k++) {
+      g.set(x + k, y, 'X')
+      if (g.get(x + k, y - 1) !== '.') g.set(x + k, y - 1, k === 0 ? 'P' : 's')
+    }
+  }
+  // sooty edge dots never stand alone: each gets a neighbour
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      if (g.get(x, y) !== 'q') continue
+      if ([g.get(x - 1, y), g.get(x + 1, y), g.get(x, y - 1), g.get(x, y + 1)].every((c) => c === '.')) g.set(x + 1, y, 'q')
+    }
   }
   return sprite(g.rows())
 }
 
-/** Damp earth: a darker stain close to the ground's value, a few wetter clusters, crumbs of dry earth on the rim. */
+/**
+ * Trodden earth: where orcs walk round the tents and racks the ground is packed, one value step up (CAMP_PACKED). It melts into the ground through a band of sparse
+ * 2 px crumbs, not a stepped outline; inside, a few damp specks and two or three boot prints stay.
+ */
+function troddenPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = CAMP_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const g = new Grid(w, h)
+  const cx = w / 2
+  const cy = h / 2
+  const noise = valueNoise(r, w, h, 5)
+  const d = (x: number, y: number): number => Math.hypot((x + 0.5 - cx) / (w / 2 - 1), (y + 0.5 - cy) / (h / 2 - 1)) + noise(x, y) * 0.22
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 2; x += 2) {
+      const dd = d(x, y)
+      // solid inside, then crumbs thinning out: pairs of pixels so no lone dot
+      const keep = dd < 0.7 || (dd < 1 && r() < (1 - dd) / 0.3 * 0.55)
+      if (!keep) continue
+      g.set(x, y, 'Q')
+      g.set(x + 1, y, 'Q')
+    }
+  }
+  // old ground specks left in it, and a few boot prints pressed into the packed earth
+  for (let i = 0; i < (w * h) / 220; i++) {
+    const x = int(r, 3, w - 5)
+    const y = int(r, 3, h - 4)
+    if (d(x, y) < 0.6) g.set(x, y, 'K')
+  }
+  for (let i = 0, made = 0; i < 40 && made < (w > 70 ? 3 : 2); i++) {
+    const x = int(r, Math.round(cx - w / 4), Math.round(cx + w / 4) - 7)
+    const y = int(r, Math.round(cy - h / 5), Math.round(cy + h / 5) - 3)
+    if (d(x, y) > 0.55 || d(x + 7, y + 3) > 0.55) continue
+    BOOT.forEach((row, dy) => [...row].forEach((ch, dx) => ch !== '.' && g.set(x + dx, y + dy, ch)))
+    made++
+  }
+  return sprite(g.rows())
+}
+
+/**
+ * A broad soft stretch of dust (CAMP_PACKED) or dark earth (CAMP_DAMP) over the open ground: one tone, a small value
+ * step from the ground, frayed into it through 2 px crumbs — a large change of value, not a feature.
+ */
+function stretchPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = CAMP_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const g = new Grid(w, h)
+  const noise = valueNoise(r, w, h, 6)
+  const ch = kind === 'dust' ? 'Q' : 'K'
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 2; x += 2) {
+      const dd = Math.hypot((x + 1 - w / 2) / (w / 2 - 1), (y + 0.5 - h / 2) / (h / 2 - 1)) + noise(x, y) * 0.3
+      if (dd < 0.6 || (dd < 1 && r() < ((1 - dd) / 0.4) * 0.5)) {
+        g.set(x, y, ch)
+        g.set(x + 1, y, ch)
+      }
+    }
+  }
+  return sprite(g.rows())
+}
+
+/**
+ * Scorched ground under a campfire (a floor mark, no light direction): soot darkest at the middle, fading out through
+ * dark earth to damp earth, a few charcoal bits; the lit fire on top stays the strongest thing on the stage.
+ */
+function scorchPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = CAMP_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const g = new Grid(w, h)
+  const cx = w / 2
+  const cy = h / 2
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const d = Math.hypot((x + 0.5 - cx) / (w / 2 - 1), (y + 0.5 - cy) / (h / 2 - 1)) + (r() - 0.5) * 0.18
+      if (d < 0.4) g.set(x, y, 'X')
+      else if (d < 0.62) g.set(x, y, 'W')
+      else if (d < 0.82) g.set(x, y, 'q')
+      else if (d < 1) g.set(x, y, 'K')
+    }
+  }
+  for (const [x, y] of [[Math.round(cx - 12), Math.round(cy + 2)], [Math.round(cx + 10), Math.round(cy - 3)], [Math.round(cx + 6), Math.round(cy + 5)]] as const) {
+    g.set(x, y, 'X')
+    g.set(x + 1, y, 'X')
+  }
+  return sprite(g.rows())
+}
+
+/** Damp earth: one faint tone a step below the ground (the faintest dark mark), crumbs of dry earth on the rim. */
 function dampPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = CAMP_PATCH_SIZES[kind]
   const r = createRandom(seed)
   const m = blobMask(r, w, h, 2)
-  const wet: Mask = blobMask(r, w, h, Math.round(h / 3))
+  // the old wetter-cluster mask, still drawn so the random sequence (and the reviewed outline) stays the same
+  blobMask(r, w, h, Math.round(h / 3))
   const g = new Grid(w, h)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (!at(m, x, y)) continue
       if (n4(m, x, y) < 4 && r() < 0.4) continue
-      g.set(x, y, at(wet, x, y) && n4(wet, x, y) === 4 && r() < 0.35 ? 'q' : 'K')
+      g.set(x, y, 'K')
     }
   }
   for (let y = 1; y < h - 1; y++) {
@@ -236,6 +350,37 @@ function dampPatch(kind: PatchKind, seed: number): Sprite {
 
 /** Walkable scatter: lit left, shaded right, a 1 px contact shadow; no #222222 outline (that marks obstacles). */
 const DECALS: Readonly<Record<string, readonly string[]>> = {
+  // bone litter (v3: half as big again, and a small heap): rare, on the open floor
+  bone_s: [
+    '..cD.....',
+    '.cDDDDDo.',
+    'cDooooDDo',
+    '.o.....o.',
+    '.qqqqqqq.',
+  ],
+  rib_s: [
+    '.c..c..c..',
+    'cDDcDDcDo.',
+    'D..D..D.Do',
+    'D..D..D..o',
+    '.q.qq.qq.q',
+  ],
+  jaw_s: [
+    '.cDDDDo..',
+    'cDccccDo.',
+    'D.......o',
+    'Do.....oo',
+    '.qq...qq.',
+  ],
+  bone_heap: [
+    '.....cDD......',
+    '..cDDDDDo.cD..',
+    '.cDooDXDDcDDo.',
+    'cDDDDXLoDDooDo',
+    '.oDoDDDDoDDoo.',
+    '..ooqoooqoo...',
+    '.qqqqqqqqqqqq.',
+  ],
   bone: [
     '.cD.......c.',
     'cDDDDDDDDDDo',
@@ -455,20 +600,20 @@ function logPile(): Sprite {
   return sprite(g.rows())
 }
 
-/** A cool grey boulder, faceted, lit top-left, sitting in its own shadow. */
+/** A warm earth-stone boulder, faceted, lit top-left, its foot sunk in trodden earth with crumbs round it. */
 const BOULDER = [
   '.....aaaaa......',
-  '...aaSSPPPaa....',
-  '..aSSPPPPPPja...',
-  '.aSPPPPPPPjjja..',
-  '.aPPPPPPPjjjjja.',
-  'aSPPPPPPjjjjjJa.',
-  'aPPPPPjjjjjjJJJa',
-  'aPPPjjjjPjjJJJJa',
-  'ajPPjjjjjjjJJJJa',
-  '.ajjjjjjjJJJJJa.',
-  '..aaaaaaaaaaaaq.',
-  '.KqqqqqqqqqqqqK.',
+  '...aaooooDaa....',
+  '..aoooooonnqa...',
+  '.aooooonnnqqqa..',
+  '.aoonnnnnqqqqqa.',
+  'aoonnnnnqqqqqWa.',
+  'annnnnqqqqqqWWWa',
+  'annnqqqqnqqWWWWa',
+  'aqnnqqqqqqqWWWWa',
+  '.aqqqqqqqWWWWWa.',
+  '.KaaaaaaaaaaaaK.',
+  'nKKXXXXXXXXXXKKn',
   '...KKKKKKKKKK...',
 ]
 
@@ -1030,16 +1175,16 @@ function campfire(size: keyof typeof CAMP_FIRE, frame: number): Sprite {
 const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = {
   ruts_m: rutsPatch, ruts_l: rutsPatch, prints: printsPatch,
   straw_m: strawPatch, straw_l: strawPatch,
-  ash_m: ashPatch, ash_l: ashPatch,
+  ash_m: ashPatch, ash_l: ashPatch, trodden_m: troddenPatch, trodden_l: troddenPatch, trodden_xl: troddenPatch, scorch: scorchPatch, dust: stretchPatch, dark: stretchPatch,
   damp_m: dampPatch, damp_l: dampPatch,
 }
 
 /**
- * Texture keys: `camp_base_{0..3}`, `camp_patch_{kind}`, `camp_decal_{kind}`, `camp_prop_{kind}`, `camp_tent`,
+ * Texture keys: `camp_base_{0..7}` (4-7: worn variants for rare clumps), `camp_patch_{kind}`, `camp_decal_{kind}`, `camp_prop_{kind}`, `camp_tent`,
  * `camp_tent_broken`, `camp_fire_{s,l}_{0..5}` (6-frame loops, see `CAMP_FIRE`).
  */
 export const SPRITES_CAMP: Readonly<Record<string, Sprite>> = {
-  ...Object.fromEntries([0, 1, 2, 3].map((n) => [`camp_base_${n}`, baseTile(n)])),
+  ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7].map((n) => [`camp_base_${n}`, baseTile(n)])),
   ...Object.fromEntries((Object.keys(CAMP_PATCH_SIZES) as PatchKind[]).map((k, i) => [`camp_patch_${k}`, PATCH_ART[k](k, 0xca3 + i * 7177)])),
   ...Object.fromEntries(Object.entries(DECALS).map(([k, rows]) => [`camp_decal_${k}`, sprite(rows)])),
   camp_prop_fence_h: fenceH([2, 0, 3, 1, 0, 2]),

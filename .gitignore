@@ -4,3 +4,6 @@ playwright-report
 test-results
 .claude/worktrees/
 .superpowers/
+
+# Python bytecode from scripts/motion-kit
+__pycache__/

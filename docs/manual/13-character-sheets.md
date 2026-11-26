@@ -1,0 +1,327 @@
+# 13 — Character sheets (per-character custom requirements)
+
+The shared rules (base proportions, leg rule, faces in general, monster style, the motion pipeline and its gates)
+are in [12-asset-requirements.md](12-asset-requirements.md) and [10-character-design.md](10-character-design.md)
+§11. This page holds only what belongs to **one** character: its headgear, signature features, colours, items and
+the pixels its spec file needs. A new character (archer, mage, a new monster…) gets its own sheet here, filled
+from the template at the bottom. Nothing on this page is a rule for other characters.
+
+Work rules (12 §0): every correction or decision the user gives in chat is written into the character's sheet at
+once, with the date and the user's words verbatim, and committed. Nothing is drawn before the sheet is confirmed.
+Death is the same for everyone and is not part of any sheet: no death frames, the 0x72 death look (12 §5).
+
+## Knight (player) — approved base, round 1
+
+Base: the user's armless knight (Piskel, third pass). Grid: 10 §11 and `scripts/motion-kit/characters/knight.json`.
+
+- **Headgear frames the face.** This is the knight's design, not a general rule.
+  - The helmet casts a shadow row (skin-shadow `%`) under the brim, plus a shadow column at the back.
+  - Lit skin `f` shows only in the lower middle.
+  - Two lit cheek-guard columns at the back, one shaded column at the front.
+  - The gold brim dips one row on the front half.
+  - A steel gorget hides the chin.
+- **Helmet.**
+  - A crest curls back (`j` `k` `y`, gold `B`/`3` tip).
+  - The dome is lit top-left in one highlight block (`c` `S`) and shaded right (`P` `4` `t`).
+  - The brim is gold `b`, darkening to `3` `A`.
+  - Not a grey-painted full-face helmet. Wings, if ever added, stay small.
+- **Body.** Navy collar `w` as wide as the gorget. Red tunic `j k y`. Belt with gold studs `b W`. Skirt.
+- **Ramps.** Steel `c S P 4/t`; skin `f h %` + blush `0`; red `j k y`; gold `B b 3 A`; navy `w`; legs `P` / `4`,
+  feet `S` / `P`.
+- **Spec pixels.** Hurt: back eye squeezed (`%` at (7,8), ink at (6,9) and (7,9)). Shut: front eye (11,9).
+- **Item: sword** (from the user's earlier drawing; for the weapon item, not the sprite).
+  - A 5 px vertical gold guard.
+  - A 3-row blade (`c` / `S` / `P`), each row 1 px shorter than the one above.
+
+## Goblin (small mob) — round 1
+
+Built by `scripts/motion-kit/small_monsters.py` (16×16, the 0x72 style).
+
+- Flat skull with a head-body blob. Skin ramp `l` / `Q` (#4ba747 / #3d734f, the 0x72 frog/slug ramp; the orc ramp
+  vanished on the dark-green forest floor — user pick A, 2026-11-26). Dark tone on the back column and lower band.
+- One back ear, short and tapered, with no tip sticking out. The front ear is hidden in 3/4.
+- A 1 px nose poke at the front. Two 2×2 eyes. Two 1 px tusks `c` and no mouth line.
+- No weapon and no loincloth: a red band read as a mouth.
+
+## Skeleton (small mob) — round 1
+
+Built by `scripts/motion-kit/small_monsters.py`.
+
+- Keyhole skull: a wide cranium over a narrow jaw. Bone ramp `c` / `D`.
+- Two equal 2×2 sockets and a 1 px nose hole. No teeth.
+- A neck pixel, then 1 row of ribs and a pelvis row. Thin legs. No weapon.
+
+## Bosses
+
+Custom notes are in 10 §7.1 and the fortress/dungeon/hell hand-over notes:
+
+- **Ogre.** Full sheet below (round 2).
+- **Skeleton king.** Bone spears: one thin spear per cell, with joints. A bone hand has 3 fingers.
+  Face and gear: 3/4 evil face with big sockets, a thin jaw and the keyhole silhouette. A crown sits properly
+  on the head. A non-childish cape. A long decorated greatsword. One hand when summoning. Shown at ×2.
+- **Big demon.** A straight, long flame breath. Leap and summon poses.
+
+## Ogre (fortress boss) — round 2 requirements (user form; requirements confirmed 2026-11-26, base sprite not approved yet)
+
+Design source: the user's AI reference image (front view, kept as a design source only). Requirements from the
+user's form answers, confirmed before drawing.
+
+- **Kind:** boss. View: **3/4, facing right**, like every existing boss (flipped by movement).
+- **Size:** the same as the old ogre, measured.
+  - The figure is 26–27 rows tall in a 36-row canvas (the old ogre's body is 26 rows; its hammer used the top).
+  - Head ≈ 46 % (12 of 26), as in 10 §5.
+  - `ENEMY_ART` scale ×2, radius 20.
+  - The canvas grows sideways only, for the hammer: 58×36 with the feet centred, so a flip does not jump (10 §5).
+- **Lint:** `lint72.py ogre.json --canvas 58x36 --accents 3 --skin YZl`.
+  - 3 accent ramps (red, blue, gold) by this sheet.
+- **Detail:** medium (between the 0x72 bosses and the reference).
+- **Shading:** option B: up to 3 tones per material (base, dark, light band ≥ 2 px). No dithering, no gradient.
+  Rendering: `#222222` outline, flat fills, 0x72 palette.
+- **From the reference:**
+  - Bald green head, pointed ears, tusks.
+  - Dark iron armour, big pauldrons.
+  - Red | blue tabard, gold trim, lion and chevron charges (simplified to a few gold pixels each).
+  - Spiked hammer.
+  - Knee guards and boots.
+- **Not taken:**
+  - Heavy brows and angry eyes were not picked, so the face uses the standard eyes.
+  - Bracers and straps are dropped, since there are no arms.
+- **Arms:** none. Floating fists only.
+- **Hammer:** held in both fists, slanted across the front of the body.
+  - The head is bigger than the ogre's head.
+  - The head sits low at the back (left, when facing right). The handle rises toward the front.
+- **Colours:**
+  - Skin: reference olive.
+  - Armour: dark iron.
+  - Tabard: red | blue + gold.
+- **Legs and feet:** the leg rule (12 §3).
+  - No rounded, cut-out part shapes, and no separate knee or boot blobs.
+  - 2 rows below the body, 3 px each: a knee guard row, then a boot row, told apart by colour only.
+  - No foot shape, no toe, no ink under the feet.
+- **Poses (after the base is approved; notes kept from the old ogre, round 1):**
+  - A hexagonal boulder.
+  - A big hammer head that grows mid-swing.
+  - The old note "darker legs" is replaced by the leg rule above.
+- **Review notes:**
+  - Round 1 (v5–v12) was rejected: it was drawn without asking, and the front view was wrong.
+  - Round 2: the base `ogre_r2` passes lint and was shown with the comparison table (figure 28 rows against the
+    sheet's 26–27; hammer nearly flat; lion hidden by the handle; front fist touches the pauldron; iron blends on
+    the fortress floor). **On hold** (user 2026-11-26, "템플릿 나온 뒤 다시"): the ogre is remade on the big-mob
+    blob template below. Handoff: [13a](13a-character-handoff.md).
+
+### Ogre round 3 — on the bulky template (requirements in progress, 2026-11-26)
+
+Started by the user: "오거 시작". The ogre is remade on `big_bulky` (run v2 + idle). Where these answers differ from
+round 2 above, they win.
+
+| Question | Answer (verbatim) |
+|---|---|
+| Hammer grip | "두 주먹 앞으로 모음" — both fists come to the front of the body and hold the handle slanted (as round 2); the template's fist positions change for this |
+| Legs | "5행 + 색 띠" — the template's 5-row cylinders with colour bands: trousers on top, knee guard in the middle, boot at the bottom, told apart by colour only |
+| Ink | "템플릿 잉크 그대로" — the template's ink (the user's, right and bottom), no ink on the lit left side |
+| Head size | "템플릿 그대로" — the bulky head (9 rows, ≈ 35 %), with ears and tusks added |
+| Features kept from the reference | "대머리 초록·뾰족 귀·엄니, 큰 어깨갑옷, 빨강\|파랑 망토 + 금테, 가시 해머" — all four |
+| Iron on the grey fortress floor | "푸른빛 쇠" — the 0x72 blue steel ramp (`P` #7b8994 / `#` #414859 family) instead of dark iron |
+| Canvas | "해머만큼 넓힘" — widen sideways only as far as the hammer reaches, feet centred |
+| Hammer in the run | "몸과 같이만" — both fists and the hammer move only with the upper body (bob), no swing |
+| Hammer slant and size | "옛 시트대로" — head low at the back (left), handle rising toward the front, head bigger than the ogre's head, spiked |
+
+Kept from round 2 unless replaced above: 3/4 facing right; boss scale ×2, radius 20; shading B (≤ 3 tones per
+material, light band ≥ 2 px, no dithering); 0x72 palette; light from the top-left; olive skin; standard 2×2 eyes,
+white tusks; red | blue tabard with gold trim and a few gold pixels for the lion and chevron; no arms, no bracers;
+lint `--accents 3 --skin YZl` plus the template's `--legs 5 --ink rb`.
+
+Confirmed (2026-11-26): "확정해서 일단 한컷만 그려봐. 내가 픽스켈로 다시 조정해서 제공해줄게." — one base cut is drawn
+from this sheet and handed over as a `.piskel`; the user adjusts it in Piskel and sends it back.
+
+User edit 1 of the round-3 cut (2026-11-26, Piskel screenshot `ogre_r3/user_ogre_r3_edit1.png`): "이런 느낌을
+원함. 내가 만든 블랍 픽셀을 그대로 욱여 넣지 말고 조금씩 변형을 줘. 손크기도 머리크기에 준하게 크게 강조하고."
+- The user's edit is the ogre's look; it wins over the cut.
+- The template is a guide, not pixels to paste: each mob's head, shoulders, torso and fists are reshaped a little
+  for that mob (also a shared rule in the template section).
+- Fists are big, close to the head's size, and stand out.
+
+Answers on edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Eyes | "눈은 생략하고 음영으로 눈부분을 인상을 찌푸린것처럼한거야. 흰점은 이빨임." — no eyes: the eye area is a frowning brow in shading; the two white pixels are teeth. Lint skips the pupil check for the ogre |
+| Near leg narrowing on the last row | "발가락이 아니라 다리를 구부린 모양임." — a bent leg, kept; lint skips the toe check for the ogre |
+| Missing right/bottom ink | "자루끝만." — ink added right of the handle's end cap only; the far thigh stays as drawn |
+
+The ogre's base grid is the user's edit 1 read cell by cell plus the handle-end ink:
+`scripts/motion-kit/characters/ogre_r3_user1.json` (53×36), lint `--canvas 53x36 --accents 3 --skin YZl --legs 5
+--ink rb --skip eyes,toe --allow-ink '29,33'` (29,33 = the far thigh the user kept without ink).
+
+**Ogre base approved** (2026-11-26): "확정, 동작 진행" — `scripts/motion-kit/characters/ogre_r3_user1.json`. Next: the
+bulky template's run v2 + idle 4 on it (hammer and fists move with the upper body only, hip fixed).
+Then (2026-11-26): "어디까지나 블랍템플릿은 기본인거고, 그걸 그대로 적용하려하지마. 어느정도는 계산이 필요해,." — the
+template's motion is the starting point, not frame offsets to copy: the ogre's own numbers are worked out from its
+body (leg gap and the tabard tail between the legs, hammer weight and ground clearance, where the fists grip) and
+written here before the frames are made.
+
+**Ogre run 4 + idle 4 approved** (2026-11-26): "승인" — `scripts/motion-kit/characters/ogre_r3_motion.py` (commit
+0725e92). Next: the attack poses (quake, swing_up / swing / swing_end, lift, slam; hexagonal boulder; the hammer head
+grows mid-swing), requirements asked first.
+
+## Big-mob blob template — requirements (confirmed 2026-11-26)
+
+A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
+including the draft plan below.
+
+User answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Which mobs share it | "오거 하나로 시작" — build it on the ogre first, widen to other bosses once confirmed |
+| Base size and scale | "몸 26행, 표시 ×2 통일" — body 26 rows (the old ogre), canvas 36 tall, wider only for the weapon, every big mob shown at ×2 |
+| Body types | "2종 (덩치형 + 마른형)" — a bulky type and a lean type |
+| Ogre `ogre_r2` | "템플릿 나온 뒤 다시" — r2 is on hold; the ogre is remade on the template's blobs |
+| Blob parts | "기본 6개 + 어깨 2개" — head, torso, front fist, back fist, front leg, back leg, front shoulder, back shoulder. Ears, horns, crowns, capes and weapons are per-character attachment blobs |
+| Head ratio and place | "체형별로 다르게" — bulky: small head sunk between the shoulders (≈ 38 %, 10 of 26 rows); lean: bigger head with the neck showing (≈ 46 %, 12 of 26) |
+| Shared motions | "달리기 4 + 대기 4" — run 4 (0x72 walker) and idle 4 in the template; attack poses stay in each boss's sheet; wiring the idle is the coordinator's call |
+| Who makes the blob | "기본 안 먼저 만들어주면 내가 조정하고 네가 다시 수정하는 식으로" — I draw a base draft, the user adjusts it, I revise from the user's edit |
+| How the user edits (2026-11-26) | "피스켈로 내가 찍어서 다시 프로포션이랑 제안할게. 만들어서 파인더에 띄워봐." — the draft is handed over as a `.piskel` file (1 frame, guide colours) for the user to edit in Piskel; the user sends back proportions and proposals. An exception to "no `.piskel` in the process" (13a §2) for the user's own edits only |
+
+User edit 1 (2026-11-26): "덩치 프로포션임" — the user's own Piskel drawing of the bulky proportion (screenshot
+`blob_templates/user_bulky_1_screenshot.png`). The user's drawing wins over the draft below. Read at ~18.4 px per
+cell; the screenshot is cropped to 29 of 40 columns. It is the whole figure, legs to the end (user: "방금 줬던게
+다리끝까지 나온 전체 그림임. 다리는 원통형으로 하기로 했었잖아." — I wrongly read it as cut at the bottom). What it
+shows:
+
+- Head 9 rows, about half of it above the shoulders (sunk 5 rows between them).
+- Torso an inverted trapezoid: wide under the shoulders, narrowing to 8 px at the hips.
+- Shoulders big blocks on both sides at head height; fists clearly apart from the torso (1–2 px gap), level with
+  the lower torso.
+- The light (front) parts are on screen-left, the dark (back) parts on screen-right; the head leans right.
+- No ink between parts; parts touch directly.
+- The legs are plain cylinders (as already decided: no foot shape, no toe), 5 rows under the hips, the near leg
+  wider at the hip and slanting. Feet are the last row.
+
+Answers on edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Light parts on screen-left = near side? | "맞아, 왼쪽이 가까운 쪽" — near (light) = screen-left, far (dark) = screen-right, as the knight; this replaces the draft's "front = screen right" |
+| Ink in the template blob | ~~"파트 사이까지 잊크"~~ replaced the same day: "각 섹션별로 잉크라인이 들어가면 어색할거같아서. 외곽 실루엣은 잉크로. 나머지는 음영으로 분리 되면 좋을거같긴함" — `#222222` ink on the outer silhouette only; parts inside are told apart by shading (a darker tone on the edge of the part behind), never by ink lines. The user draws flat part colours without ink; the outer ink is added outside the colours |
+| Leg length on big mobs | "큰 몹은 길게" — big-mob exception to the 2-row leg rule; the row count follows the user's drawing. Feet stay a colour change, no ink under them |
+
+Answers on the inked edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| The outer ink closes the 2 px gap between fist and torso | "틈 1px 더 벌리기" — each fist moves 1 px outward, so a clear 1 px gap stays between the fist's ink and the torso's ink |
+| The far leg narrows from 3 to 2 px on the last row (reads as a rounded end) | "2px로 가늘게" — the far leg's lower 3 rows are a straight 2 px cylinder |
+
+**Base blob approved** (2026-11-26): "승인, 동작 진행" — `big_bulky` from the user's edit 1 plus the answers above
+(`scripts/motion-kit/blob_template.py`, commit 7c1674e). Next: its run 4 + idle 4, requirements asked first.
+
+Motion answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Run 4 style | "0x72 걷기 방식" — the 0x72 walker (12 §7.2): rigid upper body bobs, the legs change stride; no sideways head travel |
+| Fists in the run | "다리와 반대로 흔들기" — each fist swings opposite to its leg, 1 px |
+| Idle 4 | "어깨 들썩임" — breathing sinks (never stretches up) and the shoulders rise and fall 1 px |
+| Timing | "달리기 150 / 대기 200" — run 150 ms per frame, idle 200 ms |
+
+Slim type, user edit 1 (2026-11-26): "이건 슬림형 몹 블랍" — the user's own Piskel drawing of the lean type
+(`blob_templates/user_slim_1_screenshot.png`, read at ~18.5 px per cell). The user's drawing wins over the
+"≈ 46 % head" estimate above. What it shows:
+
+- Head 7 rows, small, sitting right of centre on a short neck gap; figure 29 rows from head top to feet.
+- Torso a tall narrow box (8 px), near shoulder a big block on the left, far shoulder a thin strip on the right.
+- Fists hang beside the lower torso with a 2–3 px gap; the near fist has an ink pixel on top.
+- Legs 6 rows, plain cylinders: near leg 3 px then 2 px, far leg 2–3 px.
+- **Ink is drawn inside the figure**: between head and torso, near shoulder and torso, torso and the far parts, under
+  the torso, and on the right edge of the fists and the far leg; no ink on the left (lit) edges.
+
+Slim answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Ink on the slim type | "오른쪽·아래만 잉크" — the option read "ink only on the edges away from the light (right and bottom), for both body types". So the bulky type changes too: no ink on the left/top (lit) edges. Internal edges: "A 바깥만" (form with renders A/B, `blob_templates/ink_options_AB.png`) — ink only on the right and bottom sides of the outer silhouette, added outside the colours; parts inside are split by shading; the ink the user drew inside the slim figure is replaced by the neighbouring part |
+| Slim height | "29행 그대로" — the lean type is 29 rows head top to feet; the 26-row body is the bulky type's |
+
+**Templates are a guide, not pixels to paste** (2026-11-26, ogre review): "내가 만든 블랍 픽셀을 그대로 욱여 넣지 말고
+조금씩 변형을 줘. 손크기도 머리크기에 준하게 크게 강조하고." — each mob reshapes the blob a little (head, shoulders,
+torso, fists), and big mobs' fists are about the size of the head.
+
+**Base templates set** (2026-11-26): "일단 이게 기본 블롭 템플릿이고 이걸 기반으로 몹들을 디자인하고, 쥐고있는 무기에
+따라 손이나 블롭의 도트를 조금씩 변형하면 될듯" — `big_bulky` and `big_slim` are the base blob templates. Each big
+mob is designed on one of them; the fists and blob pixels are adjusted a little to fit the weapon it holds (in that
+mob's own sheet).
+
+Bulky ink, user edit 2 (2026-11-26): "거인블랍도 잉크라인 다시잡았어" — the user redrew the bulky blob with its ink
+(`blob_templates/user_bulky_2_screenshot.png`, ~18.5 px per cell, 26 rows). Ink sits on the right and bottom of
+the parts, including some part boundaries: under the head, under and right of the near shoulder, between head and
+far shoulder, under the torso, between the legs. The fists and the far leg are as in the answers above (fists
+apart, far leg 2 px).
+
+Ink answer (form, 2026-11-26): "내가 그린 잉크 그대로" — both templates use the ink the user drew, cell for cell
+(bulky edit 2, slim edit 1), replacing "A 바깥만". In motions each ink cell moves with the part whose right/bottom
+edge it is.
+
+Run correction (2026-11-26): "달리기시에 다리가 떼지는게 이상한데? 골반은 그대로고 다리부분 픽셀들만 유동적으로
+걷는것처럼되야지" — the hip (each leg's top row) stays put; only the leg pixels below it move, sheared row by row
+toward the foot, so the legs never come off the body.
+
+Run correction 2 (2026-11-26): "지금은 걷는모션같고, 달리기 모션은 보폭이 더크고 몸도 앞으로 약간 쏠리는 느낌이
+있어야하지 않을까 싶어." — the walker reads as walking. The run gets a bigger stride (feet 2 px from the hip,
+the legs alternating front and back) and a fixed 1 px forward lean of the upper body (12 §7.2), the hip still in
+place.
+
+**Bulky run v2 approved** (2026-11-26): "승인" — `scripts/motion-kit/blob_motion.py` run (commit a282ef7):
+contact / passing / contact / passing at 150 ms, 2 px scissor stride (1 px on the near-forward contact so both feet
+show and the feet stay centred), 1 px forward lean, hip fixed.
+**Bulky idle 4 approved** (2026-11-26): "대기는 괜찮은듯" — sink 1, head a frame late, shoulders drop 1 more, back (200 ms).
+
+Slim motion answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Slim run | "보폭 3px + 쏠림 2px" — the bulky v2 cycle with a 3 px stride at the foot and a 2 px forward lean |
+| Slim idle | "덩치형 그대로" — the bulky idle |
+| Slim timing | "125 / 200" — run 125 ms, idle 200 ms |
+
+Slim run correction (2026-11-26): "달릴때 숨겨진팔쪽 도트로 한칸 더 채워줘야하고 몸 잉크라인이 경계를 따라
+안간듯함." — the far (hidden) fist must not open a gap from the body when it swings (fill the cell), and the body's
+ink must follow its edge: no torso pixel poking out beside the head where the lean opens a seam.
+Then (2026-11-26): "눈에 띄는점 수정이 필요하단거야. 덩치형도 마찬가지인듯" — the red torso showing beside the head when
+the shoulders drop or lean must be fixed in both templates (the approved bulky frames change for this): a gap a
+moving part opens is filled with the hidden (far) arm's colour next to it, not the torso.
+
+**Both templates' motions approved** (2026-11-26): "승인" — bulky run v2 + idle and slim run + idle as of commit
+67f45df (`scripts/motion-kit/blob_motion.py`; gaps filled by the far arm/shoulder/head, slim far fist swings
+vertically). The torso column the user drew between head and far shoulder stays.
+
+Plan from these answers (confirmed with the answers):
+
+- **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
+  attachment later). The lean type comes when a lean boss (skeleton king) is redone.
+- **Canvas:** 40×36, feet centred (±1 px) so a flip does not jump. Body 26 rows: rows 10–35.
+- **Legs:** the leg rule (12 §3): 2 rows under the body, 3 px each, colour only, no foot shape, no ink under the
+  feet.
+- **Fists:** floating, no arms (12 §4).
+- **View:** 3/4, facing right.
+- **Blob colours** (flat, guide only, as 12 §7.1): head grey, torso red, front parts (fist, leg, shoulder) light
+  blue, back parts dark blue, each with `#222222` ink between parts so the edges read.
+- **Output:** `templates/big_bulky.json` with the grid, a per-pixel part mask, the row map (head, shoulders,
+  torso, legs), the feet pivot and the fist anchors; a zoom PNG and a game-scale PNG beside the player and the
+  old ogre.
+
+## Template for a new character
+
+Copy this, fill it in, and get the base sprite approved before any motion.
+
+- **Kind:** player / small mob / elite / boss. The kind sets the shared rules: 12 §2.
+- **Silhouette identity:** what reads at 16 px (hood, hat brim, ears, horns, a quiver…). 1–3 features.
+- **Head framing:** what frames the face (hair, hood, hat, helmet), and any shadow it casts. Custom per character.
+- **Face extras:** tusks, sockets, a beard… Shared face rules are in 12 §3/§4.
+- **Body:** clothing on the common torso box, accents (≤ 3), and the belt/skirt rows.
+- **Ramps:** 0x72 colours per material (base / dark / extra steps).
+- **Item or weapon:** for elites and bosses in the sprite; for players, as a separate item.
+- **Spec pixels:** the hurt and shut-eye edits, the face colour for the head-travel gate, and the leg and foot
+  colours.
+- **Review notes:** the user's feedback on this character, by round: date + the user's words verbatim, added the
+  moment they are given (12 §0).

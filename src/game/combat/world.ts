@@ -10,7 +10,7 @@ import { aimLane, engageHold, flightLane, stayOutHold, type DangerLane, type Dan
 import { CLEAVE_DAMAGE, CLEAVE_RADIUS, cleaveArea, cleaveHits, CROUCH_SCALE, JUMP_HEIGHT, jumpPose, slamLockTime, BOSS_ATTACKS, TONGUE_DAMAGE, TONGUE_HALF_WIDTH, TONGUE_LENGTH, TONGUE_PULL_TIME, pullTarget, shouldPull, tongueHits, BOSS_CHARGE_SPEED, BOSS_TIMING, startSpiral, stepSpiral, type SpiralState, BOSS_ENRAGED_SPEED, BOSS_SLAM_DAMAGE, BOSS_SLAM_RADIUS, bulletAngles, createBossAi, slamHits, slamTracking, stepBossAi, type BossAiState, type BossAttack, bossPose, isCharging, telegraphTime, WARCRY_HASTE_TIME, WARCRY_RADIUS, WARCRY_SUMMONS } from '../../battle/bossAi'
 import { NO_HASTE, hasteMult, type Haste, type StructureKind } from '../../battle/camp'
 import { CURSE_FILM_ALPHA } from '../../battle/dungeonGimmicks'
-import { STRUCTURE_FLASH, STRUCTURE_SHAKE, crackLines, hintBrackets, inView, structureBar, structureBarShown, structureCracked, structureHintLit, structureNumberY, structureShake } from '../../battle/structureFeedback'
+import { STRUCTURE_FLASH, STRUCTURE_SHAKE, collapseOriginX, hintBrackets, inView, structureBar, structureBarShown, structureDamageStage, structureHintLit, structureHitPoint, structureNumberY, structureShake } from '../../battle/structureFeedback'
 import { BOULDER_DAMAGE, BOULDER_EMBED_HOLD, BOULDER_FADE, BOULDER_FLIGHT, BOULDER_RADIUS, HAMMER_SWING_DAMAGE, HAMMER_SWING_KNOCK, HAMMER_SWING_RADIUS, QUAKE_BANDS, QUAKE_DAMAGE, QUAKE_SQUASH, boulderHits, boulderTilt, hammerSwingHits, quakeBand, quakeBandAt, quakeSchedule, quakeZones } from '../../battle/ogre'
 import { BREATH_DAMAGE, FISSURE_BURN_TIME, FISSURE_DAMAGE, FISSURE_GROUND_BURN, FISSURE_RADIUS, IMP_FLAME_RADIUS, LEAP_DAMAGE, LEAP_KNOCK, LEAP_RADIUS, BIG_DEMON_TIMING, breathHits, breathLine, breathTicks, breathZones, type BreathLine, fissureCells, fissureSchedule, fissureZones, impPoints, inCircle } from '../../battle/bigDemon'
 import { CHARGE_LEGS, CHORT_CHARGE, NO_CHARGE, WOGOL_AIM, WOGOL_BURN, WOGOL_FIREBALL_RADIUS, applyPlayerBurn, chargeLaneLength, stepCharge, stepPlayerBurn, type ChargeState, type PlayerBurn } from '../../battle/hell'
@@ -24,7 +24,10 @@ import { NO_BURN_NUMBER, applyBurn, tickBurn, tickBurnNumber, type Burn, type Bu
 import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
-import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN } from '../assets'
+import { DEATH_POP } from './death'
+import { TOWER_HIT } from '../art/custom/towerDamage'
+import { STRUCTURE_DAMAGE_ART, STRUCTURE_HIT } from '../art/custom/structureDamage'
+import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN, firstFrame } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
 
@@ -114,14 +117,34 @@ interface KingState {
   legionCasts: number
 }
 
-/** A structure's kind and owner key, plus its hit look: shake time left, its standing x, cracks once below half HP. */
+/**
+ * A structure with damage art (`custom/structureDamage.ts`): its first intact frame key (`base` of its damage keys), the
+ * loop it plays (null when still), the damage frame shown (0 intact, 1 below 60 % HP, 2 below 30 %) and hits taken.
+ */
+interface StructureDamageLook {
+  base: string
+  anim: string | null
+  stage: 0 | 1 | 2
+  hits: number
+}
+
+/** A new structure's damage look, found from the intact frame its sprite starts on; null for art without one. */
+function damageLook(sprite: Phaser.GameObjects.Sprite): StructureDamageLook | null {
+  const key = sprite.texture.key
+  const base = Object.keys(STRUCTURE_DAMAGE_ART).find((b) => STRUCTURE_DAMAGE_ART[b]?.frames.includes(key))
+  return base ? { base, anim: sprite.anims.currentAnim?.key ?? null, stage: 0, hits: 0 } : null
+}
+
+/** Texture/animation suffix per damage stage. */
+const DAMAGE_SUFFIX = ['', '_d60', '_d30'] as const
+
+/** A structure's kind and owner key, plus its hit look: shake time left, its standing x, its damage art if any. */
 interface StructureLook {
   kind: StructureKind
   key: string
   shake: number
   baseX: number
-  crack: Phaser.GameObjects.Graphics | null
-  seed: number
+  damage: StructureDamageLook | null
   /** Seconds into its one-time hint; -1 = no hint (kind already seen); null = not seen in view yet. */
   hint: number | null
 }
@@ -199,8 +222,21 @@ const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; p
 /** Separation push on a mob overlapping a charging boss (normal neighbours push with 8), so the lane clears. */
 const CHARGE_SHOVE = 40
 /** Bosses that kick up dust while charging: a puff (`fx_death_poof`) behind their feet every CHARGE_DUST_GAP s. */
-const CHARGE_DUST: ReadonlySet<EnemyId> = new Set<EnemyId>(['orc-chief'])
+const CHARGE_DUST: ReadonlySet<EnemyStats['id']> = new Set<EnemyStats['id']>(['orc-chief'])
+
+/** A creature table's entry for a body; structures (`stats.id` 'structure') have none. */
+function of<T>(table: Readonly<Partial<Record<EnemyId, T>>>, e: { stats: EnemyStats }): T | undefined {
+  return e.stats.id === 'structure' ? undefined : table[e.stats.id]
+}
+
+/** A creature's battle art. Only creature code calls it: a structure here is a bug, so it throws. */
+function artOf(e: { stats: EnemyStats }): (typeof ENEMY_ART)[EnemyId] {
+  if (e.stats.id === 'structure') throw new Error('a structure has no creature art')
+  return ENEMY_ART[e.stats.id]
+}
 const CHARGE_DUST_GAP = 0.06
+/** Imp summon ring colours (the big demon's warning and the altar's summon mark). */
+const IMP_RING = { fill: 0xf77622, rim: 0xfeae34 } as const
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
 /** Burn damage numbers: fire orange, lighter than the big-hit orange, so a burn reads apart from hits. */
@@ -223,6 +259,9 @@ const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
   fortress_arrow_hit: [0.5, 0.5],
   bone_arrow_hit: [0.5, 0.5],
   bone_spikes: [11 / 22, 25 / 30],
+  fortress_tower_hit: [TOWER_HIT.pivot[0] / TOWER_HIT.size[0], TOWER_HIT.pivot[1] / TOWER_HIT.size[1]],
+  // every structure's hit chips (`${base}_hit`), pivot = the hit point
+  ...Object.fromEntries(Object.keys(STRUCTURE_DAMAGE_ART).map((base) => [`${base}_hit`, [STRUCTURE_HIT.pivot[0] / STRUCTURE_HIT.size[0], STRUCTURE_HIT.pivot[1] / STRUCTURE_HIT.size[1]] as const])),
 }
 /**
  * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
@@ -345,7 +384,8 @@ export class BattleWorld {
   private readonly bossDamagePct: number
   private readonly onDamage: (amount: number) => void
   /** A tent or war drum was destroyed (it has left `enemies`; the owner swaps its sprite for the wreck). */
-  private readonly onStructureBroken: (structure: Enemy) => void
+  private readonly onStructureBroken: (structure: Enemy) => Phaser.GameObjects.Image | null | void
+  private readonly onStructureHit: (structure: Enemy, from: Point) => void
   /** Multiplier on the damage an enemy takes before its shield (dungeon cursed candles); 1 elsewhere. */
   private readonly damageTakenMult: (enemy: Enemy) => number
   /** Round clock from the last update (buff expiry). */
@@ -373,10 +413,14 @@ export class BattleWorld {
     onDamage?: (amount: number) => void
     /** Where obstacles stand (layered floors). */
     obstacles?: (x: number, y: number, range: number) => readonly Obstacle[]
-    onStructureBroken?: (structure: Enemy) => void
+    /** The owner swaps in the wreck; returning it lets a structure with damage art fall into it first. */
+    onStructureBroken?: (structure: Enemy) => Phaser.GameObjects.Image | null | void
+    /** A structure took a hit with feedback, coming from `from` (its owner shows hit art). */
+    onStructureHit?: (structure: Enemy, from: Point) => void
     damageTakenMult?: (enemy: Enemy) => number
   }) {
     this.onStructureBroken = options.onStructureBroken ?? (() => undefined)
+    this.onStructureHit = options.onStructureHit ?? (() => undefined)
     this.damageTakenMult = options.damageTakenMult ?? (() => 1)
     this.obstacles = options.obstacles ?? null
     this.scene = options.scene
@@ -410,7 +454,8 @@ export class BattleWorld {
   spawnEnemy(enemyId: EnemyId, x: number, y: number): Enemy {
     const stats = enemyStats(this.stageId, this.round, enemyId)
     const art = ENEMY_ART[enemyId]
-    const sprite = this.scene.add.sprite(x, y, `${art.anim}_f0`).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
+    const sprite = this.scene.add.sprite(x, y, firstFrame(art.anim)).setScale(art.scale).play(art.anim).setDepth(entityDepth(y))
+    if (art.origin) sprite.setOrigin(art.origin[0], art.origin[1])
     const enemy: Enemy = {
       sprite, stats, hp: stats.maxHp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius: art.radius, fireTimer: 1 + this.rand(),
       knock: NO_KNOCK, baseScale: art.scale, squashing: false,
@@ -423,15 +468,15 @@ export class BattleWorld {
 
   /**
    * A camp tent or war drum as a static target: `sprite` is already placed (the caller owns its art); weapons pick it
-   * like an enemy. It drops `coins` when destroyed. Its `stats.id` is a placeholder (structures have no enemy entry).
+   * like an enemy. It drops `coins` when destroyed. Its `stats.id` is 'structure' (no creature entry; dev tallies by id).
    */
   addStructure(kind: StructureKind, key: string, sprite: Phaser.GameObjects.Sprite, hp: number, maxHp: number, radius: number, coins: number): Enemy {
-    const stats: EnemyStats = { id: 'goblin', maxHp, speed: 0, damage: 0, coinChance: 1, coinAmount: coins, ranged: false, boss: false, elite: false }
+    const stats: EnemyStats = { id: 'structure', maxHp, speed: 0, damage: 0, coinChance: 1, coinAmount: coins, ranged: false, boss: false, elite: false }
     const enemy: Enemy = {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
       ai: null, aim: null, telegraph: null, zones: [], spiral: null, slamLocked: false, tongueFrom: null, spitAt: null, jump: null, posed: false, pose: null, dustTimer: 0,
-      haste: NO_HASTE, structure: { kind, key, shake: 0, baseX: sprite.x, crack: null, hint: null, seed: [...key].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null, demon: null, charge: null,
+      haste: NO_HASTE, structure: { kind, key, shake: 0, baseX: sprite.x, damage: damageLook(sprite), hint: null }, shield: 0, shieldUntil: 0, shieldGlow: null, quake: null, boulderAt: null, aimShot: null, king: null, demon: null, charge: null,
     }
     this.enemies.push(enemy)
     return enemy
@@ -516,7 +561,7 @@ export class BattleWorld {
     for (const p of this.projectiles) if (p.kind === 'bullet') lanes.push(flightLane(p.sprite, p.vx, p.vy, p.range - p.traveled, p.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
     for (const e of this.enemies) {
       if (!e.aimShot || e.hp <= 0) continue
-      lanes.push(aimLane(e.sprite, e.aimShot.dir, ENEMY_SHOT_RANGE, ENEMY_BULLET_SPEED, e.aimShot.left, ENEMY_AIMED_SHOT[e.stats.id]?.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
+      lanes.push(aimLane(e.sprite, e.aimShot.dir, ENEMY_SHOT_RANGE, ENEMY_BULLET_SPEED, e.aimShot.left, of(ENEMY_AIMED_SHOT, e)?.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
     }
     return lanes
   }
@@ -577,7 +622,12 @@ export class BattleWorld {
       const top = enemy.structure ? structureNumberY(enemy.sprite.y - enemy.sprite.displayHeight / 2) : enemy.sprite.y - 10 * enemy.baseScale
       this.floatNumber(enemy.sprite.x, top, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
-      if (!enemy.structure) {
+      if (enemy.structure) {
+        const from = style.from ?? this.lastPlayer
+        if (enemy.structure.damage) this.structureChips(enemy, enemy.structure.damage, from)
+        this.onStructureHit(enemy, from)
+      }
+      else {
         enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
         this.squash(enemy)
       }
@@ -611,11 +661,16 @@ export class BattleWorld {
       this.bossFellAt = { x: enemy.sprite.x, y: enemy.sprite.y }
     }
     if (enemy.structure) {
-      // the wreck stays: the owner swaps the art; only a puff of dust here
+      // the wreck stays: the owner swaps the art (and destroys the sprite); structures with damage art fall into it
       this.dropTelegraph(enemy)
-      enemy.sprite.clearTint()
-      this.playFx('fx_death_poof', enemy.sprite.x, enemy.sprite.y, DEPTH.weaponFx)
-      this.onStructureBroken(enemy)
+      const s = enemy.sprite
+      s.clearTint()
+      const at = { x: s.x, y: s.y }
+      const pivot = { x: enemy.structure.baseX, y: s.y + (1 - s.originY) * s.displayHeight }
+      const damage = enemy.structure.damage
+      const wreck = this.onStructureBroken(enemy)
+      if (damage && wreck) this.collapse(damage.base, pivot, wreck)
+      else this.playFx('fx_death_poof', at.x, at.y, DEPTH.weaponFx)
       return
     }
     this.deathEffect(enemy)
@@ -632,18 +687,19 @@ export class BattleWorld {
     if (boss || this.deathsThisFrame < MAX_DEATH_BURSTS_PER_FRAME) {
       this.deathsThisFrame += 1
       if (boss) {
-        this.deaths.particleTint = ENEMY_ART[enemy.stats.id].color
+        this.deaths.particleTint = artOf(enemy).color
         this.deaths.emitParticleAt(s.x, s.y, BOSS_DEATH_PARTICLES)
       } else {
-        this.playFx('fx_death_poof', s.x, s.y, DEPTH.weaponFx)
+        // on the position, as for the 0x72 cast: the originals' origin keeps it the same height over the feet
+        this.playFx(DEATH_POP.fx, s.x, s.y, DEPTH.weaponFx)
       }
     }
     if (boss) this.scene.cameras.main.shake(350, 0.01)
     this.scene.tweens.add({
       targets: s,
-      scale: enemy.baseScale * (boss ? 1.6 : 1.35),
+      scale: enemy.baseScale * (boss ? 1.6 : DEATH_POP.scale),
       alpha: 0,
-      duration: boss ? 450 : 140,
+      duration: boss ? 450 : DEATH_POP.ms,
       onComplete: () => s.destroy(),
     })
   }
@@ -703,6 +759,55 @@ export class BattleWorld {
     })
   }
 
+  /**
+   * Damage art: the 60 % / 30 % frames (an animated structure plays the same loop on them); a still structure that an
+   * owner's loop reset (the war drum's beat) goes back to its damage frame.
+   */
+  private showDamage(e: Enemy, d: StructureDamageLook): void {
+    const s = e.sprite
+    const stage = structureDamageStage(e.hp, e.stats.maxHp)
+    if (d.anim && stage !== d.stage) {
+      const frame = Math.max(0, (s.anims.currentFrame?.index ?? 1) - 1)
+      s.play({ key: this.damageAnim(d.anim, DAMAGE_SUFFIX[stage]), startFrame: frame })
+    }
+    d.stage = stage
+    const want = `${d.base}${DAMAGE_SUFFIX[stage]}`
+    if (!d.anim && !s.anims.isPlaying && s.texture.key !== want) s.setTexture(want)
+  }
+
+  /** The loop `anim` on damage frames (`_d60` / `_d30` of each of its frames), made on first use. */
+  private damageAnim(anim: string, suffix: string): string {
+    if (!suffix) return anim
+    const key = `${anim}${suffix}`
+    const base = this.scene.anims.get(anim)
+    if (!this.scene.anims.exists(key) && base) {
+      this.scene.anims.create({ key, frames: base.frames.map((f) => ({ key: `${f.textureKey}${suffix}` })), frameRate: base.frameRate, repeat: base.repeat })
+    }
+    return key
+  }
+
+  /** A hit on a structure: its material's chips on the side facing `from`, at a height that moves hit after hit. */
+  private structureChips(e: Enemy, d: StructureDamageLook, from: Point): void {
+    const s = e.sprite
+    const art = { x: e.structure?.baseX ?? s.x, bottom: s.y + (1 - s.originY) * s.displayHeight, w: s.displayWidth, h: s.displayHeight }
+    const p = structureHitPoint(art, from, d.hits++)
+    this.playFx(`${d.base}_hit`, p.x, p.y, s.depth + 1)
+  }
+
+  /** The structure falls (`${base}_collapse`, on its pivot), then its wreck shows; a wreck dropped meanwhile stays gone. */
+  private collapse(base: string, pivot: Point, wreck: Phaser.GameObjects.Image): void {
+    const first = `${base}_collapse_0`
+    if (!this.scene.textures.exists(first)) return
+    const w = this.scene.textures.get(first).getSourceImage().width
+    wreck.setVisible(false)
+    const c = this.scene.add.sprite(pivot.x, pivot.y, first).setOrigin(collapseOriginX(w, wreck.width), 1).setDepth(wreck.depth)
+    c.once('animationcomplete', () => {
+      c.destroy()
+      if (wreck.active) wreck.setVisible(true)
+    })
+    c.play(`${base}_collapse`)
+  }
+
   /** The tint an enemy shows between hit flashes: enraged boss red, otherwise none. */
   private restTint(enemy: Enemy): void {
     if (enemy.ai?.enraged) enemy.sprite.setTint(ENRAGED_TINT)
@@ -754,11 +859,7 @@ export class BattleWorld {
     enemy.curseGlow = null
     enemy.shieldGlow?.destroy()
     enemy.shieldGlow = null
-    if (enemy.structure) {
-      enemy.structure.crack?.destroy()
-      enemy.structure.crack = null
-      enemy.sprite.x = enemy.structure.baseX
-    }
+    if (enemy.structure) enemy.sprite.x = enemy.structure.baseX
   }
 
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
@@ -988,16 +1089,7 @@ export class BattleWorld {
       const s = e.sprite
       if (look.shake > 0) look.shake = Math.max(0, look.shake - dt)
       s.x = look.baseX + structureShake(look.shake)
-      if (!look.crack && structureCracked(e.hp, e.stats.maxHp)) {
-        look.crack = this.scene.add.graphics().setDepth(s.depth + 0.5)
-        // a light edge one pixel to the right, the dark crack over it, so it reads on any art
-        const lines = crackLines({ x: 0, y: 0 }, s.displayWidth, s.displayHeight, look.seed)
-        look.crack.lineStyle(1, 0xd3bfa9, 0.9)
-        for (const line of lines) look.crack.strokePoints(line.map((p) => ({ x: p.x + 1, y: p.y })))
-        look.crack.lineStyle(1, 0x222222, 1)
-        for (const line of lines) look.crack.strokePoints(line)
-      }
-      look.crack?.setPosition(s.x, s.y)
+      if (look.damage) this.showDamage(e, look.damage)
       // the first structure of each kind seen in a run gets the blinking brackets once
       if (look.hint === null && inView(s, view)) {
         const seen = this.hintsSeen()
@@ -1190,7 +1282,7 @@ export class BattleWorld {
       const d = Math.hypot(player.x - e.sprite.x, player.y - e.sprite.y) || 1
       const ux = (player.x - e.sprite.x) / d
       const uy = (player.y - e.sprite.y) / d
-      if (ENEMY_AIMED_SHOT[e.stats.id]) this.startAim(e, ux, uy)
+      if (of(ENEMY_AIMED_SHOT, e)) this.startAim(e, ux, uy)
       else this.enemyBullet(e, ux, uy)
     }
   }
@@ -1225,6 +1317,13 @@ export class BattleWorld {
     this.fadeOut(g, 220)
   }
 
+  /** An imp's summon ring flashing at `p` and fading over `ms` (the big demon's summon mark, on the floor). */
+  summonMark(p: Point, ms: number): void {
+    const g = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
+    g.fillStyle(IMP_RING.fill, 0.55).fillCircle(p.x, p.y, IMP_FLAME_RADIUS).lineStyle(1, IMP_RING.rim, 1).strokeCircle(p.x, p.y, IMP_FLAME_RADIUS)
+    this.fadeOut(g, ms)
+  }
+
   /** Fades a short-lived drawing out over `ms` and destroys it. */
   private fadeOut(g: Phaser.GameObjects.Graphics, ms: number): void {
     this.flashes.add(g)
@@ -1241,9 +1340,9 @@ export class BattleWorld {
 
   /** Aimed shot: the shooting frame and a thin red line along the locked direction. */
   private startAim(e: Enemy, ux: number, uy: number): void {
-    const aim: AimShot = { dir: { x: ux, y: uy }, left: ENEMY_AIMED_SHOT[e.stats.id]?.aim ?? ARCHER_AIM_TIME, line: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+    const aim: AimShot = { dir: { x: ux, y: uy }, left: of(ENEMY_AIMED_SHOT, e)?.aim ?? ARCHER_AIM_TIME, line: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
     e.aimShot = aim
-    const frame = ENEMY_AIMED_SHOT[e.stats.id]?.frame
+    const frame = of(ENEMY_AIMED_SHOT, e)?.frame
     if (frame && this.scene.textures.exists(frame)) e.sprite.stop().setTexture(frame)
     this.drawAim(e, aim)
   }
@@ -1263,7 +1362,7 @@ export class BattleWorld {
     this.dropAim(e)
     this.enemyArrow(e, aim.dir.x, aim.dir.y)
     this.scene.time.delayedCall(SHOOT_FRAME_HOLD * 1000, () => {
-      if (e.sprite.active && e.hp > 0 && !e.aimShot) e.sprite.play(ENEMY_ART[e.stats.id].anim)
+      if (e.sprite.active && e.hp > 0 && !e.aimShot) e.sprite.play(artOf(e).anim)
     })
   }
 
@@ -1277,7 +1376,7 @@ export class BattleWorld {
   private tickBosses(dt: number, player: Point): void {
     for (const e of this.enemies) {
       if (!e.ai) continue
-      const step = stepBossAi(e.ai, dt, Math.max(0, e.hp) / e.stats.maxHp, BOSS_ATTACKS[e.stats.id] ?? [])
+      const step = stepBossAi(e.ai, dt, Math.max(0, e.hp) / e.stats.maxHp, of(BOSS_ATTACKS, e) ?? [])
       e.ai = step.state
       if (e.spiral) {
         const sp = stepSpiral(e.spiral, dt)
@@ -1303,7 +1402,7 @@ export class BattleWorld {
 
   /** Holds the boss's pose frame for its attack state (slam, jump, charge, roar, cleave), back to the run animation after. */
   private syncPose(e: Enemy): void {
-    const frames = ENEMY_POSE_FRAMES[e.stats.id]
+    const frames = of(ENEMY_POSE_FRAMES, e)
     if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
     const pose = bossPose(e.ai)
     // the skeleton king rocks while he staggers after the spin
@@ -1311,7 +1410,7 @@ export class BattleWorld {
     if (e.sprite.angle !== angle) e.sprite.setAngle(angle)
     // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame. Pose
     // loops (the king's spin) play the same way, on the default origin.
-    const rush = (pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined) ?? (pose ? ENEMY_POSE_ANIMS[e.stats.id]?.[pose] : undefined)
+    const rush = (pose === 'charge' && isCharging(e.ai) ? of(ENEMY_RUSH_ANIM, e)?.key : undefined) ?? (pose ? of(ENEMY_POSE_ANIMS, e)?.[pose] : undefined)
     const frame = rush ?? (pose ? (frames[pose] ?? (pose === 'jump' ? frames.slam : null) ?? null) : null)
     if (frame === e.pose) return
     e.pose = frame
@@ -1319,7 +1418,7 @@ export class BattleWorld {
     const origin = (frame && !rush && POSE_FRAME_ORIGIN[frame]) || [0.5, 0.5]
     if (rush) e.sprite.play(rush)
     else if (frame) e.sprite.stop().setTexture(frame)
-    else e.sprite.play(ENEMY_ART[e.stats.id].anim)
+    else e.sprite.play(artOf(e).anim)
     e.sprite.setOrigin(origin[0], origin[1])
   }
 
@@ -1521,7 +1620,7 @@ export class BattleWorld {
       e.aim = null
       const at = impPoints(s, this.rand() * Math.PI * 2)
       this.demonOf(e).impAt = at
-      for (const p of at) g.fillStyle(0xf77622, 0.35).fillCircle(p.x, p.y, IMP_FLAME_RADIUS).lineStyle(1, 0xfeae34, 0.9).strokeCircle(p.x, p.y, IMP_FLAME_RADIUS)
+      for (const p of at) g.fillStyle(IMP_RING.fill, 0.35).fillCircle(p.x, p.y, IMP_FLAME_RADIUS).lineStyle(1, IMP_RING.rim, 0.9).strokeCircle(p.x, p.y, IMP_FLAME_RADIUS)
       e.zones = at.map((p) => ({ x: p.x, y: p.y, r: IMP_FLAME_RADIUS + PLAYER_RADIUS }))
     } else if (attack === 'legion') {
       // bone hands claw up at the summon points round the king; soldiers stand there when it fires
@@ -1548,12 +1647,12 @@ export class BattleWorld {
   /** The tongue shoots out along its lane at once and draws back over TONGUE_PULL_TIME. */
   /** Shows the boss's open-mouth frame for as long as the tongue is out, then resumes its run animation. */
   private openMouth(e: Enemy, seconds = TONGUE_PULL_TIME): void {
-    const frame = ENEMY_LASH_FRAME[e.stats.id]
+    const frame = of(ENEMY_LASH_FRAME, e)
     if (!frame || !this.scene.textures.exists(frame)) return
     e.sprite.anims.stop()
     e.sprite.setTexture(frame)
     this.scene.time.delayedCall(seconds * 1000, () => {
-      if (e.sprite.active && e.hp > 0) e.sprite.play(ENEMY_ART[e.stats.id].anim)
+      if (e.sprite.active && e.hp > 0) e.sprite.play(artOf(e).anim)
     })
   }
 
@@ -2099,7 +2198,7 @@ export class BattleWorld {
   }
 
   private enemyBullet(from: Enemy, ux: number, uy: number): void {
-    const look = ENEMY_BULLET_FX[from.stats.id]
+    const look = of(ENEMY_BULLET_FX, from)
     const fx = look ? FX_ANIMS[look.fly] : undefined
     const sprite = look && fx
       ? this.scene.add.sprite(from.sprite.x, from.sprite.y, `${look.fly}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile).play(look.fly)
@@ -2112,7 +2211,7 @@ export class BattleWorld {
 
   /** An aimed enemy arrow (orc archer, skeleton archer): an enemy bullet with its arrow look, turned to its heading. */
   private enemyArrow(from: Enemy, ux: number, uy: number): void {
-    const look = ENEMY_AIMED_SHOT[from.stats.id]
+    const look = of(ENEMY_AIMED_SHOT, from)
     if (!look) return
     const fx = look.fireball ? FX_ANIMS[look.fireball.fly] : undefined
     const angle = Math.atan2(uy, ux)

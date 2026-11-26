@@ -1,7 +1,8 @@
 import type Phaser from 'phaser'
 import { STRUCTURE_COINS, stepFireBurn, structureMaxHp } from '../../battle/camp'
 import type { Round } from '../../battle/enemies'
-import { spikesIn, towersIn, type SpikePlate } from '../../battle/fortress'
+import { spikesIn, towerHitPoint, towersIn, type SpikePlate } from '../../battle/fortress'
+import { structureDamageStage } from '../../battle/structureFeedback'
 import {
   OIL_POUR_DAMAGE, OIL_RADIUS, OIL_SLOW, OIL_TICK_DAMAGE, OIL_TOWER_RANGE, OIL_WARN, SPIKE_DAMAGE, SPIKE_ZONE_R, TOWER_AIM, TOWER_ARROW_DAMAGE,
   TOWER_ARROW_RANGE, TOWER_ARROW_SPEED, TOWER_EVERY, TOWER_RANGE, inOilCircle, oilArc, oilDue, oilPool, oilTargets, onPlate, spikeHits, spikeOffset,
@@ -16,6 +17,7 @@ import { createRandom, hashSeed } from '../../core/rng'
 import { stageDef } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FORTRESS_OIL, FORTRESS_SPIKES, FORTRESS_TOWER } from '../art/custom/fortress'
+import { TOWER_COLLAPSE } from '../art/custom/towerDamage'
 import { DEPTH, entityDepth } from '../depth'
 import type { BattleWorld, Enemy } from './world'
 
@@ -44,6 +46,9 @@ interface TowerState {
   clock: TowerClock
 }
 
+/** The tower's frame per damage stage (`structureDamageStage`). */
+const TOWER_FRAMES = [FORTRESS_TOWER.intact.key, 'fortress_tower_d60', 'fortress_tower_d30'] as const
+
 interface TowerSite {
   key: string
   pivot: Point
@@ -51,7 +56,11 @@ interface TowerSite {
   base: Point
   muzzle: Point
   enemy: Enemy | null
-  art: Phaser.GameObjects.Image | null
+  /** The broken tower, or its collapse while it plays. */
+  art: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite | null
+  /** Damage frame shown (0 intact, 1 below 60 % HP, 2 below 30 %) and hits taken, for the chips' spots. */
+  stage: 0 | 1 | 2
+  hits: number
   /** Locked aim target and its line while aiming. */
   aimAt: Point | null
   line: Phaser.GameObjects.Graphics | null
@@ -169,9 +178,17 @@ export class FortressGimmicks {
     if (site) {
       this.endAim(site)
       site.enemy = null
-      site.art = this.wreck(site)
+      site.art = this.collapse(site)
     }
     e.sprite.destroy()
+  }
+
+  /** A hit on a tower: stone chips where it landed (on the drum, the side facing `from`). */
+  hit(e: Enemy, from: Point): void {
+    const site = e.structure ? this.towers.get(e.structure.key) : undefined
+    if (!site?.enemy) return
+    const p = towerHitPoint(site.pivot, from, site.hits++)
+    this.world.playFx('fortress_tower_hit', p.x, p.y, entityDepth(site.pivot.y) + 1)
   }
 
   /** Round over: arrows, warnings and puddles go (towers and plates stay as art). */
@@ -206,7 +223,7 @@ export class FortressGimmicks {
     }
     for (const [key, t] of want) {
       if (this.towers.has(key)) continue
-      const site: TowerSite = { key, pivot: { x: t.x, y: t.y }, base: { x: t.collider.x, y: t.collider.y }, muzzle: t.muzzle, enemy: null, art: null, aimAt: null, line: null }
+      const site: TowerSite = { key, pivot: { x: t.x, y: t.y }, base: { x: t.collider.x, y: t.collider.y }, muzzle: t.muzzle, enemy: null, art: null, stage: 0, hits: 0, aimAt: null, line: null }
       const state = this.stateOf(key)
       if (state.broken) site.art = this.wreck(site)
       else {
@@ -217,6 +234,19 @@ export class FortressGimmicks {
       }
       this.towers.set(key, site)
     }
+  }
+
+  /** The tower falls (TOWER_COLLAPSE, on its own pivot), then the broken tower stays. Collider and targeting are as before. */
+  private collapse(site: TowerSite): Phaser.GameObjects.Sprite {
+    const c = this.scene.add.sprite(site.pivot.x, site.pivot.y, 'fortress_tower_collapse_0')
+      .setOrigin(TOWER_COLLAPSE.pivot[0] / TOWER_COLLAPSE.size[0], TOWER_COLLAPSE.pivot[1] / TOWER_COLLAPSE.size[1])
+      .setDepth(entityDepth(site.pivot.y))
+    c.once('animationcomplete', () => {
+      if (site.art !== c) return
+      c.destroy()
+      site.art = this.wreck(site)
+    })
+    return c.play('fortress_tower_collapse')
   }
 
   private wreck(site: TowerSite): Phaser.GameObjects.Image {
@@ -237,6 +267,12 @@ export class FortressGimmicks {
   /** A standing tower aims at the player in range (target locked for TOWER_AIM s), then shoots along the line. */
   private tickTower(site: TowerSite, dt: number, player: Point): void {
     if (!site.enemy) return
+    // damage art below 60 % and 30 % HP (same size and pivot as the intact tower)
+    const stage = structureDamageStage(site.enemy.hp, site.enemy.stats.maxHp)
+    if (stage !== site.stage) {
+      site.stage = stage
+      site.enemy.sprite.setTexture(TOWER_FRAMES[stage])
+    }
     const state = this.stateOf(site.key)
     const inRange = Math.hypot(player.x - site.base.x, player.y - site.base.y) <= TOWER_RANGE
     const step = stepTower(state.clock, dt, inRange)

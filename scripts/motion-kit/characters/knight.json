@@ -1,0 +1,74 @@
+{
+ "name": "knight",
+ "note": "The user's armless knight (Piskel, third pass) with the helmet highlight clean-up. 26x20 grid of PALETTE_0X72 chars; '.' = empty.",
+ "grid": [
+  "......KKKKK...............",
+  ".....KkjjkkK..............",
+  "....KkjjjBkK..............",
+  "...Kkjkkj3K...............",
+  "..KkjKccSbPKK.............",
+  ".KkkSccSSS3P4K............",
+  ".KySSSSSSSSP4K............",
+  "..Kbbbbbbb33AK............",
+  "..KSP%%K%b3%4K............",
+  "..KSP%fKf%Kh4K............",
+  "..KSP%0ffff04K............",
+  "...KPPSSSSS4K.............",
+  "...KKKKwwwwKK.............",
+  ".....KjjjbjK..............",
+  ".....Kkkk3kK..............",
+  ".....KbWbWbK..............",
+  ".....KkkkkkK..............",
+  ".....KP4KK4K..............",
+  ".....KSK.KPK..............",
+  ".........................."
+ ],
+ "rows": {
+  "head_last": 11,
+  "chest": [
+   12,
+   15
+  ],
+  "skirt": 16,
+  "legs": [
+   17,
+   18
+  ]
+ },
+ "legs": {
+  "x0": 4,
+  "near_x": 6,
+  "far_x": 10,
+  "colours": {
+   "a": "P",
+   "b": "4",
+   "f": "S",
+   "g": "P"
+  }
+ },
+ "hurt": [
+  [
+   7,
+   8,
+   "%"
+  ],
+  [
+   6,
+   9,
+   "K"
+  ],
+  [
+   7,
+   9,
+   "K"
+  ]
+ ],
+ "shut": [
+  [
+   11,
+   9,
+   "K"
+  ]
+ ],
+ "lean": 1
+}

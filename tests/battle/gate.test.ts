@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { GATE_ART_MAX_HEIGHT, GATE_DELAY, GATE_HUD_HEIGHT, GATE_MIN_PLAYER_DIST, GATE_OVERSHOOT, GATE_RISE, GATE_VIEW_MARGIN, gateArt, gateCrackFrame, gateDebris, gateDebrisFrame, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../src/battle/gate'
+import { GATE_ART_MAX_HEIGHT, GATE_DELAY, GATE_HUD_HEIGHT, GATE_MIN_PLAYER_DIST, GATE_OVERSHOOT, GATE_RISE, GATE_VIEW_MARGIN, gateArt, gateCrackFrame, gateDebris, gateDebrisFrame, gateEntered, gateFor, gateOnHazard, gatePhase, gatePull, gateRise, GATE_HAZARD_CLEAR, pickGateSpot } from '../../src/battle/gate'
+import { altarsIn, hellHazardNear } from '../../src/battle/hellField'
 
 const never = () => false
 
@@ -86,5 +87,73 @@ describe('gate', () => {
   it('names the next theme and has no next one after the last', () => {
     expect(gateFor('fortress')).toMatchObject({ kind: 'stairs', next: 'dungeon' })
     expect(gateFor('abyss').next).toBeNull()
+  })
+})
+
+describe('gate off hell hazards (QA 22)', () => {
+  it('never rises on a crack, vent, lava body or altar sigil, whatever the seed and where the boss fell', () => {
+    let moved = 0
+    for (let seed = 1; seed <= 20; seed++) {
+      const near = (q: { x: number; y: number }, r: number) => hellHazardNear(q, r, seed)
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2
+        const player = { x: Math.cos(a * 3) * 150, y: Math.sin(a * 2) * 150 }
+        const bossAt = { x: player.x + Math.cos(a) * 110, y: player.y + Math.sin(a) * 110 }
+        const view = { x: player.x - 180, y: player.y - 320, width: 360, height: 640 }
+        const at = pickGateSpot(bossAt, player, (p) => gateOnHazard(p, near), view)
+        expect(gateOnHazard(at, near)).toBe(false)
+        if (gateOnHazard(bossAt, near)) moved++
+      }
+    }
+    // the check was exercised: some boss spots did sit on a hazard and the gate moved off
+    expect(moved).toBeGreaterThan(5)
+  })
+
+  it('keeps clear of a crack by its foot and by its body above', () => {
+    const crackAt = (q: { x: number; y: number }, r: number) => Math.abs(q.y) <= r && Math.abs(q.x) < 40
+    expect(gateOnHazard({ x: 0, y: GATE_HAZARD_CLEAR.r + 1 }, crackAt)).toBe(true) // its body above reaches the line
+    expect(gateOnHazard({ x: 0, y: GATE_HAZARD_CLEAR.up + GATE_HAZARD_CLEAR.r + 1 }, crackAt)).toBe(false)
+    expect(gateOnHazard({ x: 0, y: -GATE_HAZARD_CLEAR.r - 1 }, crackAt)).toBe(false)
+  })
+})
+
+describe('gate spot when the view has no clear spot (QA 23)', () => {
+  const player = { x: 0, y: 0 }
+  const view = { x: -180, y: -320, width: 360, height: 640 }
+  const m = GATE_VIEW_MARGIN
+  const inMargins = (p: { x: number; y: number }) => p.x >= view.x + m.side && p.x <= view.x + view.width - m.side && p.y >= view.y + m.top && p.y <= view.y + view.height - m.bottom
+  const inView = (p: { x: number; y: number }) => p.x >= view.x && p.x <= view.x + view.width && p.y >= view.y && p.y <= view.y + view.height
+
+  it('drops the margins first: a clear spot in the bare view beats the blocked inner view', () => {
+    const at = pickGateSpot({ x: 0, y: -150 }, player, inMargins, view)
+    expect(inMargins(at)).toBe(false)
+    expect(inView(at)).toBe(true)
+  })
+
+  it('then looks outside the view rather than stand on a hazard', () => {
+    const at = pickGateSpot({ x: 0, y: -150 }, player, inView, view)
+    expect(inView(at)).toBe(false)
+    expect(Math.hypot(at.x, at.y)).toBeGreaterThanOrEqual(GATE_MIN_PLAYER_DIST)
+  })
+
+  it('stays put only when nothing is clear within its search radius', () => {
+    const start = { x: 0, y: -150 }
+    expect(pickGateSpot(start, player, () => true, view)).toEqual(start)
+  })
+})
+
+describe('hell hazards in the boss round', () => {
+  it('leave out the altar sigils, as the boss round places no altar', () => {
+    let checked = 0
+    for (let seed = 1; seed <= 10; seed++) {
+      for (const a of altarsIn({ x: -800, y: -800, w: 1600, h: 1600 }, seed)) {
+        const p = { x: a.collider.x + 40, y: a.collider.y }
+        // only the sigil there: no other hazard within the same reach
+        if (hellHazardNear(p, 0, seed, false)) continue
+        expect(hellHazardNear(p, 0, seed)).toBe(true)
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(3)
   })
 })

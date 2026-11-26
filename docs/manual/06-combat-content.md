@@ -44,8 +44,8 @@ ranged with the aimed shot above (`skeleton_archer_shoot`, `bone_arrow`, `bone_a
 (16×16, `SKELETON_ARCHER_SIZE`), scale 1, radius 6. Both spawn in dungeon waves (soldiers from W2, archers from W3) and
 stand up from the skeleton king's legion.
 
-**Hell enemies (draft)** (hell spec §0, rules in `src/battle/hell.ts`; `DRAFT_STAGES.hell` in `src/core/data/stages.ts`,
-reachable only by `?dev=battle&stage=hell` until its floor is approved and it moves into `STAGES`). Art (approved
+**Hell enemies** (hell spec §0, rules in `src/battle/hell.ts`; `STAGES.hell` in `src/core/data/stages.ts`, opened
+2026-11-26 after the dungeon). Art (approved
 2026-11-26, `custom/hellUnits.ts`): `chort_run_anim` / `wogol_run_anim` (0x72) at scale 1; `chort_brute_run` (16×23, the
 darkened chort with a red rim) at scale 1.5 by the user's decision. Big demon poses in `ENEMY_POSE_FRAMES`: `breath`
 (`big_demon_breath`, 48×36 on the run frame's centre and feet row) from the breath warning to the end of the jet,
@@ -93,14 +93,16 @@ theme's `fx_gate_debris` frames (`gateDebrisFrame`) on gravity arcs (`gateDebris
 hint, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT` 2 px until 1.2 s, thumps down at 1.3 s (a
 thin floor ring behind the gate, `GATE_THUMP_RING` 16 → 34 px over 0.25 s, and a short shake), idle from 1.4 s; it can be entered only after
 that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 68 = tallest gate art `GATE_ART_MAX_HEIGHT` 48 + HUD `GATE_HUD_HEIGHT` 16 + 4, sides and bottom 24),
-pulled toward the player when the boss fell near the edge. Off screen it gets a view-edge arrow
+pulled toward the player when the boss fell near the edge. In hell it also keeps off the floor hazards (`gateOnHazard`,
+`hellHazardNear`: cracks, vents, lava and, outside the boss round, altar sigils). With no clear spot inside the margins it
+tries the bare view, then anywhere within `GATE_SEARCH_RADIUS` 240 (QA 23). Off screen it gets a view-edge arrow
 (`edgeArrow` in `src/battle/field.ts`, drawn by `drawEdgeArrow` in `src/game/combat/marker.ts`, shared with the chests).
 Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is pulled in and shrinks over `GATE_PULL`
 0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
 `BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Once the boss is down, later hits show no damage numbers (`floatNumber` skips them
 unless forced) and the numbers still floating fade out over 0.2 s (`fadeNumbers`), so nothing hangs over the kill. Abandoning while the gate is open
-still records a clear. Art (user-approved 2026-11-26 as of pixelfx map-hell `0d10961` — render the `gate-*` records from that commit, not
-later ones whose material changes the user rejected; `gateArt`): `gateFor(stageId).kind` names the next
+still records a clear. Art (user-approved 2026-11-26; rendered from pixelfx map-hell `8a5a7f4` — top-left light fix in `solid()` and the
+dungeon crack contrast; material changes after that stay opt-in; `gateArt`): `gateFor(stageId).kind` names the next
 theme's gate (spec §2; `default` = ladder). The picture stands on its pivot at the gate's foot under a floor-line mask
 (`gateMask`, cut at the art's bottom edge so its ground shadow shows) and is moved up with the rise, so it comes out
 whole. Gates that lead down (stairs, hole, ladder) rise as their standing frame alone (`fx_gate_<kind>_frame`) and
@@ -211,9 +213,16 @@ thin HP bar (`structureBar`: 14–24 px wide, 3 px, dark outline, red two-tone f
 while the player is within `STRUCTURE_BAR_RANGE` 200 px or once it is damaged (`structureBarShown`). A hit flashes it
 white for `STRUCTURE_FLASH` 0.06 s (creatures flash red) and shakes it ±1 px for `STRUCTURE_SHAKE.time` 0.15 s around its
 standing x (`StructureLook.baseX`); the damage number starts `STRUCTURE_NUMBER_GAP` 6 px above the bar's outline (`structureNumberY`), so it never covers
-the bar. Below `STRUCTURE_CRACK_AT` 0.5 HP two zigzag cracks are drawn over the art (`crackLines`, a Graphics just above
-the sprite: a dark `#222222` line with a light `#d3bfa9` edge one pixel to its right); the art itself is not darkened. Damage-
-state frames from map design would replace the tint and cracks.
+the bar. Every structure has damage art (approved 2026-11-26; the drawn crack lines are gone): below 60 % / 30 % HP
+(`structureDamageStage`) it shows its `_d60` / `_d30` frames, each hit with feedback throws its material's chips
+(6 frames, 0.25 s) on the side facing the shot, and when destroyed it collapses into its wreck. The fortress tower does
+this in `FortressGimmicks` (`custom/towerDamage.ts`, manual 05). The camp tent and drum, the living tombstone and
+coffin, the cursed candelabrum and the hell altar go through `BattleWorld` (`custom/structureDamage.ts`,
+`STRUCTURE_DAMAGE_ART` keyed by the first intact frame): a still structure swaps texture (and goes back to it after
+the drum's beat), an animated one plays its loop on the damage frames (`_d60` / `_d30` loops made on first use); chips
+via `structureHitPoint`; on the kill the owner returns its wreck, which stays hidden while `${base}_collapse` (8
+frames at 18 fps) plays on the pivot with origin `collapseOriginX`, so its last frame lands exactly on the wreck. Owner
+logic (the candelabrum snuffing out, tomb glow and raising, tent spawns) is unchanged.
 The first structure of each kind that comes into view in a run gets four white corner brackets round its art
 (`hintBrackets`) blinking `STRUCTURE_HINT_BLINKS` 4 times over `STRUCTURE_HINT_TIME` 1.6 s, no text. The kinds already
 hinted live in the game registry (`structureHintsSeen`), cleared when a wave-1 round starts.

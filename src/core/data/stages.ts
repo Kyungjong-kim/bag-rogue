@@ -71,7 +71,7 @@ export interface StageTheme {
   /** Mud puddles on the field that slow the player (swamp). */
   puddles: boolean
   /** Layered floor set (chunked ground with decals and obstacle props), or null for the 0x72 tile-pattern floor. */
-  layers: 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon' | null
+  layers: 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon' | 'hell' | null
   /** Campfires on the field (camp): burn the player, avoided by the bot. */
   campfires?: boolean
   /** Spike trap plates on the field (fortress, `spikesIn`); drawn retracted for now. */
@@ -117,7 +117,7 @@ export const STAGE_INFO: Readonly<Record<StageId, { name: string; bossName: stri
   camp: { name: '캠프', bossName: '오크 족장' },
   fortress: { name: '요새', bossName: '오가' },
   dungeon: { name: '던전', bossName: '해골 왕' },
-  hell: { name: '지옥', bossName: null },
+  hell: { name: '지옥', bossName: '대악마' },
   abyss: { name: '심연', bossName: null },
 }
 
@@ -240,19 +240,11 @@ export const STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
     ],
     boss: { enemyId: 'skeleton-king', hp: 4500, minionHpMult: hpMult(5), minions: [{ enemyId: 'skeleton', every: 1.0 }, { enemyId: 'zombie', every: 1.5 }] },
   },
-}
-
-/**
- * Themes being built that are not playable yet (not in STAGES, so no unlock, no menu): reachable only through dev
- * battles (`?dev=battle&stage=hell`). Hell (hell spec §0) waits for its approved floor before it moves into STAGES;
- * its waves are a first pass for the balance session.
- */
-export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
   hell: {
     id: 'hell',
     name: '지옥',
     hpScale: 1.35,
-    theme: { puddles: false, layers: null },
+    theme: { puddles: false, layers: 'hell' },
     enemies: {
       imp: late(enemy('imp', '임프', 8, 75, 4)),
       chort: late(enemy('chort', '초르트', 36, 40, 10)),
@@ -260,16 +252,25 @@ export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {
       'chort-brute': elite('chort-brute', '성난 초르트', 150, 38, 14),
       'big-demon': boss('big-demon', '대악마', 1, 30, 18),
     },
+    // opened 2026-11-26 (user: 「승인, 지옥 열기」): unlocks after the dungeon is cleared
     waves: [
-      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'imp', every: 0.8 }, { enemyId: 'chort', every: 3 }] },
-      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'imp', every: 0.7 }, { enemyId: 'chort', every: 2.5 }, { enemyId: 'wogol', every: 6 }] },
-      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'imp', every: 0.6 }, { enemyId: 'chort', every: 2 }, { enemyId: 'wogol', every: 5 }] },
-      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'imp', every: 0.5 }, { enemyId: 'chort', every: 1.6 }, { enemyId: 'wogol', every: 4.5 }, { enemyId: 'chort-brute', every: 12 }] },
-      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'imp', every: 0.4 }, { enemyId: 'chort', every: 1.3 }, { enemyId: 'wogol', every: 4 }, { enemyId: 'chort-brute', every: 8 }] },
+      // balance first pass (2026-11-26): about 12 % above the dungeon's HP/s on every wave; the extra comes from chorts
+      // (the charge is the theme's threat), wogol fireballs at under half the dungeon's ranged rate
+      { duration: 30, hpMult: hpMult(1), maxAlive: 60, spawns: [{ enemyId: 'imp', every: 0.8 }, { enemyId: 'chort', every: 2.5 }] },
+      { duration: 40, hpMult: hpMult(2), maxAlive: 90, spawns: [{ enemyId: 'imp', every: 0.6 }, { enemyId: 'chort', every: 1.3 }, { enemyId: 'wogol', every: 10 }] },
+      { duration: 50, hpMult: hpMult(3), maxAlive: 120, spawns: [{ enemyId: 'imp', every: 0.45 }, { enemyId: 'chort', every: 1.0 }, { enemyId: 'wogol', every: 6 }] },
+      { duration: 60, hpMult: hpMult(4), maxAlive: 160, spawns: [{ enemyId: 'imp', every: 0.4 }, { enemyId: 'chort', every: 0.75 }, { enemyId: 'wogol', every: 5 }, { enemyId: 'chort-brute', every: 10 }] },
+      { duration: 60, hpMult: hpMult(5), maxAlive: 200, spawns: [{ enemyId: 'imp', every: 0.35 }, { enemyId: 'chort', every: 0.6 }, { enemyId: 'wogol', every: 4 }, { enemyId: 'chort-brute', every: 6 }] },
     ],
     boss: { enemyId: 'big-demon', hp: 5000, minionHpMult: hpMult(5), minions: [{ enemyId: 'imp', every: 1.0 }, { enemyId: 'wogol', every: 4 }] },
   },
 }
+
+/**
+ * Themes being built that are not playable yet (not in STAGES, so no unlock, no menu): reachable only through dev
+ * battles (`?dev=battle&stage=<id>`). Empty since hell opened (2026-11-26).
+ */
+export const DRAFT_STAGES: Readonly<Partial<Record<StageId, StageDef>>> = {}
 
 /** The theme has playable content. */
 export function isAvailable(id: StageId): boolean {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { candlesIn } from '../../battle/dungeon'
-import { DIRT_SPAN, FIELD_CHUNK, FLOOR_SETS, FIELD_TILE, FIELD_TILES, chunkLayout, dirtMask, propColliders, type ChunkLayout, type FloorSet, type PlacedProp, type WorldCollider } from '../../battle/fieldDeco'
+import { DIRT_SPAN, FIELD_CHUNK, FLOOR_SETS, FIELD_TILE, FIELD_TILES, campMarksIn, chunkLayout, dirtMask, propColliders, type ChunkLayout, type GroundMark, type FloorSet, type PlacedProp, type WorldCollider } from '../../battle/fieldDeco'
 import { gridToRgba, type Sprite } from '../art/grid'
 import { paintMeadowDirt } from '../art/custom/forest'
 import { DEPTH, entityDepth } from '../depth'
@@ -142,7 +142,17 @@ export class ChunkFloor {
 
     rt.beginDraw()
     layout.base.forEach((tile, i) => put(`${set}_base_${tile}`, (i % FIELD_TILES) * FIELD_TILE, Math.floor(i / FIELD_TILES) * FIELD_TILE))
+    // the camp's world-space marks (trodden earth under the patches, the scorch over them), drawn by every chunk they overlap
+    const marks = campMarksIn(set, { x: cx * FIELD_CHUNK, y: cy * FIELD_CHUNK, w: FIELD_CHUNK, h: FIELD_CHUNK }, this.seed)
+    const putMark = (m: GroundMark): void => {
+      const key = `${set}_patch_${m.kind}`
+      const img = this.scene.textures.get(key).getSourceImage()
+      put(key, Math.round(m.x - cx * FIELD_CHUNK - img.width / 2), Math.round(m.y - cy * FIELD_CHUNK - img.height / 2))
+    }
+    const scorch = FLOOR_SETS[set].groundMarks?.scorch.kind
+    for (const m of marks) if (m.kind !== scorch) putMark(m)
     for (const p of layout.patches) put(`${set}_patch_${p.kind}`, p.x, p.y, p.flip)
+    for (const m of marks) if (m.kind === scorch) putMark(m)
     if (painter) put(dirtKey, 0, 0)
     // the cursed rings' faint glyph, on the floor of every chunk it overlaps
     if (FLOOR_SETS[set].candleRings) {

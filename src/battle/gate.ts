@@ -131,14 +131,21 @@ export function gateDebris(i: number, t: number, foot: Point): Point | null {
   return { x: foot.x + vx * t, y: foot.y + y }
 }
 
+/** How far from its start `pickGateSpot` looks for a clear spot (8 px rings). */
+export const GATE_SEARCH_RADIUS = 240
+
 /**
  * Gate spot: the boss's spot pushed out to GATE_MIN_PLAYER_DIST, kept inside `view` by GATE_VIEW_MARGIN (pulled toward
- * the player, so its top never reaches the HUD), else the nearest free far-enough ring spot inside the view (8 px rings, ≤160).
+ * the player, so its top never reaches the HUD), else the nearest free far-enough ring spot inside the view; failing
+ * that inside the bare view, then anywhere. Only when nothing is clear within GATE_SEARCH_RADIUS does it stay put.
  */
 export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) => boolean, view?: { x: number; y: number; width: number; height: number }): Point {
   const far = (p: Point) => Math.hypot(p.x - player.x, p.y - player.y) >= GATE_MIN_PLAYER_DIST
   const m = GATE_VIEW_MARGIN
-  const inside = (p: Point) => !view || (p.x >= view.x + m.side && p.x <= view.x + view.width - m.side && p.y >= view.y + m.top && p.y <= view.y + view.height - m.bottom)
+  // the view rule loosens step by step when no clear spot fits (QA 23): full margins, a bare view, then anywhere
+  const rules = view ? [m, { top: 0, side: 0, bottom: 0 }, null] : [null]
+  const insideOf = (margin: { top: number; side: number; bottom: number } | null) => (p: Point) =>
+    !view || !margin || (p.x >= view.x + margin.side && p.x <= view.x + view.width - margin.side && p.y >= view.y + margin.top && p.y <= view.y + view.height - margin.bottom)
   const clamp = (p: Point): Point => (view ? { x: Math.min(view.x + view.width - m.side, Math.max(view.x + m.side, p.x)), y: Math.min(view.y + view.height - m.bottom, Math.max(view.y + m.top, p.y)) } : p)
   let start = bossAt
   if (!far(start)) {
@@ -149,24 +156,38 @@ export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) =
   }
   start = clamp(start)
   if (far(start) && !blocked(start)) return start
-  for (let r = 8; r <= 160; r += 8) {
-    const steps = Math.max(8, Math.round((2 * Math.PI * r) / 8))
-    let best: Point | null = null
-    let bestD = Infinity
-    for (let i = 0; i < steps; i++) {
-      const a = (i / steps) * Math.PI * 2
-      const p = { x: start.x + Math.cos(a) * r, y: start.y + Math.sin(a) * r }
-      if (!far(p) || !inside(p) || blocked(p)) continue
-      // on one ring, prefer the spot farthest from the player (away from where it came from)
-      const dp = -Math.hypot(p.x - player.x, p.y - player.y)
-      if (dp < bestD) {
-        bestD = dp
-        best = p
+  for (const rule of rules) {
+    const inside = insideOf(rule)
+    for (let r = 8; r <= GATE_SEARCH_RADIUS; r += 8) {
+      const steps = Math.max(8, Math.round((2 * Math.PI * r) / 8))
+      let best: Point | null = null
+      let bestD = Infinity
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2
+        const p = { x: start.x + Math.cos(a) * r, y: start.y + Math.sin(a) * r }
+        if (!far(p) || !inside(p) || blocked(p)) continue
+        // on one ring, prefer the spot farthest from the player (away from where it came from)
+        const dp = -Math.hypot(p.x - player.x, p.y - player.y)
+        if (dp < bestD) {
+          bestD = dp
+          best = p
+        }
       }
+      if (best) return best
     }
-    if (best) return best
   }
   return start
+}
+
+/**
+ * Room a gate keeps from floor hazards (QA 22: it rose on a hell crack): a circle of `r` round its foot and one round
+ * its body `up` px above (the gate art is up to 44 wide and 48 tall, its pivot at the bottom).
+ */
+export const GATE_HAZARD_CLEAR = { r: 22, up: 24 } as const
+
+/** Would a gate at `p` stand on a hazard? `near(q, r)`: is there a hazard within `r` of `q`. */
+export function gateOnHazard(p: Point, near: (q: Point, r: number) => boolean): boolean {
+  return near(p, GATE_HAZARD_CLEAR.r) || near({ x: p.x, y: p.y - GATE_HAZARD_CLEAR.up }, GATE_HAZARD_CLEAR.r)
 }
 
 /** Do the player's feet stand in the gate? */

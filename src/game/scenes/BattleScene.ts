@@ -5,7 +5,8 @@ import { TONGUE_PULL_TIME, pullPosition } from '../../battle/bossAi'
 import { footPoint, type Point } from '../../battle/geometry'
 import { BOSS_ENTRY_MARGIN, CAMERA_ZOOM, PLAYER_RADIUS } from '../../battle/constants'
 import { edgeArrow, pointOutside } from '../../battle/field'
-import { GATE_DEBRIS, GATE_DELAY, GATE_FLOOR_TONES, GATE_THUMP_RING, gateArt, gateCrackFrame, gateDebrisFrame, GATE_PULL, GATE_FADE, GATE_RADIUS, GATE_RISE, gateDebris, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
+import { GATE_DEBRIS, GATE_DELAY, GATE_FLOOR_TONES, GATE_THUMP_RING, gateArt, gateCrackFrame, gateDebrisFrame, GATE_PULL, GATE_FADE, GATE_RADIUS, GATE_RISE, gateDebris, gateEntered, gateFor, gateOnHazard, gatePhase, gatePull, gateRise, pickGateSpot } from '../../battle/gate'
+import { hellHazardNear } from '../../battle/hellField'
 import { obstacleExtent, pushOut, type Obstacle } from '../../battle/obstacles'
 import { NO_KNOCK, stepKnock, type Knock } from '../../battle/knockback'
 import { MUD_SLOW, inPuddle, puddlesIn, type Puddle } from '../../battle/puddles'
@@ -17,6 +18,7 @@ import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, hurt, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
+import { endPlan, type EndStep } from '../../battle/endPlan'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../battle/training'
 import type { Loadout } from '../../core/bag/loadout'
@@ -24,8 +26,10 @@ import { copySlots, createWeaponTimers, tickWeapons } from '../../battle/volley'
 import { WAVE_COUNT } from '../../core/constants'
 import { stageDef, type EnemyId } from '../../core/data/stages'
 import { createRandom } from '../../core/rng'
-import { CHARACTER_ANIMS } from '../assets'
+import { CHARACTER_ANIMS, firstFrame } from '../assets'
 import { FX_ANIMS } from '../art/gen/fx'
+import { heroAnim, hitUntil } from '../art/originalCast'
+import { DEATH_POP, deathTime } from '../combat/death'
 import { VIEW_H, VIEW_W } from '../view'
 import { fireWeapon } from '../combat/weapons'
 import { BattleWorld, type Enemy } from '../combat/world'
@@ -83,6 +87,8 @@ export class BattleScene extends Phaser.Scene {
   private timers: { left: number }[] = []
   private keys!: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>
   private elapsed = 0
+  /** Scene time (ms, runs through hit-stop) until which the player shows its hit frame. */
+  private hitFrameUntil = 0
   private over = false
   /** Dev bot drives the movement (`?bot=1`). */
   private autopilot = false
@@ -182,7 +188,8 @@ export class BattleScene extends Phaser.Scene {
     this.drawFloor()
 
     const anims = CHARACTER_ANIMS[characterId]
-    this.player = this.add.sprite(0, 0, `${anims.idle}_f0`).play(anims.idle)
+    this.player = this.add.sprite(0, 0, firstFrame(anims.idle)).play(anims.idle)
+    if (anims.origin) this.player.setOrigin(anims.origin[0], anims.origin[1])
     this.state = createPlayerState(loadout.player)
     this.world = new BattleWorld({
       scene: this,
@@ -199,6 +206,9 @@ export class BattleScene extends Phaser.Scene {
       bossDamagePct: loadout.player.bossDamagePct,
       onDamage: (amount) => recordDamage(this.dps, this.elapsed, amount),
       onStructureBroken: (e) => this.structureBroken(e),
+      onStructureHit: (e, from) => {
+        if (e.structure?.kind === 'tower') this.fortress?.hit(e, from)
+      },
       damageTakenMult: (e) => this.dungeon?.damageMult(e) ?? 1,
     })
     if (this.campGimmicks()) this.camp = new CampGimmicks(this, this.world, seed, stageId, round, () => this.events.emit('drum-warning'))
@@ -296,18 +306,21 @@ export class BattleScene extends Phaser.Scene {
     return stageDef(this.config.stageId).theme.layers === 'dungeon' && !this.config.training
   }
 
-  /** Lava, cracks, fire vents and demon altars (hell spec §1-§3; the theme is a dev-only draft for now). */
+  /** Lava, cracks, fire vents and demon altars (hell spec §1-§3), in every hell battle but the training room. */
   private hellGimmicks(): boolean {
     return this.config.stageId === 'hell' && !this.config.training
   }
 
-  /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck). */
-  private structureBroken(e: Enemy): void {
+  /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck, returned for the collapse). */
+  private structureBroken(e: Enemy): Phaser.GameObjects.Image | null {
     const kind = e.structure?.kind
-    if (kind === 'tower') this.fortress?.broken(e)
-    else if (kind === 'tomb' || kind === 'candelabrum') this.dungeon?.broken(e)
-    else if (kind === 'altar') this.hell?.broken(e)
-    else this.camp?.broken(e)
+    if (kind === 'tower') {
+      this.fortress?.broken(e) // the tower plays its own collapse
+      return null
+    }
+    if (kind === 'tomb' || kind === 'candelabrum') return this.dungeon?.broken(e) ?? null
+    if (kind === 'altar') return this.hell?.broken(e) ?? null
+    return this.camp?.broken(e) ?? null
   }
 
   /** Obstacle props near the player as soft zones for the dev bot: a circle round each footprint (a rect's corners too), 8 px wider. */
@@ -480,6 +493,12 @@ export class BattleScene extends Phaser.Scene {
     this.world.floatNumber(this.player.x, this.player.y - 16, damage, { color: '#ff5d5d', size: 10, prefix: '-', force: true })
     this.player.setTint(0xff3b3b)
     this.time.delayedCall(110, () => this.player.clearTint())
+    // the hit frame starts at the hurt, through the hit-stop that follows, so it shows under the red flash (QA 20)
+    const anims = CHARACTER_ANIMS[this.config.characterId]
+    if (anims.hit) {
+      this.hitFrameUntil = hitUntil(this.time.now, anims.hit)
+      this.player.play(anims.hit, true)
+    }
     this.cameras.main.shake(120, 0.006)
     this.hitStop = requestHitStop(this.hitStop, HIT_STOP.playerHit, this.elapsed)
     this.events.emit('player-hit', damage)
@@ -608,7 +627,9 @@ export class BattleScene extends Phaser.Scene {
     if (!gate) return
     gate.t += dt
     if (gatePhase(gate.t) === 'waiting') return
-    gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0, this.cameras.main.worldView)
+    // off obstacles and, in hell, off the floor hazards (cracks, vents, lava, altar sigils) like any obstacle (QA 22)
+    const onHazard = (p: Point): boolean => this.hell !== null && gateOnHazard(p, (q, r) => hellHazardNear(q, r, this.config.seed, this.config.round.kind !== 'boss'))
+    gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0 || onHazard(p), this.cameras.main.worldView)
     const at = gate.at
     this.drawGate(gate, at)
     const arrow = edgeArrow(this.cameras.main.worldView, at)
@@ -738,10 +759,9 @@ export class BattleScene extends Phaser.Scene {
     }
     this.player.setDepth(entityDepth(this.player.y))
     const anims = CHARACTER_ANIMS[this.config.characterId]
-    if (len > 0.1) {
-      this.player.play(anims.run, true)
-      if (Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
-    } else this.player.play(anims.idle, true)
+    if (len > 0.1 && Math.abs(x) > 0.05) this.player.setFlipX(x < 0)
+    // the original knight holds its hit frame for a moment after a hit (manual 12 §5)
+    this.player.play(heroAnim(this.time.now, this.hitFrameUntil, len > 0.1, anims), true)
   }
 
   /** The boss walks in from just above the view; minions start spawning from now on. */
@@ -754,7 +774,7 @@ export class BattleScene extends Phaser.Scene {
 
   private checkEnd(): void {
     const round = this.config.round
-    if (isDead(this.state)) return this.finish({ kind: 'died' })
+    if (isDead(this.state)) return this.finish({ kind: 'died' }, false, CHARACTER_ANIMS[this.config.characterId].death === true)
     if (round.kind === 'boss') {
       if (this.world.bossDefeated) return this.openGate()
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
@@ -767,21 +787,42 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  private finish(result: BattleResult, timedOut = false): void {
+  /** Ends the battle along `endPlan`; `death`: the hero plays the death look, which the banner waits for. */
+  private finish(result: BattleResult, timedOut = false, death = false): void {
     if (this.over) return
     this.over = true
     this.tweens.timeScale = 1
-    this.world.clear()
-    this.fortress?.clear()
-    this.dungeon?.clear()
-    this.hell?.clear()
-    if (timedOut) {
-      this.cameras.main.shake(600, 0.01)
-      this.cameras.main.flash(300, 177, 62, 83)
+    const steps: Record<EndStep, () => void> = {
+      clear: () => {
+        this.world.clear()
+        this.fortress?.clear()
+        this.dungeon?.clear()
+        this.hell?.clear()
+        if (timedOut) {
+          this.cameras.main.shake(600, 0.01)
+          this.cameras.main.flash(300, 177, 62, 83)
+        }
+      },
+      death: () => this.heroDeath(),
+      banner: () => this.events.emit('battle-finishing', result, { timedOut }),
+      ended: () => this.game.events.emit(BATTLE_ENDED, result),
     }
-    this.events.emit('battle-finishing', result, { timedOut })
-    this.time.delayedCall(1200, () => this.game.events.emit(BATTLE_ENDED, result))
+    for (const { step, at } of endPlan(death ? deathTime() : 0)) {
+      if (at > 0) this.time.delayedCall(at, steps[step])
+      else steps[step]()
+    }
   }
+
+  /** The hero dies like the bodies on the field: white flash, a pop that fades out, and the puff on its position. */
+  private heroDeath(): void {
+    const p = this.player
+    this.tweens.killTweensOf(p)
+    p.stop().setTintFill(0xffffff)
+    this.world.playFx(DEATH_POP.fx, p.x, p.y, DEPTH.weaponFx)
+    this.tweens.add({ targets: p, scale: DEATH_POP.scale, alpha: 0, duration: DEATH_POP.ms, onComplete: () => p.setVisible(false) })
+  }
+
+
 
   /** Dev overlay: seconds a boss was on the field, and of those, seconds one stood within the shortest weapon's reach. */
   private countBossTime(dt: number): void {

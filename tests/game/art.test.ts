@@ -11,7 +11,11 @@ import { SPRITES_FORTRESS } from '../../src/game/art/custom/fortress'
 import { SPRITES_FORTRESS_FX } from '../../src/game/art/custom/fortressFx'
 import { SPRITES_DUNGEON } from '../../src/game/art/custom/dungeon'
 import { SPRITES_DUNGEON_UNITS } from '../../src/game/art/custom/dungeonUnits'
+import { SPRITES_HELL } from '../../src/game/art/custom/hell'
 import { SPRITES_HELL_UNITS } from '../../src/game/art/custom/hellUnits'
+import { SPRITES_ORIGINALS } from '../../src/game/art/gen/originals'
+import { SPRITES_TOWER_DAMAGE } from '../../src/game/art/custom/towerDamage'
+import { SPRITES_STRUCTURE_DAMAGE } from '../../src/game/art/custom/structureDamage'
 import { SPRITES_FORTRESS_UNITS } from '../../src/game/art/custom/fortressUnits'
 import { SPRITES_ORC_CHIEF } from '../../src/game/art/custom/orcChief'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
@@ -58,7 +62,7 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length + Object.keys(SPRITES_FORTRESS).length + Object.keys(SPRITES_FORTRESS_UNITS).length + Object.keys(SPRITES_FORTRESS_FX).length + Object.keys(SPRITES_DUNGEON).length + Object.keys(SPRITES_DUNGEON_UNITS).length + Object.keys(SPRITES_HELL_UNITS).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length + Object.keys(SPRITES_FORTRESS).length + Object.keys(SPRITES_FORTRESS_UNITS).length + Object.keys(SPRITES_FORTRESS_FX).length + Object.keys(SPRITES_DUNGEON).length + Object.keys(SPRITES_DUNGEON_UNITS).length + Object.keys(SPRITES_HELL).length + Object.keys(SPRITES_HELL_UNITS).length + Object.keys(SPRITES_ORIGINALS).length + Object.keys(SPRITES_TOWER_DAMAGE).length + Object.keys(SPRITES_STRUCTURE_DAMAGE).length)
   })
 })
 
@@ -87,7 +91,10 @@ describe('pixelfx effects', () => {
     // the gate sheets are loops too (the gates' idle frames; the crack and debris sheets are only shown frame by frame)
     const gates = looping.filter((k) => k.startsWith('fx_gate_'))
     expect(gates).toHaveLength(19)
-    expect(looping.filter((k) => !k.startsWith('fx_gate_'))).toEqual(['fx_flame_breath', 'fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool', 'fx_shaman_fireball'])
+    // the hell hazards are loops too (lava, cracks; the fissure's sheet is shown frame by frame by the vent's phase)
+    const hell = looping.filter((k) => k.startsWith('fx_hell_'))
+    expect(hell).toEqual(['fx_hell_crack_a', 'fx_hell_crack_b', 'fx_hell_fissure', 'fx_hell_pool_l', 'fx_hell_pool_m', 'fx_hell_pool_s', 'fx_hell_river_l', 'fx_hell_river_m'])
+    expect(looping.filter((k) => !k.startsWith('fx_gate_') && !k.startsWith('fx_hell_'))).toEqual(['fx_flame_breath', 'fx_mud_l', 'fx_mud_m', 'fx_mud_s', 'fx_poison_pool', 'fx_shaman_fireball'])
     expect(FX_ANIMS['fx_mud_s']?.size).toEqual([24, 12])
     expect(FX_ANIMS['fx_mud_m']?.size).toEqual([32, 16])
     expect(FX_ANIMS['fx_mud_l']?.size).toEqual([48, 24])

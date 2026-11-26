@@ -31,7 +31,7 @@ Details: [06 Bosses](06-combat-content.md#bosses).
    (`enemyId`, `hp`, `minionHpMult`, `minions`).
 2. `BOSS_ATTACKS[id]` in `src/battle/bossAi.ts` (existing attacks, or recipe 3 first).
 3. Art per [10 §7](10-character-design.md#7-bosses): a small base (≈16–32 px) from the nearest 0x72 enemy's frames and
-   2-tone ramp, ≤ 3 accents, pose frames derived from a run frame; catalog review before wiring.
+   ≤ 3-tone ramp, ≤ 3 accents, pose frames derived from a run frame; catalog review before wiring.
 4. `ENEMY_ART[id]`: integer scale 2–3 (giant slime/frog/orc chief scale 3, radius 18; big demon scale 2, radius 22);
    `ENEMY_LASH_FRAME` if it opens its mouth.
 5. Tests: `tests/battle/bossAi.test.ts` (attack cycle), `tests/battle/enemies.test.ts`, balance cases; tune boss HP
@@ -119,7 +119,16 @@ Stages are the seven theme ids (`StageId`, `STAGE_ORDER`); adding a stage means 
 
 ## 9. Add a floor layer set
 
-Follow the checklist in [05 Add a new stage floor set](05-stages-and-floors.md#add-a-new-stage-floor-set-checklist):
+Map art is made in pixelfx with `_material.js` ([03](03-art-pipeline.md#map-assets-from-pixelfx-materials)):
+1. In a pixelfx worktree branch: `_<theme>.js` factories + one file per asset (`<theme>-floor`, patches, `-decals`,
+   props, hazards, gimmicks); every `draw` ends with `snap0x72(p)`.
+2. `node tools/render.mjs "bagrogue/<theme>-*" --sheet`, `node tools/check.mjs "bagrogue/<theme>-*"` (fix canvas
+   overflow; loop-seam warnings on variant sheets are expected).
+3. Compose a catalog, a field sample with the theme's units and GIFs for anything animated; copy to
+   `.superpowers/previews/map/`; stop for the user's review.
+4. After approval: `FX_SOURCES` + converter (4 args), then the layout below uses the `fx_*` keys.
+
+Then follow the checklist in [05 Add a new stage floor set](05-stages-and-floors.md#add-a-new-stage-floor-set-checklist):
 assets file → catalog review → (after approval) `FLOOR_SETS` layout → per-set ground painter in `ChunkFloor` →
 `StageTheme.layers` → tests (`tests/game/<theme>.test.ts`, `tests/battle/fieldDeco.test.ts`, `tests/game/art.test.ts`).
 
@@ -133,6 +142,26 @@ Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
    `tests/core/balance.test.ts`, `e2e/menus.spec.ts`, `e2e/sim/difficulty.spec.ts`.
 4. Tests: migration from every older version, progress never moves backwards, round trips;
    run `tests/core/save.test.ts`, `tests/save/storage.test.ts`, `tests/flow/session.test.ts`.
+
+## 11. Make an original character's motions
+
+1. Fill in a sheet for the character in [13](13-character-sheets.md) from the template. Get the base sprite approved
+   (the user's own drawing wins; read it into a grid from a screenshot).
+2. Copy `scripts/motion-kit/characters/knight.json` to `<name>.json`. Fill in:
+   - the grid;
+   - the row map;
+   - the hip columns and the leg/foot colours;
+   - the hurt and shut-eye pixels.
+3. Run `python3 scripts/motion-kit/motion_kit.py scripts/motion-kit/characters/<name>.json`. It needs Pillow.
+4. Read `stage5_qa.json`. Every gate must pass. If one fails, change the spec or the tables and run again.
+5. Show the user stages 1–3, `stage4_all_motions.gif`, the game-scale GIF and one GIF per motion. Iterate on the
+   feedback, and record each new rule in 10 §11 / 12.
+6. After approval, convert the frames to code grids in `src/game/art/custom/`, then wire them up (recipe 7).
+
+Small monsters: edit `scripts/motion-kit/small_monsters.py`, run it, and check the run frames beside the 0x72
+cast at game scale (no weapon, no red band, equal eyes).
+
+Details: [10 §11](10-character-design.md), [12](12-asset-requirements.md) (§2 kinds, §7 motion, §9 checklist).
 
 ## Related
 

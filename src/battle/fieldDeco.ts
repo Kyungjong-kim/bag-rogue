@@ -1,16 +1,17 @@
 import { createRandom, hashSeed } from '../core/rng'
-import { chunkDrums, chunkTents, firesIn } from './camp'
+import { chunkDrums, chunkTents, firesIn, tentsIn } from './camp'
 import { candlesIn, chestClear, chestsIn, chunkChests, ringShape } from './dungeon'
 import { chunkTowers, plateShape, spikesIn } from './fortress'
-import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
+import { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, NEIGHBOURS, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING, inShape, latticeHash, shapeDistance, shapesClash, type Shape } from './fieldGrid'
 import type { Obstacle } from './obstacles'
+import { altarsIn, cracksIn, lavaIn, ventsIn } from './hellField'
 import { puddlesIn } from './puddles'
 
 export { FIELD_CHUNK, FIELD_TILE, FIELD_TILES, PROP_GAP, PROP_SAFE_RADIUS, PROP_SPACING }
 /** The dirt mask carries a 1 px apron around the chunk, so a painter can see its neighbours' edge pixels. */
 export const DIRT_SPAN = FIELD_CHUNK + 2
 
-export type FloorSet = 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon'
+export type FloorSet = 'meadow' | 'bog' | 'camp' | 'fortress' | 'dungeon' | 'hell'
 
 type Size = readonly [w: number, h: number]
 
@@ -29,6 +30,13 @@ export interface FloorSetDef {
    * chunks line up), and each tile is drawn from the tiles whose edges match, by `base` weight.
    */
   baseEdges?: { open: number; edges: readonly (readonly [top: number, bottom: number])[] }
+  /**
+   * Worn variant tiles laid in rare clumps (dungeon: cracked, missing and mossy slabs; bog: sedge, moss bumps, roots,
+   * wet ovals), not scattered: the world is cut into `cell`-tile squares, a square is worn with chance `clump`, and in a
+   * worn square each closed-edge tile (every tile in a set without `baseEdges`)
+   * turns into one of `tiles` with chance `chance` (world-space hashes, so chunks line up). Weight 0 in `base`.
+   */
+  wear?: { tiles: readonly number[]; cell: number; clump: number; chance: number }
   /** Ground patches under everything else (lush grass, moss, muck). Texture `${set}_patch_${kind}`. */
   patches: { kinds: Readonly<Record<string, { size: Size; weight: number }>>; count: readonly number[] }
   /** Winding dirt trails in world space: contour of noise on a `cell` lattice, gated on/off by a coarser noise; null = none. */
@@ -59,6 +67,11 @@ export interface FloorSetDef {
   avoidPuddles?: boolean
   /** Keep props and decals off the camp's fires (`firesIn`, the battle's seed). */
   avoidFires?: boolean
+  /**
+   * Keep props and decals off the hell gimmicks (`hellField.ts`): lava bodies, the fire vents' hit circles, the altars
+   * with their floor sigil, the walkable cracks' art.
+   */
+  avoidHell?: boolean
   /** Place the camp's tents (`chunkTents`) and war drums (`chunkDrums`) as obstacles in `ChunkLayout.tents` / `drums`, drawn as `${set}_tent` / `${set}_drum`. */
   tents?: boolean
   /** Place the fortress's arrow towers (`chunkTowers`) as obstacles in `ChunkLayout.towers`, drawn as `${set}_tower`. */
@@ -70,6 +83,17 @@ export interface FloorSetDef {
    * holds the ring's centre), props, chests and decals kept off the ring's clear area.
    */
   candleRings?: boolean
+  /**
+   * Camp ground marks laid in world space (`campMarksIn`, drawn by every chunk they overlap, so a chunk edge never cuts
+   * them): trodden earth round each tent and rack — the biggest `trodden` kind whose ellipse, grown by `fireGap`, holds
+   * no campfire, none if even the smallest does — and the scorch ring centred under each campfire.
+   */
+  groundMarks?: {
+    trodden: Readonly<Record<string, Size>>
+    near: readonly string[]
+    fireGap: number
+    scorch: { kind: string; size: Size }
+  }
   /** Dungeon: props of these kinds become living tombs (`PlacedProp.living`) with this chance, none within `safe` px of the start. */
   livingTombs?: { kinds: readonly string[]; chance: number; safe: number }
   /** Keep props, towers and decals off the fortress's spike plates (`spikesIn`, the battle's seed), a full gap from props. */
@@ -88,7 +112,17 @@ export interface FloorSetDef {
     aisle?: number
   }
   /** Occasional bare clearings inside one chunk (weights of 0, 1… per chunk, radius ranges in px). */
-  clearings: { count: readonly number[]; rx: readonly [number, number]; ry: readonly [number, number] }
+  clearings: {
+    count: readonly number[]
+    rx: readonly [number, number]
+    ry: readonly [number, number]
+    /**
+     * Optional organic outline (meadow): each lobe's radius wavers with the angle (a few slow waves, `wave` px) and the edge gets
+     * a fine `fine` px noise, instead of the default 9 px wobble whose cells show as straight facets. `sizes` instead
+     * of `rx`/`ry` picks one of several size classes per clearing.
+     */
+    shape?: { wave: number; fine: number; sizes?: readonly { rx: readonly [number, number]; ry: readonly [number, number] }[] }
+  }
   /** Decal kinds → sprite size. Texture `${set}_decal_${kind}`. */
   decals: Readonly<Record<string, Size>>
   /** Decal clusters: kinds drawn from, how many, how often the type is picked, keep chance on dirt, spread in px. */
@@ -114,7 +148,11 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       count: [1, 3, 3, 1],
     },
     trails: { cell: 300, gateCell: 520, halfWidth: [5, 11] },
-    clearings: { count: [3, 2], rx: [22, 36], ry: [14, 22] },
+    // organic outlines (the radius wavers with the angle, a fine edge noise), small and large
+    clearings: {
+      count: [3, 2], rx: [22, 36], ry: [14, 22],
+      shape: { wave: 3, fine: 1.5, sizes: [{ rx: [14, 20], ry: [9, 13] }, { rx: [28, 38], ry: [16, 22] }] },
+    },
     decals: {
       tuft_a: [6, 5], tuft_c: [4, 4], tuft_big: [9, 6], bush_a: [12, 8], bush_b: [10, 7],
       sprout_a: [5, 4], sprout_clump: [8, 4],
@@ -122,23 +160,23 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       mushroom_r: [6, 6], mushrooms_b: [7, 5],
       pebble_a: [4, 3], pebble_b: [7, 4], twig: [7, 3], leaf: [4, 3], log: [14, 6],
     },
+    // about a third of the old count, as rare mixed groups (2-3 tufts with 2-4 flowers of one colour); bare ground between
     clusters: [
-      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'tuft_a', 'sprout_a', 'sprout_clump'], count: [3, 7], weight: 6, onDirt: 0.15, spread: 12 },
-      { kinds: ['bush_a', 'bush_b', 'tuft_big', 'tuft_a'], count: [2, 4], weight: 3, onDirt: 0.05, spread: 12 },
-      // flowers only grow in tight clumps, never as lone dots
-      { kinds: ['flowers_y', 'flowers_y', 'flower_y'], count: [2, 3], weight: 1, onDirt: 0.05, spread: 4 },
-      { kinds: ['flowers_w', 'flowers_w', 'flower_w'], count: [2, 3], weight: 1, onDirt: 0.05, spread: 4 },
-      { kinds: ['flowers_r', 'flowers_r', 'flower_r'], count: [2, 3], weight: 0.7, onDirt: 0.05, spread: 4 },
-      { kinds: ['mushroom_r', 'mushrooms_b', 'tuft_c'], count: [1, 3], weight: 1, onDirt: 0.1, spread: 8 },
-      { kinds: ['pebble_a', 'pebble_b', 'twig', 'leaf', 'log'], count: [1, 3], weight: 2, onDirt: 0.6, spread: 12 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_y', 'flower_y', 'flowers_y', 'flower_y'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_w', 'flower_w', 'flowers_w', 'flower_w'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_r', 'flower_r', 'flowers_r', 'flower_r'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['bush_a', 'bush_b', 'tuft_big', 'tuft_a'], count: [2, 3], weight: 1.5, onDirt: 0.05, spread: 9 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big'], count: [2, 3], weight: 1.5, onDirt: 0.1, spread: 6 },
+      { kinds: ['mushroom_r', 'mushrooms_b', 'tuft_c'], count: [2, 3], weight: 0.7, onDirt: 0.1, spread: 5 },
+      { kinds: ['pebble_a', 'pebble_b', 'twig', 'leaf', 'log'], count: [1, 2], weight: 1, onDirt: 0.4, spread: 8 },
     ],
-    decalCount: [55, 85],
+    decalCount: [22, 32],
     clumpOnly: {
       kinds: ['flower_y', 'flower_w', 'flower_r'],
       group: ['flower_y', 'flower_w', 'flower_r', 'flowers_y', 'flowers_w', 'flowers_r'],
       radius: 12,
     },
-    edgeTufts: { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'sprout_a'], count: [6, 12] },
+    edgeTufts: { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'sprout_a'], count: [3, 6] },
     props: {
       tree: { size: [32, 40], collider: { dx: 0, dy: -4, r: 5 } },
       tree_s: { size: [24, 30], collider: { dx: 0, dy: -3, r: 4 } },
@@ -149,13 +187,17 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     scatter: { kinds: { rock: 3, stump: 2, tree: 1 }, count: [2, 4, 3, 1] },
   },
   bog: {
-    base: [5, 3, 2, 2],
+    // four plain tiles, then the worn variants (sedge, moss bumps, root, three wet ovals) only in rare clumps
+    base: [5, 3, 2, 2, 0, 0, 0, 0, 0, 0],
+    wear: { tiles: [4, 5, 6, 7, 8, 9], cell: 4, clump: 0.25, chance: 0.35 },
     patches: {
       kinds: {
         moss_m: { size: [40, 24], weight: 2 }, moss_l: { size: [64, 36], weight: 1 },
         muck_m: { size: [36, 20], weight: 2 }, muck_l: { size: [56, 30], weight: 1 },
+        // faint wet soil (the ground's value, hue toward brown): the lightest of the dark ground marks
+        soil_m: { size: [32, 18], weight: 2 }, soil_l: { size: [48, 26], weight: 1 },
       },
-      count: [2, 3, 2],
+      count: [2, 3, 3, 2],
     },
     trails: null,
     clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
@@ -167,7 +209,7 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       },
       count: [1, 3, 4, 2],
       rim: { kinds: ['reed_a', 'reed_b', 'cattail_a', 'cattail_b', 'grass_swamp'], perPool: [2, 5] },
-      floating: { kinds: ['lilypad_a', 'lilypad_b'], perPool: [0, 2] },
+      floating: { kinds: ['lilypad_a', 'lilypad_b'], perPool: [1, 3] },
     },
     decals: {
       reed_a: [7, 11], reed_b: [9, 13], cattail_a: [6, 13], cattail_b: [9, 14], grass_swamp: [9, 8],
@@ -196,27 +238,40 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     avoidPuddles: true,
   },
   camp: {
-    base: [5, 3, 2, 2],
+    // four plain tiles, then the worn variants (two stones, trodden straw, a stone set in the earth, hoof dents) in clumps
+    base: [5, 3, 2, 2, 0, 0, 0, 0],
+    wear: { tiles: [4, 5, 6, 7], cell: 4, clump: 0.25, chance: 0.35 },
     patches: {
       kinds: {
         ruts_m: { size: [48, 14], weight: 2 }, ruts_l: { size: [80, 16], weight: 1 }, prints: { size: [52, 15], weight: 1 },
         straw_m: { size: [36, 20], weight: 2 }, straw_l: { size: [56, 28], weight: 1 },
-        ash_m: { size: [28, 16], weight: 1 }, ash_l: { size: [44, 22], weight: 1 },
+        ash_m: { size: [20, 12], weight: 1 }, ash_l: { size: [30, 16], weight: 1 },
         damp_m: { size: [36, 20], weight: 2 }, damp_l: { size: [56, 28], weight: 1 },
+        // broad soft value shifts over the open ground
+        dust: { size: [72, 36], weight: 2 }, dark: { size: [72, 36], weight: 1 },
       },
-      count: [1, 3, 3, 2],
+      count: [1, 3, 4, 3],
+    },
+    groundMarks: {
+      trodden: { trodden_xl: [104, 52], trodden_l: [80, 40], trodden_m: [56, 30] },
+      near: ['rack'],
+      fireGap: 30,
+      scorch: { kind: 'scorch', size: [40, 22] },
     },
     trails: null,
     clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
     decals: {
       bone: [12, 5], bones: [12, 8], skull: [8, 8], ribs: [12, 7], spear_broken: [17, 5], arrows: [13, 7], arrow_stuck: [9, 11],
       straw_a: [8, 6], straw_b: [12, 5], pebbles: [10, 6], cloth: [11, 6], shield_broken: [10, 7],
+      bone_s: [9, 5], rib_s: [10, 5], jaw_s: [9, 5], bone_heap: [14, 7],
     },
     // a little open-floor litter; most decals cluster at the props and tents (propDecals)
     clusters: [
       { kinds: ['pebbles', 'pebbles', 'straw_b'], count: [1, 2], weight: 3, onDirt: 1, spread: 10 },
       { kinds: ['bone', 'arrows', 'pebbles'], count: [1, 2], weight: 2, onDirt: 1, spread: 10 },
       { kinds: ['straw_a', 'straw_b'], count: [1, 2], weight: 1, onDirt: 1, spread: 8 },
+      // rare bone litter on the open floor
+      { kinds: ['bone_s', 'rib_s', 'jaw_s', 'bone_heap'], count: [1, 2], weight: 1, onDirt: 1, spread: 10 },
     ],
     decalCount: [8, 14],
     clumpOnly: { kinds: [], group: [], radius: 0 },
@@ -254,15 +309,23 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     tents: true,
   },
   fortress: {
-    // flagstones (FORTRESS_BASE_EDGES): four closed tiles, top-open, bottom-open, both, two more closed
-    base: [3, 2, 2, 3, 1, 1, 1, 2, 2],
-    baseEdges: { open: 0.18, edges: [[0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0]] },
+    // flagstones (FORTRESS_BASE_EDGES): four closed tiles, top-open, bottom-open, both, two more closed, then the
+    // worn variants (split flag, missing flag, weeds) and two big single stones, only in rare clumps
+    base: [3, 2, 2, 3, 1, 1, 1, 2, 2, 0, 0, 0, 0, 0],
+    baseEdges: {
+      open: 0.18,
+      edges: [[0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
+    },
+    // big stones twice as often as each worn kind, so the clumps mostly change the paving's rhythm
+    wear: { tiles: [9, 10, 11, 12, 13, 12, 13], cell: 4, clump: 0.3, chance: 0.45 },
     patches: {
       kinds: {
         planks_m: { size: [30, 13], weight: 1 }, planks_l: { size: [46, 21], weight: 2 },
         moss_m: { size: [28, 14], weight: 2 }, moss_l: { size: [44, 20], weight: 1 },
         broken_m: { size: [22, 16], weight: 2 }, broken_l: { size: [34, 22], weight: 1 },
         dust_m: { size: [32, 16], weight: 2 }, dust_l: { size: [48, 22], weight: 1 },
+        // well-trodden ways: stones worn smooth and a touch lighter
+        worn_m: { size: [40, 22], weight: 1 }, worn_l: { size: [60, 30], weight: 1 },
       },
       // a little more floor cover than the camp, so the flagstones are broken up (0–4 per chunk)
       count: [0, 1, 3, 3, 2],
@@ -318,9 +381,12 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     avoidSpikes: true,
   },
   dungeon: {
-    // slabs (DUNGEON_BASE_EDGES in the art file): three closed tiles, top-open, bottom-open, both
-    base: [4, 3, 3, 1, 1, 1],
-    baseEdges: { open: 0.2, edges: [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1]] },
+    // slabs (DUNGEON_BASE_EDGES in the art file): three closed tiles, top-open, bottom-open, both, then the worn
+    // variants (cracked, missing stone, mossy seams) that only come in rare clumps (≈1 tile in 10)
+    base: [4, 3, 3, 1, 1, 1, 0, 0, 0, 0, 0],
+    baseEdges: { open: 0.2, edges: [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] },
+    // worn tiles: cracked ×2, the three missing-stone shapes ×1 each, mossy ×2
+    wear: { tiles: [6, 7, 8, 9, 10, 6, 8], cell: 4, clump: 0.3, chance: 0.5 },
     patches: {
       kinds: {
         cracked_m: { size: [28, 14], weight: 2 }, cracked_l: { size: [44, 20], weight: 1 },
@@ -381,6 +447,44 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     chests: true,
     candleRings: true,
     livingTombs: { kinds: ['tombstone', 'coffin'], chance: 0.16, safe: 200 },
+  },
+  hell: {
+    // red-black basalt (HELL_BASE in the art file): six plain tiles, then two worn variants (a cooled crust chip,
+    // loose pebbles) only in rare clumps
+    base: [3, 2, 2, 2, 2, 2, 0, 0],
+    wear: { tiles: [6, 7], cell: 4, clump: 0.3, chance: 0.4 },
+    patches: {
+      kinds: {
+        ash_m: { size: [32, 16], weight: 2 }, ash_l: { size: [48, 22], weight: 1 },
+        crust_m: { size: [30, 14], weight: 2 }, crust_l: { size: [46, 20], weight: 1 },
+        scorch_m: { size: [26, 13], weight: 1 }, scorch_l: { size: [40, 18], weight: 1 },
+      },
+      // few dark marks (v2: they read as holes when many): 0-3 per chunk
+      count: [1, 2, 2, 1],
+    },
+    trails: null,
+    clearings: { count: [1], rx: [0, 0], ry: [0, 0] },
+    decals: { bones: [12, 8], skull: [8, 8], horn: [10, 7], rocks: [10, 7], ash_pile: [9, 5], ribs: [12, 6], chain: [18, 6] },
+    clusters: [
+      { kinds: ['rocks', 'rocks', 'ash_pile'], count: [1, 2], weight: 3, onDirt: 1, spread: 8 },
+      { kinds: ['bones', 'skull', 'horn', 'ribs'], count: [1, 2], weight: 2, onDirt: 1, spread: 8 },
+      { kinds: ['chain', 'rocks'], count: [1, 1], weight: 0.5, onDirt: 1, spread: 8 },
+    ],
+    decalCount: [3, 6],
+    clumpOnly: { kinds: [], group: [], radius: 0 },
+    edgeTufts: { kinds: [], count: [0, 0] },
+    // footprints match HELL_PROPS in the art file
+    props: {
+      column: { size: [16, 34], collider: { dx: 0, dy: -5, r: 5.5 } },
+      columns: { size: [30, 36], collider: { dx: 1, dy: -6, r: 13, ry: 5 } },
+      boulder: { size: [18, 15], collider: { dx: 0, dy: -5, r: 7.5, ry: 4.5 } },
+      obelisk: { size: [14, 38], collider: { kind: 'rect', dx: 0, dy: -5, hw: 6, hh: 2 } },
+      skulls: { size: [22, 16], collider: { dx: 0, dy: -5.5, r: 9, ry: 4.5 } },
+    },
+    // a few basalt columns standing together, single boulders, an obelisk now and then, skull heaps
+    grove: { kinds: { column: 3, columns: 1, boulder: 1 }, chance: 0.35, trees: [2, 3], around: true },
+    scatter: { kinds: { boulder: 3, column: 2, skulls: 2, obelisk: 1, columns: 1 }, count: [1, 3, 3, 1] },
+    avoidHell: true,
   },
 }
 
@@ -488,22 +592,39 @@ function trailParts(def: FloorSetDef, wx: number, wy: number, seed: number): { d
   return { dist, hw, s: dist - hw + (1 - on) * 1.5 }
 }
 
-function clearingDistance(clearings: readonly Clearing[], x: number, y: number): number {
+function clearingDistance(clearings: readonly Clearing[], x: number, y: number, wave = 0, seed = 0): number {
   let best = Infinity
   for (const c of clearings) {
-    for (const l of c.lobes) best = Math.min(best, (Math.hypot((x - l.x) / l.rx, (y - l.y) / l.ry) - 1) * Math.min(l.rx, l.ry))
+    for (const l of c.lobes) {
+      const dx = (x - l.x) / l.rx
+      const dy = (y - l.y) / l.ry
+      let k = 1
+      // the waver only matters near the edge: skip it deep inside and far outside (the dirt mask asks every pixel)
+      const hd = Math.hypot(dx, dy)
+      if (wave > 0 && hd > 0.4 && hd < 1.8) {
+        // the radius wavers with the angle: four slow waves, phases from the lobe's own hash
+        const a = Math.atan2(dy, dx)
+        let w = 0
+        for (let n = 3; n <= 6; n++) w += Math.sin(n * a + latticeHash(l.x + n, l.y, seed, 0xc1ea) * Math.PI * 2) / n
+        k = 1 + (w * wave) / Math.min(l.rx, l.ry)
+      }
+      best = Math.min(best, (hd / k - 1) * Math.min(l.rx, l.ry))
+    }
   }
   return best
 }
 
-/** Clearing outlines wobble on their own, more than trail edges. */
-const clearingWobble = (wx: number, wy: number, seed: number): number => noise(wx, wy, 9, seed, 17) * 3.5
+/** Clearing outlines wobble on their own, more than trail edges; the organic shape uses a fine noise instead. */
+const clearingWobble = (def: FloorSetDef, wx: number, wy: number, seed: number): number => {
+  const shape = def.clearings.shape
+  return shape ? noise(wx, wy, 3, seed, 18) * shape.fine : noise(wx, wy, 9, seed, 17) * 3.5
+}
 
 /** Signed distance to dirt (trails and this chunk's clearings) at a chunk-local point. */
 function dirtDistance(def: FloorSetDef, cx: number, cy: number, seed: number, clearings: readonly Clearing[], x: number, y: number): number {
   const wx = cx * FIELD_CHUNK + x
   const wy = cy * FIELD_CHUNK + y
-  return Math.min(trailParts(def, wx, wy, seed).s, clearingDistance(clearings, x, y) + clearingWobble(wx, wy, seed))
+  return Math.min(trailParts(def, wx, wy, seed).s, clearingDistance(clearings, x, y, def.clearings.shape?.wave, seed) + clearingWobble(def, wx, wy, seed))
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
@@ -548,7 +669,7 @@ export function dirtMask(set: FloorSet, cx: number, cy: number, seed: number): U
       const wy = cy * FIELD_CHUNK + y
       const edge = noise(wx, wy, 5, seed, 15) * 1.2 + noise(wx, wy, 14, seed, 16) * 2
       const trail = lerp(ss) + edge
-      const clear = clearingDistance(clearings, x, y) + clearingWobble(wx, wy, seed) + edge
+      const clear = clearingDistance(clearings, x, y, def.clearings.shape?.wave, seed) + clearingWobble(def, wx, wy, seed) + edge
       const s = Math.min(trail, clear)
       const hw = lerp(hws)
       // two faint ruts along wide stretches of trail
@@ -560,20 +681,61 @@ export function dirtMask(set: FloorSet, cx: number, cy: number, seed: number): U
   return out
 }
 
+/** Would world tile (tx, ty) be worn on its own, and as which variant (before the neighbour rule)? Pure world hash. */
+function wornCandidate(def: FloorSetDef, tx: number, ty: number, seed: number): number | null {
+  const wear = def.wear
+  if (!wear) return null
+  const be = def.baseEdges
+  if (be && (latticeHash(tx, ty, seed, 0xba5e) < be.open || latticeHash(tx, ty + 1, seed, 0xba5e) < be.open)) return null
+  if (latticeHash(Math.floor(tx / wear.cell), Math.floor(ty / wear.cell), seed, 0x3ea1) >= wear.clump) return null
+  if (latticeHash(tx, ty, seed, 0x3ea2) >= wear.chance) return null
+  return wear.tiles[Math.floor(latticeHash(tx, ty, seed, 0x3ea3) * wear.tiles.length)] ?? null
+}
+
+/**
+ * The worn variant laid on world tile (tx, ty), or null. Two tiles of the same variant never touch (8 neighbours):
+ * of two touching candidates with the same variant only the one with the higher priority hash keeps it, so a clump
+ * mixes its variants instead of lining one up at 16 px steps. Pure, so chunks agree across their edges.
+ */
+export function wornTile(def: FloorSetDef, tx: number, ty: number, seed: number): number | null {
+  const v = wornCandidate(def, tx, ty, seed)
+  if (v === null) return null
+  const prio = (x: number, y: number): number => latticeHash(x, y, seed, 0x3ea4)
+  for (const [dx, dy] of NEIGHBOURS) {
+    if (wornCandidate(def, tx + dx, ty + dy, seed) === v && prio(tx + dx, ty + dy) > prio(tx, ty)) return null
+  }
+  return v
+}
+
+/** The hell gimmicks round `rect` as ellipses props and decals keep off (world px). */
+function hellShapes(rect: { x: number; y: number; w: number; h: number }, seed: number): Ellipse[] {
+  return [
+    ...lavaIn(rect, seed).map((p) => ({ x: p.x, y: p.y, rx: p.collider.kind === 'rect' ? p.collider.hw : p.collider.r, ry: p.collider.kind === 'rect' ? p.collider.hh : (p.collider.ry ?? p.collider.r) })),
+    ...ventsIn(rect, seed).map((v) => ({ x: v.x, y: v.y, rx: 24, ry: 24 })),
+    ...altarsIn(rect, seed).map((a) => ({ x: a.collider.x, y: a.collider.y, rx: 44, ry: 44 })),
+    ...cracksIn(rect, seed).map((c) => ({ x: c.x, y: c.y, rx: 42, ry: 9 })),
+  ]
+}
+
 /** Decoration of chunk (cx, cy): deterministic for the same set, chunk and seed. */
 export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number): ChunkLayout {
   const def = FLOOR_SETS[set]
   const r = createRandom(hashSeed(seed, cx, cy, 0xf1e1d))
   const base = Array.from({ length: FIELD_TILES * FIELD_TILES }, (_, i) => {
     const be = def.baseEdges
-    if (!be) return weighted(r, def.base)
     const tx = cx * FIELD_TILES + (i % FIELD_TILES)
     const ty = cy * FIELD_TILES + Math.floor(i / FIELD_TILES)
-    const edgeOpen = (y: number): number => (latticeHash(tx, y, seed, 0xba5e) < be.open ? 1 : 0)
-    const top = edgeOpen(ty)
-    const bottom = edgeOpen(ty + 1)
-    const fits = def.base.map((w, k) => (be.edges[k]?.[0] === top && be.edges[k]?.[1] === bottom ? w : 0))
-    return weighted(r, fits)
+    let tile: number
+    let closed = true
+    if (be) {
+      const edgeOpen = (y: number): number => (latticeHash(tx, y, seed, 0xba5e) < be.open ? 1 : 0)
+      const top = edgeOpen(ty)
+      const bottom = edgeOpen(ty + 1)
+      closed = !top && !bottom
+      tile = weighted(r, def.base.map((w, k) => (be.edges[k]?.[0] === top && be.edges[k]?.[1] === bottom ? w : 0)))
+    } else tile = weighted(r, def.base)
+    if (!closed) return tile
+    return wornTile(def, tx, ty, seed) ?? tile
   })
 
   const patches: Placed[] = []
@@ -593,9 +755,10 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const puddles: Ellipse[] = [
     ...(def.avoidPuddles ? puddlesIn(around, seed) : []),
     ...(def.avoidFires ? firesIn(around, seed) : []),
+    ...(def.avoidHell ? hellShapes(around, seed) : []),
   ].map((q) => ({ x: q.x - ox, y: q.y - oy, rx: q.rx, ry: q.ry }))
   // decals keep off the fires too (mud puddles may cover decals)
-  const fires = def.avoidFires ? puddles : []
+  const fires = def.avoidFires || def.avoidHell ? puddles : []
   // fortress spike plates (chunk-local hit squares): props keep a full gap, decals keep off
   const plates: Shape[] = def.avoidSpikes ? spikesIn(around, seed).map((p) => plateShape({ x: p.x - ox, y: p.y - oy })) : []
   // dungeon candle rings (chunk-local): props keep half a gap off the clear area, decals keep off it
@@ -657,8 +820,10 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const clearings: Clearing[] = []
   const nClearings = weighted(r, def.clearings.count)
   for (let i = 0; i < nClearings; i++) {
-    const rx = int(r, def.clearings.rx[0], def.clearings.rx[1])
-    const ry = int(r, def.clearings.ry[0], def.clearings.ry[1])
+    const sizes = def.clearings.shape?.sizes
+    const size = sizes ? (sizes[int(r, 0, sizes.length - 1)] ?? def.clearings) : def.clearings
+    const rx = int(r, size.rx[0], size.rx[1])
+    const ry = int(r, size.ry[0], size.ry[1])
     const x = int(r, rx + 12, FIELD_CHUNK - rx - 12)
     const y = int(r, ry + 12, FIELD_CHUNK - ry - 12)
     const lobes = [{ x, y, rx, ry }]
@@ -946,4 +1111,74 @@ export function tombsIn(rect: { x: number; y: number; w: number; h: number }, se
 export function onDirt(set: FloorSet, cx: number, cy: number, seed: number, x: number, y: number): boolean {
   const def = FLOOR_SETS[set]
   return dirtDistance(def, cx, cy, seed, chunkLayout(set, cx, cy, seed).clearings, x, y) < 0
+}
+
+export interface GroundMark {
+  /** Patch kind (texture `${set}_patch_${kind}`). */
+  kind: string
+  /** Centre, world px. */
+  x: number
+  y: number
+}
+
+const markCache = new Map<string, GroundMark[]>()
+
+/**
+ * The camp's world-space ground marks (`FloorSetDef.groundMarks`) whose sprite overlaps `rect` (world px): trodden
+ * earth round tents and racks, kept a `fireGap` off every campfire, and the scorch under each campfire. Racks come from
+ * the chunk layouts round the rect (cached per chunk).
+ */
+export function campMarksIn(set: FloorSet, rect: { x: number; y: number; w: number; h: number }, seed: number): GroundMark[] {
+  const gm = FLOOR_SETS[set].groundMarks
+  if (!gm) return []
+  const pad = 64
+  const out: GroundMark[] = []
+  for (let cy = Math.floor((rect.y - pad) / FIELD_CHUNK); cy <= Math.floor((rect.y + rect.h + pad) / FIELD_CHUNK); cy++) {
+    for (let cx = Math.floor((rect.x - pad) / FIELD_CHUNK); cx <= Math.floor((rect.x + rect.w + pad) / FIELD_CHUNK); cx++) {
+      const key = `${set},${seed},${cx},${cy}`
+      let marks = markCache.get(key)
+      if (!marks) {
+        marks = chunkMarks(set, cx, cy, seed, gm)
+        if (markCache.size > 256) markCache.clear()
+        markCache.set(key, marks)
+      }
+      out.push(...marks)
+    }
+  }
+  const half = (m: GroundMark): Size => {
+    const [w, h] = gm.trodden[m.kind] ?? gm.scorch.size
+    return [w / 2, h / 2]
+  }
+  return out.filter((m) => {
+    const [hw, hh] = half(m)
+    return m.x + hw >= rect.x && m.x - hw <= rect.x + rect.w && m.y + hh >= rect.y && m.y - hh <= rect.y + rect.h
+  })
+}
+
+/** Marks belonging to chunk (cx, cy): its tents, its racks and its fire cells' fires (by centre). */
+function chunkMarks(set: FloorSet, cx: number, cy: number, seed: number, gm: NonNullable<FloorSetDef['groundMarks']>): GroundMark[] {
+  const ox = cx * FIELD_CHUNK
+  const oy = cy * FIELD_CHUNK
+  const own = { x: ox, y: oy, w: FIELD_CHUNK - 1, h: FIELD_CHUNK - 1 }
+  const inOwn = (x: number, y: number): boolean => x >= ox && x < ox + FIELD_CHUNK && y >= oy && y < oy + FIELD_CHUNK
+  const fires = firesIn({ x: ox - 160, y: oy - 160, w: FIELD_CHUNK + 320, h: FIELD_CHUNK + 320 }, seed)
+  const out: GroundMark[] = fires.filter((f) => inOwn(f.x, f.y)).map((f) => ({ kind: gm.scorch.kind, x: f.x, y: f.y }))
+  const kinds = Object.entries(gm.trodden)
+  const trodden = (x: number, y: number, salt: number): void => {
+    const jx = Math.round((latticeHash(x, y, seed, 0x7d1 + salt) - 0.5) * 12)
+    const jy = Math.round((latticeHash(x, y, seed, 0x7d2 + salt) - 0.5) * 6)
+    for (const [kind, [w, h]] of kinds) {
+      const mx = x + jx
+      const my = y + jy
+      const clear = fires.every((f) => Math.hypot((f.x - mx) / (w / 2 + gm.fireGap), (f.y - my) / (h / 2 + gm.fireGap)) >= 1)
+      if (clear) {
+        out.push({ kind, x: mx, y: my })
+        return
+      }
+    }
+  }
+  // tents: the trodden ground spreads round the doorway, centred a little below the pivot
+  for (const t of tentsIn(own, seed)) if (inOwn(t.x, t.y)) trodden(t.x, t.y + 2, 0)
+  for (const p of chunkLayout(set, cx, cy, seed).props) if (gm.near.includes(p.kind)) trodden(ox + p.x, oy + p.y, 1)
+  return out
 }

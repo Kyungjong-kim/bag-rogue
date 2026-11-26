@@ -6,9 +6,9 @@ and the extra characters of the 0x72 v1.7 pack, not chosen by taste. General sty
 palette) are in [04-art-style-guide.md](04-art-style-guide.md); how to build and register grids is in
 [03-art-pipeline.md](03-art-pipeline.md).
 
-Lesson behind this page (2026-11-25): a boss redrawn with 3+ shading steps and many small details looked foreign
+Lesson behind this page (2026-11-25): a boss redrawn with 4+ shading steps and many small details looked foreign
 next to the 0x72 cast, and so did a native 1-px redraw of the camp chief next to the upscaled bosses. What works:
-the base enemy's silhouette, 2 tones per material, a few accents, and the same display scale as the other bosses.
+the base enemy's silhouette, at most 3 tones per material, a few accents, and the same display scale as the other bosses.
 
 ## 1. The base cast
 
@@ -42,19 +42,23 @@ Rules from it:
 | Share of `#222222` | 30–58% of opaque pixels: it is also the interior **ink** — pupils, mouths, seams between head/belt/legs, limb gaps |
 | Interior lines | 1 px `#222222`, only where two parts meet (jaw, belt, arm over body). No lines inside one material |
 
-## 3. Shading: 2 tones per material
+## 3. Shading: up to 3 tones per material
 
-- Every material has a **base tone** (≈ 60–70% of its area) and **one dark tone** (≈ 30–40%). Flat fills, no
-  gradients, no dithering, no highlight dots. Measured: every in-game animation except the slime, slug and frog
-  bodies uses exactly 2 tones per material (big sprites included: big zombie skin `#aa8d7a/#775c55`, ogre `#3d734f/#314152`).
+- **Up to 3 tones per material** (user, 2026-11-26). The tones are a **base** (≈ 50–70 % of the area), a
+  **dark** (≈ 20–40 %), and optionally one **light** tone (≤ 20 %).
+  - The light tone sits on the lit top/front of the part, in a band or cluster of ≥ 2 px.
+  - Fills stay flat: no gradients, no dithering, no single-pixel highlight dots.
+  - Measured on the 0x72 cast, most sprites use 2 tones (big zombie skin `#aa8d7a/#775c55`, ogre
+    `#3d734f/#314152`), and slime and slug use 3. Use 2 where it reads; use the third tone where a part needs
+    volume (pauldrons, a big head, a weapon head).
 - The dark tone is **hue-shifted**, not just darker: green → slate blue, red → purple/crimson, cyan → steel blue.
 - Where the dark tone goes: characters face right, so the **back (left) 1-px column** inside the outline, the
   underside of the head, the back leg and the lower band. Large sprites widen that back band to 2–3 px.
   (This is relative to facing; sprites flip, so the world top-left light of 04 §2 applies to props only.)
 - Front rim light is rare and only on hard materials: the knight's armour has a `#fdf7ed` 1-px rim on its front
   (right) edge. Skin and cloth get none.
-- Allowed third step: slime and slug bodies (swampy `#97da3f/#49a790/#417089`, slug `#4ba747/#3d734f/#323e4f`)
-  use the darkest only as the 1-px back rim. Nothing else gets a third step.
+- The cast's own 3-step examples: slime and slug bodies (swampy `#97da3f/#49a790/#417089`, slug
+  `#4ba747/#3d734f/#323e4f`) use the darkest as a 1-px back rim.
 - White `#fdf7ed` is reserved for eyes, teeth/tusks, bone and that armour rim (≤ 10% of pixels; bone creatures more).
 
 ## 4. Palette ramps by creature type
@@ -132,9 +136,9 @@ How to build one:
 
 1. Start from the **nearest 0x72 enemy's frames** (its 4 run frames, silhouette, ramp). Copy them into a
    `custom/<theme>.ts` grid; widen the canvas only as much as the accents need (≤ +4 px per side).
-2. Keep its 2-tone ramp, outline, eye and foot rules (§2–§5) exactly — at this size they are what make it match.
+2. Keep its ramp (up to 3 tones), outline, eye and foot rules (§2–§5) exactly — at this size they are what make it match.
 3. Add **at most 3 accents** that read at ×1 of the base: horns, a weapon, shoulder pads, a crown. Each accent
-   is itself 2-tone + outline and breaks the silhouette by ≤ 3 base px.
+   is itself ≤ 3-tone + outline and breaks the silhouette by ≤ 3 base px.
 4. Scale: 3 for a 16–24 px base, 2 for a 32–36 px base, so every boss shows 48–72 px tall. Integer scales only.
 5. Attack poses: one run frame with a minimal change (§6). Anchors (mouth, hand) are in base px and multiplied
    by the scale (`mouthPoint(center, scale, flipX)`).
@@ -166,7 +170,7 @@ fuller and lit rim plus 1–2 decorations (gem guard, gold ricasso), not a thin 
 
 | Don't | Instead |
 |---|---|
-| 3+ shading steps, gradients, dithering, highlight dots on a character | base + dark per material (§3) |
+| 4+ shading steps, gradients, dithering, single-pixel highlight dots on a character | base + dark (+ one light band) per material (§3) |
 | Many small details (stitches, scales, studs) that blur at ×1 | ≤ 3 accents, each ≥ 2 px |
 | A boss redrawn at native 1-px resolution (looks like another tileset next to the upscaled bosses) | small base × scale 2–3 (§7) |
 | Non-integer `scale` (1.25, 1.5): art pixels come out 1 and 2 px wide | scale 1 for non-bosses, integer 2–3 for bosses |
@@ -195,7 +199,8 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 
 - [ ] Canvas is a class size (§1) or a boss base ≤ 32 px; body centred ±1 px; side margins ≥ 1 px.
 - [ ] `#222222` 1-px outline on every edge pixel; interior ink only between parts.
-- [ ] 2 tones per material, dark tone hue-shifted and on the back/bottom; no gradients or highlight dots.
+- [ ] ≤ 3 tones per material: base, hue-shifted dark on the back/bottom, optional light band on the lit top/front.
+      No gradients, dithering or single-pixel highlight dots.
 - [ ] Colours from one family ramp + ≤ 2 accent ramps (§4); white only for eyes/teeth/bone.
 - [ ] Faces right; 2×2 pupils (or white eyes) on the front half; feet 2 px wide.
 - [ ] Silhouette breaks 1–3 px; boss accents ≤ 3.
@@ -204,6 +209,170 @@ accent; a "red goblin" uses the demon ramp) or add one accent. Never just scale 
 - [ ] Compared side by side with its base sprite and one other enemy of the stage at game scale.
 - [ ] Boss: shown height measured against the other bosses; fists not arms; side faces 3/4; swings have
       in-between frames and a slash effect (§7.1).
+
+## 11. Original 2-head characters (round 1, 2026-11-26)
+
+The planned replacement for the 0x72 cast. These rules come from the **knight the user drew** (Piskel, second pass)
+and the user's review corrections. They override §2–§5 for original player characters; monsters keep §1–§6
+(see below). The how-to and the full review log are in [12-asset-requirements.md](12-asset-requirements.md).
+Previews and GIFs are in `.superpowers/previews/character-design/motion-kit/` (review only). Round 1 final game
+frames are in `.superpowers/previews/character-design/final-round1/` (with `manifest.json` per character).
+
+**In the game (round 1, 2026-11-26):** the squire (idle, run, hit) and the goblin and skeleton small mobs (16×16
+walker run, no weapon, no hit frame) from `final-round1/` (manual 03). Each sprite's origin
+comes from its manifest's feet pivot (`originalOrigin`, `src/game/art/originalCast.ts`), with the feet where the 0x72
+art had them (hero 14 px below the position, mob 8), so collision, ground hazards and HP bars are unchanged. The
+squire's hit frame starts at the hurt (through the hit-stop, `heroAnim`) and shows for the manifest's 250 ms under the
+red flash. They die with the 0x72 cast's death look, not the exported dust (user, 2026-11-26: the dust left crumbs and
+read worse): white flash, a pop to 1.35× fading over 140 ms and `fx_death_poof` on the position (`DEATH_POP` in
+`src/game/combat/death.ts`); the dust is not converted. The hunter and every other enemy and boss are still 0x72.
+
+What each kind of sprite carries (weapon, canvas, motions) is in 12 §2.
+
+Reference grid: the player knight, with no weapon and no arms (the user's third pass). Its row map, proportions
+and leg rows are the common base for every original player. Its helmet, crest and face framing belong to the
+knight alone ([13](13-character-sheets.md)). It is 15 wide; row 19 is
+empty. Two fixes were made to the drawing: its top ink row was restored (the screenshot cut it off) and one
+transparent plume pixel was filled (row 3, x 6), and the dome's scattered white dots were merged into one
+top-left highlight (rows 4–6; the user approved the clean-up). The earlier pass with arms and a sword survives only as the
+weapon-item reference further down.
+
+```text
+ 0 ......KKKKK
+ 1 .....KkjjkkK
+ 2 ....KkjjjBkK
+ 3 ...Kkjkkj3K
+ 4 ..KkjKccSbPKK
+ 5 .KkkSccSSS3P4K
+ 6 .KySSSSSSSSP4K
+ 7 ..Kbbbbbbb33AK
+ 8 ..KSP%%K%b3%4K
+ 9 ..KSP%fKf%Kh4K
+10 ..KSP%0ffff04K
+11 ...KPPSSSSS4K
+12 ...KKKKwwwwKK
+13 .....KjjjbjK
+14 .....Kkkk3kK
+15 .....KbWbWbK
+16 .....KkkkkkK
+17 .....KP4KK4K
+18 .....KSK.KPK
+```
+
+**Proportion (2-head, common).** 19 rows tall: head zone rows 0–11 (~60 %, headgear or hair included), collar 12, tunic 13–14,
+belt 15, skirt 16, legs 17–18. The head is big; the torso (5 px wide) and legs are small and stubby. The torso is a box or a
+trapezoid with the short edge on top, never a rounded blob.
+
+**Lower body.** Two leg rows exactly `K c c K K c K` / `K c K . K c K` (screen-left leg 4 px wide including ink,
+screen-right 3 px). The second row is the feet, shown only by a colour change: no foot shape, no toe, and no
+outline row under the feet. A skirt, cloak or shield stops at the hip row.
+
+**Faces (common).** 3/4 facing right. The face sits in the lower part of the head zone, framed by whatever the
+character wears or grows (hair, hood, hat, helmet), and that framing is custom per character.
+- The eye on the facing side is the bigger one (2 px / 1 px), and the eyes sit low and apart.
+- The nose is one shadow pixel. Blush is optional. There is no mouth line.
+- The knight's version (helmet shadow row, brim dip, guard columns, gorget instead of a chin) is in its sheet,
+  13.
+
+- **Monsters are made like the 0x72 cast, not on the human pipeline** (user: they don't need human
+  proportions). Each one is a 16×16 head-body blob that follows §1–§6: `#222222` outline, up to 3 tones per material
+  with the dark tone on the back column and lower band, a 4-frame walker run (head top 0/−1/0/+1, feet gap
+  1/2/0/0, f1 stride 1 px wider each side, f2 1 px taller), no mouth line (orc/goblin tusks are fine: 1 px
+  `c` each). **Small mobs carry no weapon and no red band.** A red loincloth under the face read as a mouth, and a
+  weapon is not needed at that size (user). Weapons and a little extra detail are for the bigger **elite** mobs.
+  There the weapon sits in a floating fist, as its own piece with its own ink, one clear column from the body, on
+  a 26×16 canvas. Generator: `scripts/motion-kit/small_monsters.py` (`--elite` adds the weapon).
+- **Eyes on 0x72-style monsters**: two equal 2×2 eyes or sockets are fine (user). On the original 2-head
+  characters, the eye on the facing side is the bigger one (the knight's 2 px / 1 px eyes).
+
+**Arms and hands.** Player characters have none: no arms, no hands, not even floating ones (tried and dropped,
+2026-11-26). The torso is a plain 5 px box under a navy collar as wide as the gorget, and weapon items are placed
+beside it by the game. Elite monsters and bosses may show floating fists where they hold a weapon (§7.1).
+
+**Light (common).** Light comes from the top-left, and only 0x72 palette colours are used. A ramp may have 3–4
+steps on originals (0x72-style sprites: ≤ 3, §3). Highlights go in blocks. Each character's
+ramps, headgear and items are in its sheet (13).
+
+**Motion — the approved standard (user, 2026-11-26).** Every motion goes through the same six stages, and the
+tool `scripts/motion-kit/motion_kit.py` runs all of them. Previews go to `.superpowers/previews/character-design/
+motion-kit/<name>/` (ignored by git). On the knight it reproduces the approved run pixel for pixel.
+
+| Stage | What | Kit output |
+|---|---|---|
+| 1. Real human motion | Joint angles per cut for a real person, drawn as a reference sheet | `stage1_human_reference.png` |
+| 2. Blob animation | The same poses as flat-colour parts: head grey, body red, near leg light blue, far leg dark blue | `stage2_blob_animation.png/.gif` |
+| 3. Asset proportion | The blobs simplified to the character's scale (stubby legs, thighs under the skirt) | `stage3_asset_proportion.png/.gif` |
+| 4. Implementation | The character's own pixels on those poses: idle 6, run 8, hit 1 (the death dust it still writes is not used) | `stage4_*.gif`, `stage4_sheet.png`, `<motion>_f<N>.png` |
+| 5. Evaluation | Measured gates, see below | `stage5_qa.json` |
+| 6. Iterate | Fix the spec or the tables, run again, show all stages and every motion to the user | — |
+
+Run the kit with:
+
+```sh
+python3 scripts/motion-kit/motion_kit.py scripts/motion-kit/characters/<name>.json
+```
+
+A new character needs a spec file (copy `characters/knight.json`) with:
+
+- its 26×20 grid;
+- the row map: head last row, chest rows, skirt row, leg rows;
+- the hip columns of the near and far legs, and the leg/foot colours;
+- the pixels that make the hurt and shut-eye faces.
+
+**Gates (stage 5).** All must pass before the user sees the result:
+
+| Gate | Value | Why |
+|---|---|---|
+| Off-palette pixels | 0 | 0x72 palette only |
+| Loose ink: a coloured edge pixel without outline | 0 | Shifted parts must re-close their ink |
+| Head travel, sideways | 0 px | "The head moves too much" |
+| Head travel, vertical | ≤ 2 px, rigid with the body | Separate head motion read as a wave |
+| Run: silhouette difference between consecutive frames | ≥ 20 px (the 0x72 knight: 28–42) | Frames that look alike read as stalling or scurrying |
+| Run: frames with a foot on the ground | ≥ 6 of 8 | Mostly grounded, a short flight at push-off |
+
+**Rules baked into the kit, each from a review:**
+
+- **Run.**
+  - The legs come from the human reference, never from hand-made patterns. Hand-made patterns failed as splayed
+    sideways, horse riding and scurrying.
+  - Reference angles (one leg; the other is 4 cuts later):
+
+    | Cut | contact | load | mid-stance | toe-off | rise | tuck | knee-up | reach |
+    |---|---|---|---|---|---|---|---|---|
+    | Thigh | 28 | 20 | 10 | −25 | −20 | 10 | 70 | 40 |
+    | Knee | 10 | 40 | 30 | 15 | 85 | 120 | 70 | 20 |
+
+  - Simplify at y 1.2 / x 2.4 px per segment. The legs keep the 2-row proportion and the swing stays readable.
+  - Clamp the swing to 2 px either side of the hip, so a kicked heel never floats.
+  - The hip pivots sit on the skirt row: thighs are clipped under the skirt, and knees, shins and feet show.
+  - The near leg (light) is drawn over the far leg (dark). The legs scissor front to back and never splay.
+  - A leg out in front bends at a right angle (knee-up cut 70°/70°). It shows only on taller legs.
+  - The upper body is one rigid block with a fixed 1 px forward lean. It moves only vertically: down 1 on load,
+    up 1 on push-off. Never offset head, chest and skirt separately; that ripples like a wave.
+  - On the load cut the legs fold under instead of sinking into the ground. A foot poking out past the skirt keeps
+    its top ink.
+  - Timing: 90 ms per frame.
+- **Idle** (160 ms, after the 0x72 knight): rest, rest, sink 1, sink 1 with the head dropping a frame late and
+  the feet spreading 1 px, sink 1, rest. Never stretch upward; that reads as a hop.
+- **Hit** (1 frame): body 1 px back, back eye squeezed shut. The game adds the red tint and shake.
+- **Death**: no character frames. Every character dies with the 0x72 death look (`DEATH_POP`: white flash, pop to
+  1.35× over 140 ms, `fx_death_poof`; 12 §5). User 2026-11-26: "기존 에셋 몹 죽을 때 먼지 효과가 더 효과적. 지금
+  바꾼 건 먼지 부스러기가 남아서 별로". History: round 1 replaced the death motions with one dust-poof effect
+  (user: "death motions all need redoing, just make one dust-spreading effect"), described next; it is not used.
+  The figure is gone at once. A lumpy dust burst (`c` light / `D` / `o` shade, ink
+  round each puff) spreads along the ground and up, splits into separate puffs and shrinks away over 6 frames at
+  80 ms, with the last frame held. Never rotate a body 90°, drop face rows or slump a figure.
+
+**Swing effects** (weapon items, monster and boss attacks):
+
+- The swing stays outside the body, in front. The hand reaches forward, the blade rises in front of the face,
+  then comes down in a front arc. It never passes over the head or across the chest.
+- A crescent smear follows the blade, at most 7 px thick, white → ice blue (`d`) → grey, with a thin speed arc
+  outside it.
+- Don't keep the weapon's exact shape mid-swing or at a slant. A rotated 3-row blade turns into jagged noise.
+  Draw a stretched 2 px streak instead (white leading edge, ice-blue trail), a 2 px gold nub for the guard, and
+  the glove. The full sword is drawn only at rest (horizontal) and straight up.
+- Weapon ink never paints over the body.
 
 ## Known inconsistencies in the current art
 
