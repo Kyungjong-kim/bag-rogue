@@ -34,7 +34,7 @@ import { CampGimmicks } from '../combat/camp'
 import { FortressGimmicks } from '../combat/fortress'
 import { DungeonGimmicks } from '../combat/dungeon'
 import { ChunkFloor } from '../field/chunks'
-import { drawEdgeArrow } from '../combat/marker'
+import { drawEdgeArrow, edgeArrowAlpha } from '../combat/marker'
 import { DEPTH, entityDepth } from '../depth'
 
 /** Side of the random floor pattern (world px) and how far the floor reaches past the view on each side. */
@@ -593,9 +593,8 @@ export class BattleScene extends Phaser.Scene {
     gate.at ??= pickGateSpot(this.world.bossFellAt ?? { x: this.player.x, y: this.player.y - 120 }, this.player, (p) => this.obstaclesNear(p.x, p.y, GATE_RADIUS).length > 0)
     const at = gate.at
     this.drawGate(gate, at)
-    const pulse = 0.7 + 0.3 * Math.sin(gate.t * 5)
     const arrow = edgeArrow(this.cameras.main.worldView, at)
-    if (arrow && !gate.entered) drawEdgeArrow(gate.g, arrow, gate.color, pulse)
+    if (arrow && !gate.entered) drawEdgeArrow(gate.g, arrow, edgeArrowAlpha(gate.t))
     if (!gate.entered) {
       if (gatePhase(gate.t) === 'open' && gateEntered(footPoint(this.player), at)) gate.entered = { t: 0, from: { x: this.player.x, y: this.player.y } }
       return

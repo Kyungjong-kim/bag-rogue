@@ -3,7 +3,7 @@ import { STRUCTURE_COINS, structureMaxHp } from '../../battle/camp'
 import { candlesIn, chestsIn } from '../../battle/dungeon'
 import { edgeArrow } from '../../battle/field'
 import {
-  CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
+  CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GLINT_STAGGER, CHEST_SHINE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
   chestOutcome, curseMult, stepTomb, type ChestOutcome, type TombClock,
 } from '../../battle/dungeonGimmicks'
 import type { Round } from '../../battle/enemies'
@@ -13,7 +13,7 @@ import { obstacleExtent, type RectObstacle } from '../../battle/obstacles'
 import type { StageId } from '../../core/types'
 import { DUNGEON_CANDLES, DUNGEON_PROPS, DUNGEON_TOMBS } from '../art/custom/dungeon'
 import { DEPTH, entityDepth } from '../depth'
-import { drawEdgeArrow } from './marker'
+import { drawEdgeArrow, edgeArrowAlpha } from './marker'
 import type { BattleWorld, Enemy } from './world'
 
 /** Tombs and candle rings this far outside the view are live (raising, targetable); farther ones are dropped. */
@@ -35,7 +35,9 @@ const GEM_SPARKLE = 'dungeon_gem_sparkle'
 const TOMB_HAND_ORIGIN = [9 / 18, 19 / 22] as const
 
 /** Glint spot on a closed chest's lid, from its pivot (bottom centre), and the glint's arm length. */
-const GLINT_AT = { dx: 4, dy: -11, arm: 3 } as const
+/** Glint stars on a closed chest (from its pivot, the bottom centre of the 16×16 art), in the order they light up. */
+const GLINT_STARS = [{ dx: 4, dy: -11 }, { dx: -4, dy: -8 }, { dx: 1, dy: -5 }] as const
+const GLINT_ARM = 3
 /** Off-screen chest candidates are looked up this often (s). */
 const CHEST_LOOKUP_EVERY = 0.25
 
@@ -53,6 +55,8 @@ interface ChestSite {
   outcome: ChestOutcome
   /** Seconds of opening animation left. */
   openLeft: number
+  /** White copy of the closed chest's art, faded in and out with its glint. */
+  shine: Phaser.GameObjects.Image | null
 }
 
 interface TombState {
@@ -194,9 +198,10 @@ export class DungeonGimmicks {
     for (const c of seen) {
       if (this.chests.has(c.key) || !keys.includes(c.key)) continue
       const sprite = this.scene.add.sprite(c.x, c.y, 'chest_full_open_anim_f0').setOrigin(0.5, 1).setDepth(entityDepth(c.y))
+      const shine = this.scene.add.image(c.x, c.y, 'chest_full_open_anim_f0').setOrigin(0.5, 1).setDepth(entityDepth(c.y) + 0.1).setTintFill(0xffffff).setAlpha(0)
       this.chests.set(c.key, {
         key: c.key, pivot: { x: c.x, y: c.y }, box: { x: c.collider.x, y: c.collider.y }, collider: { ...c.collider }, sprite,
-        phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0,
+        phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0, shine,
       })
     }
   }
@@ -227,18 +232,21 @@ export class DungeonGimmicks {
     }
     for (const c of this.chests.values()) {
       if (c.phase !== 'closed') continue
-      const k = chestGlint(this.time, c.key, this.seed)
-      if (k <= 0) continue
-      const x = c.pivot.x + GLINT_AT.dx
-      const y = c.pivot.y + GLINT_AT.dy
-      const a = Math.round(GLINT_AT.arm * k)
-      g.fillStyle(0xffcd75, k).fillRect(x - a, y, 2 * a + 1, 1).fillRect(x, y - a, 1, 2 * a + 1)
-      g.fillStyle(0xffffff, k).fillRect(x, y, 1, 1)
+      // the whole chest brightens with the first star (a white copy of its art on top), then 2-3 stars light up in turn
+      c.shine?.setAlpha(CHEST_SHINE * chestGlint(this.time, c.key, this.seed))
+      GLINT_STARS.forEach((star, i) => {
+        const k = chestGlint(this.time - i * CHEST_GLINT_STAGGER, c.key, this.seed)
+        if (k <= 0) return
+        const x = c.pivot.x + star.dx
+        const y = c.pivot.y + star.dy
+        const a = Math.round(GLINT_ARM * k)
+        g.fillStyle(0xffcc68, k).fillRect(x - a, y, 2 * a + 1, 1).fillRect(x, y - a, 1, 2 * a + 1)
+        g.fillStyle(0xfdf7ed, k).fillRect(x, y, 1, 1)
+      })
     }
-    const pulse = 0.65 + 0.35 * Math.sin(this.time * 6)
     for (const p of this.pointAt) {
       const at = edgeArrow(view, p)
-      if (at) drawEdgeArrow(g, at, 0xffcd75, pulse)
+      if (at) drawEdgeArrow(g, at, edgeArrowAlpha(this.time))
     }
   }
 
@@ -247,6 +255,8 @@ export class DungeonGimmicks {
       if (!chestOpens(footPoint(player), c.box)) return
       c.phase = 'opening'
       c.openLeft = CHEST_OPEN_TIME
+      c.shine?.destroy()
+      c.shine = null
       c.sprite?.play(c.outcome === 'mimic' ? 'chest_mimic_open' : 'chest_full_open_anim')
       return
     }
