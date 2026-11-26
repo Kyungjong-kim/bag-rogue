@@ -1,6 +1,6 @@
-// REVIEW DRAFT (structure damage, 2026-11-26): not imported by the game. Damage frames (60 % / 30 %), a hit puff and a
-// collapse for every structure that still gets the code-drawn crack lines (camp tent and war drum, dungeon living
-// tombstone and coffin, cursed candelabrum, hell altar), in the approved tower's way; the developer wires them.
+// Structure damage (user-approved 2026-11-26): damage frames (60 % / 30 %), a hit puff and a collapse for the camp tent
+// and war drum, the dungeon living tombstone and coffin, the cursed candelabrum and the hell altar, in the approved
+// tower's way (the fortress tower has its own, `towerDamage.ts`). `BattleWorld` plays them.
 import type { Sprite } from '../grid'
 import { Grid } from './draw'
 import { SPRITES_CAMP } from './camp'
@@ -262,7 +262,15 @@ function collapseFrame(d: StructureDamage, f: number): Sprite {
 }
 
 /**
- * Texture keys of the draft: `{frame key}_d60` / `_d30` for every intact frame, `{name}_hit_{0..5}` and
+ * Each structure by its first intact frame key (the `base` of its damage keys): all its intact frames and its wreck.
+ * `BattleWorld` finds a structure's damage art from the frame its sprite starts on.
+ */
+export const STRUCTURE_DAMAGE_ART: Readonly<Record<string, { frames: readonly string[]; broken: string }>> = Object.fromEntries(
+  STRUCTURES.map((d) => [d.frames[0] ?? '', { frames: d.frames, broken: d.broken }]),
+)
+
+/**
+ * Texture keys: `{frame key}_d60` / `_d30` for every intact frame, `{name}_hit_{0..5}` and
  * `{name}_collapse_{0..7}` with `name` = the first frame's key.
  */
 export const SPRITES_STRUCTURE_DAMAGE: Readonly<Record<string, Sprite>> = Object.fromEntries(

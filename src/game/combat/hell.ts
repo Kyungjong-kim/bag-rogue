@@ -107,18 +107,20 @@ export class HellGimmicks {
     return zones
   }
 
-  /** The world reports a destroyed altar (already out of its enemy list): keep it broken for the round. */
-  broken(e: Enemy): void {
+  /** The world reports a destroyed altar (already out of its enemy list): keep it broken for the round; returns the wreck. */
+  broken(e: Enemy): Phaser.GameObjects.Image | null {
     const key = e.structure?.key
-    if (!key) return
+    if (!key) return null
     this.altarStateOf(key).broken = true
     const site = this.altars.get(key)
+    const wreck = site ? this.wreck(site.altar) : null
     if (site) {
       this.endGlow(site)
       site.enemy = null
-      site.art = this.wreck(site.altar)
+      site.art = wreck
     }
     e.sprite.destroy()
+    return wreck
   }
 
   /** Round over: glows go (pools, cracks, vents and altars stay as art). */
