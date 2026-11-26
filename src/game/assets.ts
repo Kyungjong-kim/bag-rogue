@@ -18,6 +18,7 @@ import { FORTRESS_OIL, FORTRESS_SPIKES } from './art/custom/fortress'
 import { DUNGEON_FX_FRAMES } from './art/custom/dungeonUnits'
 import { FORTRESS_FX_FRAMES } from './art/custom/fortressFx'
 import { OGRE_LIFT_SIZE, OGRE_SIZE, OGRE_SWING_SIZE } from './art/custom/fortressUnits'
+import { TOWER_COLLAPSE, TOWER_HIT } from './art/custom/towerDamage'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -196,6 +197,9 @@ const FORTRESS_FX_ANIMS: readonly { key: string; frames: number; fps: number; re
   { key: 'shield_film_m', frames: FORTRESS_FX_FRAMES.shieldFilm, fps: 6, repeat: -1 },
   { key: 'ogre_boulder_crumble', frames: FORTRESS_FX_FRAMES.boulderCrumble, fps: 1 / BOULDER_CRUMBLE_FRAME, repeat: 0 },
   { key: 'fortress_oil_glob', frames: FORTRESS_FX_FRAMES.oilGlob, fps: 12, repeat: -1 },
+  // the arrow tower's stone chips where a hit lands and its collapse into the broken tower (custom/towerDamage.ts)
+  { key: 'fortress_tower_hit', frames: TOWER_HIT.frames, fps: TOWER_HIT.fps, repeat: 0 },
+  { key: 'fortress_tower_collapse', frames: TOWER_COLLAPSE.frames, fps: TOWER_COLLAPSE.fps, repeat: 0 },
 ]
 
 /**

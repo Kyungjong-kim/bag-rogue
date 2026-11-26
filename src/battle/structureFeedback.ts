@@ -42,6 +42,17 @@ export const structureNumberY = (top: number): number => top - STRUCTURE_BAR_GAP
 
 export const structureCracked = (hp: number, maxHp: number): boolean => maxHp > 0 && hp > 0 && hp / maxHp < STRUCTURE_CRACK_AT
 
+/** Structures with damage art swap to its frames below these HP fractions (the fortress tower: 60 % and 30 %). */
+export const STRUCTURE_DAMAGE_AT = [0.6, 0.3] as const
+
+/** Damage stage at `hp` of `maxHp`: 0 intact, 1 below 60 %, 2 below 30 % (and at 0, while it falls). */
+export function structureDamageStage(hp: number, maxHp: number): 0 | 1 | 2 {
+  if (maxHp <= 0) return 0
+  const f = hp / maxHp
+  if (f < STRUCTURE_DAMAGE_AT[1]) return 2
+  return f < STRUCTURE_DAMAGE_AT[0] ? 1 : 0
+}
+
 /** Two short zigzag cracks on art `w`×`h` centred on `c`, fixed per structure by `seed`. */
 export function crackLines(c: Point, w: number, h: number, seed: number): Point[][] {
   const r = (n: number) => {

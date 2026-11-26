@@ -1,9 +1,8 @@
-// REVIEW DRAFT (tower damage, 2026-11-26): not imported by the game. The fortress arrow tower's damage art and hit /
-// collapse effects, to replace the code-drawn crack lines (`crackLines` in battle/structureFeedback.ts) once the user
-// approves; the developer wires them. Built on the approved tower and broken-tower sprites (same size, pivot, collider).
-import type { Sprite } from '../../grid'
-import { Grid } from '../draw'
-import { FORTRESS_TOWER, SPRITES_FORTRESS } from '../fortress'
+// Fortress arrow tower damage (user-approved 2026-11-26): two damaged frames, the hit chips and the collapse, in place of
+// the code-drawn crack lines for towers. Built on the approved tower and broken-tower sprites (same size, pivot, collider).
+import type { Sprite } from '../grid'
+import { Grid } from './draw'
+import { FORTRESS_TOWER, SPRITES_FORTRESS } from './fortress'
 
 const INTACT = SPRITES_FORTRESS[FORTRESS_TOWER.intact.key]
 const BROKEN = SPRITES_FORTRESS[FORTRESS_TOWER.broken.key]
@@ -215,7 +214,7 @@ function collapseFrame(f: number): Sprite {
   return toSprite(g)
 }
 
-/** Texture keys of the draft. */
+/** Texture keys: `fortress_tower_d60` / `_d30`, `fortress_tower_hit_{0..5}`, `fortress_tower_collapse_{0..8}`. */
 export const SPRITES_TOWER_DAMAGE: Readonly<Record<string, Sprite>> = {
   fortress_tower_d60: damaged60(),
   fortress_tower_d30: damaged30(),

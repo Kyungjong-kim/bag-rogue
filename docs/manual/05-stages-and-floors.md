@@ -208,7 +208,11 @@ player's position (locked when it starts; the first aim 0–1 s after the player
 arrow from the muzzle along it (`TOWER_ARROW_SPEED` 260, `TOWER_ARROW_DAMAGE` 6, range 320). Arrows stop on any
 obstacle except their own tower's stone; hitting the player or an obstacle plays the `fortress_arrow_hit` spark
 (`ARROW_HIT_FX`, `DEPTH.weaponFx`), running out of range does not. Towers shoot in the boss round too. Destroyed: 3 coins
-(`STRUCTURE_COINS.tower`), `fortress_tower_broken`. Arrow art: texture key `TOWER_ARROW_TEXTURE`
+(`STRUCTURE_COINS.tower`), `fortress_tower_broken`. Damage art (`custom/towerDamage.ts`, approved 2026-11-26): below 60 % /
+30 % HP the sprite swaps to `fortress_tower_d60` / `_d30` (`structureDamageStage`); each hit with feedback plays the stone
+chips `fortress_tower_hit` (6 frames, 0.25 s) on the drum's side facing the shot (`towerHitPoint`, via
+`BattleWorld.onStructureHit`); destroyed, `fortress_tower_collapse` (9 frames, 0.5 s, pivot = bottom centre) plays, then the
+broken tower stays (collider and targeting as before: the target goes at once). Arrow art: texture key `TOWER_ARROW_TEXTURE`
 (`fortress_arrow`, `custom/fortressFx.ts`), drawn pointing right and turned to its heading.
 
 **Boiling oil**: every `OIL_EVERY` 12 s of the round clock (`oilDue`, first at 12 s; boss round too) 1 or 2 pours at

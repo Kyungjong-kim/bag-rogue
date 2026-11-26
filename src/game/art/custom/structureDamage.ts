@@ -1,11 +1,11 @@
 // REVIEW DRAFT (structure damage, 2026-11-26): not imported by the game. Damage frames (60 % / 30 %), a hit puff and a
 // collapse for every structure that still gets the code-drawn crack lines (camp tent and war drum, dungeon living
 // tombstone and coffin, cursed candelabrum, hell altar), in the approved tower's way; the developer wires them.
-import type { Sprite } from '../../grid'
-import { Grid } from '../draw'
-import { SPRITES_CAMP } from '../camp'
-import { SPRITES_DUNGEON } from '../dungeon'
-import { SPRITES_HELL } from '../hell'
+import type { Sprite } from '../grid'
+import { Grid } from './draw'
+import { SPRITES_CAMP } from './camp'
+import { SPRITES_DUNGEON } from './dungeon'
+import { SPRITES_HELL } from './hell'
 
 type Edit = readonly [x: number, y: number, ch: string]
 

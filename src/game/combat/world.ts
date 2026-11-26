@@ -25,6 +25,7 @@ import type { EnemyId } from '../../core/data/stages'
 import type { StageId } from '../../core/types'
 import { FX_ANIMS } from '../art/gen/fx'
 import { DEATH_POP } from './death'
+import { TOWER_HIT } from '../art/custom/towerDamage'
 import { ENEMY_ART, ENEMY_LASH_FRAME, ENEMY_POSE_ANIMS, ENEMY_POSE_FRAMES, ENEMY_RUSH_ANIM, POSE_FRAME_ORIGIN, firstFrame } from '../assets'
 import { COLORS } from '../view'
 import { DEPTH, entityDepth } from '../depth'
@@ -237,6 +238,7 @@ const GRID_FX_ORIGIN: Readonly<Record<string, readonly [number, number]>> = {
   fortress_arrow_hit: [0.5, 0.5],
   bone_arrow_hit: [0.5, 0.5],
   bone_spikes: [11 / 22, 25 / 30],
+  fortress_tower_hit: [TOWER_HIT.pivot[0] / TOWER_HIT.size[0], TOWER_HIT.pivot[1] / TOWER_HIT.size[1]],
 }
 /**
  * Shooters that aim first (a locked red line for ARCHER_AIM_TIME s, then an arrow along it): their shooting frame, the
@@ -360,6 +362,7 @@ export class BattleWorld {
   private readonly onDamage: (amount: number) => void
   /** A tent or war drum was destroyed (it has left `enemies`; the owner swaps its sprite for the wreck). */
   private readonly onStructureBroken: (structure: Enemy) => void
+  private readonly onStructureHit: (structure: Enemy, from: Point) => void
   /** Multiplier on the damage an enemy takes before its shield (dungeon cursed candles); 1 elsewhere. */
   private readonly damageTakenMult: (enemy: Enemy) => number
   /** Round clock from the last update (buff expiry). */
@@ -388,9 +391,12 @@ export class BattleWorld {
     /** Where obstacles stand (layered floors). */
     obstacles?: (x: number, y: number, range: number) => readonly Obstacle[]
     onStructureBroken?: (structure: Enemy) => void
+    /** A structure took a hit with feedback, coming from `from` (its owner shows hit art). */
+    onStructureHit?: (structure: Enemy, from: Point) => void
     damageTakenMult?: (enemy: Enemy) => number
   }) {
     this.onStructureBroken = options.onStructureBroken ?? (() => undefined)
+    this.onStructureHit = options.onStructureHit ?? (() => undefined)
     this.damageTakenMult = options.damageTakenMult ?? (() => 1)
     this.obstacles = options.obstacles ?? null
     this.scene = options.scene
@@ -592,7 +598,8 @@ export class BattleWorld {
       const top = enemy.structure ? structureNumberY(enemy.sprite.y - enemy.sprite.displayHeight / 2) : enemy.sprite.y - 10 * enemy.baseScale
       this.floatNumber(enemy.sprite.x, top, amount, NUMBER_STYLE[damageTier(amount)])
       this.spark(enemy.sprite.x, enemy.sprite.y, style.color ?? COLORS.white, style.sparks ?? SPARKS_PER_HIT)
-      if (!enemy.structure) {
+      if (enemy.structure) this.onStructureHit(enemy, style.from ?? this.lastPlayer)
+      else {
         enemy.knock = addKnock(enemy.knock, knockFrom(style.from ?? this.lastPlayer, enemy.sprite, style.knock ?? 1, enemy.stats.boss))
         this.squash(enemy)
       }
@@ -1004,7 +1011,8 @@ export class BattleWorld {
       const s = e.sprite
       if (look.shake > 0) look.shake = Math.max(0, look.shake - dt)
       s.x = look.baseX + structureShake(look.shake)
-      if (!look.crack && structureCracked(e.hp, e.stats.maxHp)) {
+      // towers show damage art instead (FortressGimmicks); other structures keep the drawn cracks for now
+      if (!look.crack && look.kind !== 'tower' && structureCracked(e.hp, e.stats.maxHp)) {
         look.crack = this.scene.add.graphics().setDepth(s.depth + 0.5)
         // a light edge one pixel to the right, the dark crack over it, so it reads on any art
         const lines = crackLines({ x: 0, y: 0 }, s.displayWidth, s.displayHeight, look.seed)
