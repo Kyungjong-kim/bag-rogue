@@ -201,6 +201,10 @@ Plan from these answers (to confirm before drawing):
 Confirmed (2026-11-26): "확정, 그려". Also relayed by the coordinator from the user's chat there: "캐릭터 개선은 일단
 진행" (2026-11-26), as go-ahead for the same plan. The 12 keys (commit dca9841) still wait for the user's review.
 
+Review of the 12 keys, 1 (2026-11-26): "일단 망치 부터 휘두르는 각도에 맞춰 변경이 필요함. 망지 자루와 망치머리는 ㅜ
+형태잖아. 이걸 명심해두고 있어야함." — the hammer is a T: the head is a crossbar across the end of the handle, so it
+turns with the handle at every swing angle (not one head stamp pasted at every angle). Fix the hammer first.
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),

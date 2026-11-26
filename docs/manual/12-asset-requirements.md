@@ -133,6 +133,8 @@ framing are the knight's own (13).
   - Mid-swing or at a slant, don't keep the weapon's exact shape. Draw a stretched 2 px streak; the full weapon
     is drawn only at rest or straight up.
   - Weapon ink never paints over the body.
+  - A hafted weapon is a T (user 2026-11-26, ogre review: "망지 자루와 망치머리는 ㅜ 형태잖아. 이걸 명심해두고
+    있어야함"): the head is a crossbar across the end of the handle and turns with the handle at every angle.
 - **Projectiles fly straight** at their target, never on a parabola. They tilt along their flight.
 - **Impacts** hit fast. A thrown object embeds in the ground, then breaks into real fragments, not an egg-shell
   crack. Specific boss projectiles (the ogre's boulder, the bone spears) are in their sheets.
