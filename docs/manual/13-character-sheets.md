@@ -231,6 +231,10 @@ the swing's legs are worked out for a bat swing (load on the back leg -> stride 
 driving -> weight through onto the front leg, back foot pivoting round), and the slam follows a basketball dunk
 (gather low with the hammer cocked behind the head -> high in the air, stretched, hammer up and back -> slammed down
 in front on landing, crouched).
+Then: "스윙 모습에 해머 자루 빠졌고, 슬램동작에서도 마찬가지 해머 자루가 빠짐. 그리고 슬램동작에 워해머 머리가 너무
+짧뚱해보임" — the handle must show: longer, with a pommel below the lower hand, a stretch between the hands and a
+clear length up to the head; the war-hammer head is longer and slimmer (a smaller face, a longer block and spike),
+in every hammer key.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
