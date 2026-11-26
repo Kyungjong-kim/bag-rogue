@@ -24,6 +24,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | Add or regenerate a sprite, animation or baked effect | [03-art-pipeline.md](03-art-pipeline.md) |
 | Decide how new art should look (palette, outline, shading) | [04-art-style-guide.md](04-art-style-guide.md) |
 | Draw a new character, enemy, elite or boss (sizes, ramps, faces, frames) | [10-character-design.md](10-character-design.md) |
+| Make any new sprite, pose, motion or effect: every user art requirement + animation principles | [12-asset-requirements.md](12-asset-requirements.md) |
 | Add a stage, a floor layer set, obstacles, hazards | [05-stages-and-floors.md](05-stages-and-floors.md) |
 | Add an enemy, boss, boss attack, weapon, accessory | [06-combat-content.md](06-combat-content.md) |
 | Unlocks, perks, save format and migrations, balance tuning | [07-meta-save-balance.md](07-meta-save-balance.md) |
@@ -45,6 +46,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | [09-recipes.md](09-recipes.md) | Copy-able step lists for common jobs |
 | [11-team-roles.md](11-team-roles.md) | Role sessions (coordinator, character design, map design, balance), ownership, branches, ports |
 | [10-character-design.md](10-character-design.md) | Measured character/monster patterns: size classes, 2-tone ramps, faces, run cycles, boss scale, checklist |
+| [12-asset-requirements.md](12-asset-requirements.md) | All user art-review requirements in one place, and the animation principles they map to |
 
 Specs: [bag-rogue-design](../specs/2026-11-23-bag-rogue-design.md) ·
 [meta-progression-design](../specs/2026-11-23-meta-progression-design.md) ·
