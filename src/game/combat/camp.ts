@@ -74,18 +74,20 @@ export class CampGimmicks {
     this.prevTime = now
   }
 
-  /** The world reports a destroyed tent or drum (already out of its enemy list): keep it wrecked for the round. */
-  broken(e: Enemy): void {
+  /** The world reports a destroyed tent or drum (already out of its enemy list): keep it wrecked for the round; returns the wreck. */
+  broken(e: Enemy): Phaser.GameObjects.Image | null {
     const key = e.structure?.key
-    if (!key) return
+    if (!key) return null
     this.stateOf(key).broken = true
     const site = this.sites.get(key)
+    const wreck = site ? this.wreck(site) : null
     if (site) {
       this.endBeat(site)
       site.enemy = null
-      site.art = this.wreck(site)
+      site.art = wreck
     }
     e.sprite.destroy()
+    return wreck
   }
 
   private stateOf(key: string): SiteState {

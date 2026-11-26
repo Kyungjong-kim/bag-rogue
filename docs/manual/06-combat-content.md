@@ -213,10 +213,16 @@ thin HP bar (`structureBar`: 14–24 px wide, 3 px, dark outline, red two-tone f
 while the player is within `STRUCTURE_BAR_RANGE` 200 px or once it is damaged (`structureBarShown`). A hit flashes it
 white for `STRUCTURE_FLASH` 0.06 s (creatures flash red) and shakes it ±1 px for `STRUCTURE_SHAKE.time` 0.15 s around its
 standing x (`StructureLook.baseX`); the damage number starts `STRUCTURE_NUMBER_GAP` 6 px above the bar's outline (`structureNumberY`), so it never covers
-the bar. Below `STRUCTURE_CRACK_AT` 0.5 HP two zigzag cracks are drawn over the art (`crackLines`, a Graphics just above
-the sprite: a dark `#222222` line with a light `#d3bfa9` edge one pixel to its right); the art itself is not darkened. Damage-
-state frames replace them where they exist: the fortress tower draws no cracks and swaps to its damage frames instead
-(manual 05); the others keep the cracks for now.
+the bar. Every structure has damage art (approved 2026-11-26; the drawn crack lines are gone): below 60 % / 30 % HP
+(`structureDamageStage`) it shows its `_d60` / `_d30` frames, each hit with feedback throws its material's chips
+(6 frames, 0.25 s) on the side facing the shot, and when destroyed it collapses into its wreck. The fortress tower does
+this in `FortressGimmicks` (`custom/towerDamage.ts`, manual 05). The camp tent and drum, the living tombstone and
+coffin, the cursed candelabrum and the hell altar go through `BattleWorld` (`custom/structureDamage.ts`,
+`STRUCTURE_DAMAGE_ART` keyed by the first intact frame): a still structure swaps texture (and goes back to it after
+the drum's beat), an animated one plays its loop on the damage frames (`_d60` / `_d30` loops made on first use); chips
+via `structureHitPoint`; on the kill the owner returns its wreck, which stays hidden while `${base}_collapse` (8
+frames at 18 fps) plays on the pivot with origin `collapseOriginX`, so its last frame lands exactly on the wreck. Owner
+logic (the candelabrum snuffing out, tomb glow and raising, tent spawns) is unchanged.
 The first structure of each kind that comes into view in a run gets four white corner brackets round its art
 (`hintBrackets`) blinking `STRUCTURE_HINT_BLINKS` 4 times over `STRUCTURE_HINT_TIME` 1.6 s, no text. The kinds already
 hinted live in the game registry (`structureHintsSeen`), cleared when a wave-1 round starts.

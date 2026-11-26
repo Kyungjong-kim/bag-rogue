@@ -19,6 +19,7 @@ import { DUNGEON_FX_FRAMES } from './art/custom/dungeonUnits'
 import { FORTRESS_FX_FRAMES } from './art/custom/fortressFx'
 import { OGRE_LIFT_SIZE, OGRE_SIZE, OGRE_SWING_SIZE } from './art/custom/fortressUnits'
 import { TOWER_COLLAPSE, TOWER_HIT } from './art/custom/towerDamage'
+import { STRUCTURE_COLLAPSE, STRUCTURE_DAMAGE_ART, STRUCTURE_HIT } from './art/custom/structureDamage'
 import { gridToRgba, type Sprite } from './art/grid'
 
 export { ANIMATIONS, IMAGES, ITEM_ICON_SOURCES }
@@ -200,6 +201,11 @@ const FORTRESS_FX_ANIMS: readonly { key: string; frames: number; fps: number; re
   // the arrow tower's stone chips where a hit lands and its collapse into the broken tower (custom/towerDamage.ts)
   { key: 'fortress_tower_hit', frames: TOWER_HIT.frames, fps: TOWER_HIT.fps, repeat: 0 },
   { key: 'fortress_tower_collapse', frames: TOWER_COLLAPSE.frames, fps: TOWER_COLLAPSE.fps, repeat: 0 },
+  // the other structures' hit chips and collapse (custom/structureDamage.ts), keyed by their first intact frame
+  ...Object.keys(STRUCTURE_DAMAGE_ART).flatMap((base) => [
+    { key: `${base}_hit`, frames: STRUCTURE_HIT.frames, fps: STRUCTURE_HIT.fps, repeat: 0 },
+    { key: `${base}_collapse`, frames: STRUCTURE_COLLAPSE.frames, fps: STRUCTURE_COLLAPSE.fps, repeat: 0 },
+  ]),
 ]
 
 /**

@@ -15,6 +15,7 @@ import { SPRITES_HELL } from '../../src/game/art/custom/hell'
 import { SPRITES_HELL_UNITS } from '../../src/game/art/custom/hellUnits'
 import { SPRITES_ORIGINALS } from '../../src/game/art/gen/originals'
 import { SPRITES_TOWER_DAMAGE } from '../../src/game/art/custom/towerDamage'
+import { SPRITES_STRUCTURE_DAMAGE } from '../../src/game/art/custom/structureDamage'
 import { SPRITES_FORTRESS_UNITS } from '../../src/game/art/custom/fortressUnits'
 import { SPRITES_ORC_CHIEF } from '../../src/game/art/custom/orcChief'
 import { SPRITES_SWAMP } from '../../src/game/art/custom/swamp'
@@ -61,7 +62,7 @@ describe('generated grids', () => {
   })
 
   it('has no texture key in two sprite sets', () => {
-    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length + Object.keys(SPRITES_FORTRESS).length + Object.keys(SPRITES_FORTRESS_UNITS).length + Object.keys(SPRITES_FORTRESS_FX).length + Object.keys(SPRITES_DUNGEON).length + Object.keys(SPRITES_DUNGEON_UNITS).length + Object.keys(SPRITES_HELL).length + Object.keys(SPRITES_HELL_UNITS).length + Object.keys(SPRITES_ORIGINALS).length + Object.keys(SPRITES_TOWER_DAMAGE).length)
+    expect(Object.keys(SPRITES)).toHaveLength(Object.keys(SPRITES_0X72).length + Object.keys(SPRITES_ITEMS).length + Object.keys(SPRITES_FX).length + Object.keys(SPRITES_SWAMP).length + Object.keys(SPRITES_FOREST).length + Object.keys(SPRITES_BOG).length + Object.keys(SPRITES_CAMP).length + Object.keys(SPRITES_ORC_CHIEF).length + Object.keys(SPRITES_FORTRESS).length + Object.keys(SPRITES_FORTRESS_UNITS).length + Object.keys(SPRITES_FORTRESS_FX).length + Object.keys(SPRITES_DUNGEON).length + Object.keys(SPRITES_DUNGEON_UNITS).length + Object.keys(SPRITES_HELL).length + Object.keys(SPRITES_HELL_UNITS).length + Object.keys(SPRITES_ORIGINALS).length + Object.keys(SPRITES_TOWER_DAMAGE).length + Object.keys(SPRITES_STRUCTURE_DAMAGE).length)
   })
 })
 

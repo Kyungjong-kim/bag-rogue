@@ -12,8 +12,6 @@ export const STRUCTURE_BAR_GAP = 3
 /** White flash on a hit (s), and the shake: this many px either side for this long (s), at this rate (rad/s). */
 export const STRUCTURE_FLASH = 0.06
 export const STRUCTURE_SHAKE = { px: 1, time: 0.15, rate: 70 } as const
-/** Below this HP fraction the structure shows cracks drawn over its art (no darkening, so the cracks read). */
-export const STRUCTURE_CRACK_AT = 0.5
 /** A structure's damage number starts this far above its HP bar's outline (QA result 12: it used to cover the bar). */
 export const STRUCTURE_NUMBER_GAP = 6
 
@@ -40,8 +38,6 @@ export function structureShake(left: number): number {
 /** Where a damage number on a structure starts: above its HP bar (art top edge `top`). */
 export const structureNumberY = (top: number): number => top - STRUCTURE_BAR_GAP - STRUCTURE_BAR_HEIGHT - 1 - STRUCTURE_NUMBER_GAP
 
-export const structureCracked = (hp: number, maxHp: number): boolean => maxHp > 0 && hp > 0 && hp / maxHp < STRUCTURE_CRACK_AT
-
 /** Structures with damage art swap to its frames below these HP fractions (the fortress tower: 60 % and 30 %). */
 export const STRUCTURE_DAMAGE_AT = [0.6, 0.3] as const
 
@@ -53,19 +49,25 @@ export function structureDamageStage(hp: number, maxHp: number): 0 | 1 | 2 {
   return f < STRUCTURE_DAMAGE_AT[0] ? 1 : 0
 }
 
-/** Two short zigzag cracks on art `w`×`h` centred on `c`, fixed per structure by `seed`. */
-export function crackLines(c: Point, w: number, h: number, seed: number): Point[][] {
-  const r = (n: number) => {
-    const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453
-    return v - Math.floor(v)
-  }
-  const line = (k: number): Point[] => {
-    const x0 = c.x + (r(k) - 0.5) * w * 0.4
-    const y0 = c.y - h * 0.3
-    return [0, 1, 2, 3].map((i) => ({ x: Math.round(x0 + (i % 2 === 0 ? -1 : 1) * (1 + r(k + i + 1) * 2)), y: Math.round(y0 + i * h * 0.17) }))
-  }
-  return [line(1), line(7)]
+/** Heights on the art (fraction of its height from the bottom) the hit chips land at, hit after hit. */
+const HIT_HEIGHTS = [0.55, 0.3, 0.45, 0.7, 0.4] as const
+
+/**
+ * Where hit `n` on a structure shows its chips: on the art (`x` its centre, `bottom` its foot, `w` × `h`), on the side
+ * facing `from` (the front when the shot comes from within its middle third), at a height that steps along HIT_HEIGHTS.
+ */
+export function structureHitPoint(art: { x: number; bottom: number; w: number; h: number }, from: Point, n: number): Point {
+  const dx = from.x - art.x
+  const side = Math.abs(dx) < art.w / 6 ? 0 : Math.sign(dx)
+  const up = HIT_HEIGHTS[n % HIT_HEIGHTS.length] ?? 0.5
+  return { x: Math.round(art.x + side * (art.w / 2 - 3)), y: Math.round(art.bottom - art.h * up) }
 }
+
+/**
+ * Origin x of a collapse sheet `w` wide that ends on a wreck `wreckW` wide drawn at column round((w − wreckW) / 2): the
+ * wreck's centre, so the last frame lands exactly where the game then places the wreck (origin 0.5 on the pivot).
+ */
+export const collapseOriginX = (w: number, wreckW: number): number => (Math.round((w - wreckW) / 2) + wreckW / 2) / w
 
 /** One-time hint (first of each kind seen in a run): corner brackets blink this many times over this long (s). */
 export const STRUCTURE_HINT_TIME = 1.6

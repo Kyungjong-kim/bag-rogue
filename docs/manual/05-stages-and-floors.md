@@ -171,12 +171,12 @@ makes each one within `SYNC_MARGIN` 192 px of the view a structure target
 
 - Tent: while the player is within `TENT_SPAWN_RANGE` 140 of its footprint, `stepTentSpawn` sends `TENT_SPAWN_COUNT` 2
   goblins out of `Tent.entrance` every `TENT_SPAWN_EVERY` 5 s, at most `TENT_MAX_ALIVE` 6 alive per tent. Boss round:
-  art and collider only (not a target, no spawns). Destroyed: 3 coins, `camp_tent_broken`.
+  art and collider only (not a target, no spawns). Destroyed: 3 coins, `camp_tent_broken` (after its collapse; damage art: manual 06 Structures).
 - Drum: beats every `DRUM_EVERY` 18 s on the round clock shifted by `drumOffset(key, seed)` (first beat 2.2–18 s in).
   `DRUM_WARN` 1.2 s before (`drumWarnLeft`): `camp_drum_beat` loop, a red ring `DRUM_RADIUS` 220, and a `drum-warning`
   event (the UI pulses the red screen edge) if the player is inside. On the beat (`drumBeat`) `fx_drum_beat` plays on the ground layer and enemies in the ring get
   `DRUM_HASTE` ×1.35 for 4 s (multiplies with warcry). Works in the boss round. Destroyed: 2 coins,
-  `camp_drum_broken`, silent.
+  `camp_drum_broken` (after its collapse), silent.
 
 **Fortress gimmicks** (`src/battle/fortress.ts` placement, `src/battle/fortressGimmicks.ts` rules,
 `src/game/combat/fortress.ts` `FortressGimmicks` wiring). In battle (not the training room, which keeps towers as chunk
@@ -255,7 +255,7 @@ the world), `damageMult` (world option `damageTakenMult`) and `clear` (round end
   range or out of the synced area the clock pauses, never resets; it starts part-wound, `TOMB_CLOCK`, so the first
   skeleton rises `TOMB_FIRST` 2 s after the player first comes in range): every `TOMB_EVERY` 6 s a `TOMB_WARN` 0.6 s warning (a `bone_hand` clawing up just below the footprint: frames 0-2
   once, then `bone_hand_loop` 2-3, the skeleton king's legion art), then one `skeleton` rises there. Boss round: glow art only, no target, no rising. Destroyed: 2
-  coins, `dungeon_tomb_{kind}_broken`; the prop collider stays.
+  coins, `dungeon_tomb_{kind}_broken` after its collapse (damage art: manual 06 Structures); the prop collider stays.
 - **Cursed candles**: rings within 192 of the view: the candelabrum is a structure target of kind `candelabrum`
   (`STRUCTURE_HP.candelabrum` 40 × `hpMult` × `hpScale`, radius 8; boss round too) playing `dungeon_candelabrum`, the
   floor candles `dungeon_ring_candle`. While it stands, enemies (not structures) within `CURSE_RADIUS` 80 of the ring

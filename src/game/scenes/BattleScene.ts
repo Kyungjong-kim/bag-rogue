@@ -311,13 +311,16 @@ export class BattleScene extends Phaser.Scene {
     return this.config.stageId === 'hell' && !this.config.training
   }
 
-  /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck). */
-  private structureBroken(e: Enemy): void {
+  /** A destroyed structure goes back to the gimmicks that own it (they swap in the wreck, returned for the collapse). */
+  private structureBroken(e: Enemy): Phaser.GameObjects.Image | null {
     const kind = e.structure?.kind
-    if (kind === 'tower') this.fortress?.broken(e)
-    else if (kind === 'tomb' || kind === 'candelabrum') this.dungeon?.broken(e)
-    else if (kind === 'altar') this.hell?.broken(e)
-    else this.camp?.broken(e)
+    if (kind === 'tower') {
+      this.fortress?.broken(e) // the tower plays its own collapse
+      return null
+    }
+    if (kind === 'tomb' || kind === 'candelabrum') return this.dungeon?.broken(e) ?? null
+    if (kind === 'altar') return this.hell?.broken(e) ?? null
+    return this.camp?.broken(e) ?? null
   }
 
   /** Obstacle props near the player as soft zones for the dev bot: a circle round each footprint (a rect's corners too), 8 px wider. */

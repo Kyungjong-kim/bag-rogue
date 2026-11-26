@@ -165,17 +165,21 @@ export class DungeonGimmicks {
     return curseMult(e.sprite, this.lit)
   }
 
-  /** The world reports a destroyed tomb or candelabrum (already out of its enemy list): keep it broken for the round. */
-  broken(e: Enemy): void {
+  /**
+   * The world reports a destroyed tomb or candelabrum (already out of its enemy list): keep it broken for the round.
+   * Returns the wreck (the world shows it once the collapse has played).
+   */
+  broken(e: Enemy): Phaser.GameObjects.Image | null {
     const s = e.structure
-    if (!s) return
+    let wreck: Phaser.GameObjects.Image | null = null
+    if (!s) return null
     if (s.kind === 'tomb') {
       this.tombStateOf(s.key).broken = true
       const site = this.tombs.get(s.key)
       if (site) {
         this.endWarning(site)
         site.enemy = null
-        site.art = this.tombWreck(site)
+        site.art = wreck = this.tombWreck(site)
       }
     } else if (s.kind === 'candelabrum') {
       this.ringStateOf(s.key).broken = true
@@ -183,10 +187,12 @@ export class DungeonGimmicks {
       if (site) {
         site.enemy = null
         this.snuff(site)
+        wreck = site.art
       }
       this.lit = [...this.rings.values()].filter((r) => r.enemy).map((r) => r.center)
     }
     e.sprite.destroy()
+    return wreck
   }
 
   /** Round over: tomb warnings go (chests, tombs and rings stay as art). */
