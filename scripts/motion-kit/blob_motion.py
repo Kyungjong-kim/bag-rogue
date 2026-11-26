@@ -54,7 +54,13 @@ def compose(P, moves, leg_dx, torso_dy, lean=0):
     leg's top row, a lowered torso covers their top. `lean` shifts the head, the shoulders and the upper half of the
     torso forward; the lower torso and the hip stay. Each part is drawn with its ink, back to front."""
     g = [['.'] * W for _ in range(H)]
-    ty = [y for _, y, c in P['t'] if c != 'a']; mid = (min(ty) + max(ty)) / 2
+    # the lean breaks the torso at the first row from its middle down where the left (lit) edge already steps in,
+    # so the shifted upper part leaves no notch on that edge
+    left = {}
+    for x, y, c in P['t']:
+        if c != 'a': left[y] = min(left.get(y, W), x)
+    ys = sorted(left); mid = (ys[0] + ys[-1]) / 2
+    mid = next((y for y in ys[1:] if y >= mid and left[y] >= left[y - 1] + 1), mid)
     for p in ORDER:
         cells = P[p]
         if p in 'Ll':
@@ -72,11 +78,11 @@ def compose(P, moves, leg_dx, torso_dy, lean=0):
     return [''.join(r) for r in close_leg_ink(fill_holes(g))]
 
 def close_leg_ink(g):
-    """A sheared leg opens a step: give its right/bottom edge the ink the user's style puts there (not under the
-    feet, not under the lit left contour)."""
+    """A sheared leg or the leaning torso opens a step: give its right/bottom edge the ink the user's style puts
+    there (not under the feet, not under the lit left contour)."""
     for y in range(H - 1):
         for x in range(W - 1):
-            if g[y][x] not in 'Ll': continue
+            if g[y][x] not in 'Llt': continue
             if g[y][x + 1] == '.': g[y][x + 1] = 'a'
             if g[y + 1][x] == '.' and not (x and g[y][x - 1] == '.'): g[y + 1][x] = 'a'
     return g
