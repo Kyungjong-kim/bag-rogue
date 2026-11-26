@@ -289,15 +289,23 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
     tents: true,
   },
   fortress: {
-    // flagstones (FORTRESS_BASE_EDGES): four closed tiles, top-open, bottom-open, both, two more closed
-    base: [3, 2, 2, 3, 1, 1, 1, 2, 2],
-    baseEdges: { open: 0.18, edges: [[0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0]] },
+    // flagstones (FORTRESS_BASE_EDGES): four closed tiles, top-open, bottom-open, both, two more closed, then the
+    // worn variants (split flag, missing flag, weeds) and two big single stones, only in rare clumps
+    base: [3, 2, 2, 3, 1, 1, 1, 2, 2, 0, 0, 0, 0, 0],
+    baseEdges: {
+      open: 0.18,
+      edges: [[0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]],
+    },
+    // big stones twice as often as each worn kind, so the clumps mostly change the paving's rhythm
+    wear: { tiles: [9, 10, 11, 12, 13, 12, 13], cell: 4, clump: 0.3, chance: 0.45 },
     patches: {
       kinds: {
         planks_m: { size: [30, 13], weight: 1 }, planks_l: { size: [46, 21], weight: 2 },
         moss_m: { size: [28, 14], weight: 2 }, moss_l: { size: [44, 20], weight: 1 },
         broken_m: { size: [22, 16], weight: 2 }, broken_l: { size: [34, 22], weight: 1 },
         dust_m: { size: [32, 16], weight: 2 }, dust_l: { size: [48, 22], weight: 1 },
+        // well-trodden ways: stones worn smooth and a touch lighter
+        worn_m: { size: [40, 22], weight: 1 }, worn_l: { size: [60, 30], weight: 1 },
       },
       // a little more floor cover than the camp, so the flagstones are broken up (0–4 per chunk)
       count: [0, 1, 3, 3, 2],
