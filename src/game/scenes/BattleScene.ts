@@ -17,6 +17,7 @@ import { BATTLE_ENDED, type BattleConfig } from '../../battle/config'
 import { HIT_STOP, NO_HIT_STOP, requestHitStop, tickHitStop, type HitStopState } from '../../battle/impact'
 import { createPlayerState, hurt, isDead, tickPlayer, type PlayerState } from '../../battle/player'
 import type { BattleResult } from '../../battle/result'
+import { endPlan, type EndStep } from '../../battle/endPlan'
 import { createSpawner, type Spawner } from '../../battle/spawner'
 import { createDpsMeter, meterDps, recordDamage, type DpsMeter } from '../../battle/training'
 import type { Loadout } from '../../core/bag/loadout'
@@ -763,7 +764,7 @@ export class BattleScene extends Phaser.Scene {
 
   private checkEnd(): void {
     const round = this.config.round
-    if (isDead(this.state)) return this.finish({ kind: 'died' }, false, this.dieInDust())
+    if (isDead(this.state)) return this.finish({ kind: 'died' }, false, CHARACTER_ANIMS[this.config.characterId].feet !== undefined)
     if (round.kind === 'boss') {
       if (this.world.bossDefeated) return this.openGate()
       if (!this.bossPending && bossTimeLeft(this.elapsed) <= 0) return this.finish({ kind: 'died' }, true)
@@ -776,37 +777,42 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
-  /** `wait`: ms before the end banner (and so the result screen) comes, e.g. while the hero's death dust plays. */
-  private finish(result: BattleResult, timedOut = false, wait = 0): void {
+  /** Ends the battle along `endPlan`; `dust`: the hero vanishes into its death dust, which the banner waits for. */
+  private finish(result: BattleResult, timedOut = false, dust = false): void {
     if (this.over) return
     this.over = true
     this.tweens.timeScale = 1
-    this.world.clear()
-    this.fortress?.clear()
-    this.dungeon?.clear()
-    this.hell?.clear()
-    if (timedOut) {
-      this.cameras.main.shake(600, 0.01)
-      this.cameras.main.flash(300, 177, 62, 83)
+    const steps: Record<EndStep, () => void> = {
+      clear: () => {
+        this.world.clear()
+        this.fortress?.clear()
+        this.dungeon?.clear()
+        this.hell?.clear()
+        if (timedOut) {
+          this.cameras.main.shake(600, 0.01)
+          this.cameras.main.flash(300, 177, 62, 83)
+        }
+      },
+      dust: () => this.dieInDust(),
+      banner: () => this.events.emit('battle-finishing', result, { timedOut }),
+      ended: () => this.game.events.emit(BATTLE_ENDED, result),
     }
-    if (wait > 0) this.time.delayedCall(wait, () => this.events.emit('battle-finishing', result, { timedOut }))
-    else this.events.emit('battle-finishing', result, { timedOut })
-    this.time.delayedCall(wait + 1200, () => this.game.events.emit(BATTLE_ENDED, result))
+    for (const { step, at } of endPlan(dust ? dustTime() : 0)) {
+      if (at > 0) this.time.delayedCall(at, steps[step])
+      else steps[step]()
+    }
   }
 
-  /**
-   * The original knight is gone at once and leaves a puff of dust at its feet (manual 12 §5); other heroes stay.
-   * Returns ms until the dust has played out, so the end banner does not cover it (QA 20).
-   */
-  private dieInDust(): number {
+  /** The original knight is gone at once and leaves a puff of dust at its feet (manual 12 §5); other heroes stay. */
+  private dieInDust(): void {
     const feetPx = CHARACTER_ANIMS[this.config.characterId].feet
-    if (feetPx === undefined) return 0
+    if (feetPx === undefined) return
     const p = this.player
     const feet = p.y + feetPx
     p.setVisible(false)
     this.world.playFx(DUST_POOF, p.x, feet, entityDepth(feet))
-    return dustTime()
   }
+
 
   /** Dev overlay: seconds a boss was on the field, and of those, seconds one stood within the shortest weapon's reach. */
   private countBossTime(dt: number): void {
