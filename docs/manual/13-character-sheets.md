@@ -161,6 +161,15 @@ Answers on the inked edit 1 (form, 2026-11-26):
 **Base blob approved** (2026-11-26): "승인, 동작 진행" — `big_bulky` from the user's edit 1 plus the answers above
 (`scripts/motion-kit/blob_template.py`, commit 7c1674e). Next: its run 4 + idle 4, requirements asked first.
 
+Motion answers (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Run 4 style | "0x72 걷기 방식" — the 0x72 walker (12 §7.2): rigid upper body bobs, the legs change stride; no sideways head travel |
+| Fists in the run | "다리와 반대로 흔들기" — each fist swings opposite to its leg, 1 px |
+| Idle 4 | "어깨 들썩임" — breathing sinks (never stretches up) and the shoulders rise and fall 1 px |
+| Timing | "달리기 150 / 대기 200" — run 150 ms per frame, idle 200 ms |
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
