@@ -104,11 +104,27 @@ interface Slabs {
   moss: readonly (readonly [number, number])[]
   /** Variant wear: a cracked slab, a missing stone (a hollow, manual 04 §3), moss growing along the seams. */
   wear?: 'crack' | 'missing' | 'moss'
+  /** Which missing-stone hollow (`HOLES`), so a clump of them does not repeat one shape. */
+  hole?: number
 }
+
+/**
+ * Missing-stone hollows: the shape (pixels inside the socket) and the rubble lying in its bottom. Three shapes of
+ * different size and place, all lit by the same rule; mirroring was ruled out because it would put the hollow's shaded
+ * far wall and the slabs' worn lit edges on the right, against the top-left light.
+ */
+const HOLES: readonly { inside: (x: number, y: number) => boolean; rubble: readonly (readonly [number, number])[] }[] = [
+  // a broad stone gone on the left, an irregular outline
+  { inside: (x, y) => x >= 2 && x <= 9 && y >= 4 && y <= 10 && x + y <= 16 && !(x <= 3 && y <= 5) && !(x >= 8 && y <= 5), rubble: [[5, 8], [6, 8], [4, 9]] },
+  // a small chipped socket on the right
+  { inside: (x, y) => Math.hypot((x + 0.5 - 10.5) / 3.2, (y + 0.5 - 8) / 2.6) < 1 && !(x >= 12 && y <= 6), rubble: [[10, 9]] },
+  // a wider, lower socket on the lower right, one corner still holding a chip of the stone
+  { inside: (x, y) => Math.hypot((x + 0.5 - 9.5) / 4, (y + 0.5 - 10.5) / 2.8) < 1 && !(x <= 7 && y <= 9) && !(x >= 12 && y >= 12), rubble: [[8, 11], [9, 11], [11, 10]] },
+]
 /** Columns of a long slab crossing an open course edge. */
 export const DUNGEON_OPEN_SPAN = [5, 12] as const
 /** Top and bottom edge of each base tile (`dungeon_base_{i}`), for the layout: 1 = open. */
-export const DUNGEON_BASE_EDGES: readonly (readonly [0 | 1, 0 | 1])[] = [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0]]
+export const DUNGEON_BASE_EDGES: readonly (readonly [0 | 1, 0 | 1])[] = [[0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]
 const BASE_SLABS: readonly Slabs[] = [
   { top: 0, bottom: 0, v: [[10, 1, 15]], h: [], cracks: [], pits: 1, moss: [] },
   { top: 0, bottom: 0, v: [[4, 1, 15]], h: [], cracks: [[8, 6, 'rrdrr']], pits: 0, moss: [[4, 11]] },
@@ -122,6 +138,9 @@ const BASE_SLABS: readonly Slabs[] = [
   { top: 0, bottom: 0, v: [[9, 1, 15]], h: [], cracks: [], pits: 0, moss: [], wear: 'crack' },
   { top: 0, bottom: 0, v: [[11, 1, 15]], h: [], cracks: [], pits: 0, moss: [], wear: 'missing' },
   { top: 0, bottom: 0, v: [[7, 1, 15]], h: [], cracks: [], pits: 1, moss: [], wear: 'moss' },
+  // two more missing stones (QA: one hollow shape repeated in a clump)
+  { top: 0, bottom: 0, v: [[5, 1, 15]], h: [], cracks: [], pits: 1, moss: [], wear: 'missing', hole: 1 },
+  { top: 0, bottom: 0, v: [[3, 1, 15]], h: [], cracks: [], pits: 0, moss: [], wear: 'missing', hole: 2 },
 ]
 
 function baseTile(n: number): Sprite {
@@ -179,13 +198,15 @@ function baseTile(n: number): Sprite {
     }
   }
   if (s.wear === 'missing') {
-    // a stone gone: a hollow (far wall in shadow, the dark bottom, the near bank dark then the lit lip outermost)
-    // an irregular outline (not a square pit), rubble lying in its bottom
-    const inHole = (x: number, y: number): boolean => x >= 2 && x <= 9 && y >= 4 && y <= 10 && x + y <= 16 && !(x <= 3 && y <= 5) && !(x >= 8 && y <= 5)
-    for (let y = 3; y <= 12; y++) {
-      for (let x = 1; x <= 10; x++) {
+    // a stone gone: a hollow (far wall in shadow, the dark bottom, the near bank dark then the lit lip outermost),
+    // rubble lying in its bottom
+    const hole = HOLES[s.hole ?? 0] ?? HOLES[0]
+    if (!hole) throw new Error('no hole')
+    const inHole = (x: number, y: number): boolean => x >= 1 && x <= 14 && y >= 1 && y <= 14 && hole.inside(x, y)
+    for (let y = 1; y <= 15; y++) {
+      for (let x = 0; x <= 15; x++) {
         if (!inHole(x, y)) {
-          if (inHole(x, y - 1) && !inHole(x, y - 2) === false && g.get(x, y) === 'G') g.set(x, y, 'H')
+          if (inHole(x, y - 1) && inHole(x, y - 2) && g.get(x, y) === 'G') g.set(x, y, 'H')
           continue
         }
         const far = !inHole(x, y - 1) || !inHole(x, y - 2) || !inHole(x - 1, y)
@@ -194,7 +215,7 @@ function baseTile(n: number): Sprite {
         g.set(x, y, near || far ? 'L' : 'W')
       }
     }
-    for (const [x, y] of [[5, 8], [6, 8], [4, 9]] as const) g.set(x, y, x === 6 ? 'H' : 'G')
+    hole.rubble.forEach(([x, y], i) => g.set(x, y, i === 1 ? 'H' : 'G'))
   }
   if (s.wear === 'moss') {
     // moss cushions along the seams: dark under, lit on top, in two clumps
@@ -952,7 +973,7 @@ const PROP_ART: Record<keyof typeof DUNGEON_PROPS, () => Sprite> = {
 }
 
 /**
- * Texture keys: `dungeon_base_{0..8}`, `dungeon_patch_{kind}`, `dungeon_decal_{kind}`, `dungeon_prop_{kind}`.
+ * Texture keys: `dungeon_base_{0..10}`, `dungeon_patch_{kind}`, `dungeon_decal_{kind}`, `dungeon_prop_{kind}`.
  * Laid out by `FLOOR_SETS.dungeon`.
  */
 export const SPRITES_DUNGEON: Readonly<Record<string, Sprite>> = {
