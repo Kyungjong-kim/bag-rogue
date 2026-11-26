@@ -217,7 +217,7 @@ frames are in `.superpowers/previews/character-design/final-round1/` (with `mani
 walker run, no weapon, no hit frame) from `final-round1/` (manual 03), plus the shared death dust. Each sprite's origin
 comes from its manifest's feet pivot (`originalOrigin`, `src/game/art/originalCast.ts`), with the feet where the 0x72
 art had them (hero 14 px below the position, mob 8), so collision, ground hazards and HP bars are unchanged. The
-squire's hit frame shows for the manifest's 250 ms over the red flash; a death hides the figure at once and plays
+squire's hit frame starts at the hurt (through the hit-stop, `heroAnim`) and shows for the manifest's 250 ms under the red flash; a death hides the figure at once and plays
 `fx_dust_poof` at its feet (80 ms frames, last one held 400 ms). The hunter and every other enemy and boss are still 0x72.
 
 What each kind of sprite carries (weapon, canvas, motions) is in 12 §2.
