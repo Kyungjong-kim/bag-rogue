@@ -82,15 +82,16 @@ the concrete pixel rule it turned into. When a motion feels wrong, find the prin
 | Follow-through & overlapping action | Loose parts lag and settle | The crest trails, the skirt flaps, the smear fades over 1–2 frames after the blade |
 | Slow in / slow out (timing) | Holds at the ends, speed in the middle | Idle 160 ms, run 100 ms, hit held 250 ms, last death frame held 900 ms. A shatter starts at once and goes fast |
 | Arcs | Natural paths are curved | Blade swings follow arcs. Thrown things fly straight on purpose (§4) |
-| Secondary action | Small extras support the main action | Run dust kick, gem sparkle, impact sparks |
+| Secondary action | Small extras support the main action, never replace it | Gem sparkle, impact sparks. **Not** dust or speed lines to sell a run: the poses must do it (user) |
 | Timing (frame count) | Fewer frames = snappier | Hit is 1 frame. Run is 4 frames played twice. Death is 4 frames |
 | Exaggeration | Push what must read at 16 px | Thick smears. Bigger hammer head mid-swing. A 2–3 px bob instead of 1 |
 | Solid drawing | Keep volume and structure | Never rotate a body 90° to make it lie down. Never drop rows out of a face or helmet. Legs end on the ground or clearly off it |
 | Appeal | Charm at small size | The approved cute face. Big head, small body. Few, clear accents |
 
 **The lesson from the run review.** "Only the legs scurry, it doesn't feel like running." A motion that moves
-one part reads as twitching. Running needs the whole body: lean, a big bob, airborne frames, trailing parts and
-dust. Apply the same check to every motion: what do the head, body, loose parts and the ground do in each key
+one part reads as twitching. Running needs the whole body: lean, a big bob, airborne frames and trailing parts. Then the user's next note:
+"don't add dust to show running, make the poses clearly different." Every key pose needs its own silhouette (V
+stride, kick-back, tuck, knee-up); if two frames look alike in silhouette, redraw one. Apply the same check to every motion: what do the head, body, loose parts and the ground do in each key
 pose?
 
 ## Related

@@ -287,15 +287,15 @@ with the rule above.
 
 - Legs hang from the hips and always end on the ground row. When the body rises 1 px, the legs gain a row.
   Never leave a gap under the skirt, and never let the body sink into the legs.
-- Run (4 frames, played twice). Moving only the legs reads as scurrying, so the whole body runs (user review):
-  - The head leans 1 px ahead of the torso in every run frame.
-  - The bob is big: contact up 1, with the head dropped 1 onto the collar (squash). Push-off up 2. Airborne up 3,
-    with the feet 2 px off the ground. Coming down up 2.
-  - The crest (head rows 0–3) trails 1 px back from push-off to landing, 2 px when airborne. The skirt row flaps 1 px back in the air.
-  - On contact, the back foot kicks a 3 px dust puff (`D` / `o`).
-  - Legs swing sideways, never lift in place. Patterns start 1 px left of the hips; `a`/`b` = light/dark leg,
-    `f`/`g` = left/right foot. Stride: `.KabKKbK / KabK..KbK / KfK...KgK`. Passing, back foot tucked:
-    `.KabKKbK / .KabKKbK / .KfK.KbK / .....KgK`. Passing, front foot tucked: `.KabKKbK / .KabKKbK / .KaK.KgK / .KfK....`.
+- Run (4 frames, played twice). Sell the run with **four clearly different key poses**, not with extras: no
+  dust, no speed lines (user). Moving only the legs reads as scurrying, so the whole body takes part too. The head
+  leans 1 px ahead of the torso. The crest trails 1 px (2 px in the air), and the skirt flaps 1 px back in the air.
+  Leg patterns start 1 px left of the hips; `a`/`b` = light/dark leg, `f`/`g` = left/right foot.
+  1. Contact, up 1, head dropped onto the collar: a wide V stride on the ground: `.KabKKbK / KabK..KbK / KfK....KgK`.
+  2. Push, up 2: back foot kicked up behind, front leg long and planted:
+     `.KabKKbK / KfK..KbK / .....KbK / .....KgK`.
+  3. Air, up 3: both legs tucked (`.KabKKbK / .KfK.KgK`), feet 2 px off the ground.
+  4. Reach, up 2: front knee up and forward, back leg long and planted: `.KabKKbK / .KabK.KgK / .KabK / .KfK`.
 - Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
   with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
   stretch upward to breathe; that reads as a hop.
