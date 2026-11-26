@@ -1,9 +1,10 @@
 import type Phaser from 'phaser'
 import { STRUCTURE_COINS, structureMaxHp } from '../../battle/camp'
 import { candlesIn, chestsIn } from '../../battle/dungeon'
+import { edgeArrow } from '../../battle/field'
 import {
   CHEST_ARROW_RANGE, CHEST_GEM_VALUE, CHEST_GOLD_COINS, CHEST_OPEN_TIME, TOMB_CLOCK, TOMB_RANGE, admitChests, chestGlint, chestOpens,
-  chestOutcome, curseMult, edgeArrow, stepTomb, type ChestOutcome, type TombClock,
+  chestOutcome, curseMult, stepTomb, type ChestOutcome, type TombClock,
 } from '../../battle/dungeonGimmicks'
 import type { Round } from '../../battle/enemies'
 import { tombsIn } from '../../battle/fieldDeco'
@@ -12,6 +13,7 @@ import { obstacleExtent, type RectObstacle } from '../../battle/obstacles'
 import type { StageId } from '../../core/types'
 import { DUNGEON_CANDLES, DUNGEON_PROPS, DUNGEON_TOMBS } from '../art/custom/dungeon'
 import { DEPTH, entityDepth } from '../depth'
+import { drawEdgeArrow } from './marker'
 import type { BattleWorld, Enemy } from './world'
 
 /** Tombs and candle rings this far outside the view are live (raising, targetable); farther ones are dropped. */
@@ -236,14 +238,7 @@ export class DungeonGimmicks {
     const pulse = 0.65 + 0.35 * Math.sin(this.time * 6)
     for (const p of this.pointAt) {
       const at = edgeArrow(view, p)
-      if (!at) continue
-      const ux = Math.cos(at.angle)
-      const uy = Math.sin(at.angle)
-      const tip = { x: at.x + ux * 4, y: at.y + uy * 4 }
-      const l = { x: at.x - ux * 2 - uy * 3, y: at.y - uy * 2 + ux * 3 }
-      const r = { x: at.x - ux * 2 + uy * 3, y: at.y - uy * 2 - ux * 3 }
-      g.fillStyle(0xffcd75, pulse).fillTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y)
-      g.lineStyle(1, 0x222222, pulse).strokeTriangle(tip.x, tip.y, l.x, l.y, r.x, r.y)
+      if (at) drawEdgeArrow(g, at, 0xffcd75, pulse)
     }
   }
 
