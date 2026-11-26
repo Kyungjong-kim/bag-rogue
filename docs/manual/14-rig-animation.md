@@ -9,6 +9,10 @@ User decision, 2026-11-26: "3d 리깅 작업을 통한 보스몹 모션, 사용�
 
 User decision, 2026-11-26: "메뉴얼에 넣어두기보단 동작 라이브러리 및 공통으로 쓸 부품들을 마련해두는게 좋을거같긴해." —
 approved motions go into a shared motion library and reusable parts are kept as code, not only described here.
+Then: "메뉴얼은 그냥 거기에 있는걸 가져다 쓰거나, 없으면 추가 생성요청을 하는방식으로." — **library first:** a new
+character's motion or part is taken from the library (`scripts/motion-kit/motions.py`, `props.py`, the parts list in
+§11) and retargeted to its rig; only when the library has nothing that fits is a new one requested from the user, made
+by the pipeline below, approved, and then added to the library for the next character.
 
 ## 1. Why a rig
 
