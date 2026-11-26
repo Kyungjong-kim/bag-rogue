@@ -715,6 +715,8 @@ export class BattleWorld {
   /** A rising damage number. Player hits pass `force` so they always show, even when the cap is reached. */
   floatNumber(x: number, y: number, amount: number, style: { color?: string; size?: number; prefix?: string; force?: boolean; pop?: boolean; label?: string } = {}): void {
     if (this.damageTexts >= MAX_DAMAGE_TEXTS && !style.force) return
+    // once the boss is down, hits that land later (the same frame's other weapons, burn, structures) show no number (QA result 14)
+    if (this.bossDefeated && !style.force) return
     this.damageTexts += 1
     const text = this.scene.add
       .text(x, y, style.label ?? `${style.prefix ?? ''}${Math.round(amount)}`, {

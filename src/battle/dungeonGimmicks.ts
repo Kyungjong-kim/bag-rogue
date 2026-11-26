@@ -111,7 +111,7 @@ export const CHEST_GLINT_EVERY = 1.2
 export const CHEST_GLINT_TIME = 0.4
 /** Each glint shows several stars, the next one starting this much later; the whole chest brightens up to this much with it. */
 export const CHEST_GLINT_STAGGER = 0.08
-export const CHEST_SHINE = 0.3
+export const CHEST_SHINE = 0.5
 /** Closed chests (placed, or the candidates that would be placed next) this close to the player get an edge arrow when off screen. */
 export const CHEST_ARROW_RANGE = 400
 

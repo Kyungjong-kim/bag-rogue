@@ -6,10 +6,19 @@ import type { Point } from './geometry'
 
 /** Seconds from the boss's death to the gate breaking through the floor. */
 export const GATE_DELAY = 1.2
-/** The rise (spec §1.3): cracks spread, then it pushes up shaking, then a small hop and it settles. Seconds from the start of the rise. */
-export const GATE_RISE = { crack: 0.3, up: 1.2, settle: 1.4 } as const
-/** Shake while it rises: up to this many px either side, at this rate (rad/s), dying out toward the top. */
-export const GATE_SHAKE = { px: 2, rate: 60 } as const
+/**
+ * The rise (spec §1.3, 2026-11-26 「더 손보기」), seconds from its start: cracks grow out in 3 steps until `crack`, it
+ * bursts up (ease-out) until `up`, overshoots 2 px until `peak`, thumps down at `land` and is idle from `settle`.
+ */
+export const GATE_RISE = { crack: 0.3, up: 1.1, peak: 1.2, land: 1.3, settle: 1.4 } as const
+/** Shake while it rises: ±`from` px at the start dying to ±`to` px at the top, at this rate (rad/s). */
+export const GATE_SHAKE = { from: 3, to: 1, rate: 60 } as const
+/** How far it overshoots above its rest height before the thump (px). */
+export const GATE_OVERSHOOT = 2
+/** Debris thrown up while it rises: count, launch speed (px/s), gravity (px/s²). */
+export const GATE_DEBRIS = { count: 7, speed: 70, gravity: 260 } as const
+/** The gate stays this far inside the camera's view: below the HUD plus its own height on top, `side` and `bottom` px elsewhere. */
+export const GATE_VIEW_MARGIN = { top: 44, side: 24, bottom: 24 } as const
 /** The gate never opens closer than this to the player (world px). */
 export const GATE_MIN_PLAYER_DIST = 80
 /** The player's feet within this distance of the gate's centre enter it. */
@@ -62,27 +71,74 @@ export function gatePhase(t: number): GatePhase {
  * The rise `r` s after it started: `stage` (crack, up, settle, idle), how much of the gate is above the floor line (0..1,
  * eased), its shake x offset (half-px steps, fading out) and the settle hop (y offset, −1 px for the first half).
  */
-export function gateRise(r: number): { stage: 'crack' | 'up' | 'settle' | 'idle'; risen: number; shakeX: number; hopY: number } {
+export type GateRiseStage = 'crack' | 'up' | 'overshoot' | 'land' | 'idle'
+
+/**
+ * The rise `r` s after it started: `stage`; `crack` 0..3 (how far the floor cracks have grown); `risen` 0..1 above the
+ * floor line; `shakeX` (half-px steps); `hopY` (the overshoot, ≤ 0 = up); `quake` 0..1 (camera shake, strong → weak).
+ */
+export function gateRise(r: number): { stage: GateRiseStage; crack: number; risen: number; shakeX: number; hopY: number; quake: number } {
+  const half = (v: number) => Math.round(v * 2) / 2
   if (r < GATE_RISE.crack) {
-    const shakeX = Math.round(Math.sin(r * GATE_SHAKE.rate) * 0.5 * 2) / 2
-    return { stage: 'crack', risen: 0, shakeX, hopY: 0 }
+    const crack = Math.min(3, Math.floor((Math.max(0, r) / GATE_RISE.crack) * 3) + 1)
+    return { stage: 'crack', crack, risen: 0, shakeX: half(Math.sin(r * GATE_SHAKE.rate) * 0.5), hopY: 0, quake: 0.3 }
   }
   if (r < GATE_RISE.up) {
     const k = (r - GATE_RISE.crack) / (GATE_RISE.up - GATE_RISE.crack)
-    const risen = 1 - (1 - k) * (1 - k)
-    const shakeX = Math.round(Math.sin(r * GATE_SHAKE.rate) * GATE_SHAKE.px * (1 - k) * 2) / 2
-    return { stage: 'up', risen, shakeX, hopY: 0 }
+    const risen = 1 - (1 - k) ** 3
+    const amp = GATE_SHAKE.from + (GATE_SHAKE.to - GATE_SHAKE.from) * k
+    return { stage: 'up', crack: 3, risen, shakeX: half(Math.sin(r * GATE_SHAKE.rate) * amp), hopY: 0, quake: 1 - k }
   }
-  if (r < GATE_RISE.settle) {
-    const half = (GATE_RISE.up + GATE_RISE.settle) / 2
-    return { stage: 'settle', risen: 1, shakeX: 0, hopY: r < half ? -1 : 0 }
+  if (r < GATE_RISE.peak) {
+    const k = (r - GATE_RISE.up) / (GATE_RISE.peak - GATE_RISE.up)
+    return { stage: 'overshoot', crack: 3, risen: 1, shakeX: 0, hopY: -Math.round(GATE_OVERSHOOT * (1 - (1 - k) ** 2)), quake: 0 }
   }
-  return { stage: 'idle', risen: 1, shakeX: 0, hopY: 0 }
+  if (r < GATE_RISE.land) {
+    const k = (r - GATE_RISE.peak) / (GATE_RISE.land - GATE_RISE.peak)
+    return { stage: 'overshoot', crack: 3, risen: 1, shakeX: 0, hopY: -Math.round(GATE_OVERSHOOT * (1 - k * k)), quake: 0 }
+  }
+  if (r < GATE_RISE.settle) return { stage: 'land', crack: 3, risen: 1, shakeX: 0, hopY: 0, quake: 0 }
+  return { stage: 'idle', crack: 3, risen: 1, shakeX: 0, hopY: 0, quake: 0 }
 }
 
-/** Gate spot: the boss's spot pushed out to GATE_MIN_PLAYER_DIST, else the nearest free far-enough ring spot (8 px rings, ≤160). */
-export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) => boolean): Point {
+/** Floor cracks at growth `level` (1..3): five zigzag rays out from the centre, each `level` × 6 px long. */
+export function gateCracks(center: Point, level: number): Point[][] {
+  return Array.from({ length: 5 }, (_, i) => {
+    const a = (i / 5) * Math.PI * 2 + 0.4
+    const steps = Math.max(0, Math.min(3, level)) * 2
+    const pts: Point[] = [{ x: Math.round(center.x), y: Math.round(center.y) }]
+    for (let s = 1; s <= steps; s++) {
+      const d = s * 3
+      const wobble = (s % 2 === 0 ? 1 : -1) * 1.5
+      // flattened vertically: the floor is seen from above at a slant
+      pts.push({ x: Math.round(center.x + Math.cos(a) * d - Math.sin(a) * wobble), y: Math.round(center.y + (Math.sin(a) * d + Math.cos(a) * wobble) * 0.6) })
+    }
+    return pts
+  })
+}
+
+/** Debris bit `i` (0..GATE_DEBRIS.count − 1) `t` s after the rise starts pushing up: thrown out and up from the gate's foot, then falling (null once back below the floor line). */
+export function gateDebris(i: number, t: number, foot: Point): Point | null {
+  if (t < 0) return null
+  // fanned upward, 20° clear of the floor on either side
+  const a = Math.PI + 0.35 + (i / (GATE_DEBRIS.count - 1)) * (Math.PI - 0.7)
+  const v = GATE_DEBRIS.speed * (0.7 + 0.3 * ((i * 7) % 3) / 2)
+  const vx = Math.cos(a) * v
+  const vy = Math.sin(a) * v
+  const y = vy * t + 0.5 * GATE_DEBRIS.gravity * t * t
+  if (t > 0.05 && y > 0) return null
+  return { x: foot.x + vx * t, y: foot.y + y }
+}
+
+/**
+ * Gate spot: the boss's spot pushed out to GATE_MIN_PLAYER_DIST, kept inside `view` by GATE_VIEW_MARGIN (pulled toward
+ * the player, so its top never reaches the HUD), else the nearest free far-enough ring spot inside the view (8 px rings, ≤160).
+ */
+export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) => boolean, view?: { x: number; y: number; width: number; height: number }): Point {
   const far = (p: Point) => Math.hypot(p.x - player.x, p.y - player.y) >= GATE_MIN_PLAYER_DIST
+  const m = GATE_VIEW_MARGIN
+  const inside = (p: Point) => !view || (p.x >= view.x + m.side && p.x <= view.x + view.width - m.side && p.y >= view.y + m.top && p.y <= view.y + view.height - m.bottom)
+  const clamp = (p: Point): Point => (view ? { x: Math.min(view.x + view.width - m.side, Math.max(view.x + m.side, p.x)), y: Math.min(view.y + view.height - m.bottom, Math.max(view.y + m.top, p.y)) } : p)
   let start = bossAt
   if (!far(start)) {
     const d = Math.hypot(bossAt.x - player.x, bossAt.y - player.y)
@@ -90,7 +146,8 @@ export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) =
     const uy = d > 0 ? (bossAt.y - player.y) / d : -1
     start = { x: player.x + ux * GATE_MIN_PLAYER_DIST, y: player.y + uy * GATE_MIN_PLAYER_DIST }
   }
-  if (!blocked(start)) return start
+  start = clamp(start)
+  if (far(start) && !blocked(start)) return start
   for (let r = 8; r <= 160; r += 8) {
     const steps = Math.max(8, Math.round((2 * Math.PI * r) / 8))
     let best: Point | null = null
@@ -98,7 +155,7 @@ export function pickGateSpot(bossAt: Point, player: Point, blocked: (p: Point) =
     for (let i = 0; i < steps; i++) {
       const a = (i / steps) * Math.PI * 2
       const p = { x: start.x + Math.cos(a) * r, y: start.y + Math.sin(a) * r }
-      if (!far(p) || blocked(p)) continue
+      if (!far(p) || !inside(p) || blocked(p)) continue
       // on one ring, prefer the spot farthest from the player (away from where it came from)
       const dp = -Math.hypot(p.x - player.x, p.y - player.y)
       if (dp < bestD) {

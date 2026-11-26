@@ -198,7 +198,8 @@ export class DungeonGimmicks {
     for (const c of seen) {
       if (this.chests.has(c.key) || !keys.includes(c.key)) continue
       const sprite = this.scene.add.sprite(c.x, c.y, 'chest_full_open_anim_f0').setOrigin(0.5, 1).setDepth(entityDepth(c.y))
-      const shine = this.scene.add.image(c.x, c.y, 'chest_full_open_anim_f0').setOrigin(0.5, 1).setDepth(entityDepth(c.y) + 0.1).setTintFill(0xffffff).setAlpha(0)
+      // an additive copy on exactly the same spot and origin brightens the colours; the dark outline stays dark (QA result 14: a white fill read as a ghost)
+      const shine = this.scene.add.image(sprite.x, sprite.y, sprite.texture.key, sprite.frame.name).setOrigin(sprite.originX, sprite.originY).setDepth(sprite.depth + 0.1).setBlendMode('ADD').setAlpha(0)
       this.chests.set(c.key, {
         key: c.key, pivot: { x: c.x, y: c.y }, box: { x: c.collider.x, y: c.collider.y }, collider: { ...c.collider }, sprite,
         phase: 'closed', outcome: chestOutcome(c.key, this.seed), openLeft: 0, shine,
