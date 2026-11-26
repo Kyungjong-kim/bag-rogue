@@ -85,6 +85,20 @@ def label(src):
             for x, y in cells: g[y][x] = code
     return [''.join(r) for r in g]
 
+def apply_answers(src):
+    """The user's answers on the inked edit 1 (sheet 13, 2026-11-26): fists 1 px outward ("틈 1px 더 벌리기"),
+    the far leg's lower 3 rows a straight 2 px cylinder ("2px로 가늘게")."""
+    g = [list(r) for r in src]; h, w = len(g), len(g[0])
+    moved = [(x, y, c) for y in range(h) for x in range(w) for c in [g[y][x]] if c in 'Ff']
+    for x, y, c in moved: g[y][x] = '.'
+    for x, y, c in moved: g[y][x - 1 if c == 'F' else x + 1] = c
+    far = [[x for x in range(w) if g[y][x] == 'l'] for y in range(h)]
+    x0 = min(far[h - 1])
+    for y in range(h - 3, h):
+        for x in far[y]: g[y][x] = '.'
+        g[y][x0] = g[y][x0 + 1] = 'l'
+    return [''.join(r) for r in g]
+
 def place(src):
     """Into W x H: feet on the last row, feet centred (±1 px) so a flip does not jump."""
     rows_ = [r for r in src]
@@ -143,7 +157,7 @@ def write_piskel(im, name, path):
     json.dump(doc, open(path, 'w'))
 
 def main():
-    flat = place(label(USER_BULKY_1))
+    flat = place(apply_answers(label(USER_BULKY_1)))
     grid = outer_ink(flat)
     flat = [''.join(r) for r in flat]
     body = [y for y, r in enumerate(grid) if r.strip('.')]
