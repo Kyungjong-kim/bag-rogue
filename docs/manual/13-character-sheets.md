@@ -317,6 +317,11 @@ Painted review 1 (2026-11-26): "gif 애니메이션 보면 마지막프레임에
 pixel before placing (the stripes were half-pixel joints rounding cell by cell), and gaps a pose opens between body
 parts (pauldron off the torso, hip off the leg) are closed with the nearer part; fists and props stay floating and
 the space between the legs stays open.
+Painted review 2 (2026-11-26): "헤머 스윙 숨겨진어깨 쪽 빈공간 있음. 스윙할때 해머 경로에 스윙이펙트를 넣어주는게
+좋을거같음." — the gap on the hidden (far) shoulder side closes further (up to 4 px between upper-body parts, filled
+with the far shoulder); the hammerSwing gets a swing effect along the hammer head's path: a crescent trail on the
+smear frame and a fading one on the next key (white -> ice blue -> grey, at most 7 px thick, 12 §5), kept as a
+separate effect layer (exported apart from the body frames) and drawn behind the body in the previews.
 
 **Blob animations approved** (2026-11-26): "그래 이런걸 원했어." (rig blob keys + smear, timing, squash and stretch,
 commit b5d72a1). Next: painting the keys on the rig.
