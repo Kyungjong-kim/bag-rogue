@@ -36,13 +36,31 @@ describe('original cast art (final round 1)', () => {
       else expect(grounded).toBe(all.length)
     }
   })
+})
 
-  it('centres the still knight legs on the pivot column', () => {
+describe('original knight alignment', () => {
+  /** Torso box columns (outline to outline): the first row under the collar that is one 7 px ink run. */
+  const torso = (rows: readonly string[]): [number, number] | null => {
+    for (const row of rows.slice(14, 25)) {
+      const m = /^(\.*)([^.]+)\.*$/.exec(row)
+      if (m && m[2]?.length === 7) return [m[1]?.length ?? 0, (m[1]?.length ?? 0) + 6]
+    }
+    return null
+  }
+
+  it('keeps the torso on the same columns in the idle, hit and run frames, so flipping never shifts the body', () => {
+    const seen = new Set<string>()
+    for (const key of ['orig_knight_idle', 'orig_knight_hit', 'orig_knight_run']) {
+      for (const rows of frames(key)) seen.add(JSON.stringify(torso(rows)))
+    }
+    expect([...seen]).toEqual([JSON.stringify([10, 16])])
+  })
+
+  it('centres the still legs under the torso', () => {
     for (const rows of frames('orig_knight_idle')) {
-      const ground = rows[24] ?? ''
-      const ink = [...ground].flatMap((c, x) => (c === '.' ? [] : [x]))
+      const ink = [...(rows[24] ?? '')].flatMap((c, x) => (c === '.' ? [] : [x]))
       // the sink frame spreads the feet 1 px each way
-      expect((Math.min(...ink) + Math.max(...ink)) / 2).toBe(12)
+      expect((Math.min(...ink) + Math.max(...ink)) / 2).toBe(13)
     }
   })
 })
