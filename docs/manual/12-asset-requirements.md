@@ -85,6 +85,7 @@ the concrete pixel rule it turned into. When a motion feels wrong, find the prin
 | Secondary action | Small extras support the main action, never replace it | Gem sparkle, impact sparks. **Not** dust or speed lines to sell a run: the poses must do it (user) |
 | Timing (frame count) | Fewer frames = snappier | Hit is 1 frame. Run is 4 frames played twice. Death is 4 frames |
 | Exaggeration | Push what must read at 16 px, on the right channel | Thick smears. Bigger hammer head mid-swing. Exaggerate the body lean and the leg shapes, **not** the vertical bob (a 3 px bob read as horse riding) |
+| Steady head | A runner's head is the calmest part | The hips carry the bob, the head moves ≤ 1 px and never sideways (user: "the head moves too much") |
 | Solid drawing | Keep volume and structure | Never rotate a body 90° to make it lie down. Never drop rows out of a face or helmet. Legs end on the ground or clearly off it |
 | Appeal | Charm at small size | The approved cute face. Big head, small body. Few, clear accents |
 
