@@ -283,54 +283,71 @@ shaded right (`P` `4` `t`). The gold brim (`b`) darkens toward the front and sha
 gold `B b 3 A`; blue `g 7`; leather `% $ W`; navy collar `w`. A ramp may have 3–4 steps on these characters;
 the §3 2-tone rule is for the 0x72-style cast.
 
-**Motion.** Keep one hand-drawn body layer (the player grid above, legs removed) and draw the legs each frame
-with the rule above.
+**Motion — the approved standard (user, 2026-11-26).** Every motion goes through the same six stages, and the
+tool `scripts/motion-kit/motion_kit.py` runs all of them. Previews go to `.superpowers/previews/character-design/
+motion-kit/<name>/` (ignored by git). On the knight it reproduces the approved run pixel for pixel.
 
-- Legs hang from the hips and always end on the ground row. When the body rises 1 px, the legs gain a row.
-  Never leave a gap under the skirt, and never let the body sink into the legs.
-- Run (8 frames, 90 ms). Built the way the user asked: **draw a real human run in 8 cuts → pixelate → put it on
-  the character.** Hand-made leg patterns kept reading wrong (splayed sideways, horse riding, scurrying).
-  1. **Reference.** Joint angles of one leg over 8 cuts (thigh from vertical, + = forward / knee flexion). The
-     other leg is the same table 4 cuts later. Torso lean 10°.
+| Stage | What | Kit output |
+|---|---|---|
+| 1. Real human motion | Joint angles per cut for a real person, drawn as a reference sheet | `stage1_human_reference.png` |
+| 2. Blob animation | The same poses as flat-colour parts: head grey, body red, near leg light blue, far leg dark blue | `stage2_blob_animation.png/.gif` |
+| 3. Asset proportion | The blobs simplified to the character's scale (stubby legs, thighs under the skirt) | `stage3_asset_proportion.png/.gif` |
+| 4. Implementation | The character's own pixels on those poses: idle 6, run 8, hit 1, death 4 | `stage4_*.gif`, `stage4_sheet.png`, `<name>_<motion>.piskel` |
+| 5. Evaluation | Measured gates, see below | `stage5_qa.json` |
+| 6. Iterate | Fix the spec or the tables, run again, show all stages and every motion to the user | — |
 
-     | Cut | contact | load | mid-stance | toe-off | rise | tuck | knee-up | reach |
-     |---|---|---|---|---|---|---|---|---|
-     | Thigh | 28 | 20 | 10 | −25 | −20 | 10 | 70 | 40 |
-     | Knee | 10 | 40 | 30 | 15 | 85 | 120 | 70 | 20 |
+Run the kit with:
 
-     The hip height comes from the lower foot, so one foot is always on the ground.
-  2. **Pixelate.** Rasterise hip → knee → foot with separate scales. Vertical: 1.2 px per segment, so the legs
-     keep the character's 2-row length (user: the run must not lengthen the legs). Horizontal: 2.4 px per segment,
-     so the swing still reads. Clamp the swing to 2 px either side of the hip column, so a kicked heel stays joined
-     to the body. The near (light) leg is 2 px wide, the far (dark) leg 1 px. The foot is one
-     colour-change pixel at the tip, with no ink under it.
-  3. **Put it on the character.** The hip pivots sit on the skirt row (body row 16). Legs are drawn over the hem
-     ink like the standing rows, and anything above the hem is clipped, because the thighs are under the skirt. At
-     2 rows the knee itself cannot show: the run reads through the feet (the heel kicks out behind at hem level, the
-     front foot plants, the feet cross under the body) plus the body lean. The body leans 1 px (head, chest) and its height follows the reference hip (0–1 px).
-  4. **The upper body moves as one rigid block.** Three user notes in a row:
-     - "a still body is wrong";
-     - "the head moves too much";
-     - "the body ripples like a wave".
+```sh
+python3 scripts/motion-kit/motion_kit.py scripts/motion-kit/characters/<name>.json
+```
 
-     Moving head, chest and skirt by different amounts (hips bob, chest lean toggling, skirt twisting) reads as a
-     wave. So the whole upper body keeps a fixed forward lean (head 1 px, chest 1 px) and moves only up and down,
-     all together: +1 px on the load cut and −1 px on the push-off (feet leave the ground), 0 otherwise. Only the
-     legs animate inside the body. Measured: the head moves 0 px sideways and 2 px vertically (rigid with the
-     body). Consecutive frames differ by 27–36 silhouette px (the 0x72 knight: 28–42).
-     - On the load cut the legs fold under the body instead of sinking into the ground. A foot that pokes out past
-       the skirt keeps its top ink. Check script: `runqa.py`.
-  - Scratch scripts: `runref.py` (reference sheet), `runpix.py` (pixelation). Previews: `v30_step1…3`, `v32_*`.
-  - The knee-up cut is 70° / 70° (a right angle); it only shows as a visible knee on taller legs (v30, 5 rows).
-- Idle (6 frames, breathing out like the 0x72 knight): rest, rest, sink 1 (legs fold to the feet row), sink 1
-  with the head dropping 1 onto the collar a frame late and the feet spread 1 px (squash), sink 1, rest. Never
-  stretch upward to breathe; that reads as a hop.
-- Hit (1 frame, as in the earlier character preset): body 1 px back, back eye squeezed to a 2 px line. The game
-  adds the red tint and shake.
-- Death (4 frames): wince (the hit frame) → knees give (body 1 px down onto the skirt, no legs, both eyes shut)
-  → the head sinks onto the shoulders (collar row dropped) with dust rising round the hips → the figure is gone,
-  and a loose dust cloud (`D` `c` / `o`) lifts off the ground. Never rotate the body 90° or drop rows from the
-  face or helmet; both looked wrong.
+A new character needs a spec file (copy `characters/knight.json`) with:
+
+- its 26×20 grid;
+- the row map: head last row, chest rows, skirt row, leg rows;
+- the hip columns of the near and far legs, and the leg/foot colours;
+- the pixels that make the hurt and shut-eye faces.
+
+**Gates (stage 5).** All must pass before the user sees the result:
+
+| Gate | Value | Why |
+|---|---|---|
+| Off-palette pixels | 0 | 0x72 palette only |
+| Loose ink: a coloured edge pixel without outline | 0 | Shifted parts must re-close their ink |
+| Head travel, sideways | 0 px | "The head moves too much" |
+| Head travel, vertical | ≤ 2 px, rigid with the body | Separate head motion read as a wave |
+| Run: silhouette difference between consecutive frames | ≥ 20 px (the 0x72 knight: 28–42) | Frames that look alike read as stalling or scurrying |
+| Run: frames with a foot on the ground | ≥ 6 of 8 | Mostly grounded, a short flight at push-off |
+
+**Rules baked into the kit, each from a review:**
+
+- **Run.**
+  - The legs come from the human reference, never from hand-made patterns. Hand-made patterns failed as splayed
+    sideways, horse riding and scurrying.
+  - Reference angles (one leg; the other is 4 cuts later):
+
+    | Cut | contact | load | mid-stance | toe-off | rise | tuck | knee-up | reach |
+    |---|---|---|---|---|---|---|---|---|
+    | Thigh | 28 | 20 | 10 | −25 | −20 | 10 | 70 | 40 |
+    | Knee | 10 | 40 | 30 | 15 | 85 | 120 | 70 | 20 |
+
+  - Simplify at y 1.2 / x 2.4 px per segment. The legs keep the 2-row proportion and the swing stays readable.
+  - Clamp the swing to 2 px either side of the hip, so a kicked heel never floats.
+  - The hip pivots sit on the skirt row: thighs are clipped under the skirt, and knees, shins and feet show.
+  - The near leg (light) is drawn over the far leg (dark). The legs scissor front to back and never splay.
+  - A leg out in front bends at a right angle (knee-up cut 70°/70°). It shows only on taller legs.
+  - The upper body is one rigid block with a fixed 1 px forward lean. It moves only vertically: down 1 on load,
+    up 1 on push-off. Never offset head, chest and skirt separately; that ripples like a wave.
+  - On the load cut the legs fold under instead of sinking into the ground. A foot poking out past the skirt keeps
+    its top ink.
+  - Timing: 90 ms per frame.
+- **Idle** (160 ms, after the 0x72 knight): rest, rest, sink 1, sink 1 with the head dropping a frame late and
+  the feet spreading 1 px, sink 1, rest. Never stretch upward; that reads as a hop.
+- **Hit** (1 frame): body 1 px back, back eye squeezed shut. The game adds the red tint and shake.
+- **Death** (4 frames): wince → knees give (body 1 px down, no legs, eyes shut) → head sinks onto the
+  shoulders, with dust rising → the figure is gone and a dust cloud lifts. Never rotate the body 90°, and never
+  drop rows from the face or helmet.
 
 **Swing effects** (weapon items, monster and boss attacks):
 

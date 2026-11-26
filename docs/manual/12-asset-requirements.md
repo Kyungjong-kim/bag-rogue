@@ -146,16 +146,21 @@ What it changed here:
 - Our generator still moves whole blocks (copy-move), which is what the article warns against. Where a motion
   stays stiff, the fix is a hand-drawn key, by the user in Piskel or pixel by pixel.
 
-## 8. Motion from a real reference (user, 2026-11-26)
+## 8. The motion pipeline (user, 2026-11-26): real motion → blobs → asset proportion → build → evaluate → iterate
 
-For any locomotion (run, walk, jump), don't invent leg patterns pixel by pixel:
+This is how every motion is made now (tool and gates: 10 §11):
 
-1. Describe a real human doing it in 8 cuts as joint angles, and draw that as a reference sheet.
-2. Pixelate the reference at the character's scale. Exaggerate the readable axis if needed (x ×1.5 for 3/4).
-3. Put it on the character, hiding what the costume hides (thighs under a skirt).
+1. **Real human motion.** Describe a real person doing it, cut by cut, as joint angles, and draw the reference.
+2. **Blob animation.** Flat-colour parts (head / body / near limb / far limb) on those poses. Judge the movement
+   here, before any detail.
+3. **Simplify to the asset's proportion.** Scale down to the character, and keep its proportions (the 2-row legs).
+   Hide what the costume hides. Exaggerate only the readable axis.
+4. **Build.** Put the character's own pixels on the poses.
+5. **Evaluate.** Measure against the gates, and compare beside the 0x72 cast at game scale.
+6. **Iterate** until the gates pass and the user approves. Show all stages and every motion.
 
-Show all three stages to the user. Hand-made patterns failed four reviews in a row; the reference got the
-mechanics right: one foot always grounded, the heel kicked up behind, the knee up at a right angle, toe-off.
+Why: hand-made leg patterns failed five reviews in a row: splayed legs, scurrying, horse riding, a still body, and
+a head moving too much. The run was approved only after this order was followed and the body moved as one block.
 
 ## Related
 

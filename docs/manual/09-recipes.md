@@ -134,6 +134,22 @@ Details: [07 Adding a version](07-meta-save-balance.md#adding-a-version).
 4. Tests: migration from every older version, progress never moves backwards, round trips;
    run `tests/core/save.test.ts`, `tests/save/storage.test.ts`, `tests/flow/session.test.ts`.
 
+## 11. Make an original character's motions
+
+1. Get the base sprite approved (the user's own drawing wins; read it into a grid from a Piskel screenshot or file).
+2. Copy `scripts/motion-kit/characters/knight.json` to `<name>.json`. Fill in:
+   - the grid;
+   - the row map;
+   - the hip columns and the leg/foot colours;
+   - the hurt and shut-eye pixels.
+3. Run `python3 scripts/motion-kit/motion_kit.py scripts/motion-kit/characters/<name>.json`. It needs Pillow.
+4. Read `stage5_qa.json`. Every gate must pass. If one fails, change the spec or the tables and run again.
+5. Show the user stages 1–3, `stage4_all_motions.gif`, the game-scale GIF and one GIF per motion. Iterate on the
+   feedback, and record each new rule in 10 §11 / 12.
+6. After approval, convert the frames to code grids in `src/game/art/custom/`, then wire them up (recipe 7).
+
+Details: [10 §11](10-character-design.md), [12 §8](12-asset-requirements.md).
+
 ## Related
 
 [README](README.md) · [03](03-art-pipeline.md) · [05](05-stages-and-floors.md) · [06](06-combat-content.md) ·
