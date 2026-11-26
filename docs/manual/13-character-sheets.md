@@ -208,6 +208,11 @@ Then: "기본 idle 상태에선 망치의 앞부분이 더 많이보이고 측�
 형태가 바뀌어야겠지?" — the head is a 3D block: at rest (the base) we see mostly its striking face and a little of
 its side; in a swing its outline changes every frame with the angle it is seen at (face, side, top), so each key
 draws the head from its own 3D orientation.
+Reference (2026-11-26): "swing.gif 파일 폴더루트에서 찾아봐." — `~/projects/swing.gif` (26 frames, 100 ms; copy in
+`ogre_r3/reference_swing.gif`), a hammer swing used as a motion reference only (its character and style are not
+taken). What it shows: the handle stays straight; the head is always across the handle's end; seen side-on it is the
+T crossbar, seen end-on it is the square striking face, between those it is foreshortened; on the wide swings a
+smear arc trails the head.
 
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
