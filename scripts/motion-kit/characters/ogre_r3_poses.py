@@ -47,43 +47,12 @@ FAR_FIST = stamp(31, 39, 18, 25, lambda c, x, y: c in 'YZ')
 HAMMER_HEAD = stamp(0, 13, 20, 34, lambda c, x, y: c in 'PS#' and not (x >= 13 and 26 <= y <= 28))
 
 from props import CAM, LIGHT, _n, _dot, _cross, proj, _fill, hammer_head, lead_level, lead_overhead   # noqa: E402,F401  slop-exempt: shared with the rig
+from props import rock as props_rock   # noqa: E402  slop-exempt: shared part
 
 def size(st):
     return max(x for x, _ in st) + 1, max(y for _, y in st) + 1
 
-def rock():
-    """The boulder the user asked for (reference 2026-11-26): roundish and faceted, warm grey-brown, flat facets lit
-    from the top-left (`o` light, `n` mid, `q` dark toward the bottom-right), thin `q` cracks; 16 x 15. The game's
-    #222222 ink goes on its right and bottom when it is stamped."""
-    poly = [(5, 0), (11, 0), (15, 4), (16, 9), (13, 14), (7, 15), (2, 13), (0, 8), (1, 3)]
-    def inside(px, py):
-        sg = 0
-        for i in range(len(poly)):
-            (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % len(poly)]
-            cr = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
-            if cr == 0: continue
-            if sg == 0: sg = 1 if cr > 0 else -1
-            elif (cr > 0) != (sg > 0): return False
-        return True
-    cells = {}
-    cx, cy = 7.5, 7.0
-    for y in range(16):
-        for x in range(17):
-            if not inside(x + 0.5, y + 0.5): continue
-            ax = math.atan2(y + 0.5 - cy, x + 0.5 - cx)           # facets by direction from the middle
-            d = math.hypot(x + 0.5 - cx, y + 0.5 - cy)
-            if d < 3.2: tone = 'n'                                # the middle facet
-            elif -2.6 < ax < -0.9: tone = 'o'                     # top
-            elif ax <= -2.6 or ax > 2.7: tone = 'o'               # left
-            elif -0.9 <= ax < 0.6: tone = 'n'                     # right
-            elif 0.6 <= ax < 2.0: tone = 'q'                      # bottom-right, away from the light
-            else: tone = 'n'                                      # bottom-left
-            cells[(x, y)] = tone
-    for x, y in ((4, 4), (5, 5), (5, 6), (10, 3), (11, 4), (9, 9), (10, 10), (3, 10)):   # cracks
-        if cells.get((x, y)) in ('o', 'n'): cells[(x, y)] = 'q'
-    return cells
-
-ROCK = rock()
+ROCK = props_rock()
 
 class Canvas:
     def __init__(self):

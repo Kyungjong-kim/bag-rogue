@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(HERE)); sys.path.insert(0, HERE); sys.argv = 
 import blob_template as bt          # noqa: E402  slop-exempt: needs sys.path set and argv trimmed before import
 import rig                          # noqa: E402  slop-exempt: same
 import props                        # noqa: E402  slop-exempt: same
+from props import trail             # noqa: E402  slop-exempt: shared part (the swing trail)
 import ogre_r3_motion as om         # noqa: E402  slop-exempt: same
 import ogre_r3_poses as op          # noqa: E402  slop-exempt: same
 import ogre_r3_rig as orig          # noqa: E402  slop-exempt: same
@@ -197,25 +198,9 @@ def close_ink(g):
             if y + 1 < H and g[y + 1][x] == '.' and not (x and g[y][x - 1] == '.'): g[y + 1][x] = 'a'
     return [''.join(r) for r in g]
 
-TRAIL = ('c', 'c', 'd', 'd', 'S', 'P')   # newest to oldest: white -> ice blue -> grey (12 §5)
-
 def head_centre(hm):
     grip, H, length, _ = hm; dx, dy = props.proj(props._n(H))
     return grip[0] + dx * (length + 3), grip[1] + dy * (length + 3)
-
-def trail(points, thick):
-    """A crescent trail along `points` (oldest first, base coords): discs growing to `thick`/2 px at the newest end,
-    coloured newest to oldest white -> ice blue -> grey. Returns {(x, y): char}. Drawn behind the body and the hammer in the
-    previews, so it shows round them and never covers the head."""
-    cells = {}; n = len(points)
-    for i, (px, py) in enumerate(points):
-        f = (i + 1) / n; r = max(0.6, thick / 2 * f)
-        col = TRAIL[min(len(TRAIL) - 1, int((1 - f) * len(TRAIL)))]
-        for y in range(math.floor(py - r), math.ceil(py + r) + 1):
-            for x in range(math.floor(px - r), math.ceil(px + r) + 1):
-                if (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2 <= r * r:
-                    if (x, y) not in cells or TRAIL.index(col) < TRAIL.index(cells[(x, y)]): cells[(x, y)] = col
-    return cells
 
 def lint(g, meta, tag):
     path = f'{OUT}/{tag}.json'; json.dump(g, open(path, 'w')); w, h = meta['canvas']

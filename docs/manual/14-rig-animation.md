@@ -7,6 +7,13 @@ with the shared joint rig and the animation techniques the user approved on the 
 User decision, 2026-11-26: "3d 리깅 작업을 통한 보스몹 모션, 사용자 캐릭터 모션 등은 꾸준히 사용할거 같아. 애니메이션
 모션을 활용한 기법도 마찬가지. 관련해서 문서로 남겨서 앞으로도 동일한 작업을 이어가게 해줘."
 
+User decision, 2026-11-26: "메뉴얼에 넣어두기보단 동작 라이브러리 및 공통으로 쓸 부품들을 마련해두는게 좋을거같긴해." —
+approved motions go into a shared motion library and reusable parts are kept as code, not only described here.
+Then: "메뉴얼은 그냥 거기에 있는걸 가져다 쓰거나, 없으면 추가 생성요청을 하는방식으로." — **library first:** a new
+character's motion or part is taken from the library (`scripts/motion-kit/motions.py`, `props.py`, the parts list in
+§11) and retargeted to its rig; only when the library has nothing that fits is a new one requested from the user, made
+by the pipeline below, approved, and then added to the library for the next character.
+
 ## 1. Why a rig
 
 Moving a sprite's blobs as rigid pieces did not read as a body moving (user: "인체 아나토미를 고려한 동작 모션 …
@@ -153,6 +160,67 @@ waivers, not_use, and what the game must wire. Tell the coordinator the commit a
 - [ ] Painted: stamps snapped, no gaps between body parts, shoulders never vanish, the face never covered, legs never
       vanish, ink closed, lint clean apart from waived pose checks.
 - [ ] Effects on their own layer; exported with the frames and the manifest.
+
+## 11. Library (take from here first)
+
+Use what is here; when nothing fits, ask the user for a new one (made by §2, approved, then added here with its
+source).
+
+**Motions** (`scripts/motion-kit/motions.py`, data in `motions.json`; `motions.retarget(rig, name)` gives a rig its keys
+and timing; `python3 scripts/motion-kit/motions.py <out> <template>.json ...` plays them on template rigs):
+
+| Motion | Keys | Prop | Source |
+|---|---|---|---|
+| `stomp` | lift -> highest -> stomp | weapon held level | ogre round 3 (quake) |
+| `bat_swing` | load -> contact -> follow-through, a level side swing | hafted weapon | ogre round 3 (hammerSwing) |
+| `heavy_throw` | hoist -> overhead, cocked back -> hurl | rock | ogre round 3 (boulder) |
+| `dunk_slam` | gather -> air -> slam, hands below the body | hafted weapon | ogre round 3 (slam) |
+| `charge` | gather -> lunge <-> drive (looped while rushing) | cleaver tucked | library request, approved 2026-11-26 |
+| `roar` | inhale (hands behind) -> roar, arms spread -> shaking hold | empty hands | library request, approved 2026-11-26 |
+| `cleave` | raise overhead -> chop (smear) -> into the ground | greatsword | library request, approved 2026-11-26 |
+
+Props are stored relative to the chest joint in spine units, so they follow any rig; body values scale with the
+rig's spine.
+
+**Parts** (`scripts/motion-kit/props.py`):
+
+| Part | Function | Notes |
+|---|---|---|
+| 3/4 projection, solid fill | `proj`, `_fill` | camera a little above, light top-left |
+| Battle-hammer head | `hammer_head(end, H, A)` | T across the handle, face block + back spike + top spike |
+| Swing lead | `lead_level`, `lead_overhead` | the face leads a level / overhead swing |
+| Boulder | `rock()` | faceted warm grey-brown, 16 x 15 |
+| Swing trail effect | `trail(points, thick)` | crescent, white -> ice blue -> grey, <= 7 px, its own layer |
+| Weapons | `weapon(kind, grip, H, A)`: `greatsword`, `cleaver`, `axe`, `spear`, `staff` | 3D solids (steel, gold, grip, wood); the hands go on `GRIP[kind]` (never on a blade); approved 2026-11-26 |
+
+**Requested for the library** (user form, 2026-11-26): weapons "대검(해골왕), 큰 칼·도끼(오크 족장), 창·지팡이";
+motions "돌진(charge), 포효(roar), 내리찍기(cleave)". Each is proposed below, confirmed by the user, then built by §2
+(blobs first) and added to the tables above.
+
+Proposal (to confirm):
+
+| Item | Proposal |
+|---|---|
+| Greatsword | long straight blade 20 px x 3 px (steel `S`/`P`/`#`, a dark fuller line), gold crossguard 7 px (`b`/`A`), dark grip 4 px, gold pommel; a flat blade in 3D: full width seen flat, a 1 px line seen edge-on |
+| Cleaver | broad blade 10 x 7 (steel, dark spine on the back edge, light edge band), on a 6 px grip; flat blade in 3D |
+| Axe | crescent bit 8 px tall on a 16 px haft (a T like the hammer: the bit across the haft's end), back spike optional |
+| Spear | 24 px haft, leaf blade 5 x 3 at the tip, a small collar |
+| Staff | 22 px haft, an ornament head 5 x 5 (an orb or a skull, the character's sheet picks) |
+| charge | gather (pelvis +2, spine +25, feet -2 / +1, weapon tucked) -> lunge (pelvis +1, spine +35, stretch +1, back foot -3 up 1, front foot +3) -> drive (spine +30, feet swapped +2 / -2 up 2); lunge and drive loop while rushing |
+| roar | inhale (spine -15 arched, stretch +2, hands low behind) -> roar (spine +10, head forward, stretch -1, hands spread wide at the sides, feet planted wide) -> hold (the roar key shaking 1 px) |
+| cleave | raise (spine -12, stretch +2, weapon cocked overhead behind the head) -> chop (smear) -> impact (spine +30, hands low in front, the blade into the ground in front) |
+
+Proposals confirmed (2026-11-26): "확정, 만들어" — built blobs first, shown, then added to the library when approved.
+Blob review 1 (2026-11-26): "내려찍기할때 대검인데 칼날에 손이 위치해있음. 포효 할때 몸통에 가려져야할 손이 몸통위에
+있어." — hands sit on each weapon's grip section (a greatsword's short grip: both hands close together below the
+guard; a long haft: spread along it), never on a blade; a hand on the far side of the body is drawn behind the
+torso (both hands when they are behind the back), not over it.
+Approved and added to the library (2026-11-26): "승인, 라이브러리에 추가" — the five weapons and charge, roar, cleave
+(commit 75fed78).
+
+The rig itself (`rig.py`: joints, shoulder ring, two-bone legs, in-betweens, timing, smear, squash and stretch) and a
+template's starting rig (`rig.rig_from_template`) are shared too. Character-specific pieces (the ogre's tabard,
+pauldron and fist stamps) stay in the character's files.
 
 ## Related
 
