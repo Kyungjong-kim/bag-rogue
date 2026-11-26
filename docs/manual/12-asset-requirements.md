@@ -133,6 +133,8 @@ framing are the knight's own (13).
   - Mid-swing or at a slant, don't keep the weapon's exact shape. Draw a stretched 2 px streak; the full weapon
     is drawn only at rest or straight up.
   - Weapon ink never paints over the body.
+  - A hafted weapon is a T (user 2026-11-26, ogre review: "망지 자루와 망치머리는 ㅜ 형태잖아. 이걸 명심해두고
+    있어야함"): the head is a crossbar across the end of the handle and turns with the handle at every angle.
 - **Projectiles fly straight** at their target, never on a parabola. They tilt along their flight.
 - **Impacts** hit fast. A thrown object embeds in the ground, then breaks into real fragments, not an egg-shell
   crack. Specific boss projectiles (the ogre's boulder, the bone spears) are in their sheets.
@@ -202,6 +204,29 @@ The user also gave two references, and their advice is part of this pipeline:
   - Never stretch upward; that reads as a hop.
 - **Attack / boss patterns.** Anticipation → stretch at the hit → follow-through. The weapon stays in front, and
   the effect rules of §5 apply.
+
+### 7.3a Rig-based animation (shared, from the ogre's attacks)
+
+The full guide is [14-rig-animation.md](14-rig-animation.md); this is the summary.
+
+User 2026-11-26: "그래 이런걸 원했어. 지금은 오거용이지만 공통 템플릿으로 리깅을 통한 애니메이션 작업이 들어가면
+좋겠어." Every new motion beyond the templates' run and idle (attacks, special moves) is made with the shared rig
+(`scripts/motion-kit/rig.py`), not by moving blobs as rigid pieces:
+
+1. **Rig.** Joints on the character's approved base: pelvis, chest (spine), head, near/far shoulders, near/far hips,
+   feet on the ground row, fists. A big-mob template gives a starting rig (`rig.rig_from_template`); the
+   character's own rig adjusts it.
+2. **Joint table** per key from a real person's motion (anatomy: the hip, spine, shoulders and knees carry the
+   weight), written in the character's sheet and confirmed before drawing.
+3. **Blob animation** from the table: torso redrawn along the spine (bend, twist), legs folded at the knee by a
+   two-bone solve, props (weapon, rock) at their 3D angle. Played with the speed techniques: anticipation held long,
+   the strike as one 50 ms smear frame, the impact held (hit-stop), eased recovery, squash and stretch 1-2 px.
+4. **Approval** of the motion, then painting on the rig.
+
+Files: `scripts/motion-kit/rig.py` (rig, two-bone legs, in-betweens, timing, smear, squash and stretch, blob
+sheets and GIFs; `python3 rig.py <template>.json` draws a template's starting rig in four generic poses),
+`scripts/motion-kit/props.py` (3D projection, battle-hammer head). A character keeps its rig values, joint table and
+timing in its own file (the ogre: `characters/ogre_r3_rig.py`).
 
 ### 7.4 Gates (`stage5_qa.json`)
 

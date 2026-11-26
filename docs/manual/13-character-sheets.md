@@ -164,6 +164,186 @@ written here before the frames are made.
 0725e92). Next: the attack poses (quake, swing_up / swing / swing_end, lift, slam; hexagonal boulder; the hammer head
 grows mid-swing), requirements asked first.
 
+### Ogre round 3 — attack poses (requirements in progress, 2026-11-26)
+
+Started by the user: "공격 포즈 시작". Reference: the old poses (`ogre_r3/old_ogre_poses.png`).
+
+| Question | Answer (verbatim) |
+|---|---|
+| Still frames or animations | "짧은 애니로" — each attack pose is a short animation, not one held frame; the game side needs wiring (coordinator) |
+| quake | "한발 들어 밟기" — lift one foot and stomp, as the old pose |
+| Swing (swingUp / swing / swingEnd) | "신규 포즈 도트 진행해야함. 망치를 든 양 손과 함께 멀리 보내서 스윙하듯. 야구배트로 공을 치는 동작처럼." — new pixel poses: both fists with the hammer sent far out, a full swing like a baseball bat hitting a ball |
+| lift (boulder) | "해머는 숨기고 양손을 머리위로 들어서 바위를 들어 던지는느낌으로. 밀리터리프레스 느낌으로 들어올려서 냅다 내리 꽃는 느낌이 중요함" — the hammer is hidden; both hands push the rock overhead like a military press, then slam it down hard: the press-up and the hurl down are what matter |
+| Frames | "키 3장씩. 필요한 동작은 내가 확인후 추가요청하겠음" — 3 keys per attack; the user asks for more after checking |
+| slam | "웅크리고 해머 머리 위" — crouch with the hammer raised overhead in both fists |
+| Rock | "육각형 회색 돌 새로" — a new hexagonal grey stone, in the pose and for the thrown rock art too |
+| Workflow | "전부 그린 뒤 한번에" — all keys drawn, then shown together |
+
+Plan from these answers (to confirm before drawing):
+
+- **quake** (3): weight back + near foot lifted → foot at its highest, body leaning back → stomp down, body dropped
+  1 px, hammer held in front throughout.
+- **hammerSwing** (3, = swingUp / swing / swingEnd): wind-up with the hammer and both fists pulled far back (left),
+  body twisted back → the hit: both fists and the hammer sent far out front (right), arms' reach shown by the fists
+  only (no arms), hammer head level like a bat meeting a ball → follow-through: hammer carried on round and up
+  behind the front shoulder.
+- **boulder** (3, = lift): hammer hidden; both fists low gripping the rock → military press: rock overhead, fists
+  above the head → the hurl: rock driven forward and down, body bent forward. The rock leaves the hands after this
+  key (the thrown rock art takes over).
+- **slam** (3): crouch, hammer overhead in both fists (the slam's tracking) → in the air (the game's jump; may reuse
+  the run frame) → impact: hammer head on the ground in front, body low.
+- Rock: hexagonal grey stone in the 0x72 grey-blue steel ramp (`S`/`P`/`#`), the only grey ramp the 0x72 palette has
+  above #545454; thrown, embedded and crumble frames redrawn after the poses.
+- Canvas: each key grows sideways or upward only as far as the hammer or rock reaches, feet centred; the manifest
+  gives each frame's canvas and feet pivot.
+- No swing smear in the frames (the game draws `fx_hammer_swing`) unless the user asks.
+
+Confirmed (2026-11-26): "확정, 그려". Also relayed by the coordinator from the user's chat there: "캐릭터 개선은 일단
+진행" (2026-11-26), as go-ahead for the same plan. The 12 keys (commit dca9841) still wait for the user's review.
+
+Review of the 12 keys, 1 (2026-11-26): "일단 망치 부터 휘두르는 각도에 맞춰 변경이 필요함. 망지 자루와 망치머리는 ㅜ
+형태잖아. 이걸 명심해두고 있어야함." — the hammer is a T: the head is a crossbar across the end of the handle, so it
+turns with the handle at every swing angle (not one head stamp pasted at every angle). Fix the hammer first.
+Then: "기본 idle 상태에선 망치의 앞부분이 더 많이보이고 측면이 조금 보이는 상황인거고, 휘두를땐 각 프레임마다 망치의
+형태가 바뀌어야겠지?" — the head is a 3D block: at rest (the base) we see mostly its striking face and a little of
+its side; in a swing its outline changes every frame with the angle it is seen at (face, side, top), so each key
+draws the head from its own 3D orientation.
+Reference (2026-11-26): "swing.gif 파일 폴더루트에서 찾아봐." — `~/projects/swing.gif` (26 frames, 100 ms; copy in
+`ogre_r3/reference_swing.gif`), a hammer swing used as a motion reference only (its character and style are not
+taken). What it shows: the handle stays straight; the head is always across the handle's end; seen side-on it is the
+T crossbar, seen end-on it is the square striking face, between those it is foreshortened; on the wide swings a
+smear arc trails the head.
+Rock (2026-11-26): "그리고 내가 원하는 바위는 이런모습임" with a reference image (a pixel-art boulder; design reference
+only). It replaces "육각형 회색 돌": a roundish, faceted boulder, not a hexagon; warm grey-brown, not blue-grey; flat
+facets lit from the top-left (light facets top-left, mid in the middle, dark facets bottom-right); thin dark cracks
+across the facets; the outline darkest on the bottom-right. Colours: 0x72 `o` #aa8d7a light, `n` #775c55 mid,
+`q` #483b3a dark (cracks in `q`), so the lift keys carry a 4th material; lint gets `--material onq` for them.
+Review 2 (2026-11-26): "해머 모양은 직사각형이 아닌 gif 처럼 배틀해머 모양이고 휘두르는것도 머리위로 내려치는건 slam
+스윙은 야구배트 휘두르듯이임" — the head is a battle hammer as in the GIF, not a box: a short block with a flat
+striking face on one side, a spike on the other side, a small spike on top. Overhead-and-down belongs to slam only;
+hammerSwing is a level baseball-bat swing around the body (wind-up behind at shoulder height, hit level in front,
+follow-through carried round in front of the body), the face leading the swing.
+Then: "슬램 동작에서도 손을 양손으로 잡진 않을거고 윗손 아랫손처럼 잡지 않나?" — the fists grip the handle one above
+the other along it (a lower hand at the handle's end and an upper hand further up), never side by side; this holds
+for every hammer key.
+Then: "스윙할때 하체 도트도 다시 계산해서 그려줘. 그리고 슬램 동작도 덩크슬램 모션을 생각하고 그려주면 좋겠어." —
+the swing's legs are worked out for a bat swing (load on the back leg -> stride and plant the front foot, back leg
+driving -> weight through onto the front leg, back foot pivoting round), and the slam follows a basketball dunk
+(gather low with the hammer cocked behind the head -> high in the air, stretched, hammer up and back -> slammed down
+in front on landing, crouched).
+Then: "스윙 모습에 해머 자루 빠졌고, 슬램동작에서도 마찬가지 해머 자루가 빠짐. 그리고 슬램동작에 워해머 머리가 너무
+짧뚱해보임" — the handle must show: longer, with a pommel below the lower hand, a stretch between the hands and a
+clear length up to the head; the war-hammer head is longer and slimmer (a smaller face, a longer block and spike),
+in every hammer key.
+Then: "스윙 자세도 해머가 짧아보이고, 몸통이나 하체 모션이 어색함. 실제 사람의 모션을 생각해보고 적용해주면 좋겠음" —
+the swing goes through the motion pipeline (12 §7.1): a real batter's swing, cut by cut, first; then the keys.
+
+Real bat swing for the ogre (he faces right, the hit goes right; the near leg is the back leg):
+
+| Key | Feet and legs | Hips and torso | Shoulders | Hands and hammer |
+|---|---|---|---|---|
+| swingUp (load) | weight on the back leg, back knee bent (foot 2 px back); front foot lifted 2 rows, 1 px forward | body 1 px lower, upper body leaning back 2 px | closed: near shoulder pulled back 2 px, far shoulder up 1 | high at the back shoulder; hammer cocked up and back ~45° |
+| swing (contact) | front foot planted 4 px forward, front leg braced; back leg bent, foot 2 px back | hips open, body 1 px lower, upper body 1 px forward | near shoulder swung forward 3 px, far shoulder back and up 1 | out in front at chest height, hammer level and long, face leading |
+| swingEnd (follow-through) | weight on the front leg (3 px forward); back foot pivoted on its toe, 1 px forward, 1 row up | rising, upper body 1 px forward | fully round: near shoulder 4 px forward and up 1, far shoulder up 2 behind | high by the front shoulder; hammer wrapped round behind it |
+
+Handles are drawn longer (the user: the hammer looked short).
+Then: "망치를 바닥에 내려쳤을때 몸이 굽혀지는거나 다리를 굽히는동작이나, 스윙을 할때 무게때문에 몸이 동작하는 모습등을
+고려해줘야지." — the hammer's weight drives the body in every attack key: the upper body bends about the hip (forward
+into a ground hit, back to counter a hammer held out or behind), the knees bend on loading and landing, the hips sit
+back as the torso folds. Bend per key (degrees, + forward): quake lift -10 / top -10 / stomp +12; swing load -12 /
+contact -6 (leaning back against the hammer out front) / follow-through +15 (pulled round); lift grab +25 (squat) /
+press -6 / hurl +30; slam gather +15 / air -12 / impact +32, knees deep.
+Then: "인체 아나토미를 고려한 동작 모션을 생각해주고, 각 블롭형태를 그대로 유지하려하지말고 초기 idle 상태에서
+인체아나토미를 고려한 모션에 맞게 도트들을 유동적으로 변경해줘야지." — moving the base's blobs as rigid pieces is not
+enough: each key starts from an anatomical pose (pelvis, spine, chest, neck, head, shoulders, hands, hips, knees,
+ankles) and the base's pixels are reshaped to fit it (torso bending and twisting, legs bending at the knee, shoulders
+rolling), keeping the base's look.
+Method answers (form, 2026-11-26): "관절 리그 + 블롭 먼저" — a joint rig on the ogre; each key posed by real joint
+angles; torso and legs redrawn to the pose; the keys shown as flat-colour blobs first and painted only after the
+motion is approved. "내가 표로 제안" (the user's pick: I propose the joint table, the user checks it, then I draw).
+
+Rig (base coords, the approved base 53×36, he faces right): pelvis (26.5, 30); chest (27, 22), so the spine is 8 px;
+head centre (28, 14), neck 4 px above the chest; shoulders near (20, 17) / far (35, 16); hips near (23.5, 31) / far
+(30, 31); knees 2 px below the hips; feet on row 35. Legs are 5 px, so a knee bend shows as the foot moving and
+the leg folding; the torso bends at the pelvis and twists about the spine (the twist shows as the shoulders sliding
+in opposite directions).
+
+Proposed joint table (to check before drawing). Angles in degrees: spine + forward / - back from upright; knee 0 =
+straight; pelvis and feet in px (+ down / + forward); twist in px of near-shoulder travel (+ forward, the far
+shoulder moves the other way).
+
+| Key | Pelvis | Spine | Twist | Near leg (back) | Far leg (front) | Hands, hammer or rock |
+|---|---|---|---|---|---|---|
+| quake f0 lift | 0 | -10 | 0 | knee 90, foot up 3, back 1 | knee 15, planted | at the chest, hammer level, head low behind |
+| quake f1 top | -1 | -12 | 0 | thigh up: knee 4 px up, shin hanging, foot up 5 | knee 10, planted | a little higher |
+| quake f2 stomp | +2 | +12 | 0 | knee 30, foot slammed down 1 forward | knee 30 | pushed down with the stomp |
+| swing load | +1 | -12 | -2 (closed) | knee 30, foot 2 back, weight on it | knee 20, foot up 2, 1 forward | high at the back shoulder; hammer cocked up-back 45 deg |
+| swing contact | +1 | -6 (leaning back against the hammer) | +3 (open) | knee 30, heel up, foot 2 back | knee 0 (braced), foot 4 forward | out front at chest height; hammer level and long |
+| swing follow | 0 | +15 (pulled round) | +4 | knee 40, on the toe, foot 1 forward, up 1 | knee 10, foot 3 forward, weight on it | high by the front shoulder; hammer wrapped behind it |
+| lift grab | +3 (squat) | +25 | 0 | knee 70 | knee 70 | low at the rock's sides, rock on the ground line in front |
+| lift press | 0 | -6 (tall, arched) | 0 | knee 0 | knee 0 | straight up, rock overhead |
+| lift hurl | +2 | +30 | +2 | knee 10, extended back 2 | knee 30, step 2 forward | forward and down, rock leaving in front |
+| slam gather | +3 | +15 | 0 | knee 70, foot 1 back | knee 70, foot 1 forward | beside the head, hammer cocked behind the head |
+| slam air | -6 (feet up 3) | -12 (arched) | 0 | knee 20 | knee 20 | overhead and back, hammer up |
+| slam impact | +3 | +32 | 0 | knee 70, foot 3 back | knee 70, foot 3 forward | low in front, hammer face on the ground |
+
+Joint table confirmed (2026-11-26): "확정, 블롭 그려".
+Then (2026-11-26): "관절리그를 만든상태로 애니메이션 모션을 보고 색칠을하면될거같은데" — the rig's blob keys are played
+as animations (keys with in-betweens worked out by the rig) to judge the motion; painting starts once the motion is
+approved.
+Blob animation review (2026-11-26): "스윙은 머리위로 스윙이 아니라 몸통 옆으로 가로로 횡스윙을 말한거임. 돌도 던지는거면
+무거운 짐을 머리위로 들어서 힘껏 던지는느낌이 나야함. 슬램의 경우는 손이 몸보다 더 아래쪽에 있어야 확 내려친 느낌이
+날듯 야구 횡스윙 모션을 생각하면됨" —
+- hammerSwing: a level side swing past the trunk (a baseball swing), the hammer at waist-to-chest height in every
+  frame, never above the head; in-betweens turn it round the body on that level.
+- boulder: a heavy load: hoisted from low, pressed overhead and cocked back behind the head, then thrown hard
+  forward with the whole body.
+- slam: at impact the hands are lower than the body (below the pelvis), the body bent over them.
+Applied to the joint table: swing hands at waist-to-chest height, hammer pitch about 0 (load: pointing back, slightly
+away; contact: forward and toward the viewer; follow-through: round to the far side), in-betweens turn the hammer
+about the vertical axis the short way; boulder press: spine -15, rock cocked back behind the head, throw: spine +30,
+front foot 3 forward, rock released in front at head height; slam impact: pelvis +4, spine +45, hands under the
+shoulders at hip height, hammer face on the ground row in front.
+Speed (2026-11-26): "뭔가 속도감이 느껴지려면 길게 늘어지는 느낌이라던지 이런게 들어가야할거같은데.. 애니메이션
+기법에도 있지 않아?" — picked (form): "스미어 프레임, 타이밍 (예비 길게, 타격 빠르게), 몸 늘이기·찌그러뜨리기":
+- smear frame: the fastest in-between draws the hammer (or the rock) stretched along its path in one frame;
+- timing: the anticipation key held long, the strike in one fast smear frame (50 ms), the impact key held as a
+  hit-stop, then an eased recovery;
+- squash and stretch: the body stretches 1-2 px on the jump, the press and the wind-up, and squashes 1-2 px on the
+  landing and the impacts.
+The swoosh arc was not picked: the game's `fx_hammer_swing` stays the trail.
+Painted review 1 (2026-11-26): "gif 애니메이션 보면 마지막프레임에 세로줄이 죽죽 그어져있는데 이거 수정 필요하고,
+프레임별로 다리나 어께부분에 빈공간 생기는거 이런거 수정 필요." — the stamps (head, pauldrons) are snapped to one
+pixel before placing (the stripes were half-pixel joints rounding cell by cell), and gaps a pose opens between body
+parts (pauldron off the torso, hip off the leg) are closed with the nearer part; fists and props stay floating and
+the space between the legs stays open.
+Painted review 2 (2026-11-26): "헤머 스윙 숨겨진어깨 쪽 빈공간 있음. 스윙할때 해머 경로에 스윙이펙트를 넣어주는게
+좋을거같음." — the gap on the hidden (far) shoulder side closes further (up to 4 px between upper-body parts, filled
+with the far shoulder); the hammerSwing gets a swing effect along the hammer head's path: a crescent trail on the
+smear frame and a fading one on the next key (white -> ice blue -> grey, at most 7 px thick, 12 §5), kept as a
+separate effect layer (exported apart from the body frames) and drawn behind the body in the previews.
+Painted review 3 (2026-11-26): "해머 스윙 할때 오른쪽 어깨위치가 그대로 유지되면서 빈공간만 채우니까 애니메이션이
+이상해. 휘둘러서 몸이 움직일때 왼쪽 어깨가 오거 얼굴을 절반이상 가려" — the twist turns the shoulders round the spine:
+both shoulders sit on a ring about the spine (3/4 view), the twist rotates the ring, so the near shoulder comes
+forward and down while the far shoulder goes back and up behind the torso (and the other way on the wind-up); the
+shoulder away from the viewer is drawn behind the torso, and the torso's top follows the shoulders. The head is
+drawn over the shoulders, so a shoulder never covers the face.
+Then: "어께가 사라져버리는데?" — a shoulder turned away must never vanish: the ring turns less (6 degrees per twist px,
+24 at most) and the torso's top stays 1 px inside the shoulders, so the back pauldron always shows past the torso
+edge.
+
+**Ogre attack keys approved, painted** (2026-11-26): "괜찮아, 승인" — `scripts/motion-kit/characters/ogre_r3_paint.py`
+(commit facf92d): quake, hammerSwing (with the swing-effect layer), boulder, slam, keys and in-betweens. Lint
+waivers for these keys by pose (not drawing errors): a foot lifted (quake f0/f1, swingUp, swingEnd) fails "two feet"
+and "feet centred"; the wide stride (swing) fails "feet centred"; the slam's air key has its feet off the ground.
+Next: the thrown, embedded and crumbling rock in the new look, then the final-round folder and manifest.
+**Rock art approved** (2026-11-26): "승인, manifest 진행" — `scripts/motion-kit/characters/ogre_r3_rock.py` (commit
+93f4d85): ogre_boulder_tilt_0..4 (24x22), ogre_boulder_embedded and ogre_boulder_crumble_0..3 (36x32), the current
+slots and canvases; the rock is the lift keys' 16x15 boulder. Next: final-round 2 folder + manifest for the developer.
+
+**Blob animations approved** (2026-11-26): "그래 이런걸 원했어." (rig blob keys + smear, timing, squash and stretch,
+commit b5d72a1). Next: painting the keys on the rig.
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),

@@ -1,7 +1,7 @@
 """Rule check for a 0x72-style boss grid (manual 10 §2-§7, 12 §3 leg rule): canvas, ink, ramps (<= 3 tones each,
 <= 2 accent ramps), white use, pupils on the front half, feet (last row, colour only: no ink row under them, no toe,
 <= 2 leg rows, 2-4 px wide), feet centred so a flip does not jump. Exits 1 on any FAIL: never show a FAIL sprite.
-Usage: lint72.py grid.json [--canvas 40x36] [--accents 2] [--skin lQJ] [--legs 2] [--ink all|rb] [--skip eyes,toe] [--allow-ink 'x,y;x,y']
+Usage: lint72.py grid.json [--canvas 40x36] [--accents 2] [--skin lQJ] [--legs 2] [--ink all|rb] [--skip eyes,toe] [--allow-ink 'x,y;x,y'] [--material onq]
 (only widen these when the character's sheet in manual 13 says so; --legs / --ink rb: big-mob blob templates;
 --skip / --allow-ink: checks or pixels a sheet waives, e.g. the ogre's eyeless frown, bent leg, bare thigh)"""
 import json, sys
@@ -28,13 +28,16 @@ if opt('--ink', 'all') == 'rb':   # big-mob blob templates: the user's ink sits 
     res['right and bottom edge pixels are #222222 ink'] = not [p for p in edge_bad if p not in allow]
 else:
     res['every edge pixel is #222222 ink'] = not edge_bad
+MATERIAL = set(opt('--material', ''))   # an extra material a sheet names (e.g. the ogre's rock `onq`)
+used = used - MATERIAL if MATERIAL else used
 acc = [a for a in ACCENTS if used & a]
 other = used - FAMILY - ARMOUR - {'a', 'c'} - set().union(*acc) if acc else used - FAMILY - ARMOUR - {'a', 'c'}
 res['only family/armour/accent ramps (+ ink, white)'] = not other
 res[f'<= {MAX_ACC} accent ramps'] = len(acc) <= MAX_ACC
-res['<= 3 tones per material'] = all(len(used & s) <= 3 for s in [FAMILY, ARMOUR] + ACCENTS)
+res['<= 3 tones per material'] = all(len(used & s) <= 3 for s in [FAMILY, ARMOUR] + ACCENTS) and len(MATERIAL) <= 3
 # a light tone must come in clusters: no single pixel of the lightest tone with no same-tone neighbour
 LIGHT = {'l', 'S', 'j', 'g', 'n', 'C'}
+if MATERIAL: LIGHT = (LIGHT - MATERIAL) | {opt('--material', '')[0]}   # its first char is its light tone
 dots = [(x, y) for y in range(H) for x in range(W) if grid[y][x] in LIGHT and not any(
     0 <= x + dx < W and 0 <= y + dy < H and grid[y + dy][x + dx] == grid[y][x] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
 res['no single-pixel highlight dots'] = not dots

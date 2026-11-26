@@ -143,3 +143,10 @@ These led to the most rework. Follow them before anything else.
 
 All need Pillow and read the palette from `src/game/art/gen/0x72.ts`. In a worktree, symlink `node_modules` from
 the main checkout first.
+
+## 6. Since the handoff (2026-11-26)
+
+- Big-mob blob templates (bulky, slim) and their run/idle: sheet 13. Every other motion is made with the shared rig:
+  [14](14-rig-animation.md) (user: "3d 리깅 작업을 통한 보스몹 모션, 사용자 캐릭터 모션 등은 꾸준히 사용할거 같아").
+- The ogre round 3 is complete: base, run, idle, quake, hammerSwing (+ trail), boulder, slam, rock art, in
+  `final-round2/ogre/` with its manifest.

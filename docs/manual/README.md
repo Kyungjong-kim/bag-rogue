@@ -26,6 +26,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | Draw a new character, enemy, elite or boss (sizes, ramps, faces, frames) | [10-character-design.md](10-character-design.md) |
 | Make any new sprite, motion or effect: the asset generation guide (process, kinds, rules, gates, checklist, review log) | [12-asset-requirements.md](12-asset-requirements.md) |
 | One character's own look (headgear, features, colours, items) or a new character's sheet | [13-character-sheets.md](13-character-sheets.md) |
+| Boss attacks, player or special motions: the joint rig, anatomy-based keys, speed techniques, painting on the rig, effects, export | [14-rig-animation.md](14-rig-animation.md) |
 | Add a stage, a floor layer set, obstacles, hazards | [05-stages-and-floors.md](05-stages-and-floors.md) |
 | Add an enemy, boss, boss attack, weapon, accessory | [06-combat-content.md](06-combat-content.md) |
 | Unlocks, perks, save format and migrations, balance tuning | [07-meta-save-balance.md](07-meta-save-balance.md) |
@@ -50,6 +51,7 @@ Stack: Phaser 3 (battle, prep) + React 19 / `@kyungjong-kim/ui-kit` (menus) + Ty
 | [12-asset-requirements.md](12-asset-requirements.md) | Asset generation guide (shared rules only): work rules (§0, read first), process, kinds, base proportions, common face/monster/effect rules, motion pipeline and gates, principles, checklist, feedback log |
 | [13-character-sheets.md](13-character-sheets.md) | Per-character custom requirements (knight, goblin, skeleton, bosses) and the sheet template for new characters |
 | [13a-character-handoff.md](13a-character-handoff.md) | Character-design handoff (2026-11-26): the user's repeated corrections verbatim, open work (ogre base awaiting approval), approved vs unused files, tool state |
+| [14-rig-animation.md](14-rig-animation.md) | Rig animation: the shared joint rig (`rig.py`, `props.py`), joint tables from real motion, blob animation with anticipation / smear / hit-stop / squash and stretch, painting on the rig, effect layers, final-round export |
 
 Specs: [bag-rogue-design](../specs/2026-11-23-bag-rogue-design.md) ·
 [meta-progression-design](../specs/2026-11-23-meta-progression-design.md) ·
