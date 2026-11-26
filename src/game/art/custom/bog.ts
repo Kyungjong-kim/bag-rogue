@@ -228,8 +228,8 @@ function mossPatch(kind: PatchKind, seed: number): Sprite {
 
 /**
  * Wet muck: shallow soaked ground, one step back from the mud hazard (manual 04: hazards own their colours; the mud
- * puddle keeps its lighter brown body and thick bank). Two tones only: the dark coal body with a softer umber band
- * along its top-left (the light side of a shallow dip), a thin broken darker line on the far edge, one wet glint, a few
+ * puddle keeps its lighter brown body and thick bank). Two tones only: the umber body with a lighter cocoa band
+ * along its near rim (the light side of a shallow dip), a thin broken darker line on the far edge, one wet glint, a few
  * grass blades leaning over the rim so it lies in the ground.
  */
 function muckPatch(kind: PatchKind, seed: number): Sprite {
@@ -245,7 +245,8 @@ function muckPatch(kind: PatchKind, seed: number): Sprite {
       const far = !at(m, x, y - 1) && Math.sin(x * 0.8) > -0.3
       // the inner rim on the near (lower right) side catches the light; the far top-left inner rim is in shade
       const nearRim = n4(m, x, y) === 4 && (!at(m, x + 2, y) || !at(m, x, y + 2)) && (x - cx) / w + (y - cy) / h > 0.1
-      g.set(x, y, far ? 'L' : nearRim ? 'W' : 'X')
+      // one step lighter than v5 (QA 19: the near-black body read stronger than the mud hazard)
+      g.set(x, y, far ? 'X' : nearRim ? 'q' : 'W')
     }
   }
   const gx = Math.round(w * 0.32)
