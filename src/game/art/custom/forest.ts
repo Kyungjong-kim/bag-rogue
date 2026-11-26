@@ -3,7 +3,8 @@ import type { Palette, Sprite } from '../grid'
 import { PALETTE_0X72 as C } from '../gen/0x72'
 
 /**
- * 숲길 (meadow) floor, drawn in layers (spec §8), 0x72 palette only:
+ * 숲길 (meadow) floor, drawn in layers (spec §8), 0x72 palette only. v4 (user-approved 2026-11-26): lush grass as a
+ * bed of tufts, dirt with grass biting into its rim and damper stretches inside, few ground specks.
  * 1. base: near-plain 16×16 grass tiles laid at random (seamless: every mark stays 1 px inside its tile)
  * 2. lush-grass patches with crisp rims, then the chunk's dirt (trails and clearings) painted from a world-space mask
  * 3. decals: tufts, bushes, sprouts, flower clusters, mushrooms, pebbles, twigs, a log (no #222222 outline: walkable)
@@ -87,7 +88,7 @@ const BASE_MARKS: readonly (readonly string[])[] = [['h', 'b'], ['h.', '.b'], ['
 function baseTile(n: number): Sprite {
   const r = createRandom(0x9a55 + n * 7919)
   const g = new Grid(16, 16, 'd')
-  const marks = [3, 2, 2, 1][n] ?? 2
+  const marks = [1, 1, 0, 0][n] ?? 0
   const used: [number, number][] = []
   for (let i = 0, tries = 0; i < marks && tries < 60; tries++) {
     const art = BASE_MARKS[int(r, 0, BASE_MARKS.length - 1)] ?? ['b']
@@ -125,51 +126,51 @@ function patchField(r: Rand, w: number, h: number, margin: number): (x: number, 
   }
 }
 
+/** Grass tufts the lush bed is built from (the meadow's tuft decals without their shadow row): V-shaped blades. */
+const BED_TUFTS: readonly (readonly string[])[] = [
+  ['....m.', '.m..l.', '.lm.lg', 'glglg.'],
+  ['.m..', 'ml.m', 'glgl'],
+  ['....m....', '.m..l..m.', '.l.mlg.l.', 'gl.lgl.lg', 'glglgglgg'],
+  ['.m.m.', 'mlglm', 'glglg'],
+]
+/** One step darker, for tufts on the shaded (right, low) side of the bed and in its back rows. */
+const SHADED: Readonly<Record<string, string>> = { m: 'l', l: 'g', g: 'd' }
+
 /**
- * Lush grass: the base colour thick with blades (lit tips toward the top left, darker blades low and right), a crisp
- * darker rim, clumps of blades standing over the far edge and a clustered shadow under the near edge.
+ * Lush grass: a dense bed of grass tufts (the same V-bladed tufts as the meadow's decals), packed back to front over a
+ * lumpy area. Tufts on the lit side (top left) keep their bright tips, tufts on the shaded side and in the back rows
+ * go one step darker; the front row keeps its dark root line as a contact shadow. Its top edge is the tufts' own
+ * blade tips, so there is no rim and no flat green slab.
  */
 function lushPatch(kind: keyof typeof MEADOW_LUSH_SIZES, seed: number): Sprite {
   const [w, h] = MEADOW_LUSH_SIZES[kind]
   const r = createRandom(seed)
-  const f = patchField(r, w, h, 4)
+  const f = patchField(r, w, h, 5)
   const m = tidy(maskOf(w, h, (x, y) => f(x, y) < 0.95), 3)
   const g = new Grid(w, h)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(m, x, y)) g.set(x, y, 'd')
-  // blades on a jittered 2×3 lattice: 2 px, tip over root; the light side gets muted-light tips, the far side dark ones
-  for (let by = 1; by < h - 1; by += 3) {
-    for (let bx = by % 2; bx < w - 1; bx += 2) {
-      const x = bx
-      const y = by + int(r, 0, 1)
-      if (!at(m, x, y) || !at(m, x, y - 1) || r() < 0.12) continue
-      const lit = -((x / w - 0.5) * 0.8 + (y / h - 0.5) * 1.2) + (r() - 0.5) * 0.5
-      const [tip, root] = lit > 0.35 ? [r() < 0.12 ? 'l' : 'h', 'g'] : lit > -0.3 ? ['g', 'd'] : ['g', 'b']
-      g.set(x, y - 1, tip)
-      g.set(x, y, root)
+  // tuft feet on a jittered lattice inside the area, drawn from the back row to the front
+  const feet: [number, number][] = []
+  for (let y = 4; y < h - 1; y += 3) {
+    for (let x = (y % 2) * 3; x < w; x += 6) {
+      const fx = x + int(r, -1, 1)
+      const fy = y + int(r, 0, 1)
+      if (at(m, fx, fy)) feet.push([fx, fy])
     }
   }
-  // clumps of 2–4 blades standing over the far edge, a clustered shadow under the near edge
-  let clump = 0
-  for (let x = 0; x < w; x++) {
-    if (clump === 0 && r() < 0.18) clump = int(r, 2, 4)
-    const top = Array.from({ length: h }, (_, y) => y).find((y) => at(m, x, y))
-    if (top !== undefined && clump > 0) {
-      const tall = clump === 1 ? 1 : int(r, 1, 3)
-      for (let k = 1; k <= tall; k++) g.set(x, top - k, k === tall ? 'h' : 'g')
-      clump--
-    }
-  }
-  let shade = 0
-  for (let x = 0; x < w; x++) {
-    if (shade === 0 && r() < 0.25) shade = int(r, 2, 6)
-    if (shade === 0) continue
-    shade--
-    for (let y = h - 1; y > 0; y--) {
-      if (at(m, x, y - 1) && !at(m, x, y)) {
-        g.set(x, y, 'b')
-        break
-      }
-    }
+  feet.sort((a, b) => a[1] - b[1])
+  const front = (x: number, y: number): boolean => !at(m, x, y + 3)
+  for (const [fx, fy] of feet) {
+    const t = BED_TUFTS[int(r, 0, BED_TUFTS.length - 1)] ?? []
+    const tw = t[0]?.length ?? 0
+    const x0 = fx - Math.floor(tw / 2)
+    const y0 = fy - t.length + 1
+    const lit = -((fx + 0.5 - w / 2) / (w / 2)) * 0.7 - ((fy + 0.5 - h / 2) / (h / 2)) * 0.5 + (r() - 0.5) * 0.3
+    const shade = lit < -0.15 || (fy < h * 0.35 && lit < 0.25)
+    t.forEach((row, dy) => [...row].forEach((ch, dx) => {
+      if (ch === '.') return
+      g.set(x0 + dx, y0 + dy, shade ? (SHADED[ch] ?? ch) : ch)
+    }))
+    if (front(fx, fy)) for (let dx = 1; dx < tw - 1; dx++) if (g.get(x0 + dx, fy + 1) === '.') g.set(x0 + dx, fy + 1, 'b')
   }
   return { palette: P, rows: g.rows() }
 }
@@ -190,21 +191,37 @@ export function paintMeadowDirt(mask: Uint8Array, span: number, ox: number, oy: 
   const size = span - 2
   const v = (x: number, y: number): number => mask[(y + 1) * span + x + 1] ?? 0
   const stone = (x: number, y: number): boolean => v(x, y) >= 2 && v(x, y + 1) >= 2 && v(x, y - 1) >= 2 && pixelHash(ox + x, oy + y, 3) < 0.006
+  // smooth world-space noise (bilinear over a 10 px lattice of hashes): where the dirt is damper, darker specks crowd
+  const smooth = (wx: number, wy: number): number => {
+    const C = 10
+    const gx = Math.floor(wx / C)
+    const gy = Math.floor(wy / C)
+    const tx = wx / C - gx
+    const ty = wy / C - gy
+    const k = (a: number, b: number): number => pixelHash(a, b, 7)
+    const top = k(gx, gy) * (1 - tx) + k(gx + 1, gy) * tx
+    const bot = k(gx, gy + 1) * (1 - tx) + k(gx + 1, gy + 1) * tx
+    return top * (1 - ty) + bot * ty
+  }
+  // grass bites into the dirt's rim: 3 px cells along the edge where the grass keeps the ground
+  const nearGrass = (x: number, y: number): boolean => [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, 1], [1, -1], [-1, 1]].some(([dx, dy]) => v(x + (dx ?? 0), y + (dy ?? 0)) === 0)
+  const bite = (x: number, y: number): boolean => nearGrass(x, y) && pixelHash(Math.floor((ox + x) / 3), Math.floor((oy + y) / 3), 8) < 0.35
   const rows: string[] = []
   for (let y = 0; y < size; y++) {
     let row = ''
     for (let x = 0; x < size; x++) {
       const here = v(x, y)
       const h = pixelHash(ox + x, oy + y, 1)
+      const damp = smooth(ox + x, oy + y) > 0.6 ? 0.09 : 0
       let ch: string
-      if (here === 0) ch = '.'
+      if (here === 0 || (here === 1 && bite(x, y))) ch = '.'
       else if (v(x, y - 1) === 0) ch = 'q'
       else if (here === 1) ch = h < 0.45 ? 'q' : 'n'
       else if (here === 4) ch = pixelHash(Math.floor((ox + x) / 3), Math.floor((oy + y) / 3), 4) < 0.45 ? 'q' : 'n'
       else if (stone(x, y)) ch = h < 0.5 ? 'e' : 'o'
       else if (stone(x, y - 1)) ch = 'q'
-      else if (here === 3) ch = h < 0.035 ? 'o' : h < 0.045 ? 'q' : 'n'
-      else ch = h < 0.012 ? 'o' : h < 0.025 ? 'q' : 'n'
+      else if (here === 3) ch = h < 0.035 ? 'o' : h < 0.045 + damp ? 'q' : 'n'
+      else ch = h < 0.012 ? 'o' : h < 0.025 + damp ? 'q' : 'n'
       row += ch
     }
     rows.push(row)

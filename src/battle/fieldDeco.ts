@@ -106,7 +106,17 @@ export interface FloorSetDef {
     aisle?: number
   }
   /** Occasional bare clearings inside one chunk (weights of 0, 1… per chunk, radius ranges in px). */
-  clearings: { count: readonly number[]; rx: readonly [number, number]; ry: readonly [number, number] }
+  clearings: {
+    count: readonly number[]
+    rx: readonly [number, number]
+    ry: readonly [number, number]
+    /**
+     * Optional organic outline (meadow): each lobe's radius wavers with the angle (a few slow waves, `wave` px) and the edge gets
+     * a fine `fine` px noise, instead of the default 9 px wobble whose cells show as straight facets. `sizes` instead
+     * of `rx`/`ry` picks one of several size classes per clearing.
+     */
+    shape?: { wave: number; fine: number; sizes?: readonly { rx: readonly [number, number]; ry: readonly [number, number] }[] }
+  }
   /** Decal kinds → sprite size. Texture `${set}_decal_${kind}`. */
   decals: Readonly<Record<string, Size>>
   /** Decal clusters: kinds drawn from, how many, how often the type is picked, keep chance on dirt, spread in px. */
@@ -132,7 +142,11 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       count: [1, 3, 3, 1],
     },
     trails: { cell: 300, gateCell: 520, halfWidth: [5, 11] },
-    clearings: { count: [3, 2], rx: [22, 36], ry: [14, 22] },
+    // organic outlines (the radius wavers with the angle, a fine edge noise), small and large
+    clearings: {
+      count: [3, 2], rx: [22, 36], ry: [14, 22],
+      shape: { wave: 3, fine: 1.5, sizes: [{ rx: [14, 20], ry: [9, 13] }, { rx: [28, 38], ry: [16, 22] }] },
+    },
     decals: {
       tuft_a: [6, 5], tuft_c: [4, 4], tuft_big: [9, 6], bush_a: [12, 8], bush_b: [10, 7],
       sprout_a: [5, 4], sprout_clump: [8, 4],
@@ -140,23 +154,23 @@ export const FLOOR_SETS: Readonly<Record<FloorSet, FloorSetDef>> = {
       mushroom_r: [6, 6], mushrooms_b: [7, 5],
       pebble_a: [4, 3], pebble_b: [7, 4], twig: [7, 3], leaf: [4, 3], log: [14, 6],
     },
+    // about a third of the old count, as rare mixed groups (2-3 tufts with 2-4 flowers of one colour); bare ground between
     clusters: [
-      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'tuft_a', 'sprout_a', 'sprout_clump'], count: [3, 7], weight: 6, onDirt: 0.15, spread: 12 },
-      { kinds: ['bush_a', 'bush_b', 'tuft_big', 'tuft_a'], count: [2, 4], weight: 3, onDirt: 0.05, spread: 12 },
-      // flowers only grow in tight clumps, never as lone dots
-      { kinds: ['flowers_y', 'flowers_y', 'flower_y'], count: [2, 3], weight: 1, onDirt: 0.05, spread: 4 },
-      { kinds: ['flowers_w', 'flowers_w', 'flower_w'], count: [2, 3], weight: 1, onDirt: 0.05, spread: 4 },
-      { kinds: ['flowers_r', 'flowers_r', 'flower_r'], count: [2, 3], weight: 0.7, onDirt: 0.05, spread: 4 },
-      { kinds: ['mushroom_r', 'mushrooms_b', 'tuft_c'], count: [1, 3], weight: 1, onDirt: 0.1, spread: 8 },
-      { kinds: ['pebble_a', 'pebble_b', 'twig', 'leaf', 'log'], count: [1, 3], weight: 2, onDirt: 0.6, spread: 12 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_y', 'flower_y', 'flowers_y', 'flower_y'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_w', 'flower_w', 'flowers_w', 'flower_w'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'flowers_r', 'flower_r', 'flowers_r', 'flower_r'], count: [4, 6], weight: 1, onDirt: 0.05, spread: 7 },
+      { kinds: ['bush_a', 'bush_b', 'tuft_big', 'tuft_a'], count: [2, 3], weight: 1.5, onDirt: 0.05, spread: 9 },
+      { kinds: ['tuft_a', 'tuft_c', 'tuft_big'], count: [2, 3], weight: 1.5, onDirt: 0.1, spread: 6 },
+      { kinds: ['mushroom_r', 'mushrooms_b', 'tuft_c'], count: [2, 3], weight: 0.7, onDirt: 0.1, spread: 5 },
+      { kinds: ['pebble_a', 'pebble_b', 'twig', 'leaf', 'log'], count: [1, 2], weight: 1, onDirt: 0.4, spread: 8 },
     ],
-    decalCount: [55, 85],
+    decalCount: [22, 32],
     clumpOnly: {
       kinds: ['flower_y', 'flower_w', 'flower_r'],
       group: ['flower_y', 'flower_w', 'flower_r', 'flowers_y', 'flowers_w', 'flowers_r'],
       radius: 12,
     },
-    edgeTufts: { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'sprout_a'], count: [6, 12] },
+    edgeTufts: { kinds: ['tuft_a', 'tuft_c', 'tuft_big', 'sprout_a'], count: [3, 6] },
     props: {
       tree: { size: [32, 40], collider: { dx: 0, dy: -4, r: 5 } },
       tree_s: { size: [24, 30], collider: { dx: 0, dy: -3, r: 4 } },
@@ -534,22 +548,39 @@ function trailParts(def: FloorSetDef, wx: number, wy: number, seed: number): { d
   return { dist, hw, s: dist - hw + (1 - on) * 1.5 }
 }
 
-function clearingDistance(clearings: readonly Clearing[], x: number, y: number): number {
+function clearingDistance(clearings: readonly Clearing[], x: number, y: number, wave = 0, seed = 0): number {
   let best = Infinity
   for (const c of clearings) {
-    for (const l of c.lobes) best = Math.min(best, (Math.hypot((x - l.x) / l.rx, (y - l.y) / l.ry) - 1) * Math.min(l.rx, l.ry))
+    for (const l of c.lobes) {
+      const dx = (x - l.x) / l.rx
+      const dy = (y - l.y) / l.ry
+      let k = 1
+      // the waver only matters near the edge: skip it deep inside and far outside (the dirt mask asks every pixel)
+      const hd = Math.hypot(dx, dy)
+      if (wave > 0 && hd > 0.4 && hd < 1.8) {
+        // the radius wavers with the angle: four slow waves, phases from the lobe's own hash
+        const a = Math.atan2(dy, dx)
+        let w = 0
+        for (let n = 3; n <= 6; n++) w += Math.sin(n * a + latticeHash(l.x + n, l.y, seed, 0xc1ea) * Math.PI * 2) / n
+        k = 1 + (w * wave) / Math.min(l.rx, l.ry)
+      }
+      best = Math.min(best, (hd / k - 1) * Math.min(l.rx, l.ry))
+    }
   }
   return best
 }
 
-/** Clearing outlines wobble on their own, more than trail edges. */
-const clearingWobble = (wx: number, wy: number, seed: number): number => noise(wx, wy, 9, seed, 17) * 3.5
+/** Clearing outlines wobble on their own, more than trail edges; the organic shape uses a fine noise instead. */
+const clearingWobble = (def: FloorSetDef, wx: number, wy: number, seed: number): number => {
+  const shape = def.clearings.shape
+  return shape ? noise(wx, wy, 3, seed, 18) * shape.fine : noise(wx, wy, 9, seed, 17) * 3.5
+}
 
 /** Signed distance to dirt (trails and this chunk's clearings) at a chunk-local point. */
 function dirtDistance(def: FloorSetDef, cx: number, cy: number, seed: number, clearings: readonly Clearing[], x: number, y: number): number {
   const wx = cx * FIELD_CHUNK + x
   const wy = cy * FIELD_CHUNK + y
-  return Math.min(trailParts(def, wx, wy, seed).s, clearingDistance(clearings, x, y) + clearingWobble(wx, wy, seed))
+  return Math.min(trailParts(def, wx, wy, seed).s, clearingDistance(clearings, x, y, def.clearings.shape?.wave, seed) + clearingWobble(def, wx, wy, seed))
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
@@ -594,7 +625,7 @@ export function dirtMask(set: FloorSet, cx: number, cy: number, seed: number): U
       const wy = cy * FIELD_CHUNK + y
       const edge = noise(wx, wy, 5, seed, 15) * 1.2 + noise(wx, wy, 14, seed, 16) * 2
       const trail = lerp(ss) + edge
-      const clear = clearingDistance(clearings, x, y) + clearingWobble(wx, wy, seed) + edge
+      const clear = clearingDistance(clearings, x, y, def.clearings.shape?.wave, seed) + clearingWobble(def, wx, wy, seed) + edge
       const s = Math.min(trail, clear)
       const hw = lerp(hws)
       // two faint ruts along wide stretches of trail
@@ -734,8 +765,10 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const clearings: Clearing[] = []
   const nClearings = weighted(r, def.clearings.count)
   for (let i = 0; i < nClearings; i++) {
-    const rx = int(r, def.clearings.rx[0], def.clearings.rx[1])
-    const ry = int(r, def.clearings.ry[0], def.clearings.ry[1])
+    const sizes = def.clearings.shape?.sizes
+    const size = sizes ? (sizes[int(r, 0, sizes.length - 1)] ?? def.clearings) : def.clearings
+    const rx = int(r, size.rx[0], size.rx[1])
+    const ry = int(r, size.ry[0], size.ry[1])
     const x = int(r, rx + 12, FIELD_CHUNK - rx - 12)
     const y = int(r, ry + 12, FIELD_CHUNK - ry - 12)
     const lobes = [{ x, y, rx, ry }]
