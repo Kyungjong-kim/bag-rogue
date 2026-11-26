@@ -141,6 +141,18 @@ User edit 1 of the round-3 cut (2026-11-26, Piskel screenshot `ogre_r3/user_ogre
   for that mob (also a shared rule in the template section).
 - Fists are big, close to the head's size, and stand out.
 
+Answers on edit 1 (form, 2026-11-26):
+
+| Question | Answer (verbatim) |
+|---|---|
+| Eyes | "눈은 생략하고 음영으로 눈부분을 인상을 찌푸린것처럼한거야. 흰점은 이빨임." — no eyes: the eye area is a frowning brow in shading; the two white pixels are teeth. Lint skips the pupil check for the ogre |
+| Near leg narrowing on the last row | "발가락이 아니라 다리를 구부린 모양임." — a bent leg, kept; lint skips the toe check for the ogre |
+| Missing right/bottom ink | "자루끝만." — ink added right of the handle's end cap only; the far thigh stays as drawn |
+
+The ogre's base grid is the user's edit 1 read cell by cell plus the handle-end ink:
+`scripts/motion-kit/characters/ogre_r3_user1.json` (53×36), lint `--canvas 53x36 --accents 3 --skin YZl --legs 5
+--ink rb --skip eyes,toe --allow-ink '29,33'` (29,33 = the far thigh the user kept without ink).
+
 ## Big-mob blob template — requirements (confirmed 2026-11-26)
 
 A per-type silhouette template made of part blobs (12 §11). Confirmed by the user, "확정, 그려" (2026-11-26),
