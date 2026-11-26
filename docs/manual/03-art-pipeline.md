@@ -179,9 +179,35 @@ effect's `meta.origin`). Then add `{ name, key }` to `FX_SOURCES` and rerun the 
 - Galmuri font: SIL OFL 1.1 (npm `galmuri`).
 - New third-party source → add a row to both `CREDITS.md`/`THIRD_PARTY_NOTICES.md` and its licence under `licenses/`.
 
+## Map assets from pixelfx materials
+
+From the hell theme on (2026-11-26, user: the code-grid map art looked much flatter than the pixelfx effects), map
+art — floor tiles, patches, decals, obstacles, gimmick objects, hazards and stage gates — is made in pixelfx with the
+shared material library `src/fx/bagrogue/_material.js`, not drawn as `custom/*.ts` grids. Characters and units keep
+the flat 2-tone grids of [10-character-design.md](10-character-design.md).
+
+- **Materials** (`_material.js`): `solid` (a mask shaded as a rounded mass from its distance field: top-left light,
+  fbm grain, ink outline), `blocks` (dressed stone courses), `floorTile` (seamless via `tileFbm`), `crackLine` /
+  `crackNet` / `grown` (cracks as depressions, grown by share), `glowCrack` (lava light in a split), `lavaSurface`
+  (a lava depression with calm two tones and drifting dots), `tube` (roots, branches), `shard` (obsidian), named 0x72
+  colours `K` and ramps `RAMP`. A theme's assets live in `_<theme>.js` (factories) + one small file per asset.
+- **Palette:** every asset ends its `draw` with `snap0x72(p)`: light and colour are merged and each pixel snapped to the
+  nearest 0x72 colour, alpha to 0/255. So `glow` / `blend` / dithered `dot` may be used for light and spill and still
+  pass the converter's 0x72 check. No custom colours in fx assets (the floor lip of a crack is a dithered lighter
+  step where the floor has none).
+- **Frames as variants:** still assets with several variants (tiles, decals, a fissure's stages, crack stages) are one
+  effect whose frames are the variants (`fps` 1–2, `loop` true); looping assets (lava, gates idle) are 2–3-frame loops.
+- **Look and check:** `node tools/render.mjs "bagrogue/<theme>-*" --sheet` and `node tools/check.mjs ...` in the clone
+  (map work on its own pixelfx branch/worktree, e.g. `map-hell`); catalogs and GIFs are composed from the sheets in the
+  scratchpad and copied to `.superpowers/previews/map/`.
+- **Into the game (after the user approves):** add each record to `FX_SOURCES`, run the converter with the 4th
+  argument (first confirm `gen/fx.ts` is unchanged with the current list), and make the layout and gimmick code use the
+  `fx_*` keys instead of the custom grids. Keep `gen/fx.ts` small: stills are 1 frame per variant, big floor patterns
+  repeat a tile.
+
 ## How to add art
 
-**A hand-drawn sprite or animation**
+**A hand-drawn sprite or animation** (characters and units; map art goes through pixelfx materials, above)
 1. Draw it in a `custom/*.ts` file (new file per theme) with a palette taken from `PALETTE_0X72`.
 2. Animation: export `${name}_f0..f3` (use `bobFrames` for a simple bob). Still: a key not ending in `_f0`.
 3. New file: add its export to `SPRITES` in `src/game/art/index.ts` and to the count in `tests/game/art.test.ts`.
