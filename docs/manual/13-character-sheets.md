@@ -158,6 +158,9 @@ Answers on the inked edit 1 (form, 2026-11-26):
 | The outer ink closes the 2 px gap between fist and torso | "틈 1px 더 벌리기" — each fist moves 1 px outward, so a clear 1 px gap stays between the fist's ink and the torso's ink |
 | The far leg narrows from 3 to 2 px on the last row (reads as a rounded end) | "2px로 가늘게" — the far leg's lower 3 rows are a straight 2 px cylinder |
 
+**Base blob approved** (2026-11-26): "승인, 동작 진행" — `big_bulky` from the user's edit 1 plus the answers above
+(`scripts/motion-kit/blob_template.py`, commit 7c1674e). Next: its run 4 + idle 4, requirements asked first.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
