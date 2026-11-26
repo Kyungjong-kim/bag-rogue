@@ -2,7 +2,7 @@
 // until then `forest.ts` stays what the game draws. Built on the hand-drawn forest (the pixelfx rework was turned
 // down). v2: the lush grass drawn as a raised clump (ragged blade-tip silhouette, layered blades lit top-left, a contact
 // shadow), dirt clearings with bitten, irregular edges and soft value changes inside, fewer ground specks. Layout
-// changes it needs (fewer, clumped decals) are in `drafts/forestLayoutV2.ts`. Trees, rock, stump, decals kept.
+// changes it needs are in `drafts/forestLayoutV4.ts`. Trees, rock, stump, decals kept.
 import { createRandom } from '../../../../core/rng'
 import type { Palette, Sprite } from '../../grid'
 import { PALETTE_0X72 as C } from '../../gen/0x72'

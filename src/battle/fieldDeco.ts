@@ -106,7 +106,17 @@ export interface FloorSetDef {
     aisle?: number
   }
   /** Occasional bare clearings inside one chunk (weights of 0, 1… per chunk, radius ranges in px). */
-  clearings: { count: readonly number[]; rx: readonly [number, number]; ry: readonly [number, number] }
+  clearings: {
+    count: readonly number[]
+    rx: readonly [number, number]
+    ry: readonly [number, number]
+    /**
+     * Optional organic outline: each lobe's radius wavers with the angle (a few slow waves, `wave` px) and the edge gets
+     * a fine `fine` px noise, instead of the default 9 px wobble whose cells show as straight facets. `sizes` instead
+     * of `rx`/`ry` picks one of several size classes per clearing.
+     */
+    shape?: { wave: number; fine: number; sizes?: readonly { rx: readonly [number, number]; ry: readonly [number, number] }[] }
+  }
   /** Decal kinds → sprite size. Texture `${set}_decal_${kind}`. */
   decals: Readonly<Record<string, Size>>
   /** Decal clusters: kinds drawn from, how many, how often the type is picked, keep chance on dirt, spread in px. */
@@ -534,22 +544,37 @@ function trailParts(def: FloorSetDef, wx: number, wy: number, seed: number): { d
   return { dist, hw, s: dist - hw + (1 - on) * 1.5 }
 }
 
-function clearingDistance(clearings: readonly Clearing[], x: number, y: number): number {
+function clearingDistance(clearings: readonly Clearing[], x: number, y: number, wave = 0, seed = 0): number {
   let best = Infinity
   for (const c of clearings) {
-    for (const l of c.lobes) best = Math.min(best, (Math.hypot((x - l.x) / l.rx, (y - l.y) / l.ry) - 1) * Math.min(l.rx, l.ry))
+    for (const l of c.lobes) {
+      const dx = (x - l.x) / l.rx
+      const dy = (y - l.y) / l.ry
+      let k = 1
+      if (wave > 0) {
+        // the radius wavers with the angle: four slow waves, phases from the lobe's own hash
+        const a = Math.atan2(dy, dx)
+        let w = 0
+        for (let n = 3; n <= 6; n++) w += Math.sin(n * a + latticeHash(l.x + n, l.y, seed, 0xc1ea) * Math.PI * 2) / n
+        k = 1 + (w * wave) / Math.min(l.rx, l.ry)
+      }
+      best = Math.min(best, (Math.hypot(dx, dy) / k - 1) * Math.min(l.rx, l.ry))
+    }
   }
   return best
 }
 
-/** Clearing outlines wobble on their own, more than trail edges. */
-const clearingWobble = (wx: number, wy: number, seed: number): number => noise(wx, wy, 9, seed, 17) * 3.5
+/** Clearing outlines wobble on their own, more than trail edges; the organic shape uses a fine noise instead. */
+const clearingWobble = (def: FloorSetDef, wx: number, wy: number, seed: number): number => {
+  const shape = def.clearings.shape
+  return shape ? noise(wx, wy, 3, seed, 18) * shape.fine : noise(wx, wy, 9, seed, 17) * 3.5
+}
 
 /** Signed distance to dirt (trails and this chunk's clearings) at a chunk-local point. */
 function dirtDistance(def: FloorSetDef, cx: number, cy: number, seed: number, clearings: readonly Clearing[], x: number, y: number): number {
   const wx = cx * FIELD_CHUNK + x
   const wy = cy * FIELD_CHUNK + y
-  return Math.min(trailParts(def, wx, wy, seed).s, clearingDistance(clearings, x, y) + clearingWobble(wx, wy, seed))
+  return Math.min(trailParts(def, wx, wy, seed).s, clearingDistance(clearings, x, y, def.clearings.shape?.wave, seed) + clearingWobble(def, wx, wy, seed))
 }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
@@ -594,7 +619,7 @@ export function dirtMask(set: FloorSet, cx: number, cy: number, seed: number): U
       const wy = cy * FIELD_CHUNK + y
       const edge = noise(wx, wy, 5, seed, 15) * 1.2 + noise(wx, wy, 14, seed, 16) * 2
       const trail = lerp(ss) + edge
-      const clear = clearingDistance(clearings, x, y) + clearingWobble(wx, wy, seed) + edge
+      const clear = clearingDistance(clearings, x, y, def.clearings.shape?.wave, seed) + clearingWobble(def, wx, wy, seed) + edge
       const s = Math.min(trail, clear)
       const hw = lerp(hws)
       // two faint ruts along wide stretches of trail
@@ -734,8 +759,10 @@ export function chunkLayout(set: FloorSet, cx: number, cy: number, seed: number)
   const clearings: Clearing[] = []
   const nClearings = weighted(r, def.clearings.count)
   for (let i = 0; i < nClearings; i++) {
-    const rx = int(r, def.clearings.rx[0], def.clearings.rx[1])
-    const ry = int(r, def.clearings.ry[0], def.clearings.ry[1])
+    const sizes = def.clearings.shape?.sizes
+    const size = sizes ? (sizes[int(r, 0, sizes.length - 1)] ?? def.clearings) : def.clearings
+    const rx = int(r, size.rx[0], size.rx[1])
+    const ry = int(r, size.ry[0], size.ry[1])
     const x = int(r, rx + 12, FIELD_CHUNK - rx - 12)
     const y = int(r, ry + 12, FIELD_CHUNK - ry - 12)
     const lobes = [{ x, y, rx, ry }]

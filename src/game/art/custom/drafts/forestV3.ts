@@ -1,7 +1,7 @@
 // REVIEW DRAFT (forest v3, 2026-11-26): not imported by the game. It replaces `custom/forest.ts` once the user approves;
 // until then `forest.ts` stays what the game draws. Built on the hand-drawn forest (the pixelfx rework was turned
 // down). v3: the lush grass as a dense bed of the meadow's own grass tufts (v2's mound read as a mossy rock), dirt clearings with bitten, irregular edges and soft value changes inside, fewer ground specks. Layout
-// changes it needs (fewer, clumped decals) are in `drafts/forestLayoutV2.ts`. Trees, rock, stump, decals kept.
+// changes it needs are in `drafts/forestLayoutV4.ts`. Trees, rock, stump, decals kept.
 import { createRandom } from '../../../../core/rng'
 import type { Palette, Sprite } from '../../grid'
 import { PALETTE_0X72 as C } from '../../gen/0x72'
