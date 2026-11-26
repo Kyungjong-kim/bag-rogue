@@ -133,6 +133,8 @@ embedded sprite in `BattleWorld.landBoulder`) and returns the sprite (or null wh
   the hell basalt colour `HELL_STONE` (`#4a3236`: lit grains and seam lips of the hell floor, the lit ground lip of the
   lava pools and river; the ground is 0x72 `#38262d`), because 0x72 jumps from `#38262d` straight to the dungeon's
   `#483b3a` (`custom/hell.ts`, for review, not in `SPRITES` yet);
+  the stage gates (`custom/gates.ts`, for review) reuse the fortress, dungeon and hell stone colours above, only for
+  the lit lip of the floor cracks they open on those floors;
   code-drawn Graphics effects and tints (`COLORS` in `src/game/view.ts`, bolt glow, burn film,
   lightning-orb icon tint `itemTint()`). A new exception must be written here first.
 - Style choices (shading steps, outline use, readability) are in [04-art-style-guide.md](04-art-style-guide.md).
