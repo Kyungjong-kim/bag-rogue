@@ -228,6 +228,9 @@ Slim motion answers (form, 2026-11-26):
 Slim run correction (2026-11-26): "달릴때 숨겨진팔쪽 도트로 한칸 더 채워줘야하고 몸 잉크라인이 경계를 따라
 안간듯함." — the far (hidden) fist must not open a gap from the body when it swings (fill the cell), and the body's
 ink must follow its edge: no torso pixel poking out beside the head where the lean opens a seam.
+Then (2026-11-26): "눈에 띄는점 수정이 필요하단거야. 덩치형도 마찬가지인듯" — the red torso showing beside the head when
+the shoulders drop or lean must be fixed in both templates (the approved bulky frames change for this): a gap a
+moving part opens is filled with the hidden (far) arm's colour next to it, not the torso.
 
 Plan from these answers (confirmed with the answers):
 
