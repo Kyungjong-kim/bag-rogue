@@ -92,13 +92,13 @@ line until 1.1 s (ease-out, cut at the line, shaking ±`GATE_SHAKE.from` 3 → `
 theme's `fx_gate_debris` frames (`gateDebrisFrame`) on gravity arcs (`gateDebris`), only a faint dust
 hint, camera shake strong → weak via `quake`), overshoots `GATE_OVERSHOOT` 2 px until 1.2 s, thumps down at 1.3 s (a
 thin floor ring behind the gate, `GATE_THUMP_RING` 16 → 34 px over 0.25 s, and a short shake), idle from 1.4 s; it can be entered only after
-that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 44 = HUD + gate height, sides and bottom 24),
+that. The spot stays inside the camera view by `GATE_VIEW_MARGIN` (top 68 = tallest gate art `GATE_ART_MAX_HEIGHT` 48 + HUD `GATE_HUD_HEIGHT` 16 + 4, sides and bottom 24),
 pulled toward the player when the boss fell near the edge. Off screen it gets a view-edge arrow
 (`edgeArrow` in `src/battle/field.ts`, drawn by `drawEdgeArrow` in `src/game/combat/marker.ts`, shared with the chests).
 Feet within `GATE_ENTER_RANGE` 20 (`gateEntered`) lock the input; the player is pulled in and shrinks over `GATE_PULL`
 0.5 s (`gatePull`), the camera fades to the next theme's colour over `GATE_FADE` 0.8 s (`gateFor(stageId).color`), then
 `BATTLE_ENDED` goes out with the clear (no end banner). Waiting has no time limit. Once the boss is down, later hits show no damage numbers (`floatNumber` skips them
-unless forced), so numbers do not pile up on the kill. Abandoning while the gate is open
+unless forced) and the numbers still floating fade out over 0.2 s (`fadeNumbers`), so nothing hangs over the kill. Abandoning while the gate is open
 still records a clear. Art (user-approved 2026-11-26 as of pixelfx map-hell `0d10961` — render the `gate-*` records from that commit, not
 later ones whose material changes the user rejected; `gateArt`): `gateFor(stageId).kind` names the next
 theme's gate (spec §2; `default` = ladder). The picture stands on its pivot at the gate's foot under a floor-line mask

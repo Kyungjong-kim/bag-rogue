@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GATE_DELAY, GATE_MIN_PLAYER_DIST, GATE_OVERSHOOT, GATE_RISE, GATE_VIEW_MARGIN, gateArt, gateCrackFrame, gateDebris, gateDebrisFrame, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../src/battle/gate'
+import { GATE_ART_MAX_HEIGHT, GATE_DELAY, GATE_HUD_HEIGHT, GATE_MIN_PLAYER_DIST, GATE_OVERSHOOT, GATE_RISE, GATE_VIEW_MARGIN, gateArt, gateCrackFrame, gateDebris, gateDebrisFrame, gateEntered, gateFor, gatePhase, gatePull, gateRise, pickGateSpot } from '../../src/battle/gate'
 
 const never = () => false
 
@@ -51,6 +51,8 @@ describe('gate', () => {
   })
 
   it('keeps the gate inside the view below the HUD, pulled toward the player', () => {
+    // the tallest gate art stands fully under the HUD
+    expect(GATE_VIEW_MARGIN.top).toBeGreaterThanOrEqual(GATE_ART_MAX_HEIGHT + GATE_HUD_HEIGHT)
     const view = { x: -90, y: -160, width: 180, height: 320 }
     const p = pickGateSpot({ x: 0, y: -170 }, { x: 0, y: 0 }, () => false, view)
     expect(p.y).toBeGreaterThanOrEqual(view.y + GATE_VIEW_MARGIN.top)
