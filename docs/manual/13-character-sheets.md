@@ -232,6 +232,10 @@ Then (2026-11-26): "눈에 띄는점 수정이 필요하단거야. 덩치형도 
 the shoulders drop or lean must be fixed in both templates (the approved bulky frames change for this): a gap a
 moving part opens is filled with the hidden (far) arm's colour next to it, not the torso.
 
+**Both templates' motions approved** (2026-11-26): "승인" — bulky run v2 + idle and slim run + idle as of commit
+67f45df (`scripts/motion-kit/blob_motion.py`; gaps filled by the far arm/shoulder/head, slim far fist swings
+vertically). The torso column the user drew between head and far shoulder stays.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
