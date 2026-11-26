@@ -339,10 +339,15 @@ by the tents; a little open-floor litter. Previews: `camp_layout_wide.png` / `ca
 
 ### Fortress set
 
-Bevelled grey flagstones on 0x72 `#545454` (lit edges `FORTRESS_STONE`), patches of plank floor, mossy cracks,
-broken flagstones and drifted dust. Course lines are broken by tall stones crossing some tile edges: `baseEdges`
-(`FloorSetDef`) gives each base tile its top/bottom edge (`FORTRESS_BASE_EDGES`), every horizontal tile edge is open
-with chance `open` by a world-space `latticeHash`, and each tile is drawn from the tiles whose edges match.
+Flagstones on 0x72 `#545454` (lit edges `FORTRESS_STONE`) laid one by one: a stone inside a tile takes one of
+three close greys (never the same as the stone before), a stone running on into the next tile keeps the ground grey so
+no seam changes tone; soft joints with warm grey-brown earth in places. Patches: plank floor, moss cushions on short
+cracks, broken flagstones, drifted dust, well-trodden ways (`worn_m`, `worn_l`). Course lines are broken by tall
+stones crossing some tile edges: `baseEdges` (`FloorSetDef`) gives each base tile its top/bottom edge
+(`FORTRESS_BASE_EDGES`), every horizontal tile edge is open with chance `open` by a world-space `latticeHash`, and each
+tile is drawn from the tiles whose edges match. Worn variants (a split flag, a missing flag with a broken rim, weeds in
+the joints) and two big single stones come only in rare `wear` clumps (closed tiles, no two touching alike). The
+walls are crenellated (merlon tops lit, the crenel walkway in shade).
 Props (footprints = `FORTRESS_PROPS` in `custom/fortress.ts`): `crate`, `rack`, `wall_h`, `wall_v` rects; `barrel`,
 `pillar`, `banner` circles. A supply pile of crates and barrels (`grove` with `around`), a broken low wall line
 (`runs`: 2–3 `wall_h` side by side or `wall_v` one below the other, a gap of `PROP_GAP` + 1–4 px between pieces), and

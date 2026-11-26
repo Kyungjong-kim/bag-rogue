@@ -5,9 +5,11 @@ import { Grid, at, blobMask, int, n4, valueNoise } from './draw'
 
 /**
  * 요새 (fortress) floor and gimmick assets, by layer (fortress spec §5), 0x72 palette plus one stone colour
- * (FORTRESS_STONE). Laid out by `FLOOR_SETS.fortress` and `src/battle/fortress.ts`. The ground is cold grey flagstone, away
- * from the forest greens, the bog's green-grey and the camp's brown; props are stone, wood, iron and crimson cloth; the
- * spike plate owns the blue-grey iron and the boiling oil owns the hot colours.
+ * (FORTRESS_STONE). Laid out by `FLOOR_SETS.fortress` and `src/battle/fortress.ts`. v2 (user-approved 2026-11-26): the
+ * paving reads as stones laid one by one (three close greys, soft joints with earth in places, big single stones and
+ * worn variants in rare clumps, worn-path patches), crenellated walls, a pillar lifted off the floor. Cold grey stone,
+ * away from the forest greens, the bog's olive and the camp's brown; props are stone, wood, iron and crimson cloth;
+ * the spike plate owns the blue-grey iron and the boiling oil owns the hot colours.
  *
  * a outline · G ground (= t) · H lighter stone · S/P/t/u/s/r/p/V neutral stone and iron greys · h/N/M/T/d/n/q/W/X/L wood and
  * earth · c/D/o bone · k/y/x crimson cloth · Y/Z dull moss · spike plate only: I/J blue iron · oil only: E/K/R/F dark
@@ -149,17 +151,19 @@ interface Course {
   pits: number
   /** Corners knocked off (a joint pixel inside the stone's corner): [x, y] of the stone pixel. */
   chips: readonly (readonly [number, number])[]
+  /** Worn variant: a split flag (the long crack above), a missing flag, weeds in the joints. */
+  wear?: 'split' | 'missing' | 'weeds'
 }
 /** Columns of a tall stone crossing an open course edge. */
 export const FORTRESS_OPEN_SPAN = [4, 11] as const
 /** Top and bottom edge of each base tile (`fortress_base_{i}`), for the layout. */
 export const FORTRESS_BASE_EDGES: readonly (readonly [top: 0 | 1, bottom: 0 | 1])[] = [
-  [0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0],
+  [0, 0], [0, 0], [0, 0], [0, 0], [1, 0], [0, 1], [1, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0],
 ]
 const BASE_COURSES: readonly Course[] = [
-  { top: 0, bottom: 0, v: [[9, 1, 15]], h: [], cracks: [], pits: 2, chips: [[10, 1]] },
+  { top: 0, bottom: 0, v: [[5, 1, 15], [11, 1, 15]], h: [[9, 6, 10]], cracks: [], pits: 2, chips: [[12, 1]] },
   { top: 0, bottom: 0, v: [[4, 1, 15], [12, 1, 15]], h: [[8, 5, 11]], cracks: [], pits: 1, chips: [[5, 9], [11, 7]] },
-  { top: 0, bottom: 0, v: [[6, 1, 15]], h: [], cracks: [[9, 3, 'rrdrdrrd']], pits: 1, chips: [[5, 15]] },
+  { top: 0, bottom: 0, v: [[3, 1, 15], [9, 1, 15]], h: [[6, 4, 8]], cracks: [[10, 3, 'rrdrdr']], pits: 1, chips: [[4, 15]] },
   { top: 0, bottom: 0, v: [], h: [], cracks: [[2, 9, 'rurrdr']], pits: 2, chips: [] },
   // a tall stone comes down from the tile above and ends on row 8; the stone under it runs on to the right
   { top: 1, bottom: 0, v: [[3, 0, 15], [12, 0, 8]], h: [[8, 4, 11]], cracks: [], pits: 1, chips: [[4, 9]] },
@@ -168,8 +172,15 @@ const BASE_COURSES: readonly Course[] = [
   // one tall stone ends, the next begins
   { top: 1, bottom: 1, v: [[3, 0, 15], [12, 0, 15]], h: [[7, 4, 11]], cracks: [], pits: 1, chips: [[11, 8]] },
   // more closed tiles, so the same crack does not repeat across the field
-  { top: 0, bottom: 0, v: [[11, 1, 15]], h: [], cracks: [[2, 11, 'rrurr']], pits: 1, chips: [[12, 15]] },
-  { top: 0, bottom: 0, v: [[5, 1, 15]], h: [], cracks: [], pits: 3, chips: [[4, 1], [6, 15]] },
+  { top: 0, bottom: 0, v: [[6, 1, 15], [13, 1, 15]], h: [], cracks: [[1, 11, 'rrurr']], pits: 1, chips: [[14, 15]] },
+  { top: 0, bottom: 0, v: [[2, 1, 15], [8, 1, 15]], h: [[10, 3, 7]], cracks: [], pits: 3, chips: [[3, 1], [9, 15]] },
+  // worn variants (closed edges), only in rare clumps: a flag split right across, a flag gone (a hollow), weeds in the joints
+  { top: 0, bottom: 0, v: [[10, 1, 15]], h: [], cracks: [[1, 4, 'rdrrdrdrrd']], pits: 0, chips: [[11, 1]], wear: 'split' },
+  { top: 0, bottom: 0, v: [[4, 1, 15], [12, 1, 15]], h: [[8, 5, 11]], cracks: [], pits: 0, chips: [], wear: 'missing' },
+  { top: 0, bottom: 0, v: [[7, 1, 15]], h: [[9, 8, 15]], cracks: [], pits: 1, chips: [], wear: 'weeds' },
+  // big single stones (no joint inside the tile), laid in the same clumps so the paving is not all one size
+  { top: 0, bottom: 0, v: [], h: [], cracks: [], pits: 1, chips: [[1, 15]] },
+  { top: 0, bottom: 0, v: [], h: [], cracks: [[3, 6, 'rrdrr']], pits: 0, chips: [] },
 ]
 
 function baseTile(n: number): Sprite {
@@ -184,13 +195,54 @@ function baseTile(n: number): Sprite {
     if (y >= 16) return !(c.bottom === 1 && open(x)) // the next tile's course joint
     return c.v.some(([jx, y0, y1]) => x === jx && y >= y0 && y <= y1) || c.h.some(([jy, x0, x1]) => y === jy && x >= x0 && x <= x1)
   }
+  // each stone its own grey: label the stones between the joints; a stone that runs on into the next tile (touches
+  // the left or right edge) keeps the ground grey so it never changes tone at the tile seam, stones inside the tile
+  // take one of three close greys, never the same as the stone before
+  const region = new Int8Array(256).fill(-1)
+  let regions = 0
+  for (let y0 = 0; y0 < 16; y0++) {
+    for (let x0 = 0; x0 < 16; x0++) {
+      if (joint(x0, y0) || (region[y0 * 16 + x0] ?? 0) >= 0) continue
+      const stack: [number, number][] = [[x0, y0]]
+      region[y0 * 16 + x0] = regions
+      while (stack.length > 0) {
+        const [x, y] = stack.pop() ?? [0, 0]
+        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+          if (nx < 0 || ny < 0 || nx > 15 || ny > 15 || joint(nx, ny) || (region[ny * 16 + nx] ?? 0) >= 0) continue
+          region[ny * 16 + nx] = regions
+          stack.push([nx, ny])
+        }
+      }
+      regions++
+    }
+  }
+  // the three greys one step down from v2's (its lightest read as white tiles)
+  const TONES = ['s', 'u', 'G'] as const
+  const LIT: Readonly<Record<string, string>> = { s: 'u', u: 'G', G: 'H' }
+  const SHADE: Readonly<Record<string, string>> = { s: 'r', u: 's', G: 'u' }
+  const edge = new Set<number>()
+  for (let y = 0; y < 16; y++) for (const x of [0, 15]) if ((region[y * 16 + x] ?? -1) >= 0) edge.add(region[y * 16 + x] ?? -1)
+  const tone: string[] = []
+  let prev = 'u'
+  for (let k = 0; k < regions; k++) {
+    if (edge.has(k)) {
+      tone.push('G')
+      continue
+    }
+    const options = TONES.filter((t) => t !== prev)
+    prev = options[int(r, 0, options.length - 1)] ?? 'G'
+    tone.push(prev)
+  }
   const g = new Grid(16, 16, 'G')
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      if (joint(x, y)) g.set(x, y, 's')
-      else if (joint(x, y + 1) || joint(x + 1, y)) g.set(x, y, 'u')
+      const t = tone[region[y * 16 + x] ?? -1] ?? 'G'
+      // soft joints, warm grey-brown earth trodden into them here and there (not the red-brown: it read as blood or rust)
+      if (joint(x, y)) g.set(x, y, r() < 0.12 ? 'W' : 's')
+      else if (joint(x, y + 1) || joint(x + 1, y)) g.set(x, y, SHADE[t] ?? 'u')
       // the lit edge is broken in places, like a worn arris
-      else if ((joint(x, y - 1) || joint(x - 1, y)) && r() < 0.85) g.set(x, y, 'H')
+      else if ((joint(x, y - 1) || joint(x - 1, y)) && r() < 0.85) g.set(x, y, LIT[t] ?? 'H')
+      else g.set(x, y, t)
     }
   }
   for (const [x, y] of c.chips) g.set(x, y, 's')
@@ -198,19 +250,53 @@ function baseTile(n: number): Sprite {
   for (const [x0, y0, steps] of c.cracks) {
     let [x, y] = [x0, y0]
     for (const st of steps) {
-      if (g.get(x, y) === 'G') g.set(x, y, 'u')
-      if (g.get(x, y + 1) === 'G' && st !== 'd') g.set(x, y + 1, 'H')
+      if ('suG'.includes(g.get(x, y))) g.set(x, y, 'r')
+      if ('suG'.includes(g.get(x, y + 1)) && st !== 'd') g.set(x, y + 1, 'H')
       x += st === 'r' ? 1 : 0
       y += st === 'd' ? 1 : st === 'u' ? -1 : 0
+    }
+  }
+  if (c.wear === 'missing') {
+    // the flag between the joints is gone: a hollow with a broken, irregular rim (far wall dark, earth bottom, lit near
+    // lip), and the cracks it left in the stones round it
+    const inHole = (x: number, y: number): boolean => x >= 5 && x <= 11 && y >= 6 && y <= 14 && !(x <= 6 && y <= 7) && !(x >= 11 && y >= 13) && !(x === 11 && y === 6) && !(x === 5 && y === 12)
+    for (let y = 5; y <= 15; y++) {
+      for (let x = 4; x <= 12; x++) {
+        if (!inHole(x, y)) {
+          if (inHole(x, y - 1) && inHole(x, y - 2)) g.set(x, y, 'H')
+          continue
+        }
+        const far = !inHole(x, y - 1) || !inHole(x - 1, y)
+        const near = !inHole(x, y + 1)
+        g.set(x, y, near ? 's' : far ? 'r' : (x + y) % 5 === 0 ? 'W' : 'q')
+      }
+    }
+    for (const [x, y, ch] of [[8, 10, 't'], [9, 10, 'u'], [7, 11, 's']] as const) g.set(x, y, ch)
+    for (const [x0, y0, steps] of [[13, 7, 'rdrd'], [3, 13, 'ldld']] as const) {
+      let [x, y] = [x0, y0]
+      for (const st of steps) {
+        g.set(x, y, 's')
+        if (st !== 'd' && g.get(x, y + 1) !== 's') g.set(x, y + 1, 'H')
+        x += st === 'r' ? 1 : st === 'l' ? -1 : 0
+        y += st === 'd' ? 1 : 0
+      }
+    }
+  }
+  if (c.wear === 'weeds') {
+    // weeds pushing up through the joints: dull olive tufts, lit tips, rooted in the dark joint
+    for (const [x, y] of [[7, 3], [7, 11], [11, 8], [13, 8], [2, 0]] as const) {
+      g.set(x, y, 'Z')
+      if (y > 0) g.set(x, y - 1, 'Y')
+      g.set(x + 1, y, 'Z')
     }
   }
   // pits: a dark dent, lit on its lower-right lip
   for (let i = 0, tries = 0; i < c.pits && tries < 40; tries++) {
     const x = int(r, 2, 12)
     const y = int(r, 3, 12)
-    if ([[x, y], [x + 1, y], [x + 1, y + 1]].some(([px, py]) => g.get(px ?? 0, py ?? 0) !== 'G')) continue
-    g.set(x, y, 'u')
-    if (r() < 0.5) g.set(x + 1, y, 'u')
+    if ([[x, y], [x + 1, y], [x + 1, y + 1]].some(([px, py]) => !'suG'.includes(g.get(px ?? 0, py ?? 0)))) continue
+    g.set(x, y, 'r')
+    if (r() < 0.5) g.set(x + 1, y, 'r')
     g.set(x + 1, y + 1, 'H')
     i++
   }
@@ -224,6 +310,8 @@ export const FORTRESS_PATCH_SIZES = {
   moss_m: [28, 14], moss_l: [44, 20],
   broken_m: [22, 16], broken_l: [34, 22],
   dust_m: [32, 16], dust_l: [48, 22],
+  // v2, after the reviewed kinds so their seeds stay the same
+  worn_m: [40, 22], worn_l: [60, 30],
 } as const
 type PatchKind = keyof typeof FORTRESS_PATCH_SIZES
 
@@ -270,35 +358,73 @@ function planksPatch(kind: PatchKind, seed: number): Sprite {
   return sprite(g.rows())
 }
 
-/** A crack wandering left to right through the stones, dull moss cushions growing along it. */
+/**
+ * A well-trodden way: the flagstones worn smooth and a touch lighter (FORTRESS_STONE), their edges rounded off so only
+ * stubs of the joints still show; frayed into the paving through 2 px crumbs.
+ */
+function wornPatch(kind: PatchKind, seed: number): Sprite {
+  const [w, h] = FORTRESS_PATCH_SIZES[kind]
+  const r = createRandom(seed)
+  const g = new Grid(w, h)
+  const noise = valueNoise(r, w, h, 5)
+  const d = (x: number, y: number): number => Math.hypot((x + 1 - w / 2) / (w / 2 - 1), (y + 0.5 - h / 2) / (h / 2 - 1)) + noise(x, y) * 0.25
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 2; x += 2) {
+      const dd = d(x, y)
+      if (dd < 0.7 || (dd < 1 && r() < ((1 - dd) / 0.3) * 0.3)) {
+        g.set(x, y, 'H')
+        g.set(x + 1, y, 'H')
+      }
+    }
+  }
+  // stubs of worn joints: short soft lines, rounded off at both ends
+  for (let i = 0; i < (w * h) / 420; i++) {
+    const x = int(r, 3, w - 8)
+    const y = int(r, 3, h - 3)
+    const horiz = r() < 0.6
+    const len = int(r, 2, 4)
+    for (let k = 0; k < len; k++) {
+      const [px, py] = horiz ? [x + k, y] : [x, y + k - 1]
+      if (g.get(px, py) === 'H' && d(px, py) < 0.6) g.set(px, py, 'G')
+    }
+  }
+  return sprite(g.rows())
+}
+
+/**
+ * Moss in the shade of the paving: a short crack, three or four low cushions on it (lit tops on the left, damp shade
+ * under the right), not a long green line.
+ */
 function mossPatch(kind: PatchKind, seed: number): Sprite {
   const [w, h] = FORTRESS_PATCH_SIZES[kind]
   const r = createRandom(seed)
   const g = new Grid(w, h)
-  const crack: [number, number][] = []
-  let y = h / 2 + (r() - 0.5) * 3
-  for (let x = 1; x < w - 1; x++) {
-    y += (r() - 0.5) * 1.4
-    y = Math.max(3, Math.min(h - 4, y))
-    crack.push([x, Math.round(y)])
-    // a short branch now and then
-    if (r() < 0.07) {
-      const dir = r() < 0.5 ? -1 : 1
-      for (let k = 1; k < int(r, 2, 4); k++) crack.push([x + k, Math.round(y) + dir * k])
-    }
+  const y0 = Math.round(h / 2)
+  const x0 = Math.round(w * 0.2)
+  const x1 = Math.round(w * 0.8)
+  let y = y0
+  for (let x = x0; x <= x1; x++) {
+    if (r() < 0.3) y = Math.max(3, Math.min(h - 4, y + (r() < 0.5 ? -1 : 1)))
+    g.set(x, y, 'r')
+    if (g.get(x, y + 1) === '.') g.set(x, y + 1, 'H')
   }
-  const near = (x: number, yy: number, d: number): boolean => crack.some(([cx, cy]) => Math.abs(cx - x) + Math.abs(cy - yy) <= d)
-  const noise = valueNoise(r, w, h, 4)
-  for (let yy = 0; yy < h; yy++) {
-    for (let x = 0; x < w; x++) {
-      const v = noise(x, yy) + 0.2
-      const fadeX = Math.min(x, w - 1 - x) / (w * 0.25)
-      if (v * Math.min(1, fadeX) > 0.25 && near(x, yy, 2)) g.set(x, yy, 'Z')
+  const n = kind === 'moss_l' ? 4 : 3
+  for (let i = 0; i < n; i++) {
+    const cx = Math.round(x0 + ((i + 0.5) / n) * (x1 - x0)) + int(r, -2, 2)
+    const cy = y0 + int(r, -1, 1)
+    const rx = 2.2 + r() * 1.6
+    const ry = 1.5 + r()
+    for (let yy = Math.floor(cy - ry - 1); yy <= cy + ry + 1; yy++) {
+      for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        const d = Math.hypot((x + 0.5 - cx) / rx, (yy + 0.5 - cy) / ry)
+        if (d >= 1) continue
+        const lit = (x + 0.5 - cx) / rx + (yy + 0.5 - cy) / ry < -0.4
+        g.set(x, yy, lit ? 'Y' : 'Z')
+      }
     }
+    // damp shade tucked under the bottom right
+    for (let x = Math.floor(cx - rx + 1); x <= cx + rx; x++) if (g.get(x, Math.round(cy + ry)) === '.' || g.get(x, Math.round(cy + ry)) === 'H') g.set(x, Math.round(cy + ry), 's')
   }
-  // lit tops of the cushions
-  for (let yy = 1; yy < h; yy++) for (let x = 1; x < w; x++) if (g.get(x, yy) === 'Z' && g.get(x - 1, yy - 1) === '.' && g.get(x, yy - 1) === '.') g.set(x, yy, 'Y')
-  for (const [x, cy] of crack) g.set(x, cy, g.get(x, cy) === '.' || r() < 0.5 ? 'r' : 'p')
   return sprite(g.rows())
 }
 
@@ -599,7 +725,7 @@ function pillar(): Sprite {
       const u = dx / 5
       const yy = y - Math.sqrt(Math.max(0, 1 - u * u)) * 1.5
       const joint = Math.round(yy) % 8 === 0
-      g.set(x, y, stoneAt(cyl(u) + (joint ? 1 : 0)))
+      g.set(x, y, u < -0.7 && !joint ? 'S' : stoneAt(cyl(u) + (joint ? 1 : 0)))
     }
   }
   // capital: a lit top slab and its front face; plinth: the same at the foot
@@ -616,6 +742,8 @@ function pillar(): Sprite {
   for (const [x, y, ch] of [[1, 36, 'Y'], [2, 36, 'Z'], [2, 35, 'Y'], [3, 36, 'Z'], [14, 36, 'Z']] as const) g.set(x, y, ch)
   outline(g)
   groundShadow(g, cx + 0.5, 37.5, 10, 1.8)
+  // a darker core right under the plinth so the column stands off the grey floor
+  for (let x = 2; x <= 16; x++) if (g.get(x, 38) === 'r' || g.get(x, 38) === 'u') g.set(x, 38, 'p')
   return sprite(g.rows())
 }
 
@@ -741,10 +869,21 @@ function wallFront(g: Grid, x0: number, x1: number, y0: number, seed: number): v
   for (const [dx, ch] of [[0, 'Y'], [1, 'Z'], [2, 'Z']] as const) g.set(mx + dx, y0 + WALL_FRONT - 1, ch)
 }
 
-/** Top face of a wall: lit capstones (S on the lit edge), joints in t. */
-function wallTop(g: Grid, x0: number, x1: number, y0: number, y1: number, joint: (x: number, y: number) => boolean): void {
+/**
+ * Top face of a battlement: merlons (lit capstones, S on the lit edge) and between them the crenels, the walkway a
+ * step down in shade with a dark lip where the merlon's side drops to it. `crenel` says which top pixels are walkway.
+ */
+function wallTop(g: Grid, x0: number, x1: number, y0: number, y1: number, joint: (x: number, y: number) => boolean, crenel: (x: number, y: number) => boolean = () => false): void {
   for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) g.set(x, y, joint(x, y) ? 't' : x === x0 || y === y0 ? 'S' : x === x1 ? 't' : 'P')
+    for (let x = x0; x <= x1; x++) {
+      if (crenel(x, y)) {
+        // the merlon to the left casts its edge onto the walkway: dark first column, shaded stone after; the wall's
+        // outer lit face keeps its 1 px light line down the left
+        g.set(x, y, x === x0 ? 'P' : !crenel(x - 1, y) || !crenel(x, y - 1) ? 'r' : 's')
+        continue
+      }
+      g.set(x, y, joint(x, y) ? 't' : x === x0 || y === y0 || crenel(x - 1, y) || crenel(x, y - 1) ? 'S' : x === x1 ? 't' : 'P')
+    }
   }
 }
 
@@ -752,7 +891,8 @@ function wallTop(g: Grid, x0: number, x1: number, y0: number, y1: number, joint:
 function wallH(): Sprite {
   const W = 34
   const g = new Grid(W, 22)
-  wallTop(g, 1, W - 2, 1, WALL_TOP, (x) => x % 8 === 5)
+  // merlons 5 px, crenels 3 px
+  wallTop(g, 1, W - 2, 1, WALL_TOP, (x) => x % 8 === 5, (x) => x % 8 >= 5)
   wallFront(g, 1, W - 2, WALL_TOP + 1, 0x3a11)
   outline(g)
   groundShadow(g, W / 2, 19.5, W / 2, 2)
@@ -783,7 +923,7 @@ function wallV(): Sprite {
     g.set(11, y, joint || foot ? 'p' : 'r')
   }
   // capstones: joints across the strip every 7 rows, a joint along the middle staggered between them
-  wallTop(g, 1, 8, 1, WALL_V_LEN, (x, y) => y % 7 === 0 || (x === (Math.floor(y / 7) % 2 === 0 ? 4 : 5) && y % 7 !== 0))
+  wallTop(g, 1, 8, 1, WALL_V_LEN, (x, y) => y % 7 === 0 || (x === (Math.floor(y / 7) % 2 === 0 ? 4 : 5) && y % 7 !== 0), (_, y) => y >= 8 && (y - 8) % 8 >= 5 && y < WALL_V_LEN - 1)
   wallFront(g, 1, 8, WALL_V_LEN + 1, 0x3a17)
   outline(g)
   for (let y = WALL_FRONT; y < H - 1; y++) if (g.get(13, y) === '.') g.set(13, y, y % 2 === 0 ? 'u' : '.')
@@ -838,7 +978,7 @@ function towerDrum(g: Grid, cx: number, top: number, base: number, rx: number, r
       const course = Math.floor(yy / 5)
       const s = (Math.asin(u) / (Math.PI / 2)) * 2.4 + course * 0.5
       const joint = yy - course * 5 < 1 || Math.abs(s - Math.round(s)) < 0.09
-      g.set(x, y, stoneAt(cyl(u) + (joint ? 1 : 0)))
+      g.set(x, y, u < -0.7 && !joint ? 'S' : stoneAt(cyl(u) + (joint ? 1 : 0)))
     }
   }
 }
@@ -897,7 +1037,7 @@ function tower(state: 'intact' | 'damaged' = 'intact'): Sprite {
       const arc = Math.sqrt(Math.max(0, 1 - u * u)) * pry
       if (y + 0.5 > pBot + arc || y + 0.5 < pTop + arc) continue
       const joint = Math.round(y - arc) === pTop + 3 || Math.abs(((Math.asin(u) / (Math.PI / 2)) * 3.5) % 1) < 0.1
-      g.set(x, y, stoneAt(cyl(u) + (joint ? 1 : 0)))
+      g.set(x, y, u < -0.7 && !joint ? 'S' : stoneAt(cyl(u) + (joint ? 1 : 0)))
     }
   }
   // walkway on the wall top, plank floor inside
@@ -1257,10 +1397,11 @@ const PATCH_ART: Record<PatchKind, (kind: PatchKind, seed: number) => Sprite> = 
   moss_m: mossPatch, moss_l: mossPatch,
   broken_m: brokenPatch, broken_l: brokenPatch,
   dust_m: dustPatch, dust_l: dustPatch,
+  worn_m: wornPatch, worn_l: wornPatch,
 }
 
 /**
- * Texture keys: `fortress_base_{0..8}`, `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
+ * Texture keys: `fortress_base_{0..13}` (9-13: worn and big-stone variants for rare clumps), `fortress_patch_{kind}`, `fortress_decal_{kind}`, `fortress_prop_{kind}`,
  * `fortress_tower`, `fortress_tower_broken`, `fortress_spikes_{down,rattle_0,rattle_1,up}`, `fortress_oil_{0..5}`
  * (loop), `fortress_oil_pour_{0..5}` (one-shot). Merged into `SPRITES`; the animations are registered in `createAnimations`.
  */
