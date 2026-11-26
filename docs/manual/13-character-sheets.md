@@ -128,6 +128,19 @@ User answers (form, 2026-11-26):
 | Who makes the blob | "기본 안 먼저 만들어주면 내가 조정하고 네가 다시 수정하는 식으로" — I draw a base draft, the user adjusts it, I revise from the user's edit |
 | How the user edits (2026-11-26) | "피스켈로 내가 찍어서 다시 프로포션이랑 제안할게. 만들어서 파인더에 띄워봐." — the draft is handed over as a `.piskel` file (1 frame, guide colours) for the user to edit in Piskel; the user sends back proportions and proposals. An exception to "no `.piskel` in the process" (13a §2) for the user's own edits only |
 
+User edit 1 (2026-11-26): "덩치 프로포션임" — the user's own Piskel drawing of the bulky proportion (screenshot
+`blob_templates/user_bulky_1_screenshot.png`). The user's drawing wins over the draft below. Read at ~18.4 px per
+cell; the screenshot is cropped (29 of 40 columns) and **cut at the bottom inside the legs**, so the full height is
+not known yet. What it shows:
+
+- Head 9 rows, about half of it above the shoulders (sunk 5 rows between them).
+- Torso an inverted trapezoid: wide under the shoulders, narrowing to 8 px at the hips.
+- Shoulders big blocks on both sides at head height; fists clearly apart from the torso (1–2 px gap), level with
+  the lower torso.
+- The light (front) parts are on screen-left, the dark (back) parts on screen-right; the head leans right.
+- No ink between parts; parts touch directly.
+- The legs start under the hips and run at least 5 rows, the front leg slanting.
+
 Plan from these answers (confirmed with the answers):
 
 - **Order:** the bulky type first, built for the ogre (no weapon in the template; the hammer is the ogre's
