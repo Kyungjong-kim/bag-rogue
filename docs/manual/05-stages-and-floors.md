@@ -113,7 +113,7 @@ pair when each centre lies inside the other grown by both radii plus the gap, pe
 | No prop on a mud puddle (puddle ellipse grown by `r + 6`; puddles from `puddlesIn(…, seed)`, the battle's seed) | `avoidPuddles` (bog) |
 | No prop or decal on a campfire (same margin; fires from `firesIn(…, seed)`) | `avoidFires` (camp) |
 | No prop within `PROP_GAP` of a spike plate's square, no decal on one (plates from `spikesIn(…, seed)`) | `avoidSpikes` (fortress) |
-| Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other | `src/battle/camp.ts` |
+| Tents: none within `TENT_SAFE_RADIUS = 200` of the origin; drums: `DRUM_SAFE_RADIUS = 250`; both inside their chunk with the gap, apart from each other, drums `DRUM_APART = 120` between pivots; across chunk edges too (candidates checked against the 8 neighbour chunks, the outranking chunk's structure stays: `chunkOutranks`; towers the same) | `src/battle/camp.ts`, `fieldGrid.ts` |
 | Towers: none within `TOWER_SAFE_RADIUS = 250` of the origin, inside their chunk with the gap, `PROP_GAP` off spike plates, `PROP_GAP + 60` apart | `src/battle/fortress.ts` |
 
 `propColliders(set, cx, cy, seed)` returns every obstacle of the chunk in world px (props, tents, drums, towers, then
