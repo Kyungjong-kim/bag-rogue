@@ -4,7 +4,7 @@ import { STRUCTURE_COINS, structureMaxHp } from '../../battle/camp'
 import type { Round } from '../../battle/enemies'
 import { footPoint, type Point } from '../../battle/geometry'
 import {
-  ALTAR_CLOCK, ALTAR_RANGE, CRACK_BURN, CRACK_HALF_WIDTH, VENT_DAMAGE, VENT_RADIUS, fissureVent, onCrack, stepAltar, ventCycle, ventOffset,
+  ALTAR_CLOCK, ALTAR_RANGE, ALTAR_SUMMON_MARK, CRACK_BURN, CRACK_HALF_WIDTH, VENT_DAMAGE, VENT_RADIUS, altarSummonPoint, fissureVent, onCrack, stepAltar, ventCycle, ventOffset,
   type AltarClock, type VentPhase,
 } from '../../battle/hellGimmicks'
 import { altarsIn, cracksIn, lavaIn, ventsIn, type DemonAltar, type FireVent, type LavaCrack, type LavaPool } from '../../battle/hellField'
@@ -269,10 +269,9 @@ export class HellGimmicks {
     if (state.clock.warning) this.glow(site)
     else this.endGlow(site)
     for (let i = 0; i < step.summon; i++) {
-      const x = site.altar.x + (i % 2 === 0 ? -14 : 14)
-      const y = site.altar.y + 6
-      this.world.playFx('fx_fire_burst', x, y, DEPTH.weaponFx)
-      out.add(this.world.spawnEnemy('imp', x, y))
+      const p = altarSummonPoint(site.altar, i)
+      this.world.summonMark(p, ALTAR_SUMMON_MARK.ms)
+      out.add(this.world.spawnEnemy('imp', p.x, p.y))
     }
   }
 

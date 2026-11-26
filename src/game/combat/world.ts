@@ -200,8 +200,21 @@ const NUMBER_STYLE: Readonly<Record<DamageTier, { size: number; color: string; p
 /** Separation push on a mob overlapping a charging boss (normal neighbours push with 8), so the lane clears. */
 const CHARGE_SHOVE = 40
 /** Bosses that kick up dust while charging: a puff (`fx_death_poof`) behind their feet every CHARGE_DUST_GAP s. */
-const CHARGE_DUST: ReadonlySet<EnemyId> = new Set<EnemyId>(['orc-chief'])
+const CHARGE_DUST: ReadonlySet<EnemyStats['id']> = new Set<EnemyStats['id']>(['orc-chief'])
+
+/** A creature table's entry for a body; structures (`stats.id` 'structure') have none. */
+function of<T>(table: Readonly<Partial<Record<EnemyId, T>>>, e: { stats: EnemyStats }): T | undefined {
+  return e.stats.id === 'structure' ? undefined : table[e.stats.id]
+}
+
+/** A creature's battle art. Only creature code calls it: a structure here is a bug, so it throws. */
+function artOf(e: { stats: EnemyStats }): (typeof ENEMY_ART)[EnemyId] {
+  if (e.stats.id === 'structure') throw new Error('a structure has no creature art')
+  return ENEMY_ART[e.stats.id]
+}
 const CHARGE_DUST_GAP = 0.06
+/** Imp summon ring colours (the big demon's warning and the altar's summon mark). */
+const IMP_RING = { fill: 0xf77622, rim: 0xfeae34 } as const
 /** Default hit sparks per hit, and at most this many new sparks per frame so crowds stay readable. */
 const SPARKS_PER_HIT = 3
 /** Burn damage numbers: fire orange, lighter than the big-hit orange, so a burn reads apart from hits. */
@@ -425,10 +438,10 @@ export class BattleWorld {
 
   /**
    * A camp tent or war drum as a static target: `sprite` is already placed (the caller owns its art); weapons pick it
-   * like an enemy. It drops `coins` when destroyed. Its `stats.id` is a placeholder (structures have no enemy entry).
+   * like an enemy. It drops `coins` when destroyed. Its `stats.id` is 'structure' (no creature entry; dev tallies by id).
    */
   addStructure(kind: StructureKind, key: string, sprite: Phaser.GameObjects.Sprite, hp: number, maxHp: number, radius: number, coins: number): Enemy {
-    const stats: EnemyStats = { id: 'goblin', maxHp, speed: 0, damage: 0, coinChance: 1, coinAmount: coins, ranged: false, boss: false, elite: false }
+    const stats: EnemyStats = { id: 'structure', maxHp, speed: 0, damage: 0, coinChance: 1, coinAmount: coins, ranged: false, boss: false, elite: false }
     const enemy: Enemy = {
       sprite, stats, hp, burn: null, burnNumber: NO_BURN_NUMBER, burnGlow: null, curseGlow: null, radius, fireTimer: 0,
       knock: NO_KNOCK, baseScale: sprite.scaleX, squashing: false,
@@ -518,7 +531,7 @@ export class BattleWorld {
     for (const p of this.projectiles) if (p.kind === 'bullet') lanes.push(flightLane(p.sprite, p.vx, p.vy, p.range - p.traveled, p.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
     for (const e of this.enemies) {
       if (!e.aimShot || e.hp <= 0) continue
-      lanes.push(aimLane(e.sprite, e.aimShot.dir, ENEMY_SHOT_RANGE, ENEMY_BULLET_SPEED, e.aimShot.left, ENEMY_AIMED_SHOT[e.stats.id]?.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
+      lanes.push(aimLane(e.sprite, e.aimShot.dir, ENEMY_SHOT_RANGE, ENEMY_BULLET_SPEED, e.aimShot.left, of(ENEMY_AIMED_SHOT, e)?.hitRadius ?? ENEMY_BULLET_HIT_RADIUS))
     }
     return lanes
   }
@@ -634,7 +647,7 @@ export class BattleWorld {
     if (boss || this.deathsThisFrame < MAX_DEATH_BURSTS_PER_FRAME) {
       this.deathsThisFrame += 1
       if (boss) {
-        this.deaths.particleTint = ENEMY_ART[enemy.stats.id].color
+        this.deaths.particleTint = artOf(enemy).color
         this.deaths.emitParticleAt(s.x, s.y, BOSS_DEATH_PARTICLES)
       } else {
         // on the position, as for the 0x72 cast: the originals' origin keeps it the same height over the feet
@@ -1193,7 +1206,7 @@ export class BattleWorld {
       const d = Math.hypot(player.x - e.sprite.x, player.y - e.sprite.y) || 1
       const ux = (player.x - e.sprite.x) / d
       const uy = (player.y - e.sprite.y) / d
-      if (ENEMY_AIMED_SHOT[e.stats.id]) this.startAim(e, ux, uy)
+      if (of(ENEMY_AIMED_SHOT, e)) this.startAim(e, ux, uy)
       else this.enemyBullet(e, ux, uy)
     }
   }
@@ -1228,6 +1241,13 @@ export class BattleWorld {
     this.fadeOut(g, 220)
   }
 
+  /** An imp's summon ring flashing at `p` and fading over `ms` (the big demon's summon mark, on the floor). */
+  summonMark(p: Point, ms: number): void {
+    const g = this.scene.add.graphics().setDepth(DEPTH.coin - 1)
+    g.fillStyle(IMP_RING.fill, 0.55).fillCircle(p.x, p.y, IMP_FLAME_RADIUS).lineStyle(1, IMP_RING.rim, 1).strokeCircle(p.x, p.y, IMP_FLAME_RADIUS)
+    this.fadeOut(g, ms)
+  }
+
   /** Fades a short-lived drawing out over `ms` and destroys it. */
   private fadeOut(g: Phaser.GameObjects.Graphics, ms: number): void {
     this.flashes.add(g)
@@ -1244,9 +1264,9 @@ export class BattleWorld {
 
   /** Aimed shot: the shooting frame and a thin red line along the locked direction. */
   private startAim(e: Enemy, ux: number, uy: number): void {
-    const aim: AimShot = { dir: { x: ux, y: uy }, left: ENEMY_AIMED_SHOT[e.stats.id]?.aim ?? ARCHER_AIM_TIME, line: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
+    const aim: AimShot = { dir: { x: ux, y: uy }, left: of(ENEMY_AIMED_SHOT, e)?.aim ?? ARCHER_AIM_TIME, line: this.scene.add.graphics().setDepth(DEPTH.coin - 1) }
     e.aimShot = aim
-    const frame = ENEMY_AIMED_SHOT[e.stats.id]?.frame
+    const frame = of(ENEMY_AIMED_SHOT, e)?.frame
     if (frame && this.scene.textures.exists(frame)) e.sprite.stop().setTexture(frame)
     this.drawAim(e, aim)
   }
@@ -1266,7 +1286,7 @@ export class BattleWorld {
     this.dropAim(e)
     this.enemyArrow(e, aim.dir.x, aim.dir.y)
     this.scene.time.delayedCall(SHOOT_FRAME_HOLD * 1000, () => {
-      if (e.sprite.active && e.hp > 0 && !e.aimShot) e.sprite.play(ENEMY_ART[e.stats.id].anim)
+      if (e.sprite.active && e.hp > 0 && !e.aimShot) e.sprite.play(artOf(e).anim)
     })
   }
 
@@ -1280,7 +1300,7 @@ export class BattleWorld {
   private tickBosses(dt: number, player: Point): void {
     for (const e of this.enemies) {
       if (!e.ai) continue
-      const step = stepBossAi(e.ai, dt, Math.max(0, e.hp) / e.stats.maxHp, BOSS_ATTACKS[e.stats.id] ?? [])
+      const step = stepBossAi(e.ai, dt, Math.max(0, e.hp) / e.stats.maxHp, of(BOSS_ATTACKS, e) ?? [])
       e.ai = step.state
       if (e.spiral) {
         const sp = stepSpiral(e.spiral, dt)
@@ -1306,7 +1326,7 @@ export class BattleWorld {
 
   /** Holds the boss's pose frame for its attack state (slam, jump, charge, roar, cleave), back to the run animation after. */
   private syncPose(e: Enemy): void {
-    const frames = ENEMY_POSE_FRAMES[e.stats.id]
+    const frames = of(ENEMY_POSE_FRAMES, e)
     if (!frames || !e.ai || e.hp <= 0 || !e.sprite.active) return
     const pose = bossPose(e.ai)
     // the skeleton king rocks while he staggers after the spin
@@ -1314,7 +1334,7 @@ export class BattleWorld {
     if (e.sprite.angle !== angle) e.sprite.setAngle(angle)
     // while it rushes along the lane a boss with a rush loop plays it; while it aims it holds the charge frame. Pose
     // loops (the king's spin) play the same way, on the default origin.
-    const rush = (pose === 'charge' && isCharging(e.ai) ? ENEMY_RUSH_ANIM[e.stats.id]?.key : undefined) ?? (pose ? ENEMY_POSE_ANIMS[e.stats.id]?.[pose] : undefined)
+    const rush = (pose === 'charge' && isCharging(e.ai) ? of(ENEMY_RUSH_ANIM, e)?.key : undefined) ?? (pose ? of(ENEMY_POSE_ANIMS, e)?.[pose] : undefined)
     const frame = rush ?? (pose ? (frames[pose] ?? (pose === 'jump' ? frames.slam : null) ?? null) : null)
     if (frame === e.pose) return
     e.pose = frame
@@ -1322,7 +1342,7 @@ export class BattleWorld {
     const origin = (frame && !rush && POSE_FRAME_ORIGIN[frame]) || [0.5, 0.5]
     if (rush) e.sprite.play(rush)
     else if (frame) e.sprite.stop().setTexture(frame)
-    else e.sprite.play(ENEMY_ART[e.stats.id].anim)
+    else e.sprite.play(artOf(e).anim)
     e.sprite.setOrigin(origin[0], origin[1])
   }
 
@@ -1524,7 +1544,7 @@ export class BattleWorld {
       e.aim = null
       const at = impPoints(s, this.rand() * Math.PI * 2)
       this.demonOf(e).impAt = at
-      for (const p of at) g.fillStyle(0xf77622, 0.35).fillCircle(p.x, p.y, IMP_FLAME_RADIUS).lineStyle(1, 0xfeae34, 0.9).strokeCircle(p.x, p.y, IMP_FLAME_RADIUS)
+      for (const p of at) g.fillStyle(IMP_RING.fill, 0.35).fillCircle(p.x, p.y, IMP_FLAME_RADIUS).lineStyle(1, IMP_RING.rim, 0.9).strokeCircle(p.x, p.y, IMP_FLAME_RADIUS)
       e.zones = at.map((p) => ({ x: p.x, y: p.y, r: IMP_FLAME_RADIUS + PLAYER_RADIUS }))
     } else if (attack === 'legion') {
       // bone hands claw up at the summon points round the king; soldiers stand there when it fires
@@ -1551,12 +1571,12 @@ export class BattleWorld {
   /** The tongue shoots out along its lane at once and draws back over TONGUE_PULL_TIME. */
   /** Shows the boss's open-mouth frame for as long as the tongue is out, then resumes its run animation. */
   private openMouth(e: Enemy, seconds = TONGUE_PULL_TIME): void {
-    const frame = ENEMY_LASH_FRAME[e.stats.id]
+    const frame = of(ENEMY_LASH_FRAME, e)
     if (!frame || !this.scene.textures.exists(frame)) return
     e.sprite.anims.stop()
     e.sprite.setTexture(frame)
     this.scene.time.delayedCall(seconds * 1000, () => {
-      if (e.sprite.active && e.hp > 0) e.sprite.play(ENEMY_ART[e.stats.id].anim)
+      if (e.sprite.active && e.hp > 0) e.sprite.play(artOf(e).anim)
     })
   }
 
@@ -2102,7 +2122,7 @@ export class BattleWorld {
   }
 
   private enemyBullet(from: Enemy, ux: number, uy: number): void {
-    const look = ENEMY_BULLET_FX[from.stats.id]
+    const look = of(ENEMY_BULLET_FX, from)
     const fx = look ? FX_ANIMS[look.fly] : undefined
     const sprite = look && fx
       ? this.scene.add.sprite(from.sprite.x, from.sprite.y, `${look.fly}_0`).setOrigin(fx.pivot[0] / fx.size[0], fx.pivot[1] / fx.size[1]).setRotation(Math.atan2(uy, ux)).setDepth(DEPTH.projectile).play(look.fly)
@@ -2115,7 +2135,7 @@ export class BattleWorld {
 
   /** An aimed enemy arrow (orc archer, skeleton archer): an enemy bullet with its arrow look, turned to its heading. */
   private enemyArrow(from: Enemy, ux: number, uy: number): void {
-    const look = ENEMY_AIMED_SHOT[from.stats.id]
+    const look = of(ENEMY_AIMED_SHOT, from)
     if (!look) return
     const fx = look.fireball ? FX_ANIMS[look.fireball.fly] : undefined
     const angle = Math.atan2(uy, ux)
