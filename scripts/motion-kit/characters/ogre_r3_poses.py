@@ -1,14 +1,15 @@
 """Ogre round 3 attack keys: 3 per attack (sheet 13, "Ogre round 3 - attack poses", confirmed 2026-11-26).
 
 quake: lift the near foot -> foot highest, leaning back -> stomp, body dropped.
-hammerSwing (swingUp / swing / swingEnd): like a baseball bat: wind-up far back -> hit far out front -> follow-through
-  up behind the front shoulder.
+hammerSwing (swingUp / swing / swingEnd): a level baseball-bat swing round the body: wind-up behind at shoulder height
+  -> hit level, far out in front -> follow-through carried on round to the right and away (overhead is the slam's).
 boulder (lift): hammer hidden; grab the rock low -> military press overhead -> hurl it forward and down.
 slam: crouch, hammer overhead -> in the air -> impact, hammer head on the ground in front.
 
 The body is the approved base's parts (head, shoulders, torso, legs, with their paint). The fists are the user's own
-pixels used as stamps. The hammer is a T at every angle (user 2026-11-26): the handle, then the head as a crossbar
-across its end (`hammer_head`); the quake keys keep the base's own hammer, which is level. The rock is drawn here:
+pixels used as stamps. The hammer is a battle hammer seen from each key's 3D angle (user 2026-11-26): the handle,
+then the head across its end (`hammer_head`: block with a striking face, back spike, top spike), its face leading
+the swing (`lead_level` for the bat swing, `lead_overhead` for the slam); the quake keys keep the base's own hammer, which is level. The rock is drawn here:
 the faceted warm grey-brown boulder of the user's reference (2026-11-26). Legs keep the hip on
 the torso and the foot on the ground (or lifted), folding or stretching in the middle; feet are colour only.
 
@@ -58,52 +59,65 @@ def proj(v):
     """World offset (x right, y up, z toward the viewer) to screen pixels (y down; nearer is lower)."""
     return v[0], -v[1] + 0.4 * v[2]
 
-def hammer_head(end, H, A, along=13, face=10):
-    """The hammer head as a 3D block seen from this key's angle (user: "망지 자루와 망치머리는 ㅜ 형태",
-    "휘두를땐 각 프레임마다 망치의 형태가 바뀌어야"): the long axis A (striking face to striking face, `along` px)
-    lies across the handle's end, the cross-section is `face` px square (the base's 11-12 px face). Each visible
-    side is filled and shaded by its normal against the top-left light (S lit, P mid, # dark); two spikes stand on
-    the sides across the handle. Returns {(x, y): char} in screen coords relative to the handle's end."""
-    H = _n(H); A = _n(tuple(a - _dot(A, H) * h for a, h in zip(A, H))); B = _cross(A, H)
-    half = {'A': along / 2, 'H': face / 2, 'B': face / 2}; axes = {'A': A, 'H': H, 'B': B}
-    centre = tuple(h * (face / 2 - 1) for h in H)
-    def corner(sa, sh, sb):
-        return proj(tuple(centre[i] + sa * half['A'] * A[i] + sh * half['H'] * H[i] + sb * half['B'] * B[i] for i in range(3)))
-    faces = []
-    for k, sign in (('A', 1), ('A', -1), ('H', 1), ('H', -1), ('B', 1), ('B', -1)):
-        n = tuple(sign * c for c in axes[k])
-        if _dot(n, CAM) <= 0: continue
-        o = [x for x in 'AHB' if x != k]
-        pts = []
-        for s1, s2 in ((1, 1), (1, -1), (-1, -1), (-1, 1)):
-            v = {k: sign, o[0]: s1, o[1]: s2}; pts.append(corner(v['A'], v['H'], v['B']))
-        lit = _dot(n, _n(LIGHT))   # as the base head: the top face light, lit sides steel, the rest dark
-        faces.append((_dot(n, CAM), pts, 'S' if n[1] > 0.5 else 'P' if lit > 0.35 else '#'))
-    out = {}
-    for _, pts, c in sorted(faces):
-        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
-        for y in range(int(min(ys)) - 1, int(max(ys)) + 2):
-            for x in range(int(min(xs)) - 1, int(max(xs)) + 2):
-                px, py = x + 0.5, y + 0.5; sg = 0; inside = True
-                for i in range(4):
-                    (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % 4]
-                    cr = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
-                    if abs(cr) < 1e-9: continue
-                    if sg == 0: sg = 1 if cr > 0 else -1
-                    elif (cr > 0) != (sg > 0): inside = False; break
-                if inside: out[(x, y)] = c
-    for v in (B, tuple(-c for c in B), H):   # spikes: on the two sides across the handle and on the back
-        k = 0
-        while k < 12:
-            sx, sy = proj(tuple(centre[i] + (half['B'] + k) * v[i] for i in range(3)))
-            pt = (math.floor(sx + 0.5), math.floor(sy + 0.5))
-            if pt not in out: break
-            k += 1
-        if k < 12:
-            ux, uy = proj(v); l = max(1e-6, (ux * ux + uy * uy) ** 0.5)
-            for t in (0, 1):
-                out.setdefault((math.floor(sx + ux / l * t + 0.5), math.floor(sy + uy / l * t + 0.5)), '#')
+def _fill(poly):
+    """Pixels whose centres lie in a convex screen polygon."""
+    xs = [p[0] for p in poly]; ys = [p[1] for p in poly]; out = set()
+    for y in range(math.floor(min(ys)) - 1, math.ceil(max(ys)) + 1):
+        for x in range(math.floor(min(xs)) - 1, math.ceil(max(xs)) + 1):
+            px, py = x + 0.5, y + 0.5; sg = 0; ok = True
+            for i in range(len(poly)):
+                (x1, y1), (x2, y2) = poly[i], poly[(i + 1) % len(poly)]
+                cr = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+                if abs(cr) < 1e-9: continue
+                if sg == 0: sg = 1 if cr > 0 else -1
+                elif (cr > 0) != (sg > 0): ok = False; break
+            if ok: out.add((x, y))
     return out
+
+def hammer_head(end, H, A, face=10, block=(-2, 4), spike=7, top=3):
+    """A battle hammer head (user: "gif 처럼 배틀해머 모양"), seen from this key's 3D angle: across the handle's end
+    (the T), a short block from `block[0]` to `block[1]` px along A with a flat striking face (`face` px square) on
+    the +A side, a spike `spike` px long on the -A side, and a small spike `top` px beyond the handle's end. Each
+    visible face of each solid is filled and shaded by its normal (top light S, lit sides P, the rest #); solids are
+    drawn far to near. Returns {(x, y): char} in screen coords relative to the handle's end."""
+    H = _n(H); A = _n(tuple(a - _dot(A, H) * h for a, h in zip(A, H))); B = _cross(A, H)
+    h = face / 2; c0 = tuple(x * (h - 1) for x in H)   # the handle passes through the block's middle
+    P = lambda a, hh, b: tuple(c0[i] + a * A[i] + hh * H[i] + b * B[i] for i in range(3))
+    faces = []
+    a0, a1 = block   # the block: 6 quads
+    for ax, sign in ((0, 1), (0, -1), (1, 1), (1, -1), (2, 1), (2, -1)):
+        quad = []
+        for s1, s2 in ((1, 1), (1, -1), (-1, -1), (-1, 1)):
+            v = [None, None, None]; v[ax] = sign; o = [k for k in range(3) if k != ax]; v[o[0]] = s1; v[o[1]] = s2
+            quad.append(P(a1 if v[0] > 0 else a0, v[1] * h, v[2] * h))
+        n = (A, H, B)[ax]; faces.append((tuple(sign * x for x in n), quad))
+    def pyramid(base, tip):
+        cen = tuple(sum(p[i] for p in base) / 4 for i in range(3))
+        for k in range(4):
+            tri = [base[k], base[(k + 1) % 4], tip]
+            n = _n(_cross(tuple(tri[1][i] - tri[0][i] for i in range(3)), tuple(tri[2][i] - tri[0][i] for i in range(3))))
+            if _dot(n, tuple(tri[0][i] - cen[i] for i in range(3))) < 0: n = tuple(-x for x in n)
+            faces.append((n, tri))
+    hb = h - 2   # the back spike, on the -A side
+    pyramid([P(a0, hb, hb), P(a0, hb, -hb), P(a0, -hb, -hb), P(a0, -hb, hb)], P(a0 - spike, 0, 0))
+    ht = 1.5     # the top spike, beyond the handle's end
+    pyramid([P(-ht, h, -ht), P(ht, h, -ht), P(ht, h, ht), P(-ht, h, ht)], P(0, h + top, 0))
+    out = {}
+    L = _n(LIGHT)
+    for n, poly in sorted(faces, key=lambda f: _dot(f[0], CAM)):
+        if _dot(n, CAM) <= 0: continue
+        c = 'S' if n[1] > 0.5 else 'P' if _dot(n, L) > 0.35 else '#'
+        for px in _fill([proj(p) for p in poly]): out[px] = c
+    return out
+
+def lead_level(H):
+    """The face leads a level (bat) swing, which turns back -> front (toward the viewer) -> right -> away: the
+    tangent of that turn about the vertical axis."""
+    return _cross((0, 1, 0), _n(H))
+
+def lead_overhead(H):
+    """The face leads an overhead (slam) swing: the tangent of a turn about the view axis."""
+    return _cross(_n(H), (0, 0, 1))
 
 def size(st):
     return max(x for x, _ in st) + 1, max(y for _, y in st) + 1
@@ -200,6 +214,11 @@ def body(cv, P, moves, near, far, by=0):
 def finish(cv):
     bm.W, bm.H = WC, HC
     codes = bm.close_leg_ink(bm.fill_holes([r[:] for r in cv.code]))
+    base = {'S': 'P', 'l': 'Y', 'j': '!', 'o': 'n'}   # shading B: a lone light pixel takes its base tone
+    for (x, y), c in list(cv.paint.items()):
+        if c in base and codes[y][x] not in '.a' and not any(cv.paint.get((x + dx, y + dy)) == c and codes[y + dy][x + dx] not in '.a'
+                                                              for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+            cv.paint[(x, y)] = base[c]
     g = [''.join('.' if k == '.' else 'a' if k == 'a' else (cv.paint.get((x, y)) if cv.paint.get((x, y), 'a') != 'a'
                                                              else om.DEFAULT[k]) for x, k in enumerate(r)) for y, r in enumerate(codes)]
     xs = [x for r in g for x, c in enumerate(r) if c != '.']; ys = [y for y, r in enumerate(g) if r.strip('.')]
@@ -257,15 +276,15 @@ def keys():
     out['quake_f2'] = frame(up(0, 1), (G, -1), (G, 1), 1, base_hammer=(0, 1))
 
     # hammerSwing: a baseball swing
-    def swing_up(cv):   # wind-up: fists at the back shoulder, hammer up and back
-        cv.hammer((18, 16), (-0.55, 0.75, -0.35), 13, (1, 0, 0))          # side-on: the T crossbar
-    out['swing_up'] = frame(up(-1, 0), (G, -1), (G, 1), 0, items_back=(swing_up,), items_front=(fists(17, 18, 21, 15),))
+    def swing_up(cv):   # wind-up: fists at the back shoulder, the hammer level behind, pointing back
+        H = (-0.8, 0.3, -0.5); cv.hammer((17, 18), H, 12, lead_level(H))
+    out['swing_up'] = frame(up(-1, 0), (G, -1), (G, 1), 0, items_back=(swing_up,), items_front=(fists(17, 19, 21, 17),))
     def swing_hit(cv):  # the hit: fists far out front, hammer level
-        cv.hammer((44, 23), (1, 0, 0.15), 9, (0, 0, 1))                     # end-on: the striking face
-    out['swing'] = frame(up(1, 0), (G, 1), (G, -1), 0, items_front=(swing_hit, fists(41, 24, 46, 23)))
-    def swing_end(cv):  # follow-through: fists high in front, hammer up behind the front shoulder
-        cv.hammer((38, 13), (0.1, 1, -0.3), 11, (-1, 0, -0.4))            # side-on, tipped back
-    out['swing_end'] = frame(up(1, 0), (G, 0), (G, 0), 0, items_back=(swing_end,), items_front=(fists(36, 15, 40, 12),))
+        H = (0.75, -0.05, 0.65); cv.hammer((43, 23), H, 10, lead_level(H))  # level, far out in front, face leading
+    out['swing'] = frame(up(1, 0), (G, 1), (G, -1), 0, items_front=(swing_hit, fists(39, 23, 43, 23)))
+    def swing_end(cv):  # follow-through: carried on round to the right and away, behind the front shoulder
+        H = (0.5, 0.25, -0.8); cv.hammer((37, 17), H, 11, lead_level(H))
+    out['swing_end'] = frame(up(1, 0), (G, 0), (G, 0), 0, items_back=(swing_end,), items_front=(fists(36, 18, 39, 16),))
 
     # boulder: hammer hidden; grab low -> military press -> hurl forward and down
     out['lift_f0'] = frame({'h': (1, 1), 't': (0, 1), 'S': (0, 1), 's': (0, 1)}, (G, -1), (G, 1), 1,
@@ -277,11 +296,11 @@ def keys():
 
     # slam: crouch, hammer overhead -> air -> impact in front
     def overhead(dy):
-        return lambda cv: cv.hammer((27, 7 + dy), (0, 1, -0.15), 9, (1, 0, 0.3))   # crossbar level overhead
+        return lambda cv: cv.hammer((27, 7 + dy), (0, 1, -0.15), 9, lead_overhead((0, 1, -0.15)))
     out['slam_f0'] = frame(up(0, 2), (G, -1), (G, 1), 2, items_back=(overhead(2),), items_front=(fists(24, 10, 31, 9),))
     out['slam_f1'] = frame(up(0, -4), (G - 4, -1), (G - 4, 1), -4, items_back=(overhead(-4),), items_front=(fists(24, 4, 31, 3),))
     def impact(cv):
-        cv.hammer((40, 22), (1, -0.25, 0.2), 8, (0, -1, 0.2))             # face down, resting on the ground row
+        H = (1, -0.25, 0.2); cv.hammer((40, 22), H, 8, lead_overhead(H))   # the face down on the ground
     out['slam_f2'] = frame({'h': (2, 2), 't': (1, 2), 'S': (1, 2), 's': (1, 2)}, (G, -2), (G, 1), 2,
                            items_front=(impact, fists(36, 22, 40, 21)))
     return out
